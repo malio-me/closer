@@ -1,4 +1,5 @@
 import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView} from './combat.mjs';
+import {commitTempo,activeRecovery} from './combat-timing.mjs';
 import {observeCombat} from './npc-agency.mjs';
 import {godhoodIntent,validateGodhood,prepareGodhood,applyGodhood,godhoodView} from './godhood.mjs';
 import {retainCovenantSpirit,disembodiedCovenantAction} from './covenant-infrastructure.mjs';
@@ -133,6 +134,7 @@ export function resolve(s,q,principal) {
  const {health,formationEffect,divineProtection}=resolveIncomingDamage(n,q.actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId:q.targetId});
  let combatResult;
  if(combat?.kind==='guard')combatResult=applyCombatGuard(n,q,combat,success);
+ else if(combat?.kind==='recover'){const pending=activeRecovery(n,q.actorId);if(!pending)delete n.actors[q.actorId].combatRecovery;combatResult={kind:'recover',remaining:pending?pending.until-n.time:0};}
  else if(combat?.kind==='strike'){
   const b=combat.opponent,hit=incomingCombat(n,combat,success);
   let harm=null,death=null;
@@ -140,7 +142,8 @@ export function resolve(s,q,principal) {
    death=recordDeath(n,b,q.targetId,harm);const soul=retainSoul(n,b,death);retainCovenantSpirit(n,b,death,soul);
   }
   observeCombat(n,b,q.actorId,q.targetId,success,harm);
-  combatResult={kind:'strike',opponent:b,hit:success,guard:combat.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(combat.counter?{counter:{system:combat.counter.system,absorbed:hit?combat.physical.onSuccess.damage-hit.onSuccess.damage:0}}:{}),...(combat.offense?{offense:combat.offense}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})};
+  const timing=commitTempo(n,q,combat,harm);
+  combatResult={kind:'strike',opponent:b,hit:success,guard:combat.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(timing??{}),...(combat.opening?{opening:true}:{}),...(combat.counter?{counter:{system:combat.counter.system,absorbed:hit?combat.physical.onSuccess.damage-hit.onSuccess.damage:0}}:{}),...(combat.offense?{offense:combat.offense}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})};
  }
  const interaction=social?applyInteraction(n,q,social):null;
  const movement=travel&&(!(dimensional?.travel||covenant?.travel)||success)?{from:a.location,to:travel.to}:null;
@@ -275,6 +278,7 @@ function planAction(s,q,principal){
  if(arcaneUse)action={...action,cost:arcaneUse.cost};
  const patronageEffect=preparePatronageEffect(s,q,t,action.seconds);
  const combat=prepareCombat(s,q,t,action.seconds,{technique,arcaneUse,soulAccess,runicUse,dimensional,transmutation,covenant,mysticism,godhood,patronageEffect});if(combat?.reason)return fail(combat.reason);
+ if(combat?.kind==='recover')action={...action,dc:0};
  if(combat?.kind==='strike'){combat.ward=prepareDimensionalWard(s,combat.opponent,{location:t.location},action.seconds);combat.biological=prepareBiologicalProtection(s,combat.opponent,{location:t.location},action.seconds);action={...action,dc:Math.max(action.dc,combat.dc)};}
  const biologicalProtection=physical?prepareBiologicalProtection(s,q.actorId,t,action.seconds):null;
  const dimensionalWard=physical?prepareDimensionalWard(s,q.actorId,t,action.seconds):null;
@@ -290,7 +294,7 @@ function planAction(s,q,principal){
  const modifier=Math.floor((a.attribute-10)/2)+a.proficiency+(martial?.modifier??0)+(soul?.modifier??0)+(arcane?.modifier??0)+(arcaneUse?.modifier??0)+(runic?.modifier??0)+(runicUse?.modifier??0)+(soulAccess?.modifier??0)+(technique?.modifier??0)+(grand?.modifier??0)+(support?.modifier??0)+(dimensional?.modifier??0)+(transmutation?.modifier??0)+(covenant?.modifier??0)+(mysticism?.modifier??0)+(godhood?.modifier??0)+(patronageEffect?.modifier??0)+(patronage?.modifier??0);
  if(!Number.isSafeInteger(modifier+20))return fail('overflow');
  if((challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction)&&action.dc!==0&&modifier+20<(combat?.kind==='strike'?t.context.dc:action.dc))return fail('capability');
- const certain=patronageAction&&action.dc===0||ascensionIntent||estateIntent||politicsIntent||organisationIntent||(runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction)&&action.dc===0||goodsIntent&&action.dc===0||moveIntent||socialIntent||careIntent||(challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction||patronageAction)&&modifier+1>=action.dc;
+ const certain=combat?.kind==='recover'||patronageAction&&action.dc===0||ascensionIntent||estateIntent||politicsIntent||organisationIntent||(runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction)&&action.dc===0||goodsIntent&&action.dc===0||moveIntent||socialIntent||careIntent||(challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction||patronageAction)&&modifier+1>=action.dc;
  return {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,runicTrial,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection,combat};
 }
 // Shared selection for explicit turns and the trusted scheduling query.
