@@ -1,7 +1,7 @@
 // Formation-level warfare owns anonymous personnel only. Named actors retain
 // their original health, lifecycle, agency, inventory and action ownership.
 import {prepareTravel} from './travel-law.mjs';
-import {registerLogistics,validateLogistics,projectedMilitary,prepareDepot,applyDepot,depotView} from './military-logistics.mjs';
+import {registerLogistics,validateLogistics,projectedMilitary,prepareDepot,applyDepot,depotView,validConvoy,prepareConvoy,applyConvoy} from './military-logistics.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x));
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -56,6 +56,7 @@ export function validateWarfare(s){
   if(p.kind==='declare'){
    if(!only(p,['kind','campaign','org'])||!wars[p.campaign].sides.includes(p.org))throw Error('invalid military declaration');continue;
   }
+  if(p.kind==='convoy'){if(!validConvoy(s,t))throw Error('invalid military convoy');continue;}
   const u=units[p.unit];if(!u||!wars[p.campaign].sides.includes(u.org)||u.commander!==c.actorId)throw Error('invalid military command');
   const base=['kind','campaign','unit'];
   if(p.kind==='muster'){if(!only(p,[...base,'count','coins'])||!int(p.count,1,MAX)||!int(p.coins,p.count))throw Error('invalid muster');}
@@ -80,6 +81,7 @@ export function prepareWarfare(s,q,t){
   if(w.status!=='planned'||!rivalry(s,w)||truce(s,w))return {reason:'military-diplomacy'};
   return {p,certain:true};
  }
+ if(p.kind==='convoy')return w.status==='ended'?{reason:'military-diplomacy'}:prepareConvoy(s,q,t);
  if(u.commander!==a||!command(s,u.org,a)||u.location!==t.location)return bad;
  if(w.status==='ended')return {reason:'military-diplomacy'};
  if(['stock-depot','draw-depot'].includes(p.kind))return prepareDepot(s,q,t,u);
@@ -125,6 +127,7 @@ function loss(u,amount){
 const spend=(u,x)=>{const paid=Math.min(u.supplies,x);u.supplies-=paid;return paid;};
 export function applyWarfare(s,q,z,success){
  const p=z.p,w=s.militaryCampaigns[p.campaign],u=s.militaryUnits?.[p.unit];
+ if(p.kind==='convoy')return applyConvoy(s,p);
  if(p.kind==='declare'){w.status='active';w.revision=s.revision;return {kind:p.kind,campaign:p.campaign,status:w.status};}
  const r={kind:p.kind,campaign:p.campaign,unit:p.unit};
  if(['stock-depot','draw-depot'].includes(p.kind))Object.assign(r,applyDepot(s,u,p));
