@@ -1,4 +1,4 @@
-import {validateDimensionalRefinementLaw,spatialCapacity,spatialRecovery,spatialStabilization,refinedPassage,refinementView} from './dimensional-refinement.mjs';
+import {validateDimensionalRefinementLaw,spatialCapacity,spatialRecovery,spatialStabilization,refinedPassage,refinementView,validateLatticeBatch,prepareLatticeBatch} from './dimensional-refinement.mjs';
 import {infrastructureKinds,validateDimensionalGates,validateGateTarget,validateGateAccess,prepareGateAction,applyGateAction,gateAnchorFree} from './dimensional-infrastructure.mjs';
 import {validateDimensionalIdentityLaw,enrollDimensionalIdentity,validDimensionalIdentity,dimensionalIdentityEffects,dimensionalIdentityKinds,validateDimensionalIdentityTarget,prepareDimensionalIdentity,applyDimensionalIdentity,dimensionalIdentityView} from './dimensional-identity.mjs';
 import {apexKinds,validateApexRegistry,validApexActor,validateApexTarget,prepareApex,applyApex,apexAnchorFree,apexView} from './dimensional-apex.mjs';
@@ -42,7 +42,7 @@ const anchorDef=(s,k,law)=>own(s.dimensionalAnchors,k)&&s.dimensionalAnchors[k].
 const knownAnchor=(s,a,k,m)=>{const d=anchorDef(s,k,m.law);return d&&s.actors[a].knowledge.includes(d.fact)?d:null;};
 const localAnchor=(s,a,m,k,loc)=>m.anchors.includes(k)&&knownAnchor(s,a,k,m)?.location===loc;
 const applications={orient:{minimum:1,proof:2,load:1,cost:3,seconds:2},weave:{minimum:3,proof:4,load:2,cost:5,seconds:3},fold:{minimum:4,proof:5,load:3,cost:7,seconds:4}};
-const actions=['awaken','assess','open-position','study','attune-anchor','release-anchor','recover','stabilize','traverse',...intermediateKinds,...advancedKinds,...apexKinds,...dimensionalIdentityKinds,...infrastructureKinds];
+const actions=['awaken','assess','open-position','open-lattice-batch','study','attune-anchor','release-anchor','recover','stabilize','traverse',...intermediateKinds,...advancedKinds,...apexKinds,...dimensionalIdentityKinds,...infrastructureKinds];
 const base=['law','kind','seconds','dc'];
 export function validateDimensionalTarget(s,t){
  validateSanctuaryAccess(s,t);validateGateAccess(s,t);
@@ -54,6 +54,7 @@ export function validateDimensionalTarget(s,t){
   if(intermediateKinds.includes(p.kind)){validateIntermediateTarget(s,l,t);return;}
   const fields=ks=>only(p,[...base,...ks]);let ok=false;
   if(['awaken','assess'].includes(p.kind))ok=fields([]);
+  else if(p.kind==='open-lattice-batch')ok=validateLatticeBatch(l,p);
   else if(p.kind==='open-position')ok=fields(['subject'])&&own(l.positions,p.subject)&&p.subject!=='nucleus-1';
   else if(p.kind==='study')ok=fields(['subject','effort'])&&principles.indexOf(p.subject)>=0&&principles.indexOf(p.subject)<l.maxAttainment-1&&int(p.effort,1,10)&&p.seconds>=p.effort;
   else if(['recover','stabilize'].includes(p.kind))ok=fields(['effort'])&&int(p.effort,1,10)&&p.seconds>=p.effort;
@@ -111,6 +112,7 @@ export function prepareDimensional(s,q,t){
  if(k==='stabilize'){const restored=spatialStabilization(s,a,l,m,p.effort*(2+effects.recovery),p.effort*(1+effects.recovery)),relief=Math.min(m.strain,restored.relief),repair=Math.min(l.integrity-m.integrity,restored.repair);return relief||repair?{...plan,relief,repair,action:{...action,cost:2*p.effort}}:bad;}
  if(k==='release-anchor')return localAnchor(s,a,m,p.subject,t.location)&&m.boundary?.anchor!==p.subject&&m.sanctuary?.anchor!==p.subject&&m.sanctuary?.other!==p.subject&&m.authority?.anchor!==p.subject&&apexAnchorFree(s,m,p.subject)&&gateAnchorFree(s,a,p.subject)?{...plan,action:{...action,dc:0}}:bad;
  if(k==='study'){const i=principles.indexOf(p.subject),gain=Math.min(l.study-(m.study[p.subject]??0),p.effort*Math.max(1,learning+effects.learning));return i>=0&&r>=i+1&&gain>0?spend(1,0,{gain}):bad;}
+ if(k==='open-lattice-batch')return prepareLatticeBatch(s,a,l,m,p,spend);
  if(k==='open-position'){const d=l.positions[p.subject];return d&&r>=d.minimum&&!m.open.includes(p.subject)&&d.requires.every(x=>m.open.includes(x))?spend(l.openCost,1):bad;}
  if(k==='attune-anchor'){if(r<2||r===2&&!ready(l,m,3)||m.anchors.length>=anchorCapacity(l,m)||m.anchors.includes(p.subject)||knownAnchor(s,a,p.subject,m)?.location!==t.location)return bad;
   return spend(4,2,{proof:r===2?'anchor':null});}
@@ -127,7 +129,7 @@ export function applyDimensional(s,q,p,success){
  if(apexKinds.includes(k))applyApex(s,a,m,p,success);
  if(success){
   if(k==='awaken'){m.open.push('nucleus-1');m.proofs.push('awaken');m.sru=spatialCapacity(s,a,l,m);}
-  else {if(infrastructureKinds.includes(k))applyGateAction(s,p);else if(dimensionalIdentityKinds.includes(k))applyDimensionalIdentity(s,a,m,p);else if(advancedKinds.includes(k))applyAdvanced(s,m,p);else if(intermediateKinds.includes(k))applyIntermediate(s,m,p);else if(k==='assess')m.assessed=true;else if(k==='study')m.study[p.p.subject]=(m.study[p.p.subject]??0)+p.gain;else if(k==='open-position')m.open.push(p.p.subject);else if(k==='attune-anchor')m.anchors.push(p.p.subject);else if(k==='release-anchor')m.anchors=m.anchors.filter(x=>x!==p.p.subject);else if(k==='recover')m.sru+=p.gain;else if(k==='stabilize'){m.strain-=p.relief;m.integrity+=p.repair;}if(k==='cross-rift'&&l.maxAttainment>=14){const h=m.riftHistory??=[];if(!h.includes(p.rift))h.push(p.rift);}if(p.authorityUsed){m.authorityUsed=p.authorityUsed;m.authority.used=true;}if(p.proof)m.proofs.push(p.proof);}
+  else {if(infrastructureKinds.includes(k))applyGateAction(s,p);else if(dimensionalIdentityKinds.includes(k))applyDimensionalIdentity(s,a,m,p);else if(advancedKinds.includes(k))applyAdvanced(s,m,p);else if(intermediateKinds.includes(k))applyIntermediate(s,m,p);else if(k==='assess')m.assessed=true;else if(k==='study')m.study[p.p.subject]=(m.study[p.p.subject]??0)+p.gain;else if(k==='open-position')m.open.push(p.p.subject);else if(k==='open-lattice-batch')m.open.push(...p.batch);else if(k==='attune-anchor')m.anchors.push(p.p.subject);else if(k==='release-anchor')m.anchors=m.anchors.filter(x=>x!==p.p.subject);else if(k==='recover')m.sru+=p.gain;else if(k==='stabilize'){m.strain-=p.relief;m.integrity+=p.repair;}if(k==='cross-rift'&&l.maxAttainment>=14){const h=m.riftHistory??=[];if(!h.includes(p.rift))h.push(p.rift);}if(p.authorityUsed){m.authorityUsed=p.authorityUsed;m.authority.used=true;}if(p.proof)m.proofs.push(p.proof);}
  }else if(p.wear)m.integrity=Math.max(0,m.integrity-p.wear);
  return {kind:k,success,attainment:rank(m),sruDelta:m.sru-before,strainDelta:m.strain-old,integrityDelta:m.integrity-integrity,...(success&&p.proof?{proof:p.proof}:{}),...(success&&p.travel?{destination:p.travel.to}:{}),...(success&&p.transfer?{transfer:{...p.transfer}}:{}),...(success&&p.rift?{rift:p.rift}:{}),...(p.consume?{substrateConsumed:p.consume}:{}),...(success&&p.freight?{freight:{...p.freight}}:{})};
 }
