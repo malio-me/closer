@@ -507,3 +507,16 @@ test('settlement expansion with unavailable supplies rejects atomically without 
  const s=start(),q={requestId:'expand-unsupplied',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-expand',inputs:{region:'elaris',type:'woodland',item:'highmere-grain',residents:2}};
  const r=resolve(s,q,'gm');assert.equal(r.result.status,'rejected');assert.equal(r.state,s);assert.equal(s.expandedSettlements,undefined);
 });
+
+test('a generated resident independently learns paid work and supplies their new settlement through the existing commerce planner',()=>{
+ let s=start(),market='market-valedorn',item='highmere-grain';
+ const q={requestId:'expand-commercial-settlement',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-expand',inputs:{region:'valedorn',type:'farming',item,residents:2}};
+ const initial=resolve(s,q,'gm');assert.equal(initial.result.status,'committed',JSON.stringify(initial.result));s=initial.state;
+ const place=initial.result.world.settlement,shop=place+'-exchange',a=initial.result.world.residents[0],money=s.economy.balances[market]+s.economy.balances[shop]+s.economy.balances[a],stock=s.goods.stocks[market][item]+s.goods.stocks[shop][item];
+ const actions=[];
+ for(let i=0;i<12&&!actions.includes(place+'-deliver');i++){
+  clock(s,Math.max(s.time,s.actors[a].agency.routine.nextAt));const q={...req(s,'npc-turn',a),actorId:a},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));actions.push(r.result.npcAction.targetId);s=r.state;validate(s);
+ }
+ for(const id of ['apprentice','work','return','supply','enter','deliver'])assert.ok(actions.includes(place+'-'+id),JSON.stringify(actions));
+ assert.equal(s.goods.stocks[shop][item],6);assert.equal(s.goods.stocks[market][item],stock-6);assert.equal(s.goods.stocks[a][item],undefined);assert.equal(s.economy.balances[market]+s.economy.balances[shop]+s.economy.balances[a],money);assert.equal(s.economy.balances[a],2);
+});
