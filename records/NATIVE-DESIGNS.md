@@ -198,3 +198,7 @@ Optional grand formation law: three to five connected proven institutional nodes
 ## RA-01 opposed formations
 
 Optional formation warfare uses explicit local institutional contests, actual native authority and mastery, a derived defender DC, prepaid single-use fortification, bounded suppression and disruption, and resource-paid counter-inscription. Shared action ownership resolves one contest; no fabricated defender agency or earned rank evidence. Temporary state expires within the formation activation. No campaign migration.
+
+## RA-01 Supreme architectural domains
+
+Optional Order 16 specialisation of actual institutional grand formations: Citadel ward absorption/opposed resistance, Loom engineering assistance, Resonance energy economy. Each depends on compatible anchor glyphs, demonstrated authority, mastered pattern and finite materials/charge/wear. Existing evolved Authority, Precision and Network gifts enhance only their corresponding domain. No rank evidence or independent resource/clock; no change to other constitutional abilities. No campaign migration.
