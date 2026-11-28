@@ -11,7 +11,7 @@ export const apexConfig=()=>({costs:[12,15,18,20,22,30,10],repairEssence:5,repai
 export const soulLimit=l=>l.apex?18:l.manifestation?12:8;
 const rank=m=>m.proofs.length;
 const realm=(s,k)=>s.world?.entities[k]?.kind==='realm';
-const linked=(s,a)=>Object.values(s.divinities??{}).some(d=>d.mortal===a);
+const linked=(s,a)=>!!s.reincarnations?.[a]||Object.values(s.divinities??{}).some(d=>d.mortal===a);
 const field=(s,a,m,p)=>m.manifestations?.domain?.location===s.actors[a].location&&m.manifestations.domain.until>s.time&&m.manifestations.domain.until-s.time>=p.seconds;
 export function apexAuthority(l,m){return rank(m)>=15?l.apex.authority:rank(m)>=12?l.manifestation.authority:0;}
 export function validateApexLaw(l){const d=l.apex;if(d===undefined)return;if(!l.manifestation||!only(d,['costs','repairEssence','repair','survivalCost','authority','resistance'])||!Array.isArray(d.costs)||d.costs.length!==7||!d.costs.every(x=>int(x,1))||!['repairEssence','repair','survivalCost','authority','resistance'].every(k=>int(d[k],1))||d.authority<=l.manifestation.authority||d.authority>100)throw Error('invalid soul apex law');}
