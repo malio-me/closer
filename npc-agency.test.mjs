@@ -57,3 +57,45 @@ test('unresponsive or remote NPC cannot be made to consent or speak',()=>{const 
 test('agency, social target and chronology validation reject inconsistent state',()=>{
  const s=setup();s.actors.b.controller='player';assert.throws(()=>validate(s),/NPC controller/);s.actors.b.controller='world';s.actors.b.agency.goals[0].targetId='missing';assert.throws(()=>validate(s),/NPC goal/);s.actors.b.agency.goals[0].targetId='stone';s.actors.b.agency.relationships.a.trust=101;assert.throws(()=>validate(s),/NPC relationship/);s.actors.b.agency.relationships.a.trust=50;s.targets.greet.social.npc='a';assert.throws(()=>validate(s),/social target/);s.targets.greet.social.npc='b';s.actors.b.agency.memory.push({revision:1,time:0,actorId:'a',targetId:'greet',intent:'interact',outcome:'welcomed'});assert.throws(()=>validate(s),/NPC memory/);
 });
+
+function livelihoodFixture(){
+ const s=setup(),a=s.actors.b,n=a.agency;
+ a.living.health.hp=100;a.attribute=100;a.mana=100;n.goals=[];
+ n.personality={ambition:30,diligence:60,caution:80,compassion:20,sociability:20};
+ s.world={gm:'gm',entities:{mill:{kind:'building',name:'Mill',summary:'Local mill',links:[],revision:s.revision},market:{kind:'building',name:'Market',summary:'Local market',links:[],revision:s.revision}},facts:{}};
+ s.economy={balances:{b:0,mill:30,market:30},professions:{weaving:{skills:[],qualifications:[],levels:[{cp:0,title:'Weaver'}]}}};
+ s.goods={items:{fiber:{name:'Fiber',kind:'material'},cloth:{name:'Cloth',kind:'material'},tool:{name:'Loom',kind:'tool'}},recipes:{cloth:{inputs:{fiber:2},outputs:{cloth:2},failure:{},tools:{tool:1}}},stocks:{b:{tool:1},mill:{fiber:4},market:{}}};
+ s.targets.wage={location:'yard',progress:0,profession:{kind:'work',profession:'weaving',employer:'mill',minimumCP:0,requiresSkills:[],requiresQualifications:[],cost:1,seconds:3,dc:1,cp:1,uses:3,wage:5,fee:0,reputation:1}};
+ s.targets.fiber={location:'yard',progress:0,goods:{kind:'gather',vendor:'mill',item:'fiber',quantity:2,price:0,cost:1,seconds:2,dc:0,uses:2}};
+ s.targets.weave={location:'yard',progress:0,goods:{kind:'craft',recipe:'cloth',cost:2,seconds:4,dc:1,uses:2}};
+ s.targets.sellCloth={location:'yard',progress:0,goods:{kind:'sell',vendor:'market',item:'cloth',quantity:1,price:4,cost:1,seconds:2,dc:0,uses:2}};
+ a.knowledge.push('mill-work','fiber-source','weaving-method','cloth-buyer');
+ n.livelihood={coinReserve:5,stock:{cloth:1},opportunities:{wage:'mill-work',fiber:'fiber-source',weave:'weaving-method',sellCloth:'cloth-buyer'}};
+ return s;
+}
+test('independent livelihood earns finite wages, acquires recipe inputs, manufactures stock and sells only surplus',()=>{
+ let s=livelihoodFixture();validate(s);
+ const step=expected=>{const request=q(s,'npc-turn','b','b'),r=resolve(s,request,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,expected);assert.equal(r.result.success,true);validate(r.state);assert.deepEqual(resolve(r.state,request,'world').result,r.result);s=r.state;};
+ step('wage');assert.equal(s.economy.balances.b,5);assert.equal(s.economy.balances.mill,25);assert.equal(s.actors.b.career.weaving.cp,1);
+ step('fiber');assert.equal(s.goods.stocks.b.fiber,2);assert.equal(s.goods.stocks.mill.fiber,2);
+ step('weave');assert.equal(s.goods.stocks.b.fiber,undefined);assert.equal(s.goods.stocks.b.cloth,2);assert.equal(s.goods.stocks.b.tool,1);
+ assert.equal(turn(s).result.status,'rejected');
+ // A real care fee is not needed to simulate a test's next opening budget.
+ // Compare a separate valid budget state with the wage opportunity exhausted.
+ s=structuredClone(s);s.economy.balances.b=1;s.economy.balances.market=34;s.targets.wage.profession.uses=0;
+ step('sellCloth');assert.equal(s.economy.balances.b,5);assert.equal(s.economy.balances.market,30);assert.equal(s.goods.stocks.b.cloth,1);assert.equal(s.goods.stocks.market.cloth,1);
+ assert.equal(turn(s).result.status,'rejected');assert.deepEqual(s.actors.b.agency.goals,[]);
+});
+test('livelihood never invents market knowledge, spends protected savings, or sells reserved stock',()=>{
+ let s=livelihoodFixture(),a=s.actors.b,n=a.agency;
+ s.targets.purchase={location:'yard',progress:0,goods:{kind:'buy',vendor:'market',item:'cloth',quantity:1,price:4,cost:1,seconds:2,dc:0,uses:1}};
+ n.livelihood.opportunities={purchase:'cloth-shop',wage:'mill-work',sellCloth:'cloth-buyer'};s.goods.stocks.market.cloth=1;
+ s.economy.balances.b=5;
+ assert.equal(turn(s).result.status,'rejected');
+ a.knowledge.push('cloth-shop');let r=turn(s);assert.equal(r.result.npcAction.targetId,'wage');s=r.state;assert.equal(s.economy.balances.b,10);
+ r=turn(s);assert.equal(r.result.npcAction.targetId,'purchase');s=r.state;validate(s);assert.equal(s.economy.balances.b,6);assert.equal(s.goods.stocks.b.cloth,1);
+ assert.equal(turn(s).result.status,'rejected');
+ const bad=structuredClone(s);bad.actors.b.agency.livelihood.stock.unknown=1;assert.throws(()=>validate(bad),/invalid livelihood policy/);
+ const shortage=structuredClone(s);shortage.economy.balances.b=0;shortage.targets.wage.profession.uses=0;
+ assert.equal(turn(shortage).result.status,'rejected');assert.equal(shortage.goods.stocks.b.cloth,1);
+});
