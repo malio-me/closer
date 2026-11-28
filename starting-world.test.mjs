@@ -218,3 +218,17 @@ test('sponsored native training requires the right signed contract and remains i
  assert.equal(prepareSponsoredTraining(s,a,t,300),null);assert.equal(s.organisations['valedorn-circle-patron'].members[a],undefined);
  assert.equal(turn(a,x.actions.withdraw).sponsorship.status,'withdrawn');assert.equal(prepareSponsoredTraining(s,a,t,300).reason,'sponsorship-access');
 });
+
+import {CIRCLE_CONTEST_FACT} from './starting-world-circle-contests.mjs';
+test('student circle race records the first actual completed project and pays a single institutional prize',()=>{
+ let s=start('lythria'),key='lythria-circle-race',winner='lythria-circle-free',loser='lythria-circle-patron',a=winner+'-leader',b=loser+'-leader',school='lythria-academy';
+ function turn(actor,intent,targetId){s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'race-test',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actor),actorId:actor},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);return r.result;}
+ assert.equal(view(s,a,'world').circleContests[0].status,'scheduled');
+ assert.equal(view(s,'a','player').circleContests,undefined);
+ for(let i=0;i<11;i++){const r=turn(a,'work',winner+'-project');assert.equal(r.circleContest,undefined);}
+ turn(b,'work',loser+'-project');const finish=turn(a,'work',winner+'-project');assert.equal(finish.circleContest.circle,winner);assert.equal(s.circleContests[key].finish.circle,winner);
+ const before=s.economy.balances[winner],budget=s.economy.balances[school],paid=turn(a,'attempt',winner+'-award');assert.equal(paid.circleContest.amount,25);assert.equal(s.economy.balances[winner],before+25);assert.equal(s.economy.balances[school],budget-25);assert.equal(view(s,a,'world').circleContests[0].status,'awarded');
+ for(let i=0;i<11;i++)assert.equal(turn(b,'work',loser+'-project').circleContest,undefined);
+ assert.equal(s.circleContests[key].finish.circle,winner);
+ const bad=structuredClone(s);bad.circleContests[key].finish.circle=loser;assert.throws(()=>validate(bad),/invalid circle contest/);
+});

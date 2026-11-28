@@ -975,3 +975,6 @@ Foundation V regression at 49b86e9: 1315/1328 passed; thirteen starting-world in
 
 ## World Foundation VII — student societies and sponsorship-linked cultivation
 Added ten student circles (five house-backed, five independent), ten named upper-year convenors, shared membership/collective project/treasury mechanics and private sponsor-restricted advanced Arcane training targets. Independent membership requires academy enrolment and known circle information; active circle membership prevents conflicting academy departure or role changes. No automatic family allegiance or faction joining. Added two integration tests; expected suite 1333. CI pending. Existing campaign saves untouched.
+
+## World Foundation VIII — collective student competitions
+Foundation VI (15a06c1) passed all 1331 tests, confirming arena and sponsorship integration. Added five seasonal circle project races with first-completion receipts, actual organisation progress, treasury-funded prizes, knowledge-gated campus boards and independent recruitment/participation goals. Added one integration test for both contenders' actual work, award, replay and invalid winner. Expected 1334 tests; circle foundation and expanded CI pending. No existing save migration.
