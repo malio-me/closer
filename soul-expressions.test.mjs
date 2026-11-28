@@ -12,7 +12,7 @@ function open(s,subject){ensure(s,1);action(s,'open-structure',1,{subject});}
 function study(s,kind){ensure(s,1);action(s,kind,1,{effort:100});}
 function advance(s,kind,i){const cost=s.soulLaws.sc.stageCosts[i];ensure(s,cost);action(s,kind,cost);}
 function third(grade='F',refined=true){const s=setup(grade,refined);advance(s,'awaken',0);open(s,'facet-1');open(s,'facet-2');study(s,'study-perception');advance(s,'perceive',1);open(s,'facet-3');open(s,'facet-4');advance(s,'fortify',2);return s;}
-function sixth(grade='F',refined=true){const s=third(grade,refined);for(let i=5;i<=6;i++)open(s,'facet-'+i);for(let i=1;i<=6;i++)open(s,'channel-'+i);study(s,'study-resonance');advance(s,'resonate',3);for(let i=1;i<=6;i++)open(s,'node-'+i);action(s,'gather-essence',0,{effort:100,stock:100});advance(s,'condense',4);if(h.traits[id].minimum>3)action(s,'awaken-trait',0,{subject:id});advance(s,'core',5);return s;}
+function sixth(grade='F',refined=true){const s=third(grade,refined);for(let i=5;i<=6;i++)open(s,'facet-'+i);for(let i=1;i<=6;i++)open(s,'channel-'+i);study(s,'study-resonance');advance(s,'resonate',3);for(let i=1;i<=6;i++)open(s,'node-'+i);action(s,'gather-essence',0,{effort:100,stock:100});advance(s,'condense',4);advance(s,'core',5);return s;}
 
 import {soulHeritage} from './soul-identity.mjs';
 import {deepenSoulLaw} from './soul-architecture.mjs';
@@ -33,7 +33,7 @@ function inherited(id,refined=true){
  for(let i=1;i<=6;i++)open(s,'channel-'+i);
  study(s,'study-resonance');advance(s,'resonate',3);
  for(let i=1;i<=6;i++)open(s,'node-'+i);
- action(s,'gather-essence',0,{effort:100,stock:100});advance(s,'condense',4);advance(s,'core',5);
+ action(s,'gather-essence',0,{effort:100,stock:100});advance(s,'condense',4);if(h.traits[id].minimum>3)action(s,'awaken-trait',0,{subject:id});advance(s,'core',5);
  for(let i=1;i<=3;i++)open(s,'anchor-'+i);
  advance(s,'palace',6);
  return s;
