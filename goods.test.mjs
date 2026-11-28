@@ -106,8 +106,9 @@ test('alloy composition reflects all actual inputs, including dilution of absent
  const bad=processFixture();bad.goods.items.binder.material.unit='litre';assert.throws(()=>validate(bad),/invalid material process/);
 });
 test('unsuccessful processing does not create recovered stock or reveal experimental knowledge',()=>{
- const s=processFixture(10);s.actors.a.attribute=10;s.actors.a.proficiency=0;s.targets.refineOre.goods.dc=100;
- const r=act(s,'craft','refineOre');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,false);validate(r.state);
+ const s=processFixture(10);s.actors.a.attribute=10;s.actors.a.proficiency=0;s.targets.refineOre.goods.dc=10;
+ let r;for(let seed=1;seed<=50&&!r;seed++){const trial=structuredClone(s);trial.rng=seed;const outcome=act(trial,'craft','refineOre');if(outcome.result.status==='committed'&&!outcome.result.success)r=outcome;}
+ assert.ok(r,'feasible uncertain refinement must permit failure');validate(r.state);
  assert.equal(r.state.goods.stocks.a.raw,undefined);assert.equal(r.state.goods.stocks.a.scrap,1);assert.ok(!r.state.actors.a.knowledge.includes('fact-refining-insight'));assert.equal(r.result.inventory.creation,undefined);assert.equal(r.state.actors.a.career.smith.mastery.metallurgy,10);
 });
 
@@ -123,4 +124,12 @@ test('a measured workshop capability accepts alternative tools and rejects inade
   const owned=step(structuredClone(s),'gather',action),x=act(owned,'craft','refineOre');assert.equal(x.result.success,true);validate(x.state);
   assert.deepEqual(x.result.inventory.workshop,{'heat-output':{item:key,value}});assert.equal(x.state.goods.stocks.a[key],1);
  }
+});
+
+test('individual manufacture and ordinary professional work share capability recognition',()=>{
+ let s=creationFixture(70);
+ s.economy.professions.smith.levels.push({cp:0,title:'Spatial metalworker',recognition:{mastery:{forging:73,metallurgy:73}}});
+ validate(s);assert.equal(view(s,'a','player').career[0].title,'Smith');
+ const r=act(s,'craft','createSword');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(view(r.state,'a','player').career[0].title,'Spatial metalworker');assert.equal(r.state.actors.a.career.smith.cp,0);
 });

@@ -6,13 +6,34 @@ const list=x=>Array.isArray(x)&&x.every(id)&&new Set(x).size===x.length;
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
 const kinds=['work','qualify','apprentice'];
 const empty=()=>({cp:0,skills:[],qualifications:[],reputation:0});
+const only=(o,keys)=>rec(o)&&Object.keys(o).every(k=>keys.includes(k));
+const masteryValue=(c,k)=>c.skills.includes(k)?c.mastery?.[k]??10:0;
+const masteryRequirements=(d,m)=>rec(m)&&Object.keys(m).length>0&&Object.entries(m).every(([k,v])=>d.skills.includes(k)&&uint(v)&&v>=10&&v<=100);
+const meetsMastery=(c,m)=>Object.entries(m??{}).every(([k,v])=>masteryValue(c,k)>=v);
+function validRecognition(d,r){
+ return only(r,['mastery','qualifications'])&&(r.mastery===undefined||masteryRequirements(d,r.mastery))&&(r.qualifications===undefined||list(r.qualifications)&&r.qualifications.length>0&&r.qualifications.every(k=>d.qualifications.includes(k)))&&(r.mastery!==undefined||r.qualifications!==undefined);
+}
+function validLevels(d){
+ return Array.isArray(d.levels)&&d.levels.length>0&&d.levels[0]?.cp===0&&d.levels.every((l,i)=>rec(l)&&uint(l.cp)&&typeof l.title==='string'&&l.title.trim()&&(i===0?l.recognition===undefined:l.cp>=d.levels[i-1].cp&&(l.cp>d.levels[i-1].cp||l.recognition!==undefined))&&(l.recognition===undefined||validRecognition(d,l.recognition)));
+}
+// One demonstrated-competence record for practical work, teaching and manufacture.
+// Authored challenge measures difficulty rather than time served; mastered tasks plateau.
+export function advanceMastery(c,skills,challenge){
+ const growth={};
+ for(const k of skills){
+  if(!c.skills.includes(k))throw Error('unknown professional skill');
+  const before=masteryValue(c,k),after=before+Math.max(0,Math.min(3,challenge-before));
+  if(after>before){(c.mastery??={})[k]=after;growth[k]={before,after};}
+ }
+ return growth;
+}
 export function validateProfessions(s){
  const e=s.economy;
  if(e!==undefined){
   if(!rec(e)||!rec(e.balances)||!rec(e.professions))throw Error('invalid economy');
   for(const [k,v] of Object.entries(e.balances))if(!id(k)||!uint(v))throw Error('invalid balance');
   for(const [k,d] of Object.entries(e.professions)){
-   if(!id(k)||!rec(d)||!list(d.skills)||!list(d.qualifications)||!Array.isArray(d.levels)||!d.levels.length||d.levels[0]?.cp!==0||d.levels.some((l,i)=>!rec(l)||!uint(l.cp)||typeof l.title!=='string'||!l.title.trim()||i>0&&l.cp<=d.levels[i-1].cp))throw Error('invalid profession definition');
+   if(!id(k)||!rec(d)||!list(d.skills)||!list(d.qualifications)||!validLevels(d))throw Error('invalid profession definition');
   }
  }
  for(const [actorId,a] of Object.entries(s.actors))if(own(a,'career')){
@@ -24,6 +45,8 @@ export function validateProfessions(s){
  for(const t of Object.values(s.targets))if(own(t,'profession')){
   const p=t.profession,d=e?.professions?.[p?.profession];
   if(!rec(p)||!id(p.profession)||!own(e?.professions,p.profession)||!kinds.includes(p.kind)||!uint(p.minimumCP)||!uint(p.cost)||!uint(p.seconds)||!p.seconds||!uint(p.dc)||!uint(p.cp)||!uint(p.uses)||!list(p.requiresSkills)||!list(p.requiresQualifications)||p.requiresSkills.some(x=>!d.skills.includes(x))||p.requiresQualifications.some(x=>!d.qualifications.includes(x))||p.skill!==undefined&&!d.skills.includes(p.skill)||p.kind==='qualify'&&(!d.qualifications.includes(p.qualification)||p.requiresQualifications.includes(p.qualification)||p.cp!==0||p.skill!==undefined)||p.kind!=='qualify'&&own(p,'qualification')||!uint(p.wage)||!uint(p.fee)||!id(p.employer)||!own(e.balances,p.employer)||own(s.actors,p.employer)||!Number.isSafeInteger(p.reputation)||Math.abs(p.reputation)>100||['travel','social','healthCare','nativePractice','nativeChallenge'].some(k=>own(t,k)))throw Error('invalid professional target');
+  if(p.minimumMastery!==undefined&&!masteryRequirements(d,p.minimumMastery))throw Error('invalid professional mastery requirement');
+  if(p.development!==undefined&&(!only(p.development,['skills','challenge'])||!list(p.development.skills)||!p.development.skills.length||p.development.skills.some(k=>!d.skills.includes(k))||!uint(p.development.challenge)||p.development.challenge<10||p.development.challenge>100||p.dc===0))throw Error('invalid professional development');
   if(p.minimumReputation!==undefined&&(!Number.isSafeInteger(p.minimumReputation)||Math.abs(p.minimumReputation)>100))throw Error('invalid reputation requirement');
   if(p.kind==='qualify'&&p.wage!==0)throw Error('invalid qualification wage');
  }
@@ -33,7 +56,7 @@ export function prepareProfession(s,a,t,q){
  if(!a.living||!own(s.economy.balances,q.actorId))return {reason:'career-unavailable'};
  const c=own(a.career,p.profession)?a.career[p.profession]:empty();
  if(!p.uses)return {reason:'job-unavailable'};
- if(c.cp<p.minimumCP||p.requiresSkills.some(x=>!c.skills.includes(x))||p.requiresQualifications.some(x=>!c.qualifications.includes(x)))return {reason:'professional-capability'};
+ if(c.cp<p.minimumCP||p.requiresSkills.some(x=>!c.skills.includes(x))||p.requiresQualifications.some(x=>!c.qualifications.includes(x))||!meetsMastery(c,p.minimumMastery)||p.development?.skills.some(k=>!c.skills.includes(k)&&k!==p.skill))return {reason:'professional-capability'};
  if(p.minimumReputation!==undefined&&c.reputation<p.minimumReputation)return {reason:'professional-reputation'};
  if(p.kind==='qualify'&&c.qualifications.includes(p.qualification))return {reason:'already-qualified'};
  const b=s.economy.balances,worker=b[q.actorId],employer=b[p.employer];
@@ -47,7 +70,8 @@ export function applyProfession(s,q,plan,success){
  s.targets[q.targetId].profession.uses--;
  const career=a.career??={},c=career[p.profession]??=empty();
  if(success){c.cp+=p.cp;if(p.skill&&!c.skills.includes(p.skill))c.skills.push(p.skill);if(p.qualification)c.qualifications.push(p.qualification);c.reputation=Math.max(-100,Math.min(100,c.reputation+p.reputation));}
- return {profession:p.profession,cpDelta:success?p.cp:0,coinDelta:wage-p.fee,...(success&&p.qualification?{qualification:p.qualification}:{}),...(success&&p.skill?{skill:p.skill}:{}),reputation:c.reputation};
+ const growth=success&&p.development?advanceMastery(c,p.development.skills,p.development.challenge):null;
+ return {...(growth?{mastery:growth}:{}),profession:p.profession,cpDelta:success?p.cp:0,coinDelta:wage-p.fee,...(success&&p.qualification?{qualification:p.qualification}:{}),...(success&&p.skill?{skill:p.skill}:{}),reputation:c.reputation};
 }
 // Other systems may require a named credential without owning professional advancement.
 export function validateCredential(s,r){
@@ -56,6 +80,6 @@ export function validateCredential(s,r){
 export function hasCredential(a,r){return own(a.career,r.profession)&&a.career[r.profession].qualifications.includes(r.qualification);}
 export function careerView(s,actorId){
  if(!own(s.economy?.balances,actorId))return {};
- const career=Object.entries(s.actors[actorId].career??{}).map(([profession,c])=>{const levels=s.economy.professions[profession].levels;const index=levels.findLastIndex(l=>l.cp<=c.cp);return {profession,cp:c.cp,level:index+1,title:levels[index].title,nextCP:levels[index+1]?.cp??null,skills:[...c.skills],qualifications:[...c.qualifications],reputation:c.reputation,...(c.mastery?{mastery:{...c.mastery}}:{})};});
+ const career=Object.entries(s.actors[actorId].career??{}).map(([profession,c])=>{const levels=s.economy.professions[profession].levels;let index=0;for(let i=1;i<levels.length;i++){const l=levels[i],r=l.recognition;if(l.cp>c.cp||!meetsMastery(c,r?.mastery)||r?.qualifications?.some(k=>!c.qualifications.includes(k)))break;index=i;}return {profession,cp:c.cp,level:index+1,title:levels[index].title,nextCP:levels[index+1]?.cp??null,...(levels[index+1]?.recognition?{nextRecognition:structuredClone(levels[index+1].recognition)}:{}),skills:[...c.skills],qualifications:[...c.qualifications],reputation:c.reputation,...(c.mastery?{mastery:{...c.mastery}}:{})};});
  return {coins:s.economy.balances[actorId],career};
 }

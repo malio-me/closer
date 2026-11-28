@@ -1,3 +1,4 @@
+import {advanceMastery} from './professions.mjs';
 // Sparse material properties and component-driven personal creations.
 // The goods ledger remains the sole owner of physical items.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -105,9 +106,7 @@ export function finishCreation(s,a,plan,total,dc,modifier){
  const key=`crafted-${s.revision}`;
  const creationRecord={design:plan.recipe,maker:a,revision:s.revision,quality,properties:derived,components:{...r.inputs},grade,...(processed?{quantity:processed.quantity}:{})};
  s.goods.items[key]={name:template.name,kind:template.kind,creationRecord,...(processed?{material:processed.material}:{})};
- const career=s.actors[a].career[d.profession],mastery=career.mastery??={},growth={};
- // Repetition below attained competence does not award further mastery.
- for(const k of d.skills){const before=mastery[k]??10,after=Math.min(100,before+(d.challenge>before?Math.min(3,d.challenge-before):0));if(after>before){mastery[k]=after;growth[k]={before,after};}}
+ const career=s.actors[a].career[d.profession],growth=advanceMastery(career,d.skills,d.challenge);
  const learned=d.insight&&!s.actors[a].knowledge.includes(d.insight)?[d.insight]:[];
  s.actors[a].knowledge.push(...learned);
  return {key,record:creationRecord,growth,quantity:processed?.quantity??1,learned};
