@@ -64,6 +64,7 @@ function policyGoals(s,a,owner,p){
  const routes=(p.commerce??[]).filter(r=>actor.knowledge.includes(p.opportunities[r.buy])&&actor.knowledge.includes(p.opportunities[r.sell]));
  for(const r of routes){
   const b=s.targets[r.buy],x=s.targets[r.sell],lot=b.goods.quantity;
+  if(!b.goods.uses||!x.goods.uses)continue;
   // Remote quotes are conservative published bounds, never hidden inventory.
   if(have(b.goods.item)-(required[b.goods.item]??0)<lot&&marketPrice(s,x.goods,'lower')-quote(b)>=r.margin)prices.push(quote(b));
  }
@@ -104,8 +105,8 @@ function policyGoals(s,a,owner,p){
  for(const r of routes){
   const b=s.targets[r.buy],x=s.targets[r.sell],item=b.goods.item,lot=b.goods.quantity,carried=have(item)-(required[item]??0);
   let targetId,intent,priority;
-  if(carried>=lot){targetId=r.sell;intent='sell';priority=65;}
-  else if(coins-quote(b)>=p.coinReserve&&marketPrice(s,x.goods,'lower')-quote(b)>=r.margin){targetId=r.buy;intent='buy';priority=45;}
+  if(carried>=lot&&x.goods.uses){targetId=r.sell;intent='sell';priority=65;}
+  else if(carried<lot&&b.goods.uses&&x.goods.uses&&coins-quote(b)>=p.coinReserve&&marketPrice(s,x.goods,'lower')-quote(b)>=r.margin){targetId=r.buy;intent='buy';priority=45;}
   else continue;
   if(n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent===intent))continue;
   out.push({id:targetId,source:'commerce',targetId,intent,motive:'duty',priority,repeat:true,done:false});
