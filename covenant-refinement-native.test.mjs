@@ -1,0 +1,50 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {candidateCovenantLaw,covenantGrades,nexusCounts,registerCovenant,validateCovenant,validateCovenantTarget,prepareCovenant,applyCovenant,covenantView} from './covenant.mjs';
+const a='a',b='spirit';
+function setup(profile='F',refined=true){
+ const actor=(knowledge)=>({location:'grove',mana:100000,knowledge,living:{health:{hp:100,maxHp:100,injuries:[]}}});
+ const s={time:0,rng:1234,actors:{a:actor(['fact-pact','fact-pact2']),spirit:actor(['fact-spirit','fact-song','fact-private','fact-pact','fact-pact2'])},targets:{},world:{entities:{spirit:{kind:'spirit',links:[{kind:'actor',id:b}]},pact:{kind:'covenant'},pact2:{kind:'covenant'}},facts:{'fact-spirit':{entityId:'spirit',kind:'fact'},'fact-song':{entityId:'spirit',kind:'fact'},'fact-private':{entityId:'spirit',kind:'fact'},'fact-pact':{entityId:'pact',kind:'fact'},'fact-pact2':{entityId:'pact2',kind:'fact'}}}};
+ s.actors.spirit.agency={shareable:['fact-song','fact-spirit']};
+ const pact={law:'cv',initiator:a,spirit:b,fact:'fact-pact',duration:240,terms:{initiator:3,spirit:4}};
+ registerCovenant(s,{covenantLaws:{cv:refined?withCovenantRefinement(withCovenantIdentity(withApexCovenant(withAdvancedCovenant(withIntermediateCovenant(candidateCovenantLaw()))))):candidateCovenantLaw()},covenantEnroll:{a:{law:'cv',talent:{group:'cv',disciplines:['covenant'],profile},...(refined?{focus:'architecture'}:{})},spirit:{law:'cv',talent:{group:'spiritual',disciplines:['covenant'],profile:'F'},...(refined?{focus:'communication'}:{})}},spirits:{spirit:{fact:'fact-spirit',axis:1,nature:'wind'}},covenantPacts:{pact,pact2:{...pact,fact:'fact-pact2'}}});validateCovenant(s);return s;
+}
+const t=(kind,extra={})=>({location:'grove',progress:0,covenant:{law:'cv',kind,seconds:8,dc:1,...extra}});
+const p=(kind,subject='pact')=>t(kind,{subject});
+const use={location:'grove',progress:0,context:{actorId:a,seconds:4,cost:2,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},covenantUse:{law:'cv',pact:'pact'}};
+const m=(s,x=a)=>s.covenant[x],v=(s,x=a)=>covenantView(s,x).covenant,plan=(s,x,who=a)=>prepareCovenant(s,{actorId:who},x);
+function act(s,x,who=a,success=true){validateCovenantTarget(s,x);const q={actorId:who},p=plan(s,x,who);assert.equal(p.reason,undefined,JSON.stringify({target:x,who,p}));assert.ok(s.actors[who].mana>=p.action.cost);s.actors[who].mana-=p.action.cost;s.time+=p.action.seconds;const r=applyCovenant(s,q,p,success);validateCovenant(s);return r;}
+function refill(s,who=a){while(m(s,who).strain)act(s,t('regulate',{amount:Math.min(4,Math.ceil(m(s,who).strain/3))}),who);while(m(s,who).cru<v(s,who).resonance.capacity)act(s,t('resonate',{amount:4}),who);while(m(s,who).strain)act(s,t('regulate',{amount:Math.min(4,Math.ceil(m(s,who).strain/3))}),who);}
+function open(s,k){refill(s);act(s,t('open-position',{subject:k}));}
+function learn(s,k){refill(s);act(s,t('study',{subject:k,effort:6}));}
+function perception(s){act(s,p('perceive-spirit',b));act(s,p('perceive-spirit',b),b);return s;}
+function communionReady(s){perception(s);for(let j=1;j<=8;j++)open(s,'facet-'+j);learn(s,'communication');refill(s);return s;}
+function commune(s){act(s,t('offer-communion',{subject:a,fact:'fact-song'}),b);act(s,p('receive-communion',b));return s;}
+function attuneReady(s){commune(communionReady(s));for(let j=1;j<=8;j++)open(s,'axis-'+j);for(const j of [1,2,3,4,5,6,7,8,13])open(s,'channel-'+j);learn(s,'resonance');refill(s);return s;}
+function bindingReady(s){attuneReady(s);act(s,p('attune-spirit',b));for(const j of [1,2,3,4,5,6,7,8,13])open(s,'node-'+j);open(s,'chamber-1');learn(s,'reciprocity');refill(s);refill(s,b);return s;}
+function accepted(s){act(s,p('offer-pact'));act(s,p('accept-pact'),b);return s;}
+function seal(s){accepted(s);act(s,p('seal-pact'));return s;}
+function harmonyReady(s){seal(bindingReady(s));act(s,p('withdraw-pact'));for(let j=1;j<=8;j++)open(s,'link-'+j);learn(s,'harmony');refill(s);refill(s,b);return s;}
+// Prepare harmony anatomy while first pact is withdrawn; second independent pact proves shared practice.
+function completed(s){harmonyReady(s);act(s,p('offer-pact','pact2'));act(s,p('accept-pact','pact2'),b);act(s,p('seal-pact','pact2'));act(s,p('contribute-resonance','pact2'),b);act(s,p('contribute-resonance','pact2'));return s;}
+const use2={...use,covenantUse:{law:'cv',pact:'pact2'}};
+
+import {withCovenantRefinement} from './covenant-refinement.mjs';
+import {withCovenantIdentity} from './covenant-identity.mjs';
+import {withIntermediateCovenant} from './covenant-middle.mjs';
+import {withAdvancedCovenant} from './covenant-advanced.mjs';
+import {withApexCovenant} from './covenant-apex.mjs';
+test('native I–V trajectory preserves separate independent consent and actual reciprocity',()=>{
+ const old=completed(setup('F',false)),low=completed(setup()),high=completed(setup('SS'));
+ for(const s of [old,low,high]){act(s,use2);assert.equal(v(s).grade.number,5);assert.equal(s.covenantPacts.pact2.state.channeled,true);assert.deepEqual(s.covenantPacts.pact2.state.paid,{initiator:3,spirit:4});assert.equal(v(s).nexus.total,538);assert.equal(v(s,b).grade.number,1);}
+ assert.deepEqual(m(high).proofs,m(old).proofs);assert.deepEqual(m(high).open,m(old).open);assert.equal(v(old).resonance.capacity,40);assert.equal(v(low).resonance.capacity,80);assert.equal(v(high).resonance.capacity,240);assert.ok(m(high).cru<v(high).resonance.capacity);validateCovenant(JSON.parse(JSON.stringify(high)));
+});
+test('high talent batch spends real CRU and strain on failure and opens only on success',()=>{
+ const s=harmonyReady(setup('SS'));refill(s);const x=t('open-nexus-batch',{positions:['node-9','node-10'],seconds:4});
+ // Prerequisites must be opened separately, including the necessary channels.
+ assert.equal(plan(s,x).reason,'covenant-capability');open(s,'channel-9');open(s,'channel-10');refill(s);
+ const before=m(s).cru;act(s,x,a,false);assert.equal(m(s).cru,before-4);assert.equal(m(s).open.includes('node-9'),false);refill(s);act(s,x);assert.ok(x.covenant.positions.every(k=>m(s).open.includes(k)));assert.equal(v(s).grade.number,4);assert.equal(plan(s,x).reason,'covenant-capability');
+});
+test('large reserves cannot bypass spirit consent or alter the native promised amount',()=>{
+ const s=bindingReady(setup('SS'));assert.equal(plan(s,p('seal-pact')).reason,'covenant-capability');act(s,p('offer-pact'));assert.equal(plan(s,p('accept-pact')).reason,'covenant-capability');assert.equal(plan(s,p('seal-pact')).reason,'covenant-capability');act(s,p('accept-pact'),b);act(s,p('seal-pact'));act(s,t('open-position',{subject:'facet-1'}),b);act(s,t('open-position',{subject:'facet-2'}),b);const before=m(s).cru;const spiritBefore=m(s,b).cru;const z=act(s,p('contribute-resonance'),a,false);assert.equal(z.cruDelta,-4);assert.equal(m(s,b).cru,spiritBefore);assert.equal(s.covenantPacts.pact.state.paid.initiator,0);assert.equal(m(s).cru,before-4);act(s,p('contribute-resonance'));assert.equal(m(s,b).cru,spiritBefore+3);assert.equal(s.covenantPacts.pact.state.paid.initiator,3);
+});

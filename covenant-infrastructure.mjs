@@ -1,3 +1,4 @@
+import {resonanceCapacity} from './covenant-refinement.mjs';
 // Covenant continuity and voluntary institutional service. One actor, one death, one treasury.
 import {hasCredential} from './professions.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
@@ -48,7 +49,7 @@ export function prepareInfrastructure(s,q,t,l,m,plan,spend,certain){const a=q.ac
  if(!local(s,buyer,spirit)||!authorized||!known(s,buyer,z.fact)||!known(s,spirit,z.fact)||!known(s,buyer,d.fact)||!known(s,spirit,d.fact)||balances[d.organisation]<z.fee||balances[spirit]>MAX-z.fee)return bad;
  if(k==='offer-spirit-service')return a===buyer&&rank(s,a)>=11&&!st&&end<=MAX-180?certain({service:p.subject,offerService:{status:'offered',until:end+180}}):bad;
  if(k==='accept-spirit-service')return a===spirit&&st?.status==='offered'&&st.until>=end?certain({service:p.subject,serviceStatus:'accepted'}):bad;
- if(k==='perform-spirit-service'){const other=mFor(s,buyer),l2=law(s,buyer),cap=l2.reserve+rank(s,buyer)*l2.reserveGain;if(a!==spirit||st?.status!=='accepted'||st.until<end||cap-other.cru<z.amount)return bad;
+ if(k==='perform-spirit-service'){const other=mFor(s,buyer),l2=law(s,buyer),cap=resonanceCapacity(s,buyer,l2,other);if(a!==spirit||st?.status!=='accepted'||st.until<end||cap-other.cru<z.amount)return bad;
  return spend(z.amount+2,2,{service:p.subject,serviceTransfer:{recipient:buyer,spirit,organisation:d.organisation,amount:z.amount,fee:z.fee},action:{...plan.action,cost:2}});}
  return bad;}
 export function consumeInfrastructure(s,a,p){if(p.kind==='echo-message')s.covenantContinuity[a].survival.remaining--;}

@@ -1,0 +1,18 @@
+// Covenant endurance is personal resonance, never ownership of another spirit.
+const own=(o,k)=>!!o&&Object.hasOwn(o,k);
+const profiles={F:[100,0,1],E:[110,3,1],D:[125,5,1],C:[145,8,1],B:[170,12,2],A:[200,16,3],S:[250,20,5],SS:[300,25,8]};
+const apt=(s,a,k)=>s.actors[a]?.living?.development?.potential?.find(g=>g.disciplines.includes('covenant-'+k))?.profile??s.actors[a]?.living?.development?.potential?.find(g=>g.disciplines.includes('covenant'))?.profile;
+const profile=(s,a,k)=>profiles[apt(s,a,k)]??profiles.F;
+const rank=m=>m.proofs.length;
+export const resonanceBand=r=>r<4?1:r<7?2:r<10?3:r<13?5:r<15?8:12;
+export function withCovenantRefinement(l){if(l.maxGrade!==15||!l.identity||own(l,'refinementLaw'))throw Error('Covenant refinement requires a fresh complete identity law');return {...structuredClone(l),refinementLaw:{version:1}};}
+export function validateCovenantRefinement(l){if(own(l,'refinementLaw')&&(l.maxGrade!==15||!l.identity||!l.refinementLaw||typeof l.refinementLaw!=='object'||Array.isArray(l.refinementLaw)||Object.keys(l.refinementLaw).length!==1||l.refinementLaw.version!==1))throw Error('invalid Covenant refinement law');}
+export function resonanceCapacity(s,a,l,m){const r=rank(m);if(!r)return 0;const n=l.reserve+r*l.reserveGain;return l.refinementLaw?Math.floor(n*resonanceBand(r)*profile(s,a,'conduit')[0]/100):n;}
+export function resonanceRecovery(s,a,l,m,base,field){if(!l.refinementLaw||field==='silent')return base;const n=Math.floor(base*resonanceBand(rank(m))*profile(s,a,'environment')[0]/100);return rank(m)>=7?Math.min(n,Math.max(1,Math.floor(resonanceCapacity(s,a,l,m)/6))):n;}
+export function resonanceRelief(s,a,l,m,base){return l.refinementLaw?Math.floor(base*Math.max(1,Math.ceil(resonanceBand(rank(m))/2))*profile(s,a,'resilience')[0]/100):base;}
+// Only previously demonstrated personal manifestations. No discounts for transferred CRU,
+// consent/authorization, first evidence, network uses, or authority effects.
+export function manifestationCost(s,a,l,m,extra,cost){if(!l.refinementLaw||extra.proof||!['cooperative','projection','embodiment'].includes(extra.manifestation))return cost;const n={cooperative:7,projection:8,embodiment:9}[extra.manifestation];if(rank(m)<n)return cost;return Math.max(1,Math.ceil(cost*(100-profile(s,a,extra.manifestation==='cooperative'?'coordination':'manifestation')[1])/100));}
+export function validateNexusBatch(l,t){const x=t.positions;return !!l.refinementLaw&&Object.keys(t).every(k=>['law','kind','seconds','dc','positions'].includes(k))&&Array.isArray(x)&&x.length>=2&&x.length<=8&&new Set(x).size===x.length&&t.seconds>=2*x.length&&x.every(k=>own(l.positions,k)&&!['core','sovereignty'].includes(l.positions[k].group)&&l.positions[k].group===l.positions[x[0]].group);}
+export function prepareNexusBatch(s,a,l,m,t,spend){const bad={reason:'covenant-capability'};if(!validateNexusBatch(l,t)||rank(m)<4||t.positions.length>profile(s,a,'architecture')[2]||!t.positions.every(k=>!m.open.includes(k)&&l.positions[k].minimum<=rank(m)&&l.positions[k].requires.every(x=>m.open.includes(x))))return bad;return spend(2*t.positions.length,t.positions.length,{batch:[...t.positions]});}
+export function covenantRefinementView(s,a,l,m){return l.refinementLaw?{enduranceRefinement:{band:resonanceBand(rank(m)),...(m.assessed?{conduitPotentialPercent:profile(s,a,'conduit')[0],recoveryPotentialPercent:profile(s,a,'environment')[0],alignmentLimit:profile(s,a,'architecture')[2],cooperativeDiscountPercent:profile(s,a,'coordination')[1],manifestationDiscountPercent:profile(s,a,'manifestation')[1]}:{})}}:{};}
