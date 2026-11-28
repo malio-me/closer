@@ -39,8 +39,8 @@ export function buildRegionalPower(spec,h){
  work(b,id+'-administration',location,id,profession,skill,['leader']);
  const base={location,progress:0},membership={id,roles:['member','leader'],standing:1},action={profession,minimumCP:0,cost:1,seconds:1800,dc:1,cp:1,uses:120,requiresSkills:[],requiresQualifications:[],wage:0,fee:0,employer:id,reputation:0};
  b.targets[id+'-training']={...base,profession:{...action,kind:'apprentice',skill,development:{skills:[skill],challenge:40}},affiliation:membership};
- b.targets[id+'-exam']={...base,profession:{...action,kind:'qualify',cp:0,requiresSkills:[skill],minimumMastery:{[skill]:6},qualification,reputation:2},affiliation:membership};
- b.targets[id+'-assignment']={...base,profession:{...action,kind:'work',seconds:3600,dc:8,uses:30,requiresSkills:[skill],requiresQualifications:[qualification],minimumMastery:{[skill]:6},wage:3,reputation:1,development:{skills:[skill],challenge:55}},affiliation:{...membership,objective:'charter',progress:1,standing:2}};
+ b.targets[id+'-exam']={...base,profession:{...action,kind:'qualify',cp:0,requiresSkills:[skill],minimumMastery:{[skill]:20},qualification,reputation:2},affiliation:membership};
+ b.targets[id+'-assignment']={...base,profession:{...action,kind:'work',seconds:3600,dc:8,uses:30,requiresSkills:[skill],requiresQualifications:[qualification],minimumMastery:{[skill]:20},wage:3,reputation:1,development:{skills:[skill],challenge:55}},affiliation:{...membership,objective:'charter',progress:1,standing:2}};
  b.targets['join-'+id]={...base,organisation:{id,kind:'join',seconds:300,cost:0,uses:100}};
  b.targets['leave-'+id]={...base,organisation:{id,kind:'leave',seconds:300,cost:0,uses:100}};
  b.targets['read-'+id]={...base,social:{npc:chief,kind:'request-knowledge',topic:info,seconds:300}};
