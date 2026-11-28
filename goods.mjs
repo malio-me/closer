@@ -1,4 +1,4 @@
-import {validateMaterial,validateCreation,validateCreatedItem,prepareCreation,finishCreation} from './material-creation.mjs';
+import {validateMaterial,validateCreation,validateCreatedItem,prepareCreation,finishCreation,resolveCreationMaterials,chooseNpcCreationMaterials} from './material-creation.mjs';
 import {ecologyDepleted} from './world-scope.mjs';
 import {validateCredential,hasCredential} from './professions.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -61,13 +61,13 @@ function fits(m,delta){return Object.entries(delta).every(([k,v])=>Number.isSafe
 function change(m,delta){for(const [k,v] of Object.entries(delta)){const n=count(m,k)+v;if(n)m[k]=n;else delete m[k];}}
 function net(inputs,outputs){const d={};for(const [k,v] of Object.entries(inputs))d[k]=-v;for(const [k,v] of Object.entries(outputs))d[k]=count(d,k)+v;return d;}
 // Shared recipe evaluation: each unit consumes inputs, reusable tools remain in stock.
-export function prepareRecipeBatch(s,a,recipe,units=1,stockOwner=a,individualCreation=false){
+export function prepareRecipeBatch(s,a,recipe,units=1,stockOwner=a,individualCreation=false,selectedInputs){
  const g=s.goods,r=g?.recipes[recipe],actor=s.actors[a],m=g?.stocks[stockOwner];
  if(!actor?.living||!own(g?.stocks,stockOwner))return {reason:'inventory-unavailable'};
  if(!r||!positive(units)||units>4||r.creation&&(!individualCreation||units!==1))return {reason:'unsupported'};
  if(r.credential&&!hasCredential(actor,r.credential))return {reason:'professional-capability'};
  const scale=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v*units]));
- const inputs=scale(r.inputs),outputs=scale(r.outputs),failure=scale(r.failure);
+ const inputs=scale(selectedInputs??r.inputs),outputs=scale(r.outputs),failure=scale(r.failure);
  if([inputs,outputs,failure].some(o=>Object.values(o).some(v=>!positive(v))))return {reason:'overflow'};
  for(const k of new Set([...Object.keys(inputs),...Object.keys(r.tools)]))if(count(m,k)-count(inputs,k)<count(r.tools,k))return {reason:'materials-or-tools'};
  const yes=net(inputs,r.creation?{}:outputs),no=net(inputs,failure);
@@ -84,8 +84,13 @@ export function prepareGoods(s,a,t,q){
  if(p.kind==='gather'&&g.items[p.item]?.kind==='food'&&ecologyDepleted(s,t.location))return {reason:'biosphere-depleted'};
  const m=g.stocks[owner],action={cost:p.cost,seconds:p.seconds,dc:p.dc};
  if(p.kind==='craft'){
-  const batch=prepareRecipeBatch(s,q.actorId,p.recipe,1,owner,true);if(batch.reason)return batch;
-  const creation=prepareCreation(s,q.actorId,p.recipe,owner);if(creation?.reason)return creation;
+  const recipe=g.recipes[p.recipe];
+  const selection=q.inputs?.materials??(a.agency?chooseNpcCreationMaterials(s,recipe,owner):{});
+  if(selection===null)return {reason:'materials-or-tools'};
+  const selected=resolveCreationMaterials(s,recipe,selection);
+  if(!selected)return {reason:'material-selection'};
+  const batch=prepareRecipeBatch(s,q.actorId,p.recipe,1,owner,true,selected.recipe.inputs);if(batch.reason)return batch;
+  const creation=prepareCreation(s,q.actorId,p.recipe,owner,selected);if(creation?.reason)return creation;
   const wage=institution?.wage??0,b=s.economy?.balances;if(wage&&(!own(b,q.actorId)||b[owner]<wage||b[q.actorId]>Number.MAX_SAFE_INTEGER-wage))return {reason:'funds'};
   return {action,...batch,...(creation?{creation}:{}),...(institution?{owner,wage}:{})};
  }
