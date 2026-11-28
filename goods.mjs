@@ -1,3 +1,4 @@
+import {ecologyDepleted} from './world-scope.mjs';
 import {validateCredential,hasCredential} from './professions.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
 const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -58,6 +59,7 @@ export function prepareGoods(s,a,t,q){
  const p=t.goods,g=s.goods;if(!p||p.kind!==q.intent)return {reason:'unsupported'};
  if(!a.living||!own(g.stocks,q.actorId))return {reason:'inventory-unavailable'};
  if(!p.uses)return {reason:'goods-unavailable'};
+ if(p.kind==='gather'&&g.items[p.item]?.kind==='food'&&ecologyDepleted(s,t.location))return {reason:'biosphere-depleted'};
  const m=g.stocks[q.actorId],action={cost:p.cost,seconds:p.seconds,dc:p.dc};
  if(p.kind==='craft'){
   const batch=prepareRecipeBatch(s,q.actorId,p.recipe);return batch.reason?batch:{action,...batch};
