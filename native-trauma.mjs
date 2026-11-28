@@ -27,7 +27,7 @@ export function applyArchitectureTrauma(s,a,t,plan,success,health){
  const e=success?plan?.onSuccess:plan?.onFailure;
  if(!t.combatImpact||!health?.injuryId||!(health.hpDelta<0)||!e?.injury)return null;
  const system=Object.keys(sites).find(k=>channels[k]===e.damageKind&&sites[k].includes(e.injury.site));
- const pair=system&&native(s,a,system);if(!pair)return null;
+ const pair=system&&native(s,a,system);if(!pair||!s.actors[a].living.health.injuries.some(i=>i.id===health.injuryId&&i.site===e.injury.site))return null;
  const {m,l}=pair,loss=Math.max(1,Math.floor(-health.hpDelta/4)),report={system,injuryId:health.injuryId};
  if(system==='arcane'){
   const n=Math.min(m.stability,loss);m.stability-=n;report.stabilityDelta=-n;
