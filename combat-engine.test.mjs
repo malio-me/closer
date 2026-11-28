@@ -358,3 +358,39 @@ test('domain clashes compare strongest eligible field without universal ranks, e
  assert.equal(tacticalOutcome({combat:{kind:'strike',hit:false,domainContest:{outcome:'suppressed'}}}),'combat-suppressed');
  assert.equal(tacticalOutcome({combat:{kind:'strike',hit:false,domainContest:{outcome:'suppressed'},authorityContest:{outcome:'penetrated'},authorityPressure:'dominant'}}),'combat-miss');
 });
+
+import {tacticalBreach,breachResistance,supportedPressure} from './combat-survival.mjs';
+test('tactical penetration requires a funded refined strike and a real opening, remains bounded by residual output',()=>{
+ const t={combat:{kind:'strike',scaling:'native',investment:4}};
+ assert.equal(tacticalBreach(t,false,{opening:'ally'},0),null);
+ assert.equal(tacticalBreach(t,true,{},0),null);
+ assert.equal(tacticalBreach({combat:{...t.combat,kind:'area'}},true,{opening:'ally'},3),null);
+ assert.equal(tacticalBreach({combat:{...t.combat,investment:1}},true,{opening:'ally'},3),null);
+ const breach=tacticalBreach(t,true,{opening:'ally'},0);
+ assert.deepEqual(breach,{opportunity:'coordinated-opening',percent:35});
+ assert.equal(breachResistance(100,40,breach),10);
+ assert.equal(breachResistance(20,100,breach),7);
+ assert.equal(breachResistance(1000,3,breach),0);
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a;
+ Object.assign(m,{circle:12,stability:100,architecture:{},open:[]});s.arcaneLaws.l.stability=100;
+ const p={onSuccess:{damage:25,damageKind:'magical'}};
+ assert.equal(intrinsicDurability(s,'a').magical,30);
+ const plain=applyIntrinsicDurability(s,'a',{combatImpact:true},p,true);
+ assert.equal(plain.plan.onSuccess.damage,0);
+ const pierced=applyIntrinsicDurability(s,'a',{combatImpact:true,tacticalBreach:breach},p,true);
+ assert.equal(pierced.plan.onSuccess.damage,1);assert.equal(pierced.report.absorbed,24);assert.deepEqual(pierced.report.breach,{opportunity:'coordinated-opening',bypassed:6});
+ assert.equal(applyIntrinsicDurability(s,'a',{tacticalBreach:breach},p,true).plan,p);
+ assert.deepEqual(supportedPressure(6,{opening:'ally'}),{adjustment:4,support:'opening'});
+ assert.deepEqual(supportedPressure(-1,{cover:'ally'}),{adjustment:0,support:'cover'});
+ assert.deepEqual(supportedPressure(6,{cover:'ally'}),{adjustment:6});
+ assert.deepEqual(supportedPressure(0,{opening:'ally'}),{adjustment:0});
+});
+test('critically injured autonomous combatant retreats along an explicitly known route without an authored retreat goal',()=>{
+ let s=setup();s.actors.b.attribute=30;s.actors.b.agency={combatTactics:true,personality:{ambition:10,diligence:20,caution:90,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ s.targets.escape={location:'yard',progress:0,travel:{to:'shelter',cost:1,seconds:2,knowledge:'escape-route'}};
+ s.targets.unknown={location:'yard',progress:0,travel:{to:'unknown',cost:1,seconds:1,knowledge:'hidden-route'}};
+ s.actors.b.knowledge.push('escape-route');strike(s,'first',{damage:65});s=commit(act(s,'first'));
+ assert.equal(s.actors.b.living.health.hp,35);
+ const r=act(s,'b','b','npc-turn');s=commit(r);
+ assert.equal(r.result.npcAction.targetId,'escape');assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'yard');assert.equal(s.actors.b.mana,99);assert.deepEqual(s.actors.b.agency.goals,[]);
+});
