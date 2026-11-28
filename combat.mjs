@@ -10,6 +10,7 @@ import {deliveryPrecision,nativeEvasion,refinedNative} from './native-combat-del
 import {authorityContest} from './combat-authority.mjs';
 import {tacticalBreach,supportedPressure} from './combat-survival.mjs';
 import {domainContest,combinedAuthorityPressure} from './combat-domains.mjs';
+import {weaponDelivery,armorDelivery,spendEquipmentWear} from './crafted-equipment.mjs';
 import {validInvestment} from './combat-investment.mjs';
 import {trackingDefinition,prepareTracking} from './combat-pursuit.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x));
@@ -46,7 +47,7 @@ export function validateCombat(s){
    if(!only(c,['kind','opponents','damage','damageKind','fatal','injury','requires','scaling','tempo','repeatable','investment'])||!Array.isArray(c.opponents)||c.opponents.length<2||c.opponents.length>12||new Set(c.opponents).size!==c.opponents.length||c.opponents.some(b=>typeof b!=='string'||b===a||!own(s.actors,b)||!s.actors[b].living||c.fatal===true&&!own(s.lifecycles,b))||!int(c.damage,c.opponents.length)||!['kinetic','magical','spiritual'].includes(c.damageKind)||c.scaling!=='native'||!offensiveSystem(t)||!['committed','heavy'].includes(c.tempo)||t.context.seconds<tempoProfile(c.tempo).seconds)throw Error('invalid combat area');
    validatePhysical({physical:{requires:c.requires,onSuccess:effect(c)}});continue;
   }
-  if(c.kind!=='strike'||!only(c,['kind','opponent','damage','damageKind','fatal','injury','requires','scaling','tempo','repeatable','investment'])||c.opponent===a||!own(s.actors,c.opponent)||!s.actors[c.opponent].living||!int(c.damage,1)||!['kinetic','magical','spiritual'].includes(c.damageKind)||c.fatal===true&&!own(s.lifecycles,c.opponent))throw Error('invalid combat strike');
+  if(c.kind!=='strike'||!only(c,['kind','opponent','damage','damageKind','fatal','injury','requires','scaling','tempo','repeatable','investment','weapon','weaponPower'])||own(c,'weapon')&&c.weapon!==true||own(c,'weaponPower')&&(c.weaponPower!==true||c.weapon!==true)||c.opponent===a||!own(s.actors,c.opponent)||!s.actors[c.opponent].living||!int(c.damage,1)||!['kinetic','magical','spiritual'].includes(c.damageKind)||c.fatal===true&&!own(s.lifecycles,c.opponent))throw Error('invalid combat strike');
   if(own(c,'scaling')&&(!['native','patronage'].includes(c.scaling)||!offensiveSystem(t)||c.scaling==='patronage'&&native.some(k=>own(t,k)))||['covenantUse','mysticismUse','godhoodUse'].some(k=>own(t,k))&&c.scaling!=='native')throw Error('invalid native combat scaling');
   if(own(c,'tempo')&&(!tempoProfile(c.tempo)||t.context.seconds<tempoProfile(c.tempo).seconds))throw Error('invalid combat tempo');
   validatePhysical({physical:{requires:c.requires,onSuccess:effect(c)}});
@@ -95,8 +96,9 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  }
  const b=c.opponent;if(!live(s,b)||s.actors[b].location!==t.location)return {reason:'combat-opponent-unavailable'};
  const offense=c.scaling?nativeOffense(s,a,t,plans):null;if(offense?.reason)return offense;
- const p=prepareImpact(s,q,t,seconds,offense?.potentialDamage??c.damage,offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans));if(p.reason)return p;
- return {...p,...(tempo?{tempo}:{}),...(offense?{offense,precision:deliveryPrecision(s,a,t,offense.system,plans)}:{})};
+ const weapon=weaponDelivery(s,a,t,offense,seconds);if(weapon?.reason)return weapon;
+ const p=prepareImpact(s,q,t,seconds,weapon?.damage??offense?.potentialDamage??c.damage,offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans));if(p.reason)return p;
+ return {...p,...(tempo?{tempo}:{}),...(offense?{offense}:{}),...(weapon?{weapon}:{}),...(offense||weapon?{precision:(offense?deliveryPrecision(s,a,t,offense.system,plans):0)+(weapon?.precision??0)}:{})};
 }
 function prepareImpact(s,q,t,seconds,damage,offense,refined){
  const c=t.combat,b=c.opponent,x=s.actors[b];
@@ -112,6 +114,6 @@ function prepareImpact(s,q,t,seconds,damage,offense,refined){
 }
 export function applyCombatGuard(s,q,p,success){if(!success)return {kind:'guard',established:false};const a=s.actors[q.actorId];a.combatGuard={targetId:q.targetId,mode:p.mode,until:s.time+WINDOW,revision:s.revision,...(p.counter?{counter:{...p.counter},receipt:q.requestId}:recurringCombat(s.targets[q.targetId])?{receipt:q.requestId}:{})};return {kind:'guard',established:true,mode:p.mode,until:a.combatGuard.until,...(p.counter?{actorId:q.actorId,targetId:q.targetId,counter:{...p.counter}}:recurringCombat(s.targets[q.targetId])?{actorId:q.actorId,targetId:q.targetId}:{})};}
 export function incomingCombat(s,p,success){const b=s.actors[p.opponent];if(p.guard)delete b.combatGuard;consumeGroup(s,p.group);if(!success)return null;
- const raw=p.physical.onSuccess,absorbed=p.guard==='brace'?Math.floor(raw.damage/3):counterAbsorption(p.counter,raw.damage,raw.damageKind);const cover=coverAbsorption(p.group,raw.damage-absorbed);const damage=raw.damage-absorbed-cover;return {...p.physical,onSuccess:{...raw,damage,...(!damage?{injury:undefined,fatal:false}:{})},...(cover?{groupAbsorbed:cover}:{})};
+ const raw=p.physical.onSuccess,absorbed=p.guard==='brace'?Math.floor(raw.damage/3):counterAbsorption(p.counter,raw.damage,raw.damageKind);const cover=coverAbsorption(p.group,raw.damage-absorbed);const armor=armorDelivery(s,p.opponent,raw.damageKind,raw.damage-absorbed-cover),damage=raw.damage-absorbed-cover-(armor?.absorbed??0);return {...p.physical,onSuccess:{...raw,damage,...(!damage?{injury:undefined,fatal:false}:{})},...(cover?{groupAbsorbed:cover}:{}),...(armor?{armor:{item:armor.item,absorbed:armor.absorbed,...(armor.wear?{integrity:spendEquipmentWear(s,armor)}:{})}}:{})};
 }
 export function combatView(s,a){const g=activeCombatGuard(s,a);return {...recoveryView(s,a),...groupView(s,a),...(g?{combatGuard:{mode:g.mode,until:g.until,...(g.counter?{counter:{...g.counter}}:{})}}:{})};}

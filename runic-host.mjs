@@ -1,0 +1,56 @@
+// A portable inscription bound to a unique crafted object is not a second
+// transferable object. The goods stock is authoritative for physical possession.
+import {equipmentCondition} from './crafted-equipment.mjs';
+import {inscriptionMaterials} from './runic-materials.mjs';
+const own=(o,k)=>!!o&&Object.hasOwn(o,k);
+const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+export function validRunicHost(s,site){
+ const h=site.host;if(h===undefined)return true;
+ if(!site.portable||!rec(h)||Object.keys(h).length!==3||!['item','property','minimum'].every(k=>own(h,k))||typeof h.item!=='string'||typeof h.property!=='string'||!Number.isSafeInteger(h.minimum)||h.minimum<1)return false;
+ const x=s.goods?.items[h.item]?.creationRecord,e=x&&s.goods.recipes[x.design]?.creation?.equipment;
+ return !!e&&own(x.properties,h.property)&&x.properties[h.property]>=h.minimum&&!own(inscriptionMaterials(s,site),h.item);
+}
+export function hostPossessed(s,a,site){return !site?.host||s.goods?.stocks[a]?.[site.host.item]===1;}
+export function hostSound(s,a,site){
+ if(!hostPossessed(s,a,site))return false;
+ return !site?.host||equipmentCondition(s,site.host.item)?.remaining!==0;
+}
+function actorOwner(s,item){return Object.keys(s.actors).find(a=>s.actors[a].living&&s.goods?.stocks[a]?.[item]===1);}
+export function validHostRecord(s,site,v){
+ if(!site?.host)return true;
+ const a=actorOwner(s,site.host.item);
+ return (!a||v.owner===a)&&!['offer','salePrice','transferred'].some(k=>own(v,k));
+}
+export function reconcileRunicHosts(s){
+ for(const [k,v] of Object.entries(s.runicArtifacts??{})){
+  const h=s.runicSites[k]?.host;if(!h)continue;
+  const a=actorOwner(s,h.item);if(a)v.owner=a;
+ }
+}
+export function hostUse(s,a,t,site){
+ if(!site?.host)return true;
+ if(!hostSound(s,a,site))return false;
+ if(!t.combat)return true;
+ return t.combat.kind==='strike'&&t.combat.weapon===true&&s.goods.equipment?.[a]?.weapon===site.host.item;
+}
+export function hostInventoryView(s,a,item){
+ return Object.entries(s.runicArtifacts??{}).filter(([k,v])=>s.runicSites[k]?.host?.item===item&&v.owner===a&&hostPossessed(s,a,s.runicSites[k])).map(([site,v])=>({site,pattern:s.runicSites[site].pattern,integrity:v.integrity,charge:v.charge,proven:v.proven}));
+}
+
+function architecture(s,item){
+ const record=s.goods.items[item].creationRecord,e=s.goods.recipes[record.design].creation.equipment;
+ const d=e.inscription;if(!d)return null;
+ return {maximumLayers:d.maximumLayers,capacity:Math.floor(record.properties[d.property]/d.divisor)};
+}
+export function validateHostArchitecture(s,metrics){
+ const hosts=new Map();
+ for(const site of Object.values(s.runicSites??{}))if(site.host){
+  const item=site.host.item,p=s.runicPatterns[site.pattern],l=s.runicLaws[p.law],entry=hosts.get(item)??{layers:0,load:0};
+  entry.layers++;entry.load+=metrics(l,p).load;hosts.set(item,entry);
+ }
+ for(const [item,x] of hosts){
+  const profile=architecture(s,item);
+  if(!profile&&x.layers>1)throw Error('duplicate bound inscription');
+  if(profile&&(x.layers>profile.maximumLayers||x.load>profile.capacity))throw Error('inscription architecture capacity');
+ }
+}

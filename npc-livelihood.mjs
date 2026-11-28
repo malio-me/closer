@@ -42,7 +42,16 @@ function policyGoals(s,a,owner,p){
  const actor=s.actors[a],n=actor.agency,institutional=owner!==a;
  const o=institutional?s.organisations[owner]:null,role=o?.roles[o.members[a]?.role];
  const coins=s.economy.balances[owner],stock=s.goods?.stocks?.[owner]??{},wanted=k=>p.stock[k]??0,have=k=>stock[k]??0;
- const deficit=k=>Math.max(0,wanted(k)-have(k));
+ const produced={};
+ // Unique crafted items satisfy demand for their design's output type,
+ // while inputs, purchases and sale quantities still require exact stock.
+ for(const [k,quantity] of Object.entries(stock)){
+  const creation=s.goods.items[k]?.creationRecord;
+  if(!creation)continue;
+  const output=Object.keys(s.goods.recipes[creation.design].outputs)[0];
+  produced[output]=(produced[output]??0)+quantity;
+ }
+ const deficit=k=>Math.max(0,wanted(k)-have(k)-(produced[k]??0));
  // Known recipes create demand for inputs beyond protected reserves.
  const eligible=Object.entries(p.opportunities).filter(([id,fact])=>!s.targets[id].secret&&!s.targets[id].opportunity&&actor.knowledge.includes(fact));
  const required={...p.stock};

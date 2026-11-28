@@ -135,3 +135,80 @@ test('native Runic strike delivers a proven inscription through the shared comba
  assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.equal(r.result.combat.offense.system,'runic');assert.ok(r.result.combat.damage>10);assert.equal(r.state.actors.b.living.health.hp,100-r.result.combat.damage);assert.equal(r.state.runicArtifacts['site-4'].charge,before.charge-4);assert.equal(r.state.runicArtifacts['site-4'].integrity,before.integrity-2);assert.equal(r.result.manaDelta,0);assert.deepEqual(resolve(r.state,req,'player').result,r.result);validate(r.state);
  const miss=structuredClone(s);miss.actors.a.attribute=10;miss.actors.a.proficiency=0;miss.actors.b.attribute=200;const f=act(miss,'strike','attempt');assert.equal(f.result.status,'committed',JSON.stringify(f.result));assert.equal(f.result.success,false);assert.equal(f.result.combat.damage,0);assert.equal(f.state.runicArtifacts['site-4'].charge,before.charge-4);assert.equal(f.state.actors.b.living.health.hp,100);
 });
+
+test('measured substrate and core can share a single real lot only if aggregate stock funds the native inscription',()=>{
+ let s=through(3);s=mastered(s,4);
+ const m={grade:5,rarity:'rare',purity:100,condition:100,origin:'Test deposit',form:'crystal',unit:'gram',properties:{tolerance:40,durability:40,capacity:80,throughput:30},traits:['runic-family-thermal','runic-family-light']};
+ const o=gm(s,{entities:{seam:entity('Crystal seam'),joint:entity('Joint inscription')},items:{composite:{name:'Composite crystal',kind:'material',material:m}},stocks:{seam:{composite:10}},runicSites:{joint:{location:'yard',pattern:'pattern-4',components:{substrate:{item:'composite',unit:'gram',quantity:4,properties:{tolerance:'tolerance',durability:'durability'}},core:{item:'composite',unit:'gram',quantity:6,properties:{capacity:'capacity',throughput:'throughput'}}}}},targets:{takeComposite:{location:'yard',progress:0,goods:{kind:'gather',item:'composite',vendor:'seam',quantity:5,price:0,cost:0,seconds:1,dc:0,uses:2}},inscribeJoint:t('inscribe','joint'),chargeJoint:t('charge-core','joint',{amount:20}),useJoint:context('joint','warm')}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;s=step(s,'takeComposite','gather');reject(s,'inscribeJoint','materials-or-tools');s=step(s,'takeComposite','gather');
+ const failed=structuredClone(s);failed.actors.a.attribute=10;failed.actors.a.proficiency=0;failed.targets.inscribeJoint.runic.dc=20;failed.rng=0;
+ const no=act(failed,'inscribeJoint');assert.equal(no.result.success,false);assert.equal(no.state.goods.stocks.a.composite,undefined);assert.equal(no.state.runicArtifacts.joint,undefined);validate(no.state);
+ s=step(s,'inscribeJoint');assert.equal(s.goods.stocks.a.composite,undefined);assert.deepEqual(s.runicArtifacts.joint.components,{composite:10});assert.equal(s.runicArtifacts.joint.charge,0);
+ const mana=s.actors.a.mana;s=step(s,'chargeJoint');assert.equal(s.actors.a.mana,mana-20);
+ const used=act(s,'useJoint','attempt');assert.equal(used.result.success,true);assert.equal(used.result.manaDelta,0);assert.equal(used.state.runicArtifacts.joint.charge,16);validate(used.state);
+});
+
+test('native restoration accepts compatible measured replacement stock without replacing the original inscription or proof',()=>{
+ let s=middleSetup();const original=s.runicArtifacts['site-1'].integrity,plate=s.goods.stocks.a.plate;
+ const m={grade:4,rarity:'uncommon',purity:90,condition:100,origin:'Test mine',form:'ingot',unit:'gram',properties:{tolerance:50,durability:50},traits:['runic-family-thermal','runic-family-light']};
+ const material={item:'repairMetal',unit:'gram',quantity:3,properties:{tolerance:'tolerance',durability:'durability'}};
+ const o=gm(s,{entities:{repairDepot:entity('Repair depot')},items:{repairMetal:{name:'Refined replacement metal',kind:'material',material:m}},stocks:{repairDepot:{repairMetal:6}},targets:{takeRepair:{location:'yard',progress:0,goods:{kind:'gather',item:'repairMetal',vendor:'repairDepot',quantity:6,price:0,cost:0,seconds:1,dc:0,uses:1}},measuredRepair:t('repair-artifact','site-1',{repairMaterial:material})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ reject(s,'measuredRepair','materials-or-tools');s=step(s,'takeRepair','gather');
+ const bad=structuredClone(s);bad.targets.measuredRepair.runic.repairMaterial.properties.durability='missing';assert.throws(()=>validate(bad),/invalid runic repair material/);
+ const q1=q(s,'measuredRepair'),r=resolve(s,q1,'player');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(r.state.goods.stocks.a.repairMetal,3);assert.equal(r.state.goods.stocks.a.plate,plate);assert.equal(r.state.runicArtifacts['site-1'].integrity,Math.min(original+5,20));assert.equal(r.state.runicArtifacts['site-1'].proven,true);assert.equal(r.state.runic.a.order,s.runic.a.order);assert.equal(r.result.manaDelta,-2);assert.deepEqual(resolve(r.state,q1,'player').result,r.result);
+ reject(r.state,'measuredRepair');
+});
+
+function manufacturedRunicHost(layered=false){
+ let s=midThrough(6);s.economy??={professions:{},balances:{}};s.economy.professions??={};s.economy.balances??={};
+ const material={grade:6,rarity:'rare',purity:100,condition:100,origin:'Test mine',form:'ingot',properties:{hardness:120,resonance:100},traits:[]};
+ const o=gm(s,{entities:{forgeDepot:entity('Forge depot')},items:{steel:{name:'Resonant steel',kind:'material',material},blank:{name:'Runic blade',kind:'weapon'}},stocks:{forgeDepot:{steel:2},b:{}},accounts:['a','b','forgeDepot'],professions:{smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}},recipes:{blade:{inputs:{steel:2},outputs:{blank:1},tools:{},failure:{},creation:{profession:'smith',skills:['forging'],properties:{hardness:['steel'],resonance:['steel']},challenge:70,equipment:{slot:'weapon',channel:'magical',system:'runic',property:'hardness',divisor:20,durability:{property:'hardness',divisor:10,wear:1},...(layered?{inscription:{property:'resonance',divisor:10,maximumLayers:2}}:{})}}}},targets:{getSteel:{location:'yard',progress:0,goods:{kind:'gather',item:'steel',vendor:'forgeDepot',quantity:2,price:0,cost:0,seconds:1,dc:0,uses:1}},forgeBlade:{location:'yard',progress:0,goods:{kind:'craft',recipe:'blade',cost:0,seconds:2,dc:1,uses:1}}}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;s.actors.a.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:95}}};s.actors.a.attribute=100;
+ s=step(s,'getSteel','gather');const made=act(s,'forgeBlade','craft');assert.equal(made.result.success,true);s=made.state;const item=made.result.inventory.creation.item;
+ return {s,item};
+}
+test('a mastered native inscription can enchant an actual crafted weapon and follows its physical ownership',()=>{
+ let {s,item}=manufacturedRunicHost();s.economy.balances.forgeDepot=10;s.economy.balances.b=10;
+ const host={item,property:'resonance',minimum:20},site={location:'yard',pattern:'pattern-4',portable:true,host};
+ const goods=(kind,extra={})=>({location:'yard',progress:0,goods:{kind,item,cost:0,seconds:1,dc:0,uses:3,...extra}});
+ const r=gm(s,{entities:{edgeRune:entity('Blade inscription')},runicSites:{edgeRune:site},targets:{enchantBlade:t('inscribe','edgeRune'),chargeBlade:t('charge-core','edgeRune',{amount:20}),proveBlade:context('edgeRune','warm'),readyBlade:goods('equip'),sellBlade:goods('sell',{vendor:'forgeDepot',quantity:1,price:1}),buyBlade:goods('buy',{vendor:'forgeDepot',quantity:1,price:1}),buyerProof:context('edgeRune','warm',{actorId:'b'}),strikeBlade:{...context('edgeRune','warm'),combat:{kind:'strike',opponent:'b',damage:3,damageKind:'magical',scaling:'native',weapon:true}}}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
+ assert.equal(gm(s,{entities:{duplicate:entity('Duplicate')},runicSites:{duplicate:site}}).result.reason,'world-definition');
+ assert.equal(gm(s,{targets:{offerBound:t('offer-artifact','edgeRune',{other:'b'})}}).result.reason,'world-definition');
+ const absent=structuredClone(s);delete absent.goods.stocks.a[item];reject(absent,'enchantBlade');
+ s=step(s,'enchantBlade');assert.equal(s.goods.stocks.a[item],1);assert.equal(s.runicArtifacts.edgeRune.charge,0);
+ s=step(s,'chargeBlade');s=step(s,'proveBlade','attempt');assert.equal(s.runicArtifacts.edgeRune.proven,true);reject(s,'strikeBlade','runic-capability','attempt');
+ s=step(s,'readyBlade','equip');const hit=act(s,'strikeBlade','attempt');assert.equal(hit.result.success,true);validate(hit.state);s=hit.state;
+ assert.equal(hit.result.combat.weapon.item,item);assert.equal(hit.result.runeUse.chargeDelta,-4);assert.equal(hit.result.combat.weapon.integrity.wear,1);
+ assert.equal(view(s,'a','player').inventory.find(x=>x.item===item).inscriptions[0].site,'edgeRune');
+ const charge=s.runicArtifacts.edgeRune.charge;s=step(s,'sellBlade','sell');assert.equal(view(s,'a','player').portableRunes?.edgeRune,undefined);assert.equal(s.runicArtifacts.edgeRune.charge,charge);
+ reject(s,'chargeBlade');assert.equal(view(s,'a','player').equipment,undefined);
+ s=buyer(s,'buyBlade','buy');validate(s);assert.equal(s.runicArtifacts.edgeRune.owner,'b');assert.equal(s.runicArtifacts.edgeRune.creator,'a');assert.equal(s.runicArtifacts.edgeRune.transferred,undefined);
+ assert.equal(view(s,'b','buyer').inventory.find(x=>x.item===item).inscriptions[0].charge,charge);assert.equal(view(s,'a','player').portableRunes?.edgeRune,undefined);
+ s=buyer(s,'buyerProof','attempt');assert.equal(s.runicArtifacts.edgeRune.charge,charge-4);
+ const forged=structuredClone(s);forged.runicArtifacts.edgeRune.owner='a';assert.throws(()=>validate(forged),/invalid runic artifact/);
+});
+
+test('multi-layer architecture reserves actual glyph load and each native layer spends only its own charge',()=>{
+ let {s,item}=manufacturedRunicHost(true);
+ const host={item,property:'resonance',minimum:20},site={location:'yard',pattern:'pattern-4',portable:true,host};
+ const layers=gm(s,{entities:{edgeOne:entity('First inscription'),edgeTwo:entity('Second inscription')},runicSites:{edgeOne:site,edgeTwo:site},targets:{buildOne:t('inscribe','edgeOne'),buildTwo:t('inscribe','edgeTwo'),chargeOne:t('charge-core','edgeOne',{amount:20}),chargeTwo:t('charge-core','edgeTwo',{amount:10}),useOne:context('edgeOne','warm'),useTwo:context('edgeTwo','warm')}});
+ assert.equal(layers.result.status,'committed',JSON.stringify(layers.result));s=layers.state;
+ assert.equal(gm(s,{entities:{edgeThree:entity('Third inscription')},runicSites:{edgeThree:site}}).result.reason,'world-definition');
+ const tight=structuredClone(s);tight.goods.recipes.blade.creation.equipment.inscription.divisor=1000;assert.throws(()=>validate(tight),/inscription architecture capacity/);
+ s=step(s,'buildOne');s=step(s,'buildTwo');assert.equal(s.goods.stocks.a[item],1);assert.equal(s.runicArtifacts.edgeOne.charge,0);assert.equal(s.runicArtifacts.edgeTwo.charge,0);
+ s=step(s,'chargeOne');s=step(s,'chargeTwo');const before=s.actors.a.mana;
+ s=step(s,'useOne','attempt');assert.equal(s.actors.a.mana,before);assert.equal(s.runicArtifacts.edgeOne.charge,16);assert.equal(s.runicArtifacts.edgeTwo.charge,10);
+ s=step(s,'useTwo','attempt');assert.equal(s.runicArtifacts.edgeOne.charge,16);assert.equal(s.runicArtifacts.edgeTwo.charge,6);
+ assert.equal(view(s,'a','player').inventory.find(x=>x.item===item).inscriptions.length,2);
+});
+
+test('native manufacturing gates require actual earned Runic Order and inscription proof',()=>{
+ let s=middleSetup();const material={grade:5,rarity:'rare',purity:100,condition:100,origin:'Test quarry',form:'ingot',properties:{hardness:100},traits:[]};
+ const o=gm(s,{entities:{gateDepot:entity('Material depot')},items:{gateMetal:{name:'Gate metal',kind:'material',material},gateTool:{name:'Inscription tool',kind:'tool'}},stocks:{gateDepot:{gateMetal:2}},accounts:['a'],professions:{smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}},recipes:{nativeTool:{inputs:{gateMetal:1},tools:{},outputs:{gateTool:1},failure:{},creation:{profession:'smith',skills:['forging'],challenge:60,properties:{hardness:['gateMetal']},native:[{system:'runic',subject:'pattern-4',minimum:6}]}}},targets:{getGateMetal:{location:'yard',progress:0,goods:{kind:'gather',item:'gateMetal',vendor:'gateDepot',quantity:2,price:0,cost:0,seconds:1,dc:0,uses:1}},makeNativeTool:{location:'yard',progress:0,goods:{kind:'craft',recipe:'nativeTool',cost:1,seconds:2,dc:1,uses:2}}}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;s.actors.a.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:75}}};
+ s=step(s,'getGateMetal','gather');reject(s,'makeNativeTool','creation-native-capability','craft');s=midThrough(6,s);
+ const r=act(s,'makeNativeTool','craft');assert.equal(r.result.success,true);validate(r.state);assert.equal(r.state.goods.stocks.a.gateMetal,1);assert.equal(r.result.manaDelta,-1);assert.equal(r.state.runic.a.order,6);
+});

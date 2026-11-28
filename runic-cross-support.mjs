@@ -12,9 +12,10 @@ export function supportsNativeService(l,p,app){return l.crossSupport===true&&isN
 const nativeFields=['runic','runicUse','arcane','arcaneUse','martial','martialUse','martialIntentUse','martialAccess','soul','soulAccess','nativePractice','nativeChallenge','healthCare','social','travel','profession','organisation','political','estate','ascension','goods','physical','formationAccess'];
 export function validNativeSupportTarget(t,u){
  if(!isNativeSupport(u.application)||u.price!==0||u.units!==1)return false;
- const field=specs[u.application].target,v=t[field];
+ const field=u.application==='professional-precision'&&own(t,'goods')?'goods':specs[u.application].target,v=t[field];
  if(!v||nativeFields.some(k=>k!==field&&own(t,k)))return false;
  if(field==='profession')return v.kind==='work'&&!own(t,'context');
+ if(field==='goods')return v.kind==='craft'&&!own(t,'context');
  if(!t.context)return false;
  if(field==='arcaneUse')return !['field','manifestation','origin'].some(k=>own(v,k));
  if(field==='soulAccess')return !own(v,'form')&&!own(v,'trait');
@@ -39,7 +40,8 @@ export function prepareNativeSupport(s,q,t,utility,plans){
   const p=plans.soulAccess;if(!p||p.reason||p.su<1||!(s.souls?.[q.actorId]?.su>=p.su))return {reason:'soul-units'};
   return {application:app,modifier:3};
  }
- if(!plans.profession||plans.profession.reason)return {reason:'professional-capability'};
+ if(t.goods){if(!plans.goods?.creation||plans.goods.reason)return {reason:'professional-capability'};}
+ else if(!plans.profession||plans.profession.reason)return {reason:'professional-capability'};
  return {application:app,modifier:2};
 }
 export function supportReport(p){if(!p)return null;const {application,modifier,manaSaved,vitalSaved}=p;return {application,modifier,...(manaSaved!==undefined?{manaSaved}:{}),...(vitalSaved!==undefined?{vitalSaved}:{})};}

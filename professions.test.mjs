@@ -28,3 +28,61 @@ test('invalid definitions, credentials, wages and account balances rejected',()=
 test('reputation opens trusted work independently of level and qualification',()=>{let s=qualified(setup());s.targets.job.profession.minimumReputation=3;reject(s,'work','job','professional-reputation');s=act(s,'apprentice','learn').state;assert.equal(act(s,'work','job').result.status,'committed');});
 test('treatment can require a specific independently earned medical credential',()=>{let s=setup();s.economy.professions.medicine={skills:['diagnosis'],qualifications:['healer'],levels:[{cp:0,title:'Student'}]};s.targets.med=structuredClone(s.targets.exam);Object.assign(s.targets.med.profession,{profession:'medicine',qualification:'healer',requiresSkills:[],minimumCP:0});s.targets.aid={location:'yard',progress:0,healthCare:{kind:'treat',hp:10,cost:0,seconds:5,uses:1,credential:{profession:'medicine',qualification:'healer'}}};s.actors.a.living.health.hp=50;reject(s,'treat','aid','professional-capability');s=act(s,'qualify','med').state;assert.equal(act(s,'treat','aid').state.actors.a.living.health.hp,60);});
 test('unqualified provider cannot solicit NPC medical consent for a credentialed procedure',()=>{const s=setup();s.actors.b={...structuredClone(s.actors.a),controller:'world',agency:{personality:{ambition:50,diligence:50,caution:0,compassion:50,sociability:50},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open'}};s.actors.b.living.health.hp=50;s.targets.aid={location:'yard',progress:0,healthCare:{kind:'treat',patient:'b',hp:10,cost:0,seconds:5,uses:1,consentWindow:10,consentSeconds:1,credential:{profession:'smith',qualification:'license'}}};reject(s,'request-care','aid','professional-capability');s.targets.aid.healthCare.credential.qualification='fake';assert.throws(()=>validate(s),/credential requirement/);});
+
+test('capability recognition can advance with zero CP only after demonstrated skills and formal credentials',()=>{
+ let s=setup();
+ s.economy.professions.smith.levels=[{cp:0,title:'Learner'},{cp:0,title:'Metalworker',recognition:{mastery:{temper:13}}},{cp:0,title:'Certified temperer',recognition:{mastery:{temper:16},qualifications:['license']}}];
+ Object.assign(s.targets.learn.profession,{cp:0,development:{skills:['temper'],challenge:13}});
+ Object.assign(s.targets.exam.profession,{minimumCP:0,minimumMastery:{temper:13}});
+ Object.assign(s.targets.job.profession,{cp:0,development:{skills:['temper'],challenge:16}});
+ validate(s);reject(s,'qualify','exam','professional-capability');
+ let r=act(s,'apprentice','learn');assert.equal(r.result.status,'committed');s=r.state;
+ assert.deepEqual(r.result.occupation.mastery,{temper:{before:10,after:13}});
+ assert.equal(view(s,'a','player').career[0].title,'Metalworker');
+ assert.deepEqual(view(s,'a','player').career[0].nextRecognition,{mastery:{temper:16},qualifications:['license']});
+ s=act(s,'apprentice','learn').state;assert.equal(s.actors.a.career.smith.mastery.temper,13);
+ s=act(s,'qualify','exam').state;assert.equal(view(s,'a','player').career[0].title,'Metalworker');
+ const request=q(s,'work','job');r=resolve(s,request,'player');s=r.state;
+ assert.equal(s.actors.a.career.smith.cp,0);assert.equal(view(s,'a','player').career[0].title,'Certified temperer');assert.equal(s.actors.a.career.smith.mastery.temper,16);
+ assert.deepEqual(resolve(s,request,'player').result,r.result);validate(s);
+ s=act(s,'work','job').state;assert.equal(s.actors.a.career.smith.mastery.temper,16);
+});
+test('career points cannot substitute for demonstrated mastery and skilled tasks cannot teach undeclared skills',()=>{
+ const s=setup();s.actors.a.career={smith:{cp:999,skills:['temper'],qualifications:[],reputation:0}};
+ s.economy.professions.smith.levels[1].recognition={mastery:{temper:20}};
+ s.targets.exam.profession.minimumMastery={temper:20};validate(s);
+ assert.equal(view(s,'a','player').career[0].title,'Apprentice');reject(s,'qualify','exam','professional-capability');
+ s.economy.professions.smith.skills.push('casting');
+ s.targets.learn.profession.development={skills:['casting'],challenge:30};validate(s);
+ reject(s,'apprentice','learn','professional-capability');
+ s.targets.learn.profession.development.challenge=101;assert.throws(()=>validate(s),/professional development/);
+});
+test('failed professional work grants no mastery and preserves existing costs',()=>{
+ let s=qualified(setup());s.actors.a.attribute=10;s.actors.a.proficiency=0;
+ Object.assign(s.targets.job.profession,{dc:20,development:{skills:['temper'],challenge:50}});
+ let r;for(let seed=1;seed<=50&&!r;seed++){const x=structuredClone(s);x.rng=seed;const y=act(x,'work','job');if(y.result.status==='committed'&&!y.result.success)r=y;}
+ assert.ok(r);assert.equal(r.state.actors.a.career.smith.mastery,undefined);assert.equal(r.result.occupation.coinDelta,0);assert.equal(r.state.time,s.time+5);validate(r.state);
+});
+
+test('grouped potential changes demonstrated professional learning without granting skill, rank or free advancement',()=>{
+ const make=profile=>{const s=setup();s.economy.professions.smith.skills.push('casting');s.economy.professions.smith.talent={temper:'metalwork',casting:'metalwork'};
+ s.actors.a.living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group:'artisan',disciplines:['metalwork','arcane'],profile}]};
+ Object.assign(s.targets.learn.profession,{cp:0,development:{skills:['temper'],challenge:50}});
+ validate(s);return s;};
+ const ordinary=make('D'),weak=make('F'),gifted=make('SS');
+ for(const [s,want] of [[ordinary,13],[weak,11],[gifted,28]]){
+  reject(s,'work','job','professional-capability');
+  const r=act(s,'apprentice','learn');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);
+  assert.equal(r.state.actors.a.career.smith.mastery.temper,want);assert.deepEqual(r.state.actors.a.career.smith.skills,['temper']);
+  assert.equal(r.state.actors.a.career.smith.cp,0);assert.equal(view(r.state,'a','player').career[0].title,'Apprentice');
+  assert.equal(view(r.state,'a','player').career[0].potential,undefined);
+ }
+ const invalid=make('A');invalid.actors.a.living.development.potential[0].profile='unknown';assert.throws(()=>validate(invalid),/professional potential profile/);
+});
+test('talented apprenticeship remains bounded by demonstrated challenge',()=>{
+ let s=setup();s.economy.professions.smith.talent={temper:'craft'};
+ s.actors.a.living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group:'crafts',disciplines:['craft'],profile:'SS'}]};
+ Object.assign(s.targets.learn.profession,{cp:0,development:{skills:['temper'],challenge:12}});
+ s=trained(s);assert.equal(s.actors.a.career.smith.mastery.temper,12);
+ s=trained(s);assert.equal(s.actors.a.career.smith.mastery.temper,12);validate(s);
+});

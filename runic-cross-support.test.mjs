@@ -6,6 +6,7 @@ import {withRunicEnterprise} from './runic-enterprise.mjs';
 import {withRunicInfrastructure,validateInfrastructureTarget,validUtilityArtifact,validateUtilityAccess,prepareUtilityAccess,applyUtilityAccess} from './runic-infrastructure.mjs';
 import {candidateRunicLaw,prepareRunic,applyRunic,runicView} from './runic.mjs';
 import {prepareProfession,applyProfession} from './professions.mjs';
+import {prepareGoods,applyGoods} from './goods.mjs';
 // Focused interoperability fixtures: native plans are supplied explicitly except for real profession preparation.
 const apps={'arcane-focus':'energy-regulate-energy','martial-balance':'motion-balance','soul-clarity':'sense-detect','professional-precision':'sense-measure'};
 function state(app='arcane-focus'){
@@ -39,3 +40,27 @@ test('professional precision works with actual native profession resolver and pr
 test('capacity consumed independently of outcome; no fees or second core debit on consumer',()=>{const s=ready(),x=target(),charge=s.runicArtifacts.station.charge,p=service(s,x);assert.deepEqual(supportReport(assist(s,x,{arcaneUse:{cost:12}})),{application:'arcane-focus',modifier:0,manaSaved:3});assert.equal(applyUtilityAccess(s,q,p).coinDelta,-0);assert.equal(s.runicArtifacts.station.utility.remaining,1);applyUtilityAccess(s,q,service(s,x));assert.equal(service(s,x).reason,'utility-unavailable');assert.equal(s.runicArtifacts.station.charge,charge);assert.equal(s.economy.balances.c,10);});
 test('locality, failure of installation, expiry and public view are shared with ordinary utilities',()=>{const s=ready(),x=target();assert.equal(runicView(s,'c').publicUtilities[0].application,'arcane-focus');s.actors.c.location='east';assert.equal(service(s,x).reason,'utility-unavailable');s.actors.c.location='yard';s.runicArtifacts.station.integrity=0;assert.equal(service(s,x).reason,'utility-unavailable');s.runicArtifacts.station.integrity=20;s.time=s.runicArtifacts.station.utility.until-1;assert.equal(service(s,x).reason,'utility-unavailable');});
 test('replenishment discards capacity expiring during action instead of extending it',()=>{const s=ready();s.time=s.runicArtifacts.station.utility.until-2;supply(s,'arcane-focus','replenish-utility','b',2,true,4);assert.equal(s.runicArtifacts.station.utility.remaining,2);assert.equal(s.runicArtifacts.station.utility.until,s.time+60);});
+
+test('prepaid Runic precision assists actual individual manufacture without creating materials or bypassing mastery',()=>{
+ const s=ready('professional-precision');
+ s.revision=1;s.economy.professions={smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}};s.actors.c.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:40}}};
+ s.goods.items={ore:{name:'Rift metal',kind:'material',material:{grade:5,rarity:'rare',purity:100,condition:100,origin:'Rift',form:'ingot',properties:{hardness:140},traits:[]}},blade:{name:'Blade',kind:'weapon'},hammer:{name:'Hammer',kind:'tool'},scrap:{name:'Scrap',kind:'material'}};
+ s.goods.stocks.c={ore:2,hammer:1};
+ s.goods.recipes={forge:{inputs:{ore:2},tools:{hammer:1},outputs:{blade:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:60,properties:{hardness:['ore']}}}};
+ const x={location:'yard',progress:0,goods:{kind:'craft',recipe:'forge',cost:0,seconds:2,dc:12,uses:1},utilityAccess:{site:'station',application:'professional-precision',units:1,price:0}};
+ const req={...q,intent:'craft'};s.targets.work=x;validateUtilityAccess(s,x);
+ assert.throws(()=>validateUtilityAccess(s,{...x,goods:{...x.goods,kind:'sell'}}),/native support/);
+ assert.throws(()=>validateUtilityAccess(s,{...x,profession:{kind:'work'}}),/native support/);
+ const missing=structuredClone(s);missing.goods.stocks.c.ore=1;assert.equal(prepareGoods(missing,missing.actors.c,x,req).reason,'materials-or-tools');
+ const untrained=structuredClone(s);untrained.actors.c.career.smith.skills=[];assert.equal(prepareGoods(untrained,untrained.actors.c,x,req).reason,'professional-capability');
+ const ordinary=structuredClone(s);delete ordinary.goods.recipes.forge.creation;assert.throws(()=>validateUtilityAccess(ordinary,x),/native support/);
+ const native=prepareGoods(s,s.actors.c,x,req);assert.equal(native.reason,undefined);
+ const support=prepareNativeSupport(s,req,x,service(s,x),{goods:native});assert.deepEqual(supportReport(support),{application:'professional-precision',modifier:2});
+ assert.equal(prepareNativeSupport(s,req,x,service(s,x),{}).reason,'professional-capability');
+ const charge=s.runicArtifacts.station.charge,coins=s.economy.balances.c;
+ applyUtilityAccess(s,req,service(s,x));s.revision++;
+ const made=applyGoods(s,req,native,true,{total:20,dc:12,modifier:support.modifier});
+ assert.equal(s.runicArtifacts.station.utility.remaining,1);assert.equal(s.runicArtifacts.station.charge,charge);assert.equal(s.economy.balances.c,coins);
+ assert.equal(s.goods.stocks.c.ore,undefined);assert.equal(s.goods.stocks.c.hammer,1);assert.equal(s.goods.stocks.c['crafted-2'],1);
+ assert.equal(made.creation.properties.hardness,Math.floor(140*made.creation.quality/100));assert.equal(s.actors.c.career.smith.mastery.forging,43);
+});

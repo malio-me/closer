@@ -26,3 +26,409 @@ test('inventory view is owner-only and GM sees world stocks',()=>{const s=prepar
 test('invalid recipes and targets fail validation; overlapping tools and ingredients require both',()=>{const s=prepared();s.goods.recipes.forge.tools.ore=1;reject(s,'craft','forge','materials-or-tools');s.goods.recipes.forge.outputs.fake=1;assert.throws(()=>validate(s),/invalid recipe/);delete s.goods.recipes.forge.outputs.fake;s.targets.hammer.goods.price=-1;assert.throws(()=>validate(s),/invalid trade target/);});
 test('vendor cannot buy without funds and trade cannot overflow stock',()=>{const s=step(prepared(),'craft','forge');s.economy.balances.shop=0;reject(s,'sell','sell','funds');s.economy.balances.shop=20;s.goods.stocks.shop.blade=Number.MAX_SAFE_INTEGER;reject(s,'sell','sell','stock');});
 test('fixed-price exchanges resolve without rolls even for low-attribute actors',()=>{const s=setup();s.actors.a.attribute=0;s.actors.a.proficiency=0;const o=act(s,'buy','hammer');assert.equal(o.result.success,true);assert.equal(o.result.roll,null);assert.equal(o.state.rng,s.rng);assert.equal(o.state.economy.balances.a,7);});
+
+function creationFixture(mastery=70){
+ let s=prepared();
+ s.economy.professions.smith={skills:['forging','metallurgy'],qualifications:[],levels:[{cp:0,title:'Smith'}]};
+ s.actors.a.career={smith:{cp:0,skills:['forging','metallurgy'],qualifications:[],reputation:0,mastery:{forging:mastery,metallurgy:mastery}}};
+ const material=(name,grade,purity,properties)=>({name,kind:'material',material:{grade,rarity:'uncommon',purity,condition:100,origin:'Test rift deposit',form:'refined',properties,traits:[]}});
+ const r=author(s,{entities:{deposit:{kind:'site',name:'Rift deposit',summary:'Finite recovered materials',links:[]}},items:{riftMetal:material('Rift metal',7,90,{hardness:160,spatial:140}),channel:material('Conductive alloy',4,100,{spatial:95}),sword:{name:'Spatial sword',kind:'weapon'}},stocks:{deposit:{riftMetal:4,channel:2}},recipes:{design:{inputs:{riftMetal:2,channel:1},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging','metallurgy'],properties:{hardness:['riftMetal'],spatial:['riftMetal','channel']},challenge:80}}},targets:{metal:target('gather',{vendor:'deposit',item:'riftMetal',quantity:2,price:0}),channel:target('gather',{vendor:'deposit',item:'channel',quantity:1,price:0}),createSword:target('craft',{recipe:'design',dc:10})}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
+ return step(step(s,'gather','metal'),'gather','channel');
+}
+test('component-based crafting derives unique properties and awards mastery from actual challenging success',()=>{
+ let s=creationFixture(70);validate(s);
+ const q=req(s,'craft','createSword'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);
+ s=r.state;validate(s);const x=r.result.inventory.creation,k=x.item;
+ assert.equal(k,'crafted-'+s.revision);assert.equal(s.goods.stocks.a[k],1);assert.equal(s.goods.stocks.a.sword,undefined);assert.equal(s.goods.stocks.a.riftMetal,undefined);assert.equal(s.goods.stocks.a.channel,undefined);assert.equal(s.goods.stocks.a.hammer,1);
+ assert.equal(x.properties.hardness,Math.floor(144*x.quality/100));assert.equal(x.properties.spatial,Math.floor(95*x.quality/100));assert.equal(x.maker,'a');assert.equal(s.actors.a.career.smith.mastery.forging,73);
+ assert.deepEqual(resolve(s,q,'player').result,r.result);assert.equal(view(s,'a','player').inventory.find(i=>i.item===k).creation.quality,x.quality);
+ const sale=author(s,{targets:{saleUnique:target('sell',{item:k,vendor:'shop',quantity:1,price:5})}});assert.equal(sale.result.status,'committed',JSON.stringify(sale.result));s=step(sale.state,'sell','saleUnique');validate(s);
+ assert.equal(s.goods.stocks.a[k],undefined);assert.equal(s.goods.stocks.shop[k],1);assert.equal(s.goods.items[k].creationRecord.maker,'a');
+});
+test('same design and material inputs yield different performance with demonstrated skill, not rank titles',()=>{
+ const low=creationFixture(10),high=creationFixture(95);
+ low.actors.a.attribute=100;high.actors.a.attribute=100;
+ const a=act(low,'craft','createSword'),b=act(high,'craft','createSword');
+ assert.equal(a.result.success,true);assert.equal(b.result.success,true);
+ assert.ok(b.result.inventory.creation.quality>a.result.inventory.creation.quality);
+ assert.ok(b.result.inventory.creation.properties.hardness>100);
+ assert.ok(b.result.inventory.creation.properties.spatial>a.result.inventory.creation.properties.spatial);
+ assert.equal(b.state.actors.a.career.smith.mastery.forging,95);
+ assert.equal(a.state.actors.a.career.smith.mastery.forging,13);
+ validate(a.state);validate(b.state);
+});
+test('creation failure consumes actual components but creates no weapon or mastery, and cannot bypass skills',()=>{
+ const s=creationFixture(10);s.actors.a.attribute=10;s.actors.a.proficiency=0;s.targets.createSword.goods.dc=12;
+ // A fixed deterministic failure is not assumed from a random roll; use an
+ // existing bounded seed fixture and inspect the real outcome.
+ let failed;
+ for(let seed=1;seed<=50&&!failed;seed++){
+  const x=structuredClone(s);x.rng=seed;
+  const r=act(x,'craft','createSword');if(r.result.status==='committed'&&!r.result.success)failed=r;
+ }
+ assert.ok(failed);validate(failed.state);assert.equal(failed.state.goods.stocks.a.riftMetal,undefined);assert.equal(failed.state.goods.stocks.a.scrap,1);assert.equal(failed.state.actors.a.career.smith.mastery.forging,10);assert.equal(failed.result.inventory.creation,undefined);
+ const untrained=creationFixture();delete untrained.actors.a.career.smith.mastery.metallurgy;untrained.actors.a.career.smith.skills=['forging'];reject(untrained,'craft','createSword','professional-capability');
+ const invalid=creationFixture();invalid.goods.recipes.design.creation.properties.spatial=['hammer'];assert.throws(()=>validate(invalid),/invalid creation property sources/);
+});
+
+function processFixture(mastery=95){
+ let s=creationFixture(mastery);
+ const m=(name,purity,grade,properties,traits,origin)=>({name,kind:'material',material:{grade,rarity:'rare',purity,condition:100,origin,form:'ore',unit:'gram',properties,traits}});
+ const r=author(s,{entities:{seam:{kind:'site',name:'Rift ore seam',summary:'Finite ore',links:[]}},facts:{'fact-refining-insight':{entityId:'seam',text:'Controlled refining retains intrinsic spatial resonance.',kind:'fact',discovery:'resolved'}},items:{raw:m('Raw void ore',73,7,{hardness:160,spatial:140},['spatial-resonance'],'Rift seam'),binder:m('Binder metal',100,3,{hardness:40,mana:80},[],'Native mine'),refined:{...m('Refined metal',99,7,{hardness:1},[],'Template'),material:{...m('Refined metal',99,7,{},[],'Template').material,form:'ingot'}},alloy:{...m('Mixed alloy',99,4,{},[],'Template'),material:{...m('Mixed alloy',99,4,{},[],'Template').material,form:'alloy'}}},stocks:{seam:{raw:200,binder:50}},recipes:{refine:{inputs:{raw:100},outputs:{refined:100},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['metallurgy'],challenge:80,process:{purity:99,recovery:100},insight:'fact-refining-insight'}},blend:{inputs:{raw:100,binder:50},outputs:{alloy:150},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['metallurgy'],challenge:80,process:{purity:82,recovery:100}}}},targets:{rawOre:target('gather',{vendor:'seam',item:'raw',quantity:100,price:0}),binderOre:target('gather',{vendor:'seam',item:'binder',quantity:50,price:0}),refineOre:target('craft',{recipe:'refine',dc:10}),blendOre:target('craft',{recipe:'blend',dc:10})}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;s.actors.a.attribute=100;
+ return step(s,'gather','rawOre');
+}
+test('refinement creates a finite measured lot, conserves recoverable content and enables knowledge-gated creation',()=>{
+ let s=processFixture();validate(s);assert.ok(!s.actors.a.knowledge.includes('fact-refining-insight'));
+ const q=req(s,'craft','refineOre'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);
+ s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);
+ const record=r.result.inventory.creation,k=record.item,m=s.goods.items[k].material;
+ assert.equal(m.purity,73+Math.floor(26*record.quality/100));assert.ok(m.purity>90);
+ assert.ok(record.quantity*m.purity<=7300);assert.equal(record.quantity,Math.floor(Math.floor(7300*(100+record.quality)/200)/m.purity));
+ assert.equal(s.goods.stocks.a[k],record.quantity);assert.equal(s.goods.stocks.a.raw,undefined);assert.equal(s.goods.stocks.a.refined,undefined);
+ assert.equal(m.properties.hardness,160);assert.equal(m.properties.spatial,140);assert.deepEqual(m.traits,['spatial-resonance']);assert.equal(m.origin,'Rift seam');assert.equal(m.unit,'gram');
+ assert.deepEqual(r.result.inventory.learned,['fact-refining-insight']);assert.ok(s.actors.a.knowledge.includes('fact-refining-insight'));
+ const o=author(s,{recipes:{refinedBlade:{inputs:{[k]:20},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:80,knowledge:['fact-refining-insight'],properties:{hardness:[k],spatial:[k]}}}},targets:{makeRefinedBlade:target('craft',{recipe:'refinedBlade',dc:10}),sellRefined:target('sell',{item:k,vendor:'shop',quantity:10,price:2})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ const unknown=structuredClone(s);unknown.actors.a.knowledge=unknown.actors.a.knowledge.filter(x=>x!=='fact-refining-insight');reject(unknown,'craft','makeRefinedBlade','professional-capability');
+ const blade=act(s,'craft','makeRefinedBlade');assert.equal(blade.result.success,true);s=blade.state;validate(s);
+ assert.equal(blade.result.inventory.creation.properties.hardness,Math.floor(Math.floor(160*m.purity/100)*blade.result.inventory.creation.quality/100));
+ s=step(s,'sell','sellRefined');validate(s);assert.equal(s.goods.stocks.a[k],record.quantity-30);assert.equal(s.goods.stocks.shop[k],10);
+ const duplicate=author(s,{entities:{fake:{kind:'site',name:'Fake stock',summary:'Invalid duplicated batch',links:[]}},stocks:{fake:{[k]:20}}});assert.equal(duplicate.result.reason,'world-definition');
+});
+test('alloy composition reflects all actual inputs, including dilution of absent properties',()=>{
+ let s=processFixture();s=step(s,'gather','binderOre');const r=act(s,'craft','blendOre');assert.equal(r.result.success,true);s=r.state;validate(s);
+ const x=r.result.inventory.creation,m=s.goods.items[x.item].material;
+ assert.equal(m.properties.hardness,Math.floor((7300*160+5000*40)/12300));assert.equal(m.properties.spatial,Math.floor(7300*140/12300));assert.equal(m.properties.mana,Math.floor(5000*80/12300));
+ assert.equal(m.grade,Math.floor((7300*7+5000*3)/12300));assert.deepEqual(m.traits,[]);assert.equal(m.origin,'Rift seam + Native mine');
+ assert.ok(x.quantity*m.purity<=12300);assert.ok(x.quantity<=150);assert.equal(s.goods.stocks.a.raw,undefined);assert.equal(s.goods.stocks.a.binder,undefined);
+ const bad=processFixture();bad.goods.items.binder.material.unit='litre';assert.throws(()=>validate(bad),/invalid material process/);
+});
+test('unsuccessful processing does not create recovered stock or reveal experimental knowledge',()=>{
+ const s=processFixture(10);s.actors.a.attribute=10;s.actors.a.proficiency=0;s.targets.refineOre.goods.dc=10;
+ let r;for(let seed=1;seed<=50&&!r;seed++){const trial=structuredClone(s);trial.rng=seed;const outcome=act(trial,'craft','refineOre');if(outcome.result.status==='committed'&&!outcome.result.success)r=outcome;}
+ assert.ok(r,'feasible uncertain refinement must permit failure');validate(r.state);
+ assert.equal(r.state.goods.stocks.a.raw,undefined);assert.equal(r.state.goods.stocks.a.scrap,1);assert.ok(!r.state.actors.a.knowledge.includes('fact-refining-insight'));assert.equal(r.result.inventory.creation,undefined);assert.equal(r.state.actors.a.career.smith.mastery.metallurgy,10);
+});
+
+test('a measured workshop capability accepts alternative tools and rejects inadequate condition',()=>{
+ let s=processFixture(70);
+ const tool=(name,power,condition)=>({name,kind:'tool',material:{grade:4,rarity:'uncommon',purity:100,condition,origin:'Local workshop',form:'forge',properties:{'heat-output':power},traits:[]}});
+ const r=author(s,{entities:{toolseller:{kind:'business',name:'Equipment merchant',summary:'Available workshop equipment',links:[]}},items:{forgeA:tool('Arcane forge',130,100),forgeB:tool('High-temperature crucible',200,100),damagedForge:tool('Damaged forge',200,40)},stocks:{toolseller:{forgeA:1,forgeB:1,damagedForge:1}},targets:{takeA:target('gather',{vendor:'toolseller',item:'forgeA',quantity:1,price:0}),takeB:target('gather',{vendor:'toolseller',item:'forgeB',quantity:1,price:0}),takeDamaged:target('gather',{vendor:'toolseller',item:'damagedForge',quantity:1,price:0})}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
+ s.goods.recipes.refine.creation.capabilities={'heat-output':100};validate(s);
+ reject(s,'craft','refineOre','workshop-capability');
+ const damaged=step(structuredClone(s),'gather','takeDamaged');reject(damaged,'craft','refineOre','workshop-capability');
+ for(const [action,key,value] of [['takeA','forgeA',130],['takeB','forgeB',200]]){
+  const owned=step(structuredClone(s),'gather',action),x=act(owned,'craft','refineOre');assert.equal(x.result.success,true);validate(x.state);
+  assert.deepEqual(x.result.inventory.workshop,{'heat-output':{item:key,value}});assert.equal(x.state.goods.stocks.a[key],1);
+ }
+});
+
+test('individual manufacture and ordinary professional work share capability recognition',()=>{
+ let s=creationFixture(70);
+ s.economy.professions.smith.levels.push({cp:0,title:'Spatial metalworker',recognition:{mastery:{forging:73,metallurgy:73}}});
+ validate(s);assert.equal(view(s,'a','player').career[0].title,'Smith');
+ const r=act(s,'craft','createSword');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(view(r.state,'a','player').career[0].title,'Spatial metalworker');assert.equal(r.state.actors.a.career.smith.cp,0);
+});
+
+test('individual creation reuses grouped potential across related professional skills with no extra item or rank',()=>{
+ const s=creationFixture(70);
+ s.economy.professions.smith.talent={forging:'metalwork',metallurgy:'metalwork'};
+ s.actors.a.living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group:'artisanship',disciplines:['metalwork','runic'],profile:'SS'}]};
+ validate(s);const r=act(s,'craft','createSword');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(r.state.actors.a.career.smith.mastery.forging,80);assert.equal(r.state.actors.a.career.smith.mastery.metallurgy,80);
+ assert.equal(r.state.goods.stocks.a[r.result.inventory.creation.item],1);
+ assert.equal(r.state.actors.a.career.smith.cp,0);
+});
+test('specialised manufacture requires actual knowledge, skill mastery and expressed architecture, then improves only its own design',()=>{
+ let s=creationFixture(70);
+ const o=author(s,{entities:{archive:{kind:'site',name:'Artisan archive',summary:'Technical archive',links:[]}},facts:{'fact-phase-temper':{entityId:'archive',text:'Phase tempering principle',kind:'fact',discovery:'narrative'}}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ const d=s.economy.professions.smith;d.specialisations={phaseTempering:{mastery:{forging:70,metallurgy:70},knowledge:['fact-phase-temper'],constitution:{id:'phase-eyes',nativeLaw:'artisan-v1'},precision:2,workmanship:12}};
+ s.actors.a.living.development={ancestry:{lineages:['phase-line']},constitutions:[{id:'phase-eyes',nativeLaw:'artisan-v1',origin:'inherited',lineage:'phase-line',expression:'dormant'}],potential:[]};
+ s.goods.recipes.design.creation.specialisation='phaseTempering';validate(s);
+ reject(s,'craft','createSword','professional-capability');
+ const revealed=resolve(s,{requestId:'reveal-phase',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-phase-temper']}},'gm');
+ assert.equal(revealed.result.status,'committed',JSON.stringify(revealed.result));s=revealed.state;
+ reject(s,'craft','createSword','professional-capability');s.actors.a.living.development.constitutions[0].expression='expressed';
+ assert.deepEqual(view(s,'a','player').career[0].specialisations,['phaseTempering']);validate(s);
+ const ordinary=structuredClone(s);delete ordinary.goods.recipes.design.creation.specialisation;
+ const novice=structuredClone(s);novice.actors.a.career.smith.mastery.forging=69;reject(novice,'craft','createSword','professional-capability');
+ const a=act(ordinary,'craft','createSword'),b=act(s,'craft','createSword');assert.equal(a.result.success,true);assert.equal(b.result.success,true);validate(b.state);
+ assert.ok(b.result.inventory.creation.quality>a.result.inventory.creation.quality);
+ assert.equal(b.state.goods.stocks.a.riftMetal,undefined);assert.equal(b.state.goods.stocks.a.channel,undefined);assert.equal(b.state.goods.stocks.a.hammer,1);
+ const invalid=structuredClone(s);invalid.goods.recipes.design.creation.skills=['forging'];assert.throws(()=>validate(invalid),/creation specialisation/);
+});
+
+test('a reusable design accepts an explicitly selected processed lot and consumes actual materials only once',()=>{
+ let s=processFixture();
+ const refined=act(s,'craft','refineOre');assert.equal(refined.result.success,true);s=refined.state;
+ const key=refined.result.inventory.creation.item,material=s.goods.items[key].material;
+ const exemplar={name:'Refined exemplar',kind:'material',material:{...material,origin:'Reference',properties:{hardness:110,spatial:100}}};
+ const reg=author(s,{items:{example:exemplar},recipes:{flexible:{inputs:{example:20},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:80,properties:{hardness:['example'],spatial:['example']},alternatives:{example:{form:'ingot',minimumGrade:5,minimumPurity:80,properties:{hardness:100,spatial:80}}}}}},targets:{flexibleBlade:target('craft',{recipe:'flexible',dc:10})}});
+ assert.equal(reg.result.status,'committed',JSON.stringify(reg.result));s=reg.state;validate(s);
+ reject(s,'craft','flexibleBlade','materials-or-tools');
+ const invalid={...req(s,'craft','flexibleBlade'),inputs:{materials:{example:'riftMetal'}}};assert.equal(resolve(s,invalid,'player').result.reason,'material-selection');
+ const q={...req(s,'craft','flexibleBlade'),inputs:{materials:{example:key}}};
+ const r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);
+ const x=r.result.inventory.creation;
+ assert.deepEqual(x.selection,{example:key});assert.deepEqual(x.components,{[key]:20});
+ assert.equal(x.properties.hardness,Math.floor(Math.floor(material.properties.hardness*material.purity*material.condition/10000)*x.quality/100));
+ assert.equal(r.state.goods.stocks.a[key],s.goods.stocks.a[key]-20);assert.equal(r.state.goods.stocks.a.example,undefined);
+ assert.deepEqual(resolve(r.state,q,'player').result,r.result);
+ assert.equal(resolve(r.state,{...q,inputs:{materials:{example:'example'}}},'player').result.reason,'conflict');
+ const forged=structuredClone(r.state);forged.goods.items[x.item].creationRecord.properties.hardness++;assert.throws(()=>validate(forged),/crafted item provenance/);
+});
+test('a flexible design aggregates multiple slots from one actual lot and rejects insufficient aggregate stock',()=>{
+ let s=creationFixture(70);const design=s.goods.recipes.design;
+ design.creation.alternatives={channel:{minimumGrade:4,properties:{spatial:90}}};
+ const q={...req(s,'craft','createSword'),inputs:{materials:{channel:'riftMetal'}}};
+ assert.equal(resolve(s,q,'player').result.reason,'materials-or-tools');
+ // Gather the remaining finite ore. No material is generated by the design.
+ s=step(s,'gather','metal');const r=resolve(s,{...req(s,'craft','createSword'),inputs:q.inputs},'player');
+ assert.equal(r.result.success,true);validate(r.state);assert.deepEqual(r.result.inventory.creation.components,{riftMetal:3});
+ assert.equal(r.state.goods.stocks.a.riftMetal,1);assert.equal(r.state.goods.stocks.a.channel,1);
+});
+test('independent artisan chooses compatible stock for an authorised recipe without a player material decision',()=>{
+ let s=creationFixture(70);const d=s.goods.recipes.design;
+ d.creation.alternatives={channel:{minimumGrade:4,properties:{spatial:90}}};
+ // The NPC owns four actual ore units and a retained tool; the player has none
+ // of those transferred units. The opportunity is independently known.
+ s=step(s,'gather','metal');
+ s.actors.b={...structuredClone(s.actors.a),controller:'world',knowledge:['notice'],agency:{personality:{ambition:50,diligence:80,caution:20,compassion:50,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:10,nextAt:0}}};
+ s.economy.balances.b=0;s.goods.stocks.b={riftMetal:4,hammer:1};delete s.goods.stocks.a.riftMetal;delete s.goods.stocks.a.hammer;
+ s.targets.createSword.opportunity={intent:'craft',motive:'duty',priority:50,knowledge:'notice',opensAt:0,closesAt:100,uses:1};validate(s);
+ const q=nextNpcTurn(s,'world');assert.ok(q);const r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);
+ assert.deepEqual(r.result.inventory.creation.selection,{channel:'riftMetal'});assert.deepEqual(r.result.inventory.creation.components,{riftMetal:3});assert.equal(r.state.goods.stocks.b.riftMetal,1);assert.equal(r.state.goods.stocks.a.channel,1);
+});
+
+function appraisalFixture(){
+ let s=creationFixture(40);
+ const facts={'fact-resonance':{entityId:'deposit',text:'This ore has spatial resonance 140.',kind:'fact',discovery:'resolved'},'fact-origin':{entityId:'deposit',text:'Ore came from a rift deposit.',kind:'fact',discovery:'resolved'},'fact-survey':{entityId:'deposit',text:'The northern seam is located.',kind:'fact',discovery:'narrative'}};
+ const o=author(s,{facts,targets:{survey:target('gather',{vendor:'deposit',item:'riftMetal',quantity:2,price:0,requiresKnowledge:['fact-survey']})}});assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ s.goods.items.riftMetal.appraisal={'property-spatial':'fact-resonance',origin:'fact-origin'};
+ const t=author(s,{targets:{assay:target('appraise',{item:'riftMetal',cost:2,dc:12,appraisal:{profession:'smith',skill:'metallurgy',minimumMastery:30,challenge:60,fact:'fact-resonance',tool:'hammer'}}),traceOrigin:target('appraise',{item:'riftMetal',dc:10,appraisal:{profession:'smith',skill:'metallurgy',minimumMastery:30,challenge:60,fact:'fact-origin'}})}});
+ assert.equal(t.result.status,'committed',JSON.stringify(t.result));validate(t.state);return t.state;
+}
+test('material appraisal reveals only earned intrinsic fields and develops the same professional skill without consuming samples',()=>{
+ let s=appraisalFixture();const item=x=>view(x,'a','player').inventory.find(i=>i.item==='riftMetal').material;
+ assert.equal(item(s).properties.spatial,undefined);assert.equal(item(s).origin,undefined);assert.equal(item(s).properties.hardness,160);
+ const q=req(s,'appraise','assay'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);
+ assert.deepEqual(r.result.inventory.learned,['fact-resonance']);assert.equal(r.result.inventory.appraisal.material.properties.spatial,140);assert.equal(r.result.inventory.appraisal.material.origin,undefined);
+ assert.equal(r.state.actors.a.mana,s.actors.a.mana-2);assert.equal(r.state.time,s.time+5);assert.deepEqual(r.state.goods.stocks.a,s.goods.stocks.a);assert.equal(r.state.actors.a.career.smith.mastery.metallurgy,43);
+ assert.equal(item(r.state).properties.spatial,140);assert.equal(item(r.state).origin,undefined);assert.deepEqual(resolve(r.state,q,'player').result,r.result);reject(r.state,'appraise','assay','already-appraised');
+ s=act(r.state,'appraise','traceOrigin').state;assert.equal(item(s).origin,'Test rift deposit');assert.equal(worldView(s,'gm').goods.items.riftMetal.material.properties.spatial,140);
+});
+test('failed appraisal consumes actual action costs but grants no knowledge or mastery; no sample, tool or skill bypass',()=>{
+ const s=appraisalFixture(),missing=structuredClone(s);delete missing.goods.stocks.a.riftMetal;reject(missing,'appraise','assay','materials-or-tools');
+ const noTool=structuredClone(s);delete noTool.goods.stocks.a.hammer;reject(noTool,'appraise','assay','materials-or-tools');
+ const novice=structuredClone(s);novice.actors.a.career.smith.mastery.metallurgy=29;reject(novice,'appraise','assay','professional-capability');
+ s.actors.a.attribute=10;s.actors.a.proficiency=0;let failed;
+ for(let seed=1;seed<=50&&!failed;seed++){const x=structuredClone(s);x.rng=seed;const r=act(x,'appraise','assay');if(r.result.status==='committed'&&!r.result.success)failed=r;}
+ assert.ok(failed);validate(failed.state);assert.equal(failed.state.actors.a.mana,s.actors.a.mana-2);assert.equal(failed.state.actors.a.career.smith.mastery.metallurgy,40);assert.ok(!failed.state.actors.a.knowledge.includes('fact-resonance'));assert.deepEqual(failed.state.goods.stocks.a,s.goods.stocks.a);
+});
+test('a discovered seam yields finite actual stock only after local survey knowledge',()=>{
+ let s=appraisalFixture();reject(s,'gather','survey','goods-knowledge');
+ const r=resolve(s,{requestId:'survey-reveal',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-survey']}},'gm');assert.equal(r.result.status,'committed');s=r.state;
+ s=step(s,'gather','survey');assert.equal(s.goods.stocks.a.riftMetal,4);assert.equal(s.goods.stocks.deposit.riftMetal,undefined);reject(s,'gather','survey','stock');
+ const invalid=structuredClone(s);invalid.goods.items.riftMetal.appraisal['property-unknown']='fact-resonance';assert.throws(()=>validate(invalid),/invalid appraisal seals/);
+});
+test('independent appraisers earn private knowledge from their own sample',()=>{
+ let s=appraisalFixture();s.actors.b={...structuredClone(s.actors.a),controller:'world',knowledge:['notice'],agency:{personality:{ambition:50,diligence:80,caution:20,compassion:50,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:10,nextAt:0}}};
+ s.economy.balances.b=0;s.goods.stocks.b={riftMetal:1,hammer:1};s.targets.assay.opportunity={intent:'appraise',motive:'duty',priority:50,knowledge:'notice',opensAt:0,closesAt:100,uses:1};validate(s);
+ const q=nextNpcTurn(s,'world');assert.ok(q);const r=resolve(s,q,'world');assert.equal(r.result.success,true);validate(r.state);assert.ok(r.state.actors.b.knowledge.includes('fact-resonance'));assert.ok(!r.state.actors.a.knowledge.includes('fact-resonance'));
+ assert.equal(view(r.state,'a','player').inventory.find(i=>i.item==='riftMetal').material.properties.spatial,undefined);assert.equal(view(r.state,'b','world').inventory.find(i=>i.item==='riftMetal').material.properties.spatial,140);
+});
+
+function equipmentFixture(){
+ let s=creationFixture(95);
+ s.goods.recipes.design.creation.equipment={slot:'weapon',channel:'kinetic',property:'hardness',divisor:10,precision:{property:'spatial',divisor:40,maximum:4}};
+ let r=act(s,'craft','createSword');assert.equal(r.result.success,true);s=r.state;const blade=r.result.inventory.creation.item;
+ s.actors.b={...structuredClone(s.actors.a),controller:'defender',attribute:14,knowledge:[],living:ordinaryHuman('Defender')};delete s.actors.b.career;
+ s.goods.stocks.b={};s.economy.balances.b=0;
+ const o=author(s,{targets:{readyBlade:target('equip',{item:blade}),stowBlade:target('unequip',{item:blade}),sellBlade:target('sell',{item:blade,vendor:'shop',quantity:1,price:5}),strike:{location:'yard',progress:0,context:{actorId:'a',description:'Sword strike',cost:3,seconds:5,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:20,damageKind:'kinetic',weapon:true}}}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));return {s:o.state,blade};
+}
+test('crafted weapon is an owned readied item whose actual properties alter one shared combat impact',()=>{
+ let {s,blade}=equipmentFixture();reject(s,'attempt','strike','equipment-capability');
+ const r=act(s,'equip','readyBlade');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);assert.equal(view(s,'a','player').equipment.weapon.item,blade);assert.equal(s.goods.stocks.a[blade],1);
+ const x=s.goods.items[blade].creationRecord,bonus=Math.floor(x.properties.hardness/10),q=req(s,'attempt','strike'),hit=resolve(s,q,'player');assert.equal(hit.result.success,true);validate(hit.state);
+ assert.equal(hit.result.combat.damage,20+bonus);assert.equal(hit.result.combat.weapon.bonus,bonus);assert.equal(hit.state.actors.b.living.health.hp,80-bonus);assert.equal(hit.state.actors.a.mana,s.actors.a.mana-3);
+ assert.deepEqual(resolve(hit.state,q,'player').result,hit.result);assert.equal(hit.state.goods.stocks.a[blade],1);
+});
+test('equipped stock sale clears the reference; unowned equipment cannot be readied or used',()=>{
+ let {s,blade}=equipmentFixture();s=step(s,'equip','readyBlade');s=step(s,'unequip','stowBlade');assert.equal(view(s,'a','player').equipment,undefined);
+ s=step(s,'equip','readyBlade');s=step(s,'sell','sellBlade');validate(s);
+ assert.equal(s.goods.stocks.shop[blade],1);assert.equal(view(s,'a','player').equipment,undefined);reject(s,'equip','readyBlade','equipment-unavailable');reject(s,'attempt','strike','equipment-capability');
+});
+test('crafted armor reduces matching direct impact without duplicating native health or guard ownership',()=>{
+ let s=creationFixture(95);
+ const o=author(s,{items:{plate:{name:'Forged plate',kind:'armor'}},recipes:{plateDesign:{inputs:{riftMetal:2},tools:{hammer:1},outputs:{plate:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:80,properties:{hardness:['riftMetal']},equipment:{slot:'armor',channel:'kinetic',property:'hardness',divisor:10}}}},targets:{makePlate:target('craft',{recipe:'plateDesign',dc:10})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;const r=act(s,'craft','makePlate');assert.equal(r.result.success,true);s=r.state;const plate=r.result.inventory.creation.item,capacity=Math.floor(r.result.inventory.creation.properties.hardness/10);
+ s.actors.b={...structuredClone(s.actors.a),controller:'attacker',attribute:100,knowledge:[],living:ordinaryHuman('Attacker')};delete s.actors.b.career;s.economy.balances.b=0;s.goods.stocks.b={};
+ s.targets.wearPlate=target('equip',{item:plate});s=step(s,'equip','wearPlate');
+ const strike=(kind)=>({location:'yard',progress:0,context:{actorId:'b',description:'Strike',cost:3,seconds:5,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage:30,damageKind:kind}});
+ s.targets.kinetic=strike('kinetic');s.targets.magical=strike('magical');validate(s);
+ const hit=act(s,'attempt','kinetic','b','attacker');assert.equal(hit.result.success,true);assert.equal(hit.result.combat.damage,30-capacity);assert.deepEqual(hit.result.combat.armor,{item:plate,absorbed:capacity});validate(hit.state);
+ const magic=act(hit.state,'attempt','magical','b','attacker');assert.equal(magic.result.success,true);assert.equal(magic.result.combat.damage,30);assert.equal(magic.result.combat.armor,undefined);validate(magic.state);
+});
+
+import {candidateArcaneLaw,registerArcane,arcaneView} from './arcane.mjs';
+import {withArcaneRefinement} from './arcane-refinement.mjs';
+test('native compatible crafted focus augments an earned spell but cannot replace spell knowledge or mana',()=>{
+ let {s,blade}=equipmentFixture();s.actors.a.attribute=220;
+ s.goods.recipes.design.creation.equipment.channel='magical';s.goods.recipes.design.creation.equipment.system='arcane';
+ s=step(s,'equip','readyBlade');reject(s,'attempt','strike','equipment-capability');
+ const spell={law:'ac',name:'Flame lance',components:['flame','lance'],seconds:2};
+ registerArcane(s,{arcaneLaws:{ac:withArcaneRefinement(candidateArcaneLaw(3))},arcaneSpells:{flame:spell},arcaneEnroll:{a:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
+ const train=(kind,extra={})=>{s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};s=step(s,'cultivate-arcane','train');};
+ train('ignite');for(const subject of spell.components)train('study-principle',{subject,effort:100});
+ for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'flame',...(kind==='practice-spell'?{effort:100}:{})});
+ for(let i=0;s.actors.a.mana<arcaneView(s,'a').arcane.capacity&&i<100;i++)train('circulate',{effort:100});
+ delete s.targets.train;
+ Object.assign(s.targets.strike.combat,{damage:3,damageKind:'magical',scaling:'native'});s.targets.strike.context.cost=0;s.targets.strike.arcaneUse={spell:'flame',application:'heat'};validate(s);
+ const dry=structuredClone(s);dry.actors.a.mana=0;const failed=act(dry,'attempt','strike');assert.equal(failed.result.status,'rejected');assert.equal(failed.state,dry);
+ const plain=structuredClone(s);delete plain.targets.strike.combat.weapon;
+ const a=act(plain,'attempt','strike'),b=act(s,'attempt','strike');assert.equal(a.result.success,true);assert.equal(b.result.success,true);validate(b.state);
+ const base=a.result.combat.offense.potentialDamage;assert.equal(b.result.combat.offense.potentialDamage,base);assert.equal(b.result.combat.weapon.bonus,Math.min(base,Math.floor(s.goods.items[blade].creationRecord.properties.hardness/10)));assert.equal(b.result.manaDelta,a.result.manaDelta);assert.ok(b.result.combat.damage>=a.result.combat.damage);
+ const forged=structuredClone(s);forged.goods.items[blade].creationRecord.properties.hardness++;assert.throws(()=>validate(forged),/crafted item provenance/);
+});
+
+test('wear follows the crafted object, reduces delivery, survives transfer and can be restored only by paid skilled repair',()=>{
+ let {s,blade}=equipmentFixture();
+ s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:20,wear:2};
+ s=step(s,'equip','readyBlade');const initial=view(s,'a','player').equipment.weapon;
+ const strike=structuredClone(s.targets.strike);s.targets.secondStrike=structuredClone(strike);
+ const first=act(s,'attempt','strike');assert.equal(first.result.success,true);validate(first.state);s=first.state;
+ assert.equal(first.result.combat.weapon.integrity.remaining,initial.integrity.maximum-2);assert.ok(view(s,'a','player').equipment.weapon.capacity<initial.capacity);
+ const second=act(s,'attempt','secondStrike');assert.equal(second.result.success,true);s=second.state;validate(s);
+ const remaining=view(s,'a','player').equipment.weapon.integrity.remaining;assert.equal(remaining,Math.max(0,initial.integrity.maximum-4));
+ const o=author(s,{targets:{repairBlade:target('repair',{item:blade,dc:10,cost:2,repair:{profession:'smith',skill:'forging',minimumMastery:70,challenge:80,material:'riftMetal',quantity:1,restore:2,tool:'hammer'}})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ reject(s,'repair','repairBlade','materials-or-tools');s=step(s,'gather','metal');
+ const novice=structuredClone(s);novice.actors.a.career.smith.mastery.forging=69;reject(novice,'repair','repairBlade','professional-capability');
+ const q=req(s,'repair','repairBlade'),r=resolve(s,q,'player');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(r.result.inventory.repair.remaining,Math.min(initial.integrity.maximum,remaining+2));assert.equal(r.state.goods.stocks.a.riftMetal,1);assert.equal(r.state.goods.stocks.a.hammer,1);assert.deepEqual(resolve(r.state,q,'player').result,r.result);
+ s=step(r.state,'sell','sellBlade');assert.equal(s.goods.wear[blade],initial.integrity.maximum-r.result.inventory.repair.remaining);assert.equal(s.goods.stocks.shop[blade],1);validate(s);
+});
+test('a missed weapon attempt still wears the object; broken weapons cannot provide further delivery',()=>{
+ let {s,blade}=equipmentFixture();s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:1000,wear:1};
+ s=step(s,'equip','readyBlade');s.actors.a.attribute=10;s.actors.a.proficiency=0;s.actors.b.attribute=100;
+ s.targets.secondStrike=structuredClone(s.targets.strike);
+ const r=act(s,'attempt','strike');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,false);validate(r.state);
+ assert.equal(r.result.combat.weapon.integrity.broken,true);assert.equal(r.state.goods.stocks.a[blade],1);reject(r.state,'attempt','secondStrike','equipment-capability');
+ const forged=structuredClone(r.state);forged.goods.wear[blade]=2;assert.throws(()=>validate(forged),/equipment wear/);
+});
+
+test('an individually forged active technique requires known instruction, shared mana and object-bound cooldown',()=>{
+ let {s,blade}=equipmentFixture();
+ const o=author(s,{facts:{'fact-resonant-edge':{entityId:'deposit',text:'The resonant edge can be activated by mana.',kind:'fact',discovery:'narrative'}}});assert.equal(o.result.status,'committed');s=o.state;
+ s.goods.recipes.design.creation.equipment.activation={name:'Resonant Edge',fact:'fact-resonant-edge',mana:7,property:'spatial',divisor:10,maximum:20,cooldown:30};
+ s.targets.strike.combat.weaponPower=true;s.targets.secondStrike=structuredClone(s.targets.strike);delete s.targets.secondStrike.combat.weaponPower;
+ s.targets.powerAgain=structuredClone(s.targets.strike);
+ s=step(s,'equip','readyBlade');reject(s,'attempt','strike','equipment-technique');assert.equal(view(s,'a','player').equipment.weapon.technique,undefined);
+ const learned=resolve(s,{requestId:'learn-edge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-resonant-edge']}},'gm');assert.equal(learned.result.status,'committed');s=learned.state;
+ const dry=structuredClone(s);dry.actors.a.mana=9;reject(dry,'attempt','strike','resource');
+ const plain=act(s,'attempt','secondStrike'),q=req(s,'attempt','strike'),r=resolve(s,q,'player');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(r.result.manaDelta,plain.result.manaDelta-7);assert.equal(r.result.combat.damage,plain.result.combat.damage+r.result.combat.weapon.activation.bonus);
+ assert.equal(view(r.state,'a','player').equipment.weapon.technique.remainingCooldown,30);assert.equal(r.state.goods.activationUntil[blade],r.state.time+30);
+ assert.deepEqual(resolve(r.state,q,'player').result,r.result);reject(r.state,'attempt','powerAgain','equipment-cooldown');
+ const ordinary=act(r.state,'attempt','secondStrike');assert.equal(ordinary.result.status,'committed');s=ordinary.state;
+ s=step(s,'sell','sellBlade');assert.equal(s.goods.activationUntil[blade],r.state.goods.activationUntil[blade]);validate(s);
+});
+test('failed restoration consumes actual replacement material and never increases integrity or mastery',()=>{
+ let {s,blade}=equipmentFixture();s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:20,wear:2};
+ s=step(s,'equip','readyBlade');s=act(s,'attempt','strike').state;s=step(s,'gather','metal');
+ const o=author(s,{targets:{repairBlade:target('repair',{item:blade,dc:12,cost:2,repair:{profession:'smith',skill:'forging',minimumMastery:10,challenge:80,material:'riftMetal',quantity:1,restore:2,tool:'hammer'}})}});assert.equal(o.result.status,'committed');s=o.state;
+ s.actors.a.attribute=10;s.actors.a.proficiency=0;s.actors.a.career.smith.mastery.forging=40;
+ let failed;for(let seed=1;seed<=50&&!failed;seed++){const x=structuredClone(s);x.rng=seed;const r=act(x,'repair','repairBlade');if(r.result.status==='committed'&&!r.result.success)failed=r;}
+ assert.ok(failed);validate(failed.state);assert.equal(failed.state.goods.wear[blade],s.goods.wear[blade]);assert.equal(failed.state.goods.stocks.a.riftMetal,1);assert.equal(failed.state.actors.a.mana,s.actors.a.mana-2);assert.equal(failed.state.actors.a.career.smith.mastery.forging,40);
+});
+
+import {candidateRunicLaw} from './runic.mjs';
+test('native inscription consumes a genuinely refined lot and retains native law, mastery, provenance and paid activation',()=>{
+ let s=processFixture();s.goods.items.raw.material.traits.push('runic-family-thermal');
+ const refined=act(s,'craft','refineOre');assert.equal(refined.result.success,true);s=refined.state;const lot=refined.result.inventory.creation.item,n=s.goods.stocks.a[lot];
+ const law=candidateRunicLaw();law.materials={plate:{tolerance:20,durability:20,families:['thermal']}};
+ const rune=(kind,subject)=>({location:'yard',progress:0,runic:{law:'ra',kind,subject,seconds:2,dc:1}});
+ const use={location:'yard',progress:0,context:{actorId:'a',description:'Prove the inscription',cost:0,dc:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},runicUse:{site:'refinedRune',application:'warm'}};
+ const o=author(s,{entities:{refinedRune:{kind:'object',name:'Refined inscription',summary:'An inscription',links:[]}},items:{plate:{name:'Standard plate',kind:'material'}},runicLaws:{ra:law},runicPatterns:{warm:{law:'ra',name:'Warmth',glyphs:['thermal-warm'],material:'plate'}},runicSites:{refinedRune:{location:'yard',pattern:'warm',components:{substrate:{item:lot,unit:'gram',quantity:20,properties:{tolerance:'hardness',durability:'spatial'}}}}},runicEnroll:{a:{law:'ra'}},targets:{studyWarm:rune('study-glyph','thermal-warm'),draftWarm:rune('draft-pattern','warm'),practiceWarm:rune('practice-pattern','warm'),inscribeWarm:rune('inscribe','refinedRune'),useWarm:use,orderWarm:rune('advance-order',1)}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ reject(s,'cultivate-runic','inscribeWarm','runic-capability');for(let i=0;i<2;i++)s=step(s,'cultivate-runic','studyWarm');s=step(s,'cultivate-runic','draftWarm');for(let i=0;i<4;i++)s=step(s,'cultivate-runic','practiceWarm');
+ const empty=structuredClone(s);empty.goods.stocks.a[lot]=19;reject(empty,'cultivate-runic','inscribeWarm','materials-or-tools');
+ const invalid=structuredClone(s);invalid.runicSites.refinedRune.components.substrate.properties.durability='missing';assert.throws(()=>validate(invalid),/invalid runic site/);
+ const q=req(s,'cultivate-runic','inscribeWarm'),made=resolve(s,q,'player');assert.equal(made.result.success,true);s=made.state;validate(s);assert.equal(s.goods.stocks.a[lot],n-20);assert.deepEqual(s.runicArtifacts.refinedRune.components,{[lot]:20});assert.equal(s.runicArtifacts.refinedRune.integrity,20);assert.equal(s.runicArtifacts.refinedRune.proven,false);
+ assert.deepEqual(resolve(s,q,'player').result,made.result);
+ const used=act(s,'attempt','useWarm');assert.equal(used.result.success,true);assert.equal(used.result.manaDelta,-3);assert.equal(used.state.runicArtifacts.refinedRune.integrity,19);
+ s=step(used.state,'cultivate-runic','orderWarm');validate(s);assert.equal(s.runic.a.order,1);
+ const forged=structuredClone(s);forged.runicArtifacts.refinedRune.components[lot]++;assert.throws(()=>validate(forged),/invalid runic artifact/);
+ const projected=view(s,'a','player');projected.runic.artifacts.refinedRune.components[lot]=999;assert.equal(s.runicArtifacts.refinedRune.components[lot],20);
+});
+
+test('cross-discipline manufacture consumes a real independently refined component and requires an earned native spell',()=>{
+ let s=processFixture();
+ const self=act(s,'craft','refineOre');assert.equal(self.result.success,true);s=self.state;const ownLot=self.result.inventory.creation.item;
+ s.actors.b={...structuredClone(s.actors.a),controller:'refiner',living:ordinaryHuman('Independent metallurgist'),knowledge:[],career:{}};
+ s.goods.stocks.b={};s.economy.balances.b=10;s.economy.balances.a=20;
+ const registered=author(s,{professions:{metallurgist:{skills:['refining'],qualifications:[],levels:[{cp:0,title:'Metallurgist'}]}},recipes:{independentRefine:{inputs:{raw:100},outputs:{refined:100},tools:{hammer:1},failure:{scrap:1},creation:{profession:'metallurgist',skills:['refining'],challenge:80,process:{purity:99,recovery:100}}}},targets:{specialRefine:target('craft',{recipe:'independentRefine',dc:10})}});
+ assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;s.actors.b.career={metallurgist:{cp:0,skills:['refining'],qualifications:[],reputation:0,mastery:{refining:95}}};
+ const other=(state,intent,targetId)=>{const r=act(state,intent,targetId,'b','refiner');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);return r;};
+ s=other(s,'gather','rawOre').state;s=other(s,'buy','hammer').state;const made=other(s,'craft','specialRefine');s=made.state;const lot=made.result.inventory.creation.item;
+ const spell={law:'ac',name:'Flame lance',components:['flame','lance'],seconds:2};
+ registerArcane(s,{arcaneLaws:{ac:withArcaneRefinement(candidateArcaneLaw(3))},arcaneSpells:{flame:spell},arcaneEnroll:{a:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
+ const o=author(s,{recipes:{converged:{inputs:{[ownLot]:20},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:80,properties:{hardness:[ownLot],spatial:[ownLot]},alternatives:{[ownLot]:{form:'ingot'}},contributors:{[ownLot]:{design:'independentRefine',minimumQuality:80}},native:[{system:'arcane',subject:'flame',minimum:0}]}}},targets:{converge:target('craft',{recipe:'converged',dc:10}),sellComponent:target('sell',{item:lot,vendor:'shop',quantity:20,price:2}),buyComponent:target('buy',{item:lot,vendor:'shop',quantity:20,price:3})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ reject(s,'craft','converge','creation-native-capability');
+ const train=(kind,extra={})=>{s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};const r=act(s,'cultivate-arcane','train');assert.equal(r.result.success,true,JSON.stringify(r.result));s=r.state;};
+ train('ignite');for(const subject of spell.components)train('study-principle',{subject,effort:100});
+ for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'flame',...(kind==='practice-spell'?{effort:100}:{})});
+ delete s.targets.train;reject(s,'craft','converge','creation-contributor');
+ s=other(s,'sell','sellComponent').state;s=step(s,'buy','buyComponent');
+ const q={...req(s,'craft','converge'),inputs:{materials:{[ownLot]:lot}}},r=resolve(s,q,'player');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);
+ const x=r.result.inventory.creation;assert.deepEqual(x.contributors,{[ownLot]:{item:lot,maker:'b'}});assert.equal(r.state.goods.stocks.a[lot],undefined);assert.equal(r.state.goods.stocks.a[ownLot],s.goods.stocks.a[ownLot]);assert.equal(r.state.actors.b.career.metallurgist.mastery.refining,s.actors.b.career.metallurgist.mastery.refining);
+ assert.deepEqual(resolve(r.state,q,'player').result,r.result);const bad=structuredClone(r.state);bad.goods.items[x.item].creationRecord.contributors[ownLot].maker='a';assert.throws(()=>validate(bad),/crafted item provenance/);
+});
+
+function distinctionFixture(){
+ let s=creationFixture(95);
+ s.goods.recipes.design.creation.distinction={title:'Spatial Masterwork',minimumQuality:80,minimumGrade:5,reputation:25};
+ s.economy.professions.smith.levels.push({cp:0,title:'Recognised master',recognition:{mastery:{forging:90},distinctions:1,reputation:25}});
+ const r=act(s,'craft','createSword');assert.equal(r.result.success,true);s=r.state;const item=r.result.inventory.creation.item;
+ s.actors.b={...structuredClone(s.actors.a),controller:'examiner',living:ordinaryHuman('Examiner'),knowledge:[],career:{smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:70}}}};
+ s.goods.stocks.b={};s.economy.balances.b=10;s.economy.balances.shop=20;
+ const o=author(s,{targets:{certify:target('certify',{item,dc:10,cost:2,certification:{profession:'smith',skill:'forging',minimumMastery:60,challenge:80}}),sellMasterwork:target('sell',{item,vendor:'shop',quantity:1,price:5}),buyMasterwork:target('buy',{item,vendor:'shop',quantity:1,price:5})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));return {s:o.state,item};
+}
+test('independent examination of a real masterwork grants career reputation and recognition once without transferring the item',()=>{
+ let {s,item}=distinctionFixture();assert.equal(view(s,'a','player').career[0].title,'Smith');reject(s,'certify','certify','certification-access');
+ const examiner=(state,intent,target)=>act(state,intent,target,'b','examiner');
+ assert.equal(examiner(s,'certify','certify').result.reason,'certification-access');
+ s=step(s,'sell','sellMasterwork');const bought=examiner(s,'buy','buyMasterwork');assert.equal(bought.result.success,true);s=bought.state;
+ const unskilled=structuredClone(s);unskilled.actors.b.career.smith.mastery.forging=59;assert.equal(examiner(unskilled,'certify','certify').result.reason,'professional-capability');
+ const q=req(s,'certify','certify','b'),r=resolve(s,q,'examiner');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);
+ assert.equal(r.state.goods.stocks.b[item],1);assert.equal(r.state.actors.a.career.smith.reputation,25);assert.equal(r.state.actors.b.career.smith.reputation,0);assert.equal(r.state.actors.b.career.smith.mastery.forging,73);assert.equal(r.state.actors.b.mana,s.actors.b.mana-2);
+ assert.equal(view(r.state,'a','player').career[0].title,'Recognised master');assert.equal(view(r.state,'a','player').career[0].distinctions[0].item,item);assert.equal(view(r.state,'b','examiner').inventory.find(i=>i.item===item).distinction.title,'Spatial Masterwork');
+ assert.deepEqual(resolve(r.state,q,'examiner').result,r.result);assert.equal(examiner(r.state,'certify','certify').result.reason,'already-distinguished');
+ const bad=structuredClone(r.state);bad.goods.distinctions[item].assessor='a';assert.throws(()=>validate(bad),/invalid artisan distinction/);
+});
+test('failed independent examination spends the examiner action but awards no reputation, mastery or distinction',()=>{
+ let {s,item}=distinctionFixture();s=step(s,'sell','sellMasterwork');s=act(s,'buy','buyMasterwork','b','examiner').state;
+ s.actors.b.attribute=10;s.actors.b.proficiency=0;s.targets.certify.goods.dc=15;
+ let failed;for(let seed=1;seed<=50&&!failed;seed++){const x=structuredClone(s);x.rng=seed;const r=act(x,'certify','certify','b','examiner');if(r.result.status==='committed'&&!r.result.success)failed=r;}
+ assert.ok(failed);validate(failed.state);assert.equal(failed.state.goods.distinctions,undefined);assert.equal(failed.state.actors.a.career.smith.reputation,0);assert.equal(failed.state.actors.b.career.smith.mastery.forging,70);assert.equal(failed.state.actors.b.mana,s.actors.b.mana-2);assert.equal(failed.state.goods.stocks.b[item],1);
+});
+
+test('prestigious designs and professional work require independent earned recognition, not just high mastery',()=>{
+ let {s,item}=distinctionFixture();
+ const recognition={distinctions:1,reputation:25,mastery:{forging:90}};
+ const o=author(s,{recipes:{prestige:{inputs:{riftMetal:2,channel:1},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging','metallurgy'],challenge:90,properties:{hardness:['riftMetal'],spatial:['riftMetal','channel']},recognition}}},targets:{prestige:target('craft',{recipe:'prestige',dc:10}),prestigeWork:{location:'yard',progress:0,profession:{kind:'work',profession:'smith',minimumCP:0,cost:1,seconds:5,dc:1,cp:1,uses:1,requiresSkills:['forging'],requiresQualifications:[],wage:1,fee:0,employer:'shop',reputation:1,recognition}}}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;s=step(s,'gather','metal');s=step(s,'gather','channel');
+ reject(s,'craft','prestige','professional-recognition');reject(s,'work','prestigeWork','professional-recognition');
+ s=step(s,'sell','sellMasterwork');s=act(s,'buy','buyMasterwork','b','examiner').state;s=act(s,'certify','certify','b','examiner').state;validate(s);
+ const r=act(s,'craft','prestige');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);assert.equal(r.result.inventory.creation.design,'prestige');
+ const w=act(r.state,'work','prestigeWork');assert.equal(w.result.success,true);validate(w.state);assert.equal(w.result.occupation.coinDelta,1);
+ const bad=structuredClone(s);bad.goods.recipes.prestige.creation.recognition.distinctions=0;assert.throws(()=>validate(bad),/invalid creation recognition/);
+});

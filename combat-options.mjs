@@ -7,7 +7,7 @@ import {fundingCeiling} from './combat-endurance.mjs';
 const positive=x=>Number.isSafeInteger(x)&&x>0;
 export function combatExpenditure(p){
  const entries=[],add=(resource,amount,owner='actor')=>{if(positive(amount))entries.push({resource,amount,owner});};
- add('mana',p.action.cost);
+ add('mana',p.action.cost);add('equipment-integrity',p.combat?.weapon?.wear,p.combat?.weapon?.item);
  add('vital',p.technique?.cost);add('SU',p.soulAccess?.su);add('soul-coherence',p.soulAccess?.coherence);
  const rune=p.runicUse;
  if(rune?.apex){for(const x of rune.costs){add('runic-charge',x.charge,x.site);add('runic-integrity',x.wear,x.site);}}

@@ -30,3 +30,42 @@ test('treasury transfers persist exactly once through cloud bridge and private v
 test('invalid privileged entry, role references and objectives reject saves',()=>{const s=setup();s.organisations.guild.entryRole='leader';assert.throws(()=>validate(s),/privileged entry/);s.organisations.guild.entryRole='member';s.targets.task.affiliation.roles=['fake'];assert.throws(()=>validate(s),/affiliation/);s.targets.task.affiliation.roles=['member'];s.organisations.guild.objectives.research.progress=3;assert.throws(()=>validate(s),/objective/);});
 test('institutional work draws on its existing treasury and advances its objective in one action',()=>{let s=joined();s.economy.professions.scribe={skills:[],qualifications:[],levels:[{cp:0,title:'Scribe'}]};s=step(s,'contribute','gift');s.targets.job={location:'yard',progress:0,profession:{kind:'work',profession:'scribe',minimumCP:0,cost:1,seconds:5,dc:1,cp:2,uses:1,requiresSkills:[],requiresQualifications:[],wage:2,fee:0,employer:'guild',reputation:1},affiliation:{id:'guild',roles:['member'],objective:'research',progress:2,standing:8}};const o=act(s,'work','job');assert.equal(o.result.occupation.coinDelta,2);assert.equal(o.result.affiliation.complete,true);assert.equal(o.state.economy.balances.guild,2);assert.equal(o.state.actors.a.career.scribe.cp,2);assert.equal(o.state.organisations.guild.members.a.standing,8);});
 test('NPC members use the same affiliated tasks and update collective progress',()=>{let s=setup();s.actors.c={...npc(),living:ordinaryHuman('Applicant')};s.targets.join.opportunity={intent:'join',motive:'duty',priority:50,knowledge:'notice',opensAt:0,closesAt:100,uses:1};s=resolve(s,nextNpcTurn(s,'world'),'world').state;s.actors.c.agency.goals=[goal('practice','task')];s.targets.join2=target('join');s=step(s,'join','join2');s=step(s,'practice','task');const q=nextNpcTurn(s,'world');assert.equal(q.actorId,'c');const o=resolve(s,q,'world');assert.equal(o.result.affiliation.complete,true);assert.equal(o.state.organisations.guild.members.c.standing,5);assert.equal(o.state.organisations.guild.members.a.standing,5);});
+
+function commissionFixture(){
+ const s=fixture();s.world=emptyWorld('gm');s.actors.a.living=ordinaryHuman('Customer');s.actors.a.attribute=50;
+ const d=definition(),material={grade:6,rarity:'rare',purity:100,condition:100,origin:'Test quarry',form:'ingot',properties:{hardness:100},traits:[]};
+ Object.assign(d,{items:{metal:{name:'Guild metal',kind:'material',material},hammer:{name:'Guild hammer',kind:'tool'},sword:{name:'Commissioned blade',kind:'weapon'},scrap:{name:'Waste',kind:'material'}},stocks:{guild:{metal:4,hammer:1},a:{},b:{}},professions:{smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}},recipes:{blade:{inputs:{metal:2},tools:{hammer:1},outputs:{sword:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],properties:{hardness:['metal']},challenge:80}}}});
+ const g=(kind,extra)=>({location:'yard',progress:0,goods:{kind,cost:0,seconds:3,dc:0,uses:1,...extra}});
+ Object.assign(d.targets,{order:g('commission',{commission:{work:'fulfil',price:8}}),cancel:g('cancel-commission',{order:'order'}),fulfil:{...g('craft',{recipe:'blade',dc:10,cost:2,uses:2,institution:{id:'guild',wage:3},order:'order'}),affiliation:{id:'guild',roles:['leader'],objective:'research',progress:1,standing:5}}});
+ const r=author(s,d);assert.equal(r.result.status,'committed',JSON.stringify(r.result));const n=r.state;n.economy.balances.a=10;n.economy.balances.guild=3;n.actors.b.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:70}}};n.actors.b.agency.goals=[goal('craft','fulfil')];validate(n);return n;
+}
+test('local commission authorises a price and independent guild manufacture settles real stock, wage, payment and delivery exactly once',()=>{
+ let s=commissionFixture();assert.equal(nextNpcTurn(s,'world'),null);
+ const order=act(s,'commission','order');assert.equal(order.result.success,true);s=order.state;validate(s);assert.equal(s.economy.balances.a,10);assert.equal(view(s,'a','player').commissions[0].status,'open');
+ const poor=structuredClone(s);poor.economy.balances.a=7;assert.equal(nextNpcTurn(poor,'world'),null);
+ const distant=structuredClone(s);distant.actors.a.location='annex';assert.equal(nextNpcTurn(distant,'world'),null);
+ const q=nextNpcTurn(s,'world');assert.ok(q);const r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);
+ const item=r.result.inventory.creation.item;
+ assert.equal(r.state.goods.stocks.a[item],1);assert.equal(r.state.goods.stocks.guild[item],undefined);assert.equal(r.state.goods.stocks.guild.metal,2);assert.equal(r.state.goods.stocks.guild.hammer,1);
+ assert.deepEqual(r.state.economy.balances,{a:2,guild:8,b:3});assert.equal(r.result.inventory.treasuryDelta,5);assert.equal(r.result.inventory.commission.item,item);assert.equal(r.state.goods.commissions.order.status,'complete');assert.equal(r.state.organisations.guild.objectives.research.progress,1);
+ assert.equal(r.state.actors.b.career.smith.mastery.forging,73);assert.deepEqual(resolve(r.state,q,'world').result,r.result);assert.equal(nextNpcTurn(r.state,'world'),null);
+ reject(r.state,'cancel-commission','cancel','commission-unavailable');const invalid=structuredClone(r.state);invalid.goods.commissions.order.item='sword';assert.throws(()=>validate(invalid),/invalid workshop commission/);
+});
+test('failed guild commission consumes workshop material, not customer funds, and customer can cancel an open order',()=>{
+ let s=step(commissionFixture(),'commission','order');s.actors.b.attribute=10;s.actors.b.proficiency=0;s.targets.fulfil.goods.dc=15;
+ let failed;for(let seed=1;seed<=50&&!failed;seed++){const trial=structuredClone(s);trial.rng=seed;const q=nextNpcTurn(trial,'world');if(q){const r=resolve(trial,q,'world');if(r.result.status==='committed'&&!r.result.success)failed=r;}}
+ assert.ok(failed);validate(failed.state);assert.equal(failed.state.goods.commissions.order.status,'open');assert.deepEqual(failed.state.economy.balances,s.economy.balances);assert.equal(failed.state.goods.stocks.guild.metal,2);assert.equal(failed.state.goods.stocks.guild.scrap,1);
+ const n=step(failed.state,'cancel-commission','cancel');validate(n);assert.equal(n.goods.commissions.order.status,'cancelled');assert.equal(nextNpcTurn(n,'world'),null);assert.equal(n.economy.balances.a,10);
+});
+
+test('a workmanship guarantee preserves workshop ownership and customer funds when a successful item falls short',()=>{
+ let s=commissionFixture();s.targets.order.goods.commission.minimumQuality=90;s.actors.b.career.smith.mastery.forging=10;s.actors.b.attribute=100;
+ s=step(s,'commission','order');const q=nextNpcTurn(s,'world');assert.ok(q);const r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);
+ const item=r.result.inventory.creation.item;
+ assert.ok(r.result.inventory.creation.quality<90);assert.equal(r.state.goods.stocks.guild[item],1);assert.equal(r.state.goods.stocks.a[item],undefined);
+ assert.equal(r.state.goods.items[item].creationRecord.institution,'guild');assert.equal(r.state.goods.items[item].creationRecord.maker,'b');
+ assert.equal(r.result.inventory.commission.declinedItem,item);assert.equal(r.state.goods.commissions.order.status,'open');assert.equal(r.state.economy.balances.a,10);assert.equal(r.state.economy.balances.b,3);assert.equal(r.state.economy.balances.guild,0);assert.equal(r.result.inventory.treasuryDelta,-3);
+ assert.equal(view(r.state,'a','player').commissions[0].minimumQuality,90);
+ const bad=structuredClone(r.state);bad.goods.items[item].creationRecord.institution='nonexistent';assert.throws(()=>validate(bad),/invalid crafted item/);
+ assert.equal(step(r.state,'cancel-commission','cancel').goods.commissions.order.status,'cancelled');
+});

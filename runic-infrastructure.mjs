@@ -52,7 +52,7 @@ export function applyInfrastructure(s,q,plan,success){const p=plan.p,k=p.kind,v=
 // Ordinary utility access or a single native action with a compatible prepaid support service.
 export function validateUtilityAccess(s,t){if(!own(t,'utilityAccess'))return;const u=t.utilityAccess,z=siteDef(s,u?.site);
  if(!z||z.site.location!==t.location||!only(u,['site','application','units','price'])||!supports(z.l,z.p,u.application)||!int(u.units,1,4)||!validPrice(u.price))throw Error('invalid utility access');
- if(isNativeSupport(u.application)){if(!validNativeSupportTarget(t,u))throw Error('invalid native support access');return;}
+ if(isNativeSupport(u.application)){if(!validNativeSupportTarget(t,u)||t.goods&&!s.goods?.recipes?.[t.goods.recipe]?.creation)throw Error('invalid native support access');return;}
  if(!(!!t.context!==!!(t.goods?.kind==='craft'))||['runic','runicUse','arcane','arcaneUse','martial','martialUse','martialIntentUse','martialAccess','soul','soulAccess','nativePractice','nativeChallenge','healthCare','social','travel','profession','organisation','political','estate','ascension'].some(k=>own(t,k)))throw Error('invalid utility access');}
 export function prepareUtilityAccess(s,q,t,seconds){if(!own(t,'utilityAccess'))return null;const u=t.utilityAccess,z=facility(s,u.site),a=q.actorId;
  if(!active(s,z)||!live(s,a)||s.actors[a].location!==t.location||z.site.location!==t.location||z.v.utility.application!==u.application||z.v.utility.price!==u.price||z.v.utility.remaining<u.units||seconds>z.v.utility.until-s.time)return {reason:'utility-unavailable'};
