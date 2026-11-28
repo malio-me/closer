@@ -78,7 +78,7 @@ export function validateCreation(s,r){
 }
 export function validateCreatedItem(s,k,item){
  const x=item.creationRecord;if(x===undefined)return;
- if(!only(x,['design','maker','revision','quality','properties','components','grade','quantity','selection','contributors'])||!own(s.actors,x.maker)||!own(s.goods.recipes,x.design)||!int(x.revision,1,s.revision)||k!==`crafted-${x.revision}`||!int(x.quality,1,100)||!int(x.grade,1)||!properties(x.properties)||!rec(x.components))throw Error('invalid crafted item');
+ if(!only(x,['design','maker','revision','quality','properties','components','grade','quantity','selection','contributors','institution'])||x.institution!==undefined&&!own(s.organisations,x.institution)||!own(s.actors,x.maker)||!own(s.goods.recipes,x.design)||!int(x.revision,1,s.revision)||k!==`crafted-${x.revision}`||!int(x.quality,1,100)||!int(x.grade,1)||!properties(x.properties)||!rec(x.components))throw Error('invalid crafted item');
  const design=s.goods.recipes[x.design],selected=resolveCreationMaterials(s,design,x.selection??{});
  if(!selected||x.selection!==undefined&&(!Object.keys(selected.selection).length||JSON.stringify(x.selection)!==JSON.stringify(selected.selection)))throw Error('invalid crafted material selection');
  const r=selected.recipe,d=r.creation;
@@ -120,7 +120,7 @@ export function prepareCreation(s,a,recipe,stockOwner=a,selected=resolveCreation
   support=Math.max(support,Number((BigInt(best)-BigInt(minimum))*4n/BigInt(minimum)>4n?4n:(BigInt(best)-BigInt(minimum))*4n/BigInt(minimum)));
  }
  const adjustment=Math.floor((competency-d.challenge)/10)+support+(specialisation?.precision??0);
- return {recipe,competency,adjustment,tools,workmanship:specialisation?.workmanship??0,selection:selected.selection,contributors};
+ return {recipe,competency,adjustment,tools,workmanship:specialisation?.workmanship??0,selection:selected.selection,contributors,...(stockOwner!==a&&own(s.organisations,stockOwner)?{institution:stockOwner}:{})};
 }
 // All inputs are expressed in a common registered unit (e.g. gram).
 // Recoverable pure content is conserved; missing properties dilute blends.
@@ -163,7 +163,7 @@ export function finishCreation(s,a,plan,total,dc,modifier){
  // A high-grade constituent does not guarantee a high-grade finished item.
  const grade=processed?processed.material.grade:Math.max(1,Number(BigInt(ceiling)*BigInt(quality)/100n));
  const key=`crafted-${s.revision}`;
- const creationRecord={design:plan.recipe,maker:a,revision:s.revision,quality,properties:derived,components:{...r.inputs},grade,...(processed?{quantity:processed.quantity}:{}),...(Object.keys(selected.selection).length?{selection:{...selected.selection}}:{}),...(Object.keys(plan.contributors??{}).length?{contributors:structuredClone(plan.contributors)}:{})};
+ const creationRecord={design:plan.recipe,maker:a,revision:s.revision,quality,properties:derived,components:{...r.inputs},grade,...(plan.institution?{institution:plan.institution}:{}),...(processed?{quantity:processed.quantity}:{}),...(Object.keys(selected.selection).length?{selection:{...selected.selection}}:{}),...(Object.keys(plan.contributors??{}).length?{contributors:structuredClone(plan.contributors)}:{})};
  s.goods.items[key]={name:template.name,kind:template.kind,creationRecord,...(processed?{material:processed.material}:{})};
  const career=s.actors[a].career[d.profession],growth=advanceMastery(career,d.skills,d.challenge,s.actors[a],s.economy.professions[d.profession]);
  const learned=d.insight&&!s.actors[a].knowledge.includes(d.insight)?[d.insight]:[];

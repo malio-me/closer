@@ -57,3 +57,15 @@ test('failed guild commission consumes workshop material, not customer funds, an
  assert.ok(failed);validate(failed.state);assert.equal(failed.state.goods.commissions.order.status,'open');assert.deepEqual(failed.state.economy.balances,s.economy.balances);assert.equal(failed.state.goods.stocks.guild.metal,2);assert.equal(failed.state.goods.stocks.guild.scrap,1);
  const n=step(failed.state,'cancel-commission','cancel');validate(n);assert.equal(n.goods.commissions.order.status,'cancelled');assert.equal(nextNpcTurn(n,'world'),null);assert.equal(n.economy.balances.a,10);
 });
+
+test('a workmanship guarantee preserves workshop ownership and customer funds when a successful item falls short',()=>{
+ let s=commissionFixture();s.targets.order.goods.commission.minimumQuality=90;s.actors.b.career.smith.mastery.forging=10;s.actors.b.attribute=100;
+ s=step(s,'commission','order');const q=nextNpcTurn(s,'world');assert.ok(q);const r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);
+ const item=r.result.inventory.creation.item;
+ assert.ok(r.result.inventory.creation.quality<90);assert.equal(r.state.goods.stocks.guild[item],1);assert.equal(r.state.goods.stocks.a[item],undefined);
+ assert.equal(r.state.goods.items[item].creationRecord.institution,'guild');assert.equal(r.state.goods.items[item].creationRecord.maker,'b');
+ assert.equal(r.result.inventory.commission.declinedItem,item);assert.equal(r.state.goods.commissions.order.status,'open');assert.equal(r.state.economy.balances.a,10);assert.equal(r.state.economy.balances.b,3);assert.equal(r.state.economy.balances.guild,0);assert.equal(r.result.inventory.treasuryDelta,-3);
+ assert.equal(view(r.state,'a','player').commissions[0].minimumQuality,90);
+ const bad=structuredClone(r.state);bad.goods.items[item].creationRecord.institution='nonexistent';assert.throws(()=>validate(bad),/invalid crafted item/);
+ assert.equal(step(r.state,'cancel-commission','cancel').goods.commissions.order.status,'cancelled');
+});

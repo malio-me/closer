@@ -13,7 +13,7 @@ export function validateCommissions(s){
   const p=t.goods;if(!p)continue;
   if(p.kind==='commission'){
    const c=p.commission,w=s.targets[c?.work],g=w?.goods,r=s.goods?.recipes[g?.recipe];
-   if(!only(c,['work','price'])||typeof c.work!=='string'||!positive(c.price)||g?.kind!=='craft'||g.order!==id||!g.institution||w.location!==t.location||!r?.creation||r.creation.process||p.dc!==0||p.uses>1||t.affiliation||['institution','item','vendor','recipe','quantity','price','order'].some(k=>own(p,k)))invalid();
+   if(!only(c,['work','price','minimumQuality'])||c.minimumQuality!==undefined&&(!positive(c.minimumQuality)||c.minimumQuality>100)||typeof c.work!=='string'||!positive(c.price)||g?.kind!=='craft'||g.order!==id||!g.institution||w.location!==t.location||!r?.creation||r.creation.process||p.dc!==0||p.uses>1||t.affiliation||['institution','item','vendor','recipe','quantity','price','order'].some(k=>own(p,k)))invalid();
   }else if(own(p,'commission'))invalid();
   if(p.kind==='cancel-commission'||own(p,'order')){
    const d=definition(s,p.order);
@@ -28,7 +28,7 @@ export function validateCommissions(s){
   if(!d||!only(x,['customer','placed','status','item','maker','completed'])||!s.actors[x.customer]?.living||!own(s.economy?.balances,x.customer)||!own(s.goods.stocks,x.customer)||!positive(x.placed)||x.placed>s.revision||!['open','cancelled','complete'].includes(x.status)||d.p.uses!==0)invalid();
   if(x.status==='complete'){
    const cr=s.goods.items[x.item]?.creationRecord;
-   if(!cr||cr.design!==d.work.goods.recipe||cr.maker!==x.maker||x.maker===x.customer||cr.revision!==x.completed||x.completed<=x.placed||delivered.has(x.item))invalid();
+   if(!cr||cr.design!==d.work.goods.recipe||cr.maker!==x.maker||cr.institution!==d.work.goods.institution.id||cr.quality<(d.p.commission.minimumQuality??1)||x.maker===x.customer||cr.revision!==x.completed||x.completed<=x.placed||delivered.has(x.item))invalid();
    delivered.add(x.item);
   }else if(['item','maker','completed'].some(k=>own(x,k)))invalid();
  }
@@ -50,7 +50,7 @@ export function prepareCommissionSale(s,q,t){
  const d=definition(s,p.order),x=s.goods.commissions?.[p.order],worker=q.actorId,org=p.institution.id,wage=p.institution.wage,price=d.p.commission.price,b=s.economy.balances;
  if(x?.status!=='open'||x.customer===worker||!local(s,x.customer,t.location))return {reason:'commission-unavailable'};
  if(b[x.customer]<price||b[org]<wage||!Number.isSafeInteger(b[org]-wage+price)||!own(b,worker)||!Number.isSafeInteger(b[worker]+wage))return {reason:'funds'};
- return {id:p.order,customer:x.customer,price};
+ return {id:p.order,customer:x.customer,price,minimumQuality:d.p.commission.minimumQuality??1};
 }
 export function applyCommissionAction(s,plan){
  const {kind,id,customer}=plan;
@@ -59,7 +59,8 @@ export function applyCommissionAction(s,plan){
  return {id,...ledger[id]};
 }
 export function settleCommission(s,q,plan,made,org){
- const {id,customer,price}=plan;
+ const {id,customer,price,minimumQuality}=plan;
+ if(made.record.quality<minimumQuality)return {id,customer,status:'open',declinedItem:made.key,quality:made.record.quality,minimumQuality};
  s.economy.balances[customer]-=price;s.economy.balances[org]+=price;
  s.goods.stocks[customer][made.key]=made.quantity;
  const x=s.goods.commissions[id];Object.assign(x,{status:'complete',item:made.key,maker:q.actorId,completed:s.revision});
@@ -69,6 +70,6 @@ export function commissionView(s,a){
  const orders=Object.entries(s.goods?.commissions??{}).filter(([id,x])=>{
   const d=definition(s,id),o=s.organisations[d.work.goods.institution.id],role=o.members[a]?.role;
   return x.customer===a||d.work.affiliation.roles.includes(role);
- }).map(([id,x])=>({id,...x,price:s.targets[id].goods.commission.price,work:s.targets[id].goods.commission.work}));
+ }).map(([id,x])=>({id,...x,price:s.targets[id].goods.commission.price,minimumQuality:s.targets[id].goods.commission.minimumQuality??1,work:s.targets[id].goods.commission.work}));
  return orders.length?{commissions:orders}:{};
 }
