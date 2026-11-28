@@ -1,6 +1,6 @@
 // Fresh-world activation of existing native refinement laws. All learning,
  // proofs, health, resource and action ownership remain in the native engine.
-import {candidateSoulLaw} from './soul.mjs';
+import {candidateSoulLaw,soulStructures} from './soul.mjs';
 import {soulHeritage} from './soul-identity.mjs';
 import {withSoulRefinement} from './soul-refinement.mjs';
 export function soulFoundation(){
@@ -69,4 +69,49 @@ export function runicWorkshop(h){
   action('repair-'+i,'repair-artifact',site);
  }
  return b;
+}
+
+// High Soul cultivation keeps the original anatomy and proof laws. Two
+// separately located, mapped realms provide real world/astral binding targets;
+// discovering their entrances is itself a paid local spiritual application.
+export function soulApexCurriculum(s){
+ const law='foundation-soul',l=s.soulLaws[law],capital='elaris-capital',first='soul-silver-echo-realm',second='soul-star-veil-realm',aFact='fact-'+first,bFact='fact-'+second,known='fact-elaris-public';
+ const entity=(name,summary)=>({kind:'realm',name,summary,links:[{kind:'entity',id:capital}]}),fact=(entityId,text)=>({entityId,text,kind:'fact',discovery:'resolved'});
+ const b={entities:{[first]:entity('Silver Echo Realm','A stable, bounded spiritual trial realm reached through a known threshold.'),[second]:entity('Star Veil Realm','A separate anchored trial realm for tracing the Silver Echo across space.')},facts:{[aFact]:fact(first,'The Silver Echo threshold can be reached from the Elaris capital.'),[bFact]:fact(second,'A second threshold leads from the Silver Echo to the Star Veil.'),'fact-soul-astral-echo':fact(first,'The remote Silver Echo remains identifiable from the Star Veil.')},targets:{}};
+ const action=(location,kind,su,extra={})=>({location,progress:0,soul:{law,kind,seconds:3,cost:0,dc:8,su,...extra}});
+ const context=(description,knowledge,successFacts,seconds=3)=>({actorId:'a',description,seconds,cost:0,dc:8,uses:1,requiresKnowledge:knowledge,successFacts});
+ const road=(location,to,knowledge)=>({location,progress:0,travel:{to,cost:0,seconds:600,requires:['walk'],...(knowledge?{knowledge}:{})}});
+ b.targets['soul-discover-silver-echo']={location:capital,progress:0,context:context('Trace the Silver Echo threshold through an active Sovereign Soul domain.',[known],[aFact]),soulAccess:{law,minimum:15,su:6,form:'domain'}};
+ b.targets['road-silver-echo']=road(capital,first,aFact);
+ b.targets['road-silver-echo-return']=road(first,capital);
+ b.targets['soul-discover-star-veil']={location:first,progress:0,context:context('Use the bound World Soul to map a separate spiritual threshold.',[aFact],[bFact]),soulAccess:{law,minimum:16,su:6,form:'world'}};
+ b.targets['road-star-veil']=road(first,second,bFact);
+ b.targets['road-star-veil-return']=road(second,first);
+ b.targets['soul-trace-remote-echo']={location:first,progress:0,context:context('Trace the actual bound realm from the Star Veil without bodily movement.',[aFact,bFact],['fact-soul-astral-echo']),soulAccess:{law,minimum:17,su:6,form:'astral'}};
+ for(const [location,prefix] of [[capital,'elaris-soul'],[first,'silver-echo-soul'],[second,'star-veil-soul']]){
+  // The capital already has its early manifestation and meditation targets.
+  if(location!==capital){
+   b.targets[prefix+'-meditate']=action(location,'meditate',0,{seconds:120,effort:20});
+   b.targets[prefix+'-essence']=action(location,'gather-essence',0,{seconds:120,effort:20,stock:200});
+   b.targets[prefix+'-stabilize']=action(location,'stabilize',1,{seconds:120,effort:20});
+  }
+  b.targets[prefix+'-mend-identity']=action(location,'mend-identity',l.apex.costs[6]);
+ }
+ // Capital reserves are finite, with one additional high-stage source.
+ b.targets['elaris-soul-apex-essence']=action(capital,'gather-essence',0,{seconds:120,effort:20,stock:200});
+ const stages=['true-soul','undying-soul','sovereign-soul','world-soul','astral-soul','primordial-soul'];
+ const trials=['integrate-identity','anchor-existence','prove-sovereignty','bind-world','trace-astral','unify-origin'];
+ for(let i=0;i<6;i++){
+  const [location,prefix]=i<3?[capital,'elaris-soul']:i===3?[first,'silver-echo-soul']:[second,'star-veil-soul'];
+  b.targets[prefix+'-'+stages[i]]=action(location,stages[i],l.stageCosts[12+i]);
+  b.targets[prefix+'-'+trials[i]]=action(location,trials[i],l.apex.costs[i],i===4?{subject:aFact}:{});
+ }
+ b.targets['silver-echo-native-world-counter']={location:first,progress:0,context:context('Prepare spiritual defence through the locally bound World Soul.',[aFact],[],5),soulAccess:{law,minimum:16,su:6,form:'world'},combat:{kind:'guard',mode:'counter',against:'spiritual',scaling:'native',repeatable:true}};
+ // Every missing conventional structure is accessible through existing
+ // dependency-aware paid actions. No parallel anatomy or free structure grant.
+ const targets={};
+ for(const subject of soulStructures){const id='elaris-soul-'+subject;if(subject==='seed-1'||Object.hasOwn(s.targets,id))continue;targets[id]=action(capital,'open-structure',l.structureCost,{subject,seconds:120});}
+ const entries=Object.entries(targets),batches=[b];
+ for(let i=0;i<entries.length;i+=60)batches.push({targets:Object.fromEntries(entries.slice(i,i+60))});
+ return batches;
 }

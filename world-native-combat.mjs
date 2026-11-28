@@ -45,6 +45,9 @@ export function nativeFieldBatches(s){
    strike('native-soul-'+form,'Deliver a spiritual strike through an active '+form+'.','spiritual',use,'committed',5);
    counter('native-soul-'+form+'-counter','Prepare a paid spiritual counter through an active '+form+'.','spiritual',use,5);
   }
+  const primordial={soulAccess:{law:'foundation-soul',minimum:18,su:6,form:'primordial'}};
+  strike('native-soul-primordial','Deliver a paid Primordial Soul application through fully integrated anatomy.','spiritual',primordial,'committed',5);
+  counter('native-soul-primordial-counter','Prepare Primordial Soul defence.','spiritual',primordial,5);
   strike('native-soul-amplified','Invest further Soul Units into an earned projection.','spiritual',soul,'heavy',8,2);
   targets[prefix+'-native-soul-meditate']={location,progress:0,soul:{law:'foundation-soul',kind:'meditate',seconds:120,dc:8,cost:0,su:0,effort:10}};
   targets[prefix+'-native-recover']={location,progress:0,context:context('Recover from combat exertion or stagger.',10),combat:{kind:'recover',repeatable:true}};

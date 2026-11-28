@@ -184,3 +184,22 @@ test('Runic Order V requires paid proof, actual purchased cores, and renewable r
  const old=h.state.runicArtifacts[site].charge,mana=h.state.actors.a.mana;const hit=h.step('attempt',amp.targetId);
  assert.ok(hit.combat.damage>0);assert.equal(h.state.runicArtifacts[site].charge,old-charge(amp));assert.equal(h.state.actors.a.mana,mana);
 });
+
+test('Soul apex world curriculum registers every conventional structure, distinct realm gates and paid apex trials without granting power',()=>{
+ const h=harness(fresh('soul','elaris')),s=h.state,l=s.soulLaws['foundation-soul'];
+ for(const [g,n] of Object.entries({facet:12,channel:36,node:72,anchor:144,veil:3}))for(let i=1;i<=n;i++){
+  const t=s.targets['elaris-soul-'+g+'-'+i];assert.equal(t.soul.subject,g+'-'+i);assert.equal(t.soul.su,l.structureCost);
+ }
+ for(const [i,key] of ['true-soul','undying-soul','sovereign-soul','world-soul','astral-soul','primordial-soul'].entries()){
+  const prefix=i<3?'elaris-soul':i===3?'silver-echo-soul':'star-veil-soul';
+  assert.equal(s.targets[prefix+'-'+key].soul.su,l.stageCosts[i+12]);
+ }
+ assert.equal(s.world.entities['soul-silver-echo-realm'].kind,'realm');
+ assert.equal(s.world.entities['soul-star-veil-realm'].kind,'realm');
+ assert.equal(h.act('move','road-silver-echo').status,'rejected');
+ assert.equal(h.act('attempt','soul-discover-silver-echo').status,'rejected');
+ assert.equal(h.act('cultivate-soul','elaris-soul-true-soul').status,'rejected');
+ assert.equal(s.targets['soul-trace-remote-echo'].soulAccess.form,'astral');
+ assert.equal(s.targets['wild-elaris-native-soul-primordial'].soulAccess.minimum,18);
+ assert.deepEqual(s.souls.a.proofs,[]);assert.equal(s.souls.a.apex,undefined);
+});

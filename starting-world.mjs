@@ -27,7 +27,7 @@ import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './star
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
 import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden} from './world-native-spatial-life.mjs';
 import {settlementManaRest} from './world-native-recovery.mjs';
-import {advancedArcaneSpells,soulFoundation,nativeAcademyExtension,soulTraining,runicWorkshop} from './world-native-integration.mjs';
+import {advancedArcaneSpells,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {nativeFieldBatches} from './world-native-combat.mjs';
 import {expandedFieldBatches,sacredFieldDefinitions,sacredFieldActions,divineDefences} from './world-native-field-expansion.mjs';
@@ -217,6 +217,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
   roads.targets['road-'+a+'-'+b]=route(a+'-capital',b+'-capital',seconds);roads.targets['road-'+b+'-'+a]=route(b+'-capital',a+'-capital',seconds);
  }
  s=register(s,roads,'roads');
+ for(const [i,b] of soulApexCurriculum(s).entries())s=register(s,b,'soul-apex-curriculum-'+i);
  s=register(s,settlementManaRest(regions),'settlement-mana-rest');
  s=register(s,spatialTraining({batch,entity,link,fact}),'spatial-training');
  for(const [i,b] of spatialAdvancedTraining(s).entries())s=register(s,b,'spatial-advanced-'+i);
