@@ -1,0 +1,26 @@
+// SC-01 optional endurance law. Soul units, coherence and identity remain different resources.
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k)),int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
+const MAX=Number.MAX_SAFE_INTEGER,rank=m=>m.proofs.length;
+const profiles=Object.freeze({F:[100,100,0],E:[110,105,2],D:[125,110,4],C:[145,120,6],B:[170,135,9],A:[200,150,12],S:[250,175,16],SS:[300,200,20]});
+const profile=g=>profiles[g]??profiles.F;
+const tiers=r=>r<3?1:r<6?2:r<9?3:r<12?4:r<15?6:r<18?8:12;
+const coherenceTier=r=>r<3?1:r<6?2:r<9?3:r<12?4:r<15?5:r<18?6:8;
+export function withSoulRefinement(l){if(!l.apex||own(l,'refinementLaw'))throw Error('SC-01 refinement requires a fresh complete law');return {...structuredClone(l),refinementLaw:{version:1}};}
+export function validateSoulRefinementLaw(l){if(own(l,'refinementLaw')&&(!l.apex||!only(l.refinementLaw,['version'])||l.refinementLaw.version!==1))throw Error('invalid soul refinement law');}
+export const refinedSoulReserve=(l,m,n,g)=>l.refinementLaw?Math.floor(n*tiers(rank(m))*profile(g)[0]/100):n;
+export const refinedCoherence=(l,m,n,g)=>l.refinementLaw&&rank(m)>=3?Math.floor(n*coherenceTier(rank(m))*profile(g)[1]/100):n;
+export const recoveryScale=(l,m)=>l.refinementLaw?tiers(rank(m)):1;
+// Perception is ordinary expenditure; manifestations and origin/apex abilities retain native prices.
+export function refinedAccessCost(l,r,cost,g){return l.refinementLaw&&!r.form?Math.max(1,Math.ceil(cost*(100-profile(g)[2])/100)):cost;}
+export const wardKinds=['raise-soul-ward','lower-soul-ward'];
+const wardCost=m=>4+2*rank(m);
+export function validateSoulWardTarget(l,p){if(!l.refinementLaw||!only(p,['law','kind','seconds','cost','dc','su'])||!wardKinds.includes(p.kind)||p.su!==(p.kind==='raise-soul-ward'?10:0))throw Error('invalid soul ward target');}
+export function validateSoulWard(l,m,time){if(!own(m,'ward'))return;if(!l.refinementLaw||rank(m)<3||!only(m.ward,['until'])||!int(m.ward.until,1,MAX)||m.ward.until-time>300)throw Error('invalid soul ward state');}
+const wardActive=(m,time)=>!!m.ward&&m.ward.until>=time;
+export function prepareSoulWard(l,m,p,time){if(!l.refinementLaw||rank(m)<3||!m.coherence||!m.integrity||!m.consciousness)return {reason:'soul-capability'};if(p.kind==='lower-soul-ward')return wardActive(m,time)?{su:0}:{reason:'soul-capability'};if(wardActive(m,time)||time>MAX-p.seconds-300)return {reason:'soul-capability'};return m.su>=wardCost(m)?{su:wardCost(m)}:{reason:'soul-units'};}
+export function applySoulWard(m,p,time,success){if(!success)return null;if(p.kind==='raise-soul-ward'){m.ward={until:time+300};return {until:m.ward.until};}delete m.ward;return {lowered:true};}
+const grade=(s,a)=>s.actors[a]?.living?.development?.potential?.find(g=>g.disciplines.includes('soul'))?.profile;
+const adaptation=(s,a)=>s.actors[a]?.living?.development?.potential?.find(g=>g.disciplines.includes('soul-spiritual-adaptation'))?.profile??grade(s,a);
+export function wardStrength(m,g){return Math.min(70,20+2*rank(m)+profile(g)[2]);}
+export function applySpiritualWard(s,a,t,plan,success,g){const m=s.souls?.[a],l=s.soulLaws?.[m?.law],e=success?plan?.onSuccess:plan?.onFailure;if(!l?.refinementLaw||t.soul||!m.coherence||!m.integrity||!m.consciousness||!wardActive(m,s.time)||s.lifecycles?.[a]?.death||!(s.actors[a]?.living?.health.hp>0)||e?.damageKind!=='spiritual'||!e.damage)return {plan};const percent=wardStrength(m,g??adaptation(s,a)),absorbed=Math.min(e.damage-1,Math.floor(e.damage*percent/100),Math.floor(m.su/2));if(absorbed<=0)return {plan};m.su-=absorbed*2;return {plan:{...plan,[success?'onSuccess':'onFailure']:{...e,damage:e.damage-absorbed}},report:{absorbed,suSpent:absorbed*2,remaining:m.su}};}
+export function soulRefinementView(l,m,time,g,adaptationGrade=g){return l.refinementLaw?{enduranceRefinement:{reserveRankFactor:tiers(rank(m)),coherenceRankFactor:coherenceTier(rank(m)),...(m.assessed?{reservePotentialPercent:profile(g)[0],coherencePotentialPercent:profile(adaptationGrade)[1],wardPercent:wardStrength(m,adaptationGrade)}:{}),...(m.ward?{wardUntil:m.ward.until,wardActive:wardActive(m,time)}:{})}}:{};}
