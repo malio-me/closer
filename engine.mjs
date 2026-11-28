@@ -64,6 +64,7 @@ import {validateFamilies,prepareKinship,familyView} from './families.mjs';
 import {politicalIntents,validatePolitics,preparePolitics,applyPolitics,prepareTreatyAccess,politicsView} from './politics.mjs';
 import {validateOrganisations,prepareOrganisation,applyOrganisation,prepareAffiliation,applyAffiliation,organisationView} from './organisations.mjs';
 import {advanceNaturalEcology,removeWildDeath,reconcileWildScope} from './world-scope.mjs';
+import {expandSettlement,validateSettlements,settlementView} from './settlement-expansion.mjs';
 import {populationInputs,validatePopulation,populationAdult} from './population.mjs';
 import {validateEvents,prepareEvent,advanceEvents,eventView} from './world-events.mjs';
 import {validateJustice,prepareJustice,applyJustice,justiceView} from './justice.mjs';
@@ -93,7 +94,7 @@ export function validate(s) {
  for(const a of Object.values(s.actors)) if(Object.hasOwn(a,"living")){validateLiving(a.living);if(a.living.evidence?.some(e=>e.revision>s.revision))throw Error('future developmental evidence');}
  for(const [id,t] of Object.entries(s.targets)) if(!record(t)||!validId(id)||!validId(t.location)||!uint(t.progress)) throw Error('invalid target');
  for(const t of Object.values(s.targets)){if(Object.hasOwn(t,"nativePractice"))validateNativeTarget(t);if(Object.hasOwn(t,"nativeChallenge"))validateChallenge(t);if(Object.hasOwn(t,"physical"))validatePhysical(t);if(Object.hasOwn(t,"healthCare"))validateCare(t,s);validateWorldTarget(t);}
- validateProfessions(s);validateAcademicAssessments(s);validateGoods(s);validateJustice(s);validateEvents(s);validateOrganisations(s);validatePolitics(s);validateFamilies(s);validateLifecycles(s);validatePopulation(s);validateDivinities(s);validateBackgrounds(s);validateImmersion(s);validateMartial(s);validateSoul(s);validateArcane(s);validateRunic(s);validateDimensional(s);validateTransmutation(s);validateCovenant(s);validateMysticism(s);validateGodhood(s);validatePatronage(s);validateCombat(s);validateArenaMatches(s);validateSponsorships(s);validateSponsoredTraining(s);validateCircleContests(s);validateWarfare(s);
+ validateProfessions(s);validateAcademicAssessments(s);validateGoods(s);validateJustice(s);validateEvents(s);validateOrganisations(s);validatePolitics(s);validateFamilies(s);validateLifecycles(s);validatePopulation(s);validateSettlements(s);validateDivinities(s);validateBackgrounds(s);validateImmersion(s);validateMartial(s);validateSoul(s);validateArcane(s);validateRunic(s);validateDimensional(s);validateTransmutation(s);validateCovenant(s);validateMysticism(s);validateGodhood(s);validatePatronage(s);validateCombat(s);validateArenaMatches(s);validateSponsorships(s);validateSponsoredTraining(s);validateCircleContests(s);validateWarfare(s);
  for(const t of Object.values(s.targets))if(t.healthCare&&Object.hasOwn(t.healthCare,'credential')){if(t.healthCare.kind!=='treat')throw Error('invalid credential requirement');validateCredential(s,t.healthCare.credential);}
  for(const [id,a] of Object.entries(s.actors))if(Object.hasOwn(a,"agency"))validateAgency(s,id);
  for(const t of Object.values(s.targets))if(Object.hasOwn(t,"social"))validateSocial(s,t);
@@ -108,7 +109,7 @@ export function resolve(s,q,principal) {
  validate(s);
  const reject=reason=>({state:s,result:{status:'rejected',reason}});
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
- if(['gm-register','gm-reveal','gm-populate','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
+ if(['gm-register','gm-reveal','gm-populate','gm-expand','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
  if(Object.keys(q).some(k=>!["requestId","campaignId","expectedRevision","actorId","intent","targetId","rulesVersion","inputs"].includes(k))) return reject("request");
  if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
  if(q.campaignId!==s.campaignId || q.rulesVersion!==s.rulesVersion) return reject('scope');
@@ -240,6 +241,7 @@ function resolveGM(s,q,principal,reject){
   const n=structuredClone(s);n.revision++;
   let world;
   if(q.intent==='gm-populate'){const p=populationInputs(n,q.inputs);world=applyRegistration(n,p.batch);Object.assign(n.populationOrigins??={},p.records);world.population=Object.keys(p.records);}
+  else if(q.intent==='gm-expand')world=expandSettlement(n,q.inputs,applyRegistration);
   else world=reflection?reflect(n,q.actorId,q.inputs):q.intent==='gm-register'?applyRegistration(n,q.inputs):applyReveal(n,q.inputs);
   const result={status:'committed',revision:n.revision,elapsed:0,world};
   n.history[q.requestId]={fingerprint,result};validate(n);return {state:n,result};
@@ -451,7 +453,7 @@ export function view(s,actorId,principal) {
  const options=combatCatalogue(s,actorId,targetId=>planAction(s,{actorId,targetId,intent:'attempt'},principal));
  const recoveryOptions=recoveryCatalogue(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal));
  const durability=intrinsicDurability(s,actorId);
- return {revision:s.revision,time:s.time,...(options.length?{combatOptions:options}:{}),...(recoveryOptions.length?{combatRecoveryOptions:recoveryOptions}:{}),...(durability.kinetic||durability.spiritual||durability.magical?{intrinsicDurability:durability}:{}),mana:a.mana,knowledge:[...a.knowledge],...(Object.hasOwn(a,"living")?{living:livingView(a.living),location:a.location,...careerView(s,actorId),...publishedRegisters(s,actorId),...assessmentView(s,actorId),...arenaView(s,actorId),...sponsorshipView(s,actorId),...circleView(s,actorId),...circleContestView(s,actorId),...goodsView(s,actorId),...organisationView(s,actorId),...politicsView(s,actorId),...justiceView(s,actorId),...eventView(s,actorId),...warfareView(s,actorId),...familyView(s,actorId),...lifecycleView(s,actorId),...divineView(s,actorId),...backgroundView(s,actorId),...immersionView(s,actorId),...martialView(s,actorId),...inheritanceView(s,actorId),...soulView(s,actorId),...arcaneView(s,actorId),...runicView(s,actorId),...dimensionalView(s,actorId),...gateView(s,actorId),...transmutationView(s,actorId),...covenantView(s,actorId),...mysticismView(s,actorId),...godhoodView(s,actorId),...patronageView(s,actorId),...combatView(s,actorId),...(architectureWoundView(s,actorId).length?{architectureWounds:architectureWoundView(s,actorId)}:{})}:{})};
+ return {revision:s.revision,time:s.time,...(options.length?{combatOptions:options}:{}),...(recoveryOptions.length?{combatRecoveryOptions:recoveryOptions}:{}),...(durability.kinetic||durability.spiritual||durability.magical?{intrinsicDurability:durability}:{}),mana:a.mana,knowledge:[...a.knowledge],...(Object.hasOwn(a,"living")?{living:livingView(a.living),location:a.location,...careerView(s,actorId),...publishedRegisters(s,actorId),...assessmentView(s,actorId),...arenaView(s,actorId),...sponsorshipView(s,actorId),...circleView(s,actorId),...circleContestView(s,actorId),...goodsView(s,actorId),...organisationView(s,actorId),...politicsView(s,actorId),...justiceView(s,actorId),...eventView(s,actorId),...settlementView(s,actorId),...warfareView(s,actorId),...familyView(s,actorId),...lifecycleView(s,actorId),...divineView(s,actorId),...backgroundView(s,actorId),...immersionView(s,actorId),...martialView(s,actorId),...inheritanceView(s,actorId),...soulView(s,actorId),...arcaneView(s,actorId),...runicView(s,actorId),...dimensionalView(s,actorId),...gateView(s,actorId),...transmutationView(s,actorId),...covenantView(s,actorId),...mysticismView(s,actorId),...godhoodView(s,actorId),...patronageView(s,actorId),...combatView(s,actorId),...(architectureWoundView(s,actorId).length?{architectureWounds:architectureWoundView(s,actorId)}:{})}:{})};
 }
 
 function resolveCombatImpact(n,q,t,p,success){

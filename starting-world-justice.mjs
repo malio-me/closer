@@ -21,5 +21,5 @@ export function justiceBatch(h){
  const goal=(id,intent,targetId,priority)=>({id,intent,targetId,motive:'duty',priority,repeat:false,done:false});
  b.actors[officer].agency.goals.push(goal('investigate','attempt','customs-investigate',95));b.actors[judge].agency.goals.push(goal('adjudicate','attempt','customs-adjudicate',95));
  b.targets['read-customs-law']={location:loc,progress:0,social:{npc:officer,kind:'request-knowledge',topic:info,seconds:60}};
- return {b,worker,info,item,goals:[{id:'illicit-cargo-sale',intent:'sell',targetId:offense,motive:'growth',priority:100,repeat:false,done:false},{id:'settle-fine',intent:'attempt',targetId:'customs-pay-worker',motive:'duty',priority:100,repeat:false,done:false}]};
+ return {b,worker,info,item,goals:[{id:'illicit-cargo-sale',intent:'sell',targetId:offense,motive:'growth',priority:100,repeat:false,done:false},{id:'settle-fine',intent:'attempt',targetId:'customs-pay-worker',motive:'growth',priority:100,repeat:false,done:false}]};
 }
