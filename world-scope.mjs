@@ -19,10 +19,23 @@ export function validateWorldScopes(s){
  if(x.kind==='region'){if(!Array.isArray(x.locations)||!x.locations.length||x.locations.some(loc=>!id(loc)||locations.has(loc)||(locations.add(loc),false))||!own(bios,k))throw Error('invalid regional locations');}
  else if(own(x,'locations')||own(bios,k))throw Error('invalid parent ecology');
  }
- for(const [k,b] of Object.entries(bios)){if(scopes[k]?.kind!=='region'||!only(b,['capacity','populations'])||!int(b.capacity,1,1000000000000)||!rec(b.populations)||Object.entries(b.populations).some(([i,n])=>!own(species,i)||!int(n,1,b.capacity))||Object.values(b.populations).reduce((n,x)=>n+x,0)>b.capacity)throw Error('invalid biosphere');}
+ for(const [k,b] of Object.entries(bios)){if(scopes[k]?.kind!=='region'||!only(b,['capacity','populations','reproduction'])||!int(b.capacity,1,1000000000000)||!rec(b.populations)||Object.entries(b.populations).some(([i,n])=>!own(species,i)||!int(n,1,b.capacity))||Object.values(b.populations).reduce((n,x)=>n+x,0)>b.capacity||b.reproduction!==undefined&&(!rec(b.reproduction)||Object.entries(b.reproduction).some(([i,n])=>!own(species,i)||!int(n,1,1000))))throw Error('invalid biosphere');}
 }
 export function registerWorldScopes(s,inputs){
  for(const k of ['worldScopes','wildSpecies','biospheres'])if(own(inputs,k)){const d=s[k]??={};for(const [i,v] of Object.entries(inputs[k])){if(!id(i)||own(d,i))throw Error('duplicate scope identity');if(k==='biospheres'&&!own(inputs.worldScopes,i))throw Error('biosphere requires new scope');if(k==='worldScopes'){let parent=v.parent;for(let depth=0;parent&&depth<3;depth++){if(own(s.lifeDominions,parent))throw Error('cannot extend claimed scope');parent=(d[parent]??inputs.worldScopes?.[parent])?.parent;}}d[i]=structuredClone(v);}}
  validateWorldScopes(s);
 }
 export function scopeView(s,a){const knowledge=s.actors[a]?.knowledge??[];return Object.entries(s.worldScopes??{}).filter(([k,x])=>knowledge.includes(x.fact)&&scopeContains(s,k,s.actors[a].location)).map(([id,x])=>({id,kind:x.kind,...((s.transmutation?.[a]?.proofs.length??0)>=13?scopeTotals(s,id):{})}));}
+
+// Optional natural reproduction is applied once at world-day boundaries,
+// before the action's own effects. Extinct populations never respawn.
+export function advanceNaturalEcology(s,from){
+ const days=Math.floor(s.time/86400)-Math.floor(from/86400);if(days<=0)return;
+ for(const b of Object.values(s.biospheres??{})){
+  let room=b.capacity-Object.values(b.populations).reduce((sum,n)=>sum+n,0);
+  for(const [species,rate] of Object.entries(b.reproduction??{}).sort(([a],[b])=>a.localeCompare(b))){
+   if(!room||!b.populations[species])continue;
+   const growth=Math.min(room,days*rate);b.populations[species]+=growth;room-=growth;
+  }
+ }
+}

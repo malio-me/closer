@@ -9,6 +9,7 @@ import {ARENA_FACT,addFoundationArena} from './starting-world-arenas.mjs';
 import {academyPolicies} from './starting-world-academy-prestige.mjs';
 import {academyPaths,academyNativeFoundation,addAcademyPaths} from './starting-world-academy-paths.mjs';
 import {academyExpansion,EXAM_EDITION,EXAM_FACT,EXAM_CLOSE} from './starting-world-academics.mjs';
+import {wildernessBatch} from './starting-world-wilderness.mjs';
 import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,buildIndependentOrder,clandestineBatches} from './starting-world-faiths.mjs';
 import {regionalMarketBatch} from './starting-world-markets.mjs';
 import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './starting-world-powers.mjs';
@@ -179,6 +180,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const f of faiths)s=register(s,buildFaith(f,helpers),'faith-'+f[0]);
  for(const f of independentOrders)s=register(s,buildIndependentOrder(f,helpers),'order-'+f[0]);
  for(const b of clandestineBatches(helpers))s=register(s,b,Object.keys(b.organisations)[0]);
+ s=register(s,wildernessBatch({...helpers,route}),'wilderness');
  for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:id.startsWith('market-')?100:10;
  // Ordinary local knowledge only; no automatic access to the GM's facts.
  const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy']}};

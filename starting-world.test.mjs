@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,121);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,57);
- assert.equal(Object.keys(s.lifecycles).length,121);assert.equal(Object.keys(s.backgrounds).length,119);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,126);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,57);
+ assert.equal(Object.keys(s.lifecycles).length,126);assert.equal(Object.keys(s.backgrounds).length,124);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -320,4 +320,30 @@ test('a religious initiate actually perceives an independent spirit through the 
  let s=start('elaris'),actorId='power-roots-worker',spirit='root-echo';s.time=3600;
  assert.equal(s.covenant[actorId].proofs.length,0);assert.ok(!s.actors[actorId].knowledge.includes('fact-root-echo-nature'));assert.ok(!s.actors.a.knowledge.includes('fact-root-echo-nature'));
  const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'root-perceive');assert.equal(r.result.success,true);assert.deepEqual(r.state.covenant[actorId].proofs,['perception']);assert.equal(r.state.actors[actorId].mana,s.actors[actorId].mana-2);assert.ok(r.state.actors[actorId].knowledge.includes('fact-root-echo-nature'));assert.equal(r.state.covenant[spirit].proofs.length,0);assert.ok(!r.state.actors.a.knowledge.includes('fact-root-echo-nature'));validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+});
+
+import {wildRegions} from './starting-world-wilderness.mjs';
+import {scopeTotals,advanceNaturalEcology} from './world-scope.mjs';
+test('five wilderness districts share the authoritative regional ecology, and aggregate totals do not duplicate life',()=>{
+ const s=start();assert.equal(Object.keys(s.biospheres).length,5);assert.equal(Object.keys(s.wildSpecies).length,10);assert.equal(scopeTotals(s,'elyndra-world').population,Object.values(s.biospheres).reduce((sum,b)=>sum+Object.values(b.populations).reduce((x,y)=>x+y,0),0));
+ for(const [region,,,,,,,,,,] of wildRegions){assert.ok(s.targets['road-wild-'+region]);assert.ok(s.targets['road-wild-'+region+'-ruin']);assert.ok(s.actors['guide-'+region]);}validate(s);
+});
+test('successful actual harvest transfers living resources into inventory once; exhausted species cannot be harvested',()=>{
+ let s=start(),id='wild-valedorn',sp='species-reedhart',target=id+'-hunt';
+ const act=(intent,targetId)=>{const q=req(s,intent,targetId),r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;};
+ assert.equal(act('move','road-'+id).status,'committed');assert.equal(act('gather',target).reason,'goods-knowledge');
+ const learn={requestId:'wild-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-species-reedhart']}};
+ s=resolve(s,learn,'gm').state;validate(s);s.actors.a.attribute=100;
+ const before=s.biospheres[id].populations[sp],result=act('gather',target);assert.equal(result.success,true);assert.equal(s.biospheres[id].populations[sp],before-1);assert.equal(s.goods.stocks.a['reedhart-hide'],1);assert.equal(result.inventory.harvest.individuals,1);
+ delete s.biospheres[id].populations[sp];validate(s);assert.equal(act('gather',target).reason,'wild-population');
+});
+test('natural ecology respects daily capacity and does not resurrect extinct species',()=>{
+ let s=start(),b=s.biospheres['wild-valedorn'];b.capacity=120;delete b.populations['species-reedhart'];b.populations['species-fen-reed']=119;validate(s);
+ s.time=86400;advanceNaturalEcology(s,0);assert.equal(b.populations['species-fen-reed'],120);assert.equal(b.populations['species-reedhart'],undefined);validate(s);
+});
+test('a wilderness guide independently travels, harvests a real population, and sells the recovered material',()=>{
+ let s=start(),actorId='guide-valedorn',scope='wild-valedorn',species='species-reedhart',before=s.biospheres[scope].populations[species];
+ const act=()=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);return r.result;};
+ assert.equal(act().npcAction.targetId,'road-'+scope);assert.equal(act().npcAction.targetId,scope+'-hunt');assert.equal(s.biospheres[scope].populations[species],before-1);assert.equal(s.goods.stocks[actorId]['reedhart-hide'],1);
+ assert.equal(act().npcAction.targetId,'road-'+scope+'-return');assert.equal(act().npcAction.targetId,scope+'-sell-hide');assert.equal(s.goods.stocks[actorId]['reedhart-hide'],undefined);assert.equal(s.goods.stocks['market-valedorn']['reedhart-hide'],1);assert.equal(s.economy.balances[actorId],15);
 });

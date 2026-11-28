@@ -3,7 +3,7 @@ import {validateCommissions,prepareCommission,prepareCommissionSale,applyCommiss
 import {validCertification,validateDistinctions,prepareCertification,applyCertification,distinctionView} from './artisan-distinction.mjs';
 import {hostInventoryView} from './runic-host.mjs';
 import {validateEquipment,validEquipmentTarget,prepareEquipment,applyEquipment,equipmentView,equipmentCondition,validRepair,prepareRepair,restoreEquipment} from './crafted-equipment.mjs';
-import {ecologyDepleted} from './world-scope.mjs';
+import {ecologyDepleted,regionAt} from './world-scope.mjs';
 import {validateCredential,hasCredential,advanceMastery} from './professions.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
 const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -73,7 +73,8 @@ export function validateGoods(s){
   if(p.kind!=='appraise'&&own(p,'appraisal'))throw Error('invalid appraisal target');
   if(p.market!==undefined){const m=p.market;if(!['buy','sell'].includes(p.kind)||!rec(m)||Object.keys(m).some(k=>!['stockTarget','minPercent','maxPercent'].includes(k))||!positive(m.stockTarget)||m.stockTarget>Math.floor(Number.MAX_SAFE_INTEGER/2)||!positive(m.minPercent)||m.minPercent>100||!uint(m.maxPercent)||m.maxPercent<100||m.maxPercent>300||!positive(p.price)||BigInt(p.price)*BigInt(m.maxPercent)>BigInt(Number.MAX_SAFE_INTEGER)*100n)throw Error('invalid market pricing');}
   if(p.institution!==undefined){const i=p.institution;if(!rec(i)||Object.keys(i).some(k=>!['id','wage'].includes(k))||!own(s.organisations,i.id)||!own(g.stocks,i.id)||!own(s.economy?.balances,i.id)||t.affiliation?.id!==i.id||!uint(i.wage)||p.kind!=='craft'&&i.wage!==0||i.id===p.vendor||own(s.civilianSettlements,i.id)||own(s.militaryDepots,i.id)||own(s.genesisSites,i.id)||own(s.dimensionalPockets,i.id)||s.runicArtifacts?.[i.id]?.enterprise)throw Error('invalid institutional goods target');}
-  if(p.kind==='craft'){if(!own(g?.recipes,p.recipe)||!positive(p.dc))throw Error('invalid craft target');}
+  if(p.harvest!==undefined){const h=p.harvest,sp=s.wildSpecies?.[h?.species],region=regionAt(s,t.location);if(p.kind!=='gather'||!rec(h)||Object.keys(h).some(k=>!['species','individuals'].includes(k))||!sp||!region||!positive(h.individuals)||h.individuals>100||!own(g?.items,p.item)||g.items[p.item].creationRecord||!positive(p.quantity)||p.quantity>h.individuals*10||!positive(p.dc)||!p.requiresKnowledge?.includes(sp.fact)||['vendor','price','institution','market','rift','recipe'].some(k=>own(p,k)))throw Error('invalid ecological harvest');}
+  else if(p.kind==='craft'){if(!own(g?.recipes,p.recipe)||!positive(p.dc))throw Error('invalid craft target');}
   else if(['commission','cancel-commission'].includes(p.kind)){/* validated jointly with the work target below */}
   else if(p.kind==='certify'){if(!validCertification(s,p))throw Error('invalid certification target');}
   else if(p.kind==='repair'){if(!validRepair(s,p))throw Error('invalid repair target');}
@@ -144,6 +145,7 @@ export function prepareGoods(s,a,t,q){
   const wage=institution?.wage??0,b=s.economy?.balances;if(wage&&(!own(b,q.actorId)||b[owner]<wage||b[q.actorId]>Number.MAX_SAFE_INTEGER-wage))return {reason:'funds'};
   return {action,...batch,...(creation?{creation}:{}),...(institution?{owner,wage}:{}),...(sale?{commissionSale:sale}:{})};
  }
+ if(p.harvest){const region=regionAt(s,t.location),h=p.harvest,b=s.biospheres[region],delta={[p.item]:p.quantity};if((b.populations[h.species]??0)<h.individuals)return {reason:'wild-population'};if(!fits(m,delta))return {reason:'stock'};return {action,success:delta,failure:{},harvest:{region,species:h.species,individuals:h.individuals}};}
  const trade=prepareTrade(s,owner,p);
  return trade.reason?trade:{action,...trade,...(institution?{owner}:{})};
 }
@@ -165,6 +167,7 @@ export function applyTrade(s,owner,plan){
 export function applyGoods(s,q,plan,success,resolution={}){
  const p=s.targets[q.targetId].goods,owner=plan.owner??q.actorId,m=s.goods.stocks[owner],delta=success?plan.success:plan.failure;
  if(success&&plan.vendor)applyTrade(s,owner,plan);else change(m,delta);p.uses--;
+ if(plan.harvest){if(success){const h=plan.harvest,b=s.biospheres[h.region],remaining=b.populations[h.species]-h.individuals;if(remaining)b.populations[h.species]=remaining;else delete b.populations[h.species];}return {kind:p.kind,items:{...delta},coinDelta:0,...(success?{harvest:{...plan.harvest}}:{})};}
  if(plan.commissionAction)return {kind:p.kind,items:{},coinDelta:0,...(success?{commission:applyCommissionAction(s,plan.commissionAction)}:{})};
  if(plan.certification){const x=plan.certification,a=s.actors[q.actorId];if(!success)return {kind:p.kind,items:{},coinDelta:0};const distinction=applyCertification(s,q,x),mastery=advanceMastery(a.career[x.profession],[x.skill],x.challenge,a,s.economy.professions[x.profession]);return {kind:p.kind,items:{},coinDelta:0,distinction,mastery};}
  if(plan.repair){const x=plan.repair,a=s.actors[q.actorId];if(!success)return {kind:p.kind,items:{...delta},coinDelta:0};const repair=restoreEquipment(s,x),mastery=advanceMastery(a.career[x.profession],[x.skill],x.challenge,a,s.economy.professions[x.profession]);return {kind:p.kind,items:{...delta},coinDelta:0,repair,mastery};}
