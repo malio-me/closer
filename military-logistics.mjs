@@ -1,4 +1,5 @@
 import {prepareTravel} from './travel-law.mjs';
+import {advanceCivilians} from './civilian-economy.mjs';
 import {advanceCustody} from './military-settlement.mjs';
 const DAY=86400,MAX=1000000,STOCK=1000000000;
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x&&typeof x==='object'&&!Array.isArray(x),only=(x,ks)=>rec(x)&&Object.keys(x).every(k=>ks.includes(k));
@@ -22,7 +23,8 @@ export function validateLogistics(s){
 export function dailyNeed(u){return Math.ceil((u.active+u.wounded)/10);}
 export function advanceMilitary(s,n){
  const days=Math.floor(n.time/DAY)-Math.floor(s.time/DAY);
- if(!days||!s.militaryUnits)return;
+ if(!days)return;
+ advanceCivilians(s,n);if(!s.militaryUnits)return;
  // Bounded by changing state rather than elapsed days. After morale and
  // population have reached zero, no more per-day iterations are needed.
  for(const [k,before] of Object.entries(s.militaryUnits)){
@@ -45,8 +47,8 @@ export function advanceMilitary(s,n){
  }
 }
 export function projectedMilitary(s,seconds){
- if(!s.militaryUnits||!Number.isSafeInteger(s.time+seconds)||Math.floor((s.time+seconds)/DAY)===Math.floor(s.time/DAY))return s;
- const n={...s,time:s.time+seconds,revision:s.revision+1,militaryUnits:structuredClone(s.militaryUnits)};
+ if(!s.militaryUnits&&!s.civilianSettlements||!Number.isSafeInteger(s.time+seconds)||Math.floor((s.time+seconds)/DAY)===Math.floor(s.time/DAY))return s;
+ const n={...s,time:s.time+seconds,revision:s.revision+1,militaryUnits:structuredClone(s.militaryUnits),civilianSettlements:structuredClone(s.civilianSettlements),...(s.civilianSettlements?{goods:{...s.goods,stocks:{...s.goods.stocks,...Object.fromEntries(Object.keys(s.civilianSettlements).map(k=>[k,{...s.goods.stocks[k]}]))}}}:{})};
  advanceMilitary(s,n);return n;
 }
 const ownerAt=(s,location)=>Object.values(s.militaryFronts??{}).find(f=>f.location===location)?.owner;

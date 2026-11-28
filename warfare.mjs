@@ -6,6 +6,7 @@ import {validateFormationSupport,prepareFormationBattle,applyFormationBattle,pre
 import {recurringOrders,validateMilitaryIntel,prepareRecon,applyRecon} from './military-strategy.mjs';
 import {validateNativeField,nativeFormationBonus,consumeNativeSupport,clearNativeField} from './military-native.mjs';
 import {settlementKinds,captiveCount,validSettlement,validateSettlement,activeSurrender,prepareSettlement,applySettlement,recordOccupation,validateOccupation,prisonerView} from './military-settlement.mjs';
+import {registerCivilians,allocateRecruits,validateCivilians,civilianKinds,validCivilianOrder,prepareCivilian,applyCivilian,civilianPressure,civilianView} from './civilian-economy.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x));
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -23,14 +24,15 @@ const rivalry=(s,w)=>(s.politics?.rivalries??[]).some(x=>bilateral(x,...w.sides)
 const hostile=(s,w)=>w.status==='active'&&!truce(s,w)&&rivalry(s,w);
 const available=u=>u.active>0&&u.morale>=20;
 const ration=u=>Math.max(1,Math.ceil(u.active/10));
-const unitKeys=['org','commander','name','kind','location','capacity','training','supplyItem','reserve','active','wounded','dead','deserted','morale','supplies','revision','home','assembly','intel','nativeWard','nativeSupport','surrenderOffer','custody'];
+const unitKeys=['org','commander','name','kind','location','capacity','training','supplyItem','reserve','active','wounded','dead','deserted','morale','supplies','revision','home','assembly','intel','nativeWard','nativeSupport','surrenderOffer','custody','sourceSettlement','released'];
 export function registerWarfare(s,inputs){
+ registerCivilians(s,inputs);
  for(const [key,map,fields] of [['militaryUnits','militaryUnits',['org','commander','name','kind','location','capacity','training','supplyItem']],['militaryCampaigns','militaryCampaigns',['sides','name']],['militaryFronts','militaryFronts',['campaign','location','terrain','owner']]]){
   if(!own(inputs,key))continue;
   const dest=s[map]??={};
   for(const [k,v] of Object.entries(inputs[key])){
-   if(!id(k)||own(dest,k)||!only(v,fields)||fields.some(f=>!own(v,f)))throw Error('invalid military registration');
-   if(key==='militaryUnits')dest[k]={...structuredClone(v),home:v.location,reserve:v.capacity,active:0,wounded:0,dead:0,deserted:0,morale:70,supplies:0,revision:s.revision};
+   if(!id(k)||own(dest,k)||!only(v,key==='militaryUnits'?[...fields,'sourceSettlement']:fields)||fields.some(f=>!own(v,f)))throw Error('invalid military registration');
+   if(key==='militaryUnits'){allocateRecruits(s,v);dest[k]={...structuredClone(v),home:v.location,reserve:v.capacity,active:0,wounded:0,dead:0,deserted:0,morale:70,supplies:0,revision:s.revision};}
    else if(key==='militaryCampaigns')dest[k]={...structuredClone(v),status:'planned',revision:s.revision};
    else dest[k]={...structuredClone(v),...(v.terrain==='fortified'?{fortification:100}:{}),revision:s.revision};
   }
@@ -39,11 +41,11 @@ export function registerWarfare(s,inputs){
 }
 export function validateWarfare(s){
  for(const key of ['militaryUnits','militaryCampaigns','militaryFronts'])if(own(s,key)&&(!rec(s[key])||!s.world))throw Error('invalid military registry');
- validateLogistics(s);
+ validateLogistics(s);validateCivilians(s);
  const units=s.militaryUnits??{},wars=s.militaryCampaigns??{},fronts=s.militaryFronts??{},commanders=new Set(),places=new Set(),pairs=new Set();
  const stamp=x=>int(x,0,s.revision);
  for(const [k,u] of Object.entries(units)){
-  if(!id(k)||!only(u,unitKeys)||!own(s.organisations,u.org)||!own(s.actors,u.commander)||!s.actors[u.commander].living||commanders.has(u.commander)||typeof u.name!=='string'||!u.name.trim()||!kinds.includes(u.kind)||!id(u.location)||u.home!==undefined&&!id(u.home)||!int(u.capacity,1,MAX)||!int(u.training,1,100)||s.goods?.items[u.supplyItem]?.kind!=='food'||!['reserve','active','wounded','dead','deserted'].every(f=>int(u[f],0,u.capacity))||u.reserve+u.active+u.wounded+u.dead+u.deserted+captiveCount(u)!==u.capacity||!int(u.morale,0,100)||!int(u.supplies,0,STOCK)||!stamp(u.revision))throw Error('invalid military unit');
+  if(!id(k)||!only(u,unitKeys)||!own(s.organisations,u.org)||!own(s.actors,u.commander)||!s.actors[u.commander].living||commanders.has(u.commander)||typeof u.name!=='string'||!u.name.trim()||!kinds.includes(u.kind)||!id(u.location)||u.home!==undefined&&!id(u.home)||!int(u.capacity,1,MAX)||!int(u.training,1,100)||s.goods?.items[u.supplyItem]?.kind!=='food'||!['reserve','active','wounded','dead','deserted'].every(f=>int(u[f],0,u.capacity))||u.reserve+u.active+u.wounded+u.dead+u.deserted+captiveCount(u)+(u.released??0)!==u.capacity||!int(u.morale,0,100)||!int(u.supplies,0,STOCK)||!stamp(u.revision))throw Error('invalid military unit');
   validateFormationSupport(s,k,u);validateMilitaryIntel(s,k,u);validateNativeField(s,k,u);validateSettlement(s,k,u);commanders.add(u.commander);
  }
  for(const [k,w] of Object.entries(wars)){
@@ -62,6 +64,7 @@ export function validateWarfare(s){
    if(!only(p,['kind','campaign','org'])||!wars[p.campaign].sides.includes(p.org))throw Error('invalid military declaration');continue;
   }
   if(p.kind==='convoy'){if(!validConvoy(s,t))throw Error('invalid military convoy');continue;}
+  if(civilianKinds.includes(p.kind)){if(!validCivilianOrder(s,t))throw Error('invalid civilian order');continue;}
   if(settlementKinds.includes(p.kind)){if(!validSettlement(s,t))throw Error('invalid military settlement order');continue;}
   const u=units[p.unit];if(!u||!wars[p.campaign].sides.includes(u.org)||u.commander!==c.actorId)throw Error('invalid military command');
   const base=['kind','campaign','unit'];
@@ -88,6 +91,7 @@ export function prepareWarfare(s,q,t){
   if(w.status!=='planned'||!rivalry(s,w)||truce(s,w))return {reason:'military-diplomacy'};
   return {p,certain:true};
  }
+ if(civilianKinds.includes(p.kind))return prepareCivilian(s,q,t);
  if(settlementKinds.includes(p.kind))return prepareSettlement(s,q,t);
  if(p.kind==='convoy')return prepareConvoy(s,q,t);
  if(u.commander!==a||!command(s,u.org,a)||u.location!==t.location)return bad;
@@ -145,12 +149,13 @@ function loss(u,amount){
 const spend=(u,x)=>{const paid=Math.min(u.supplies,x);u.supplies-=paid;return paid;};
 export function applyWarfare(s,q,z,success){
  const p=z.p,w=s.militaryCampaigns[p.campaign],u=s.militaryUnits?.[p.unit];
+ if(civilianKinds.includes(p.kind))return applyCivilian(s,z);
  if(settlementKinds.includes(p.kind))return applySettlement(s,q,z);
  if(p.kind==='convoy')return applyConvoy(s,p);
  if(p.kind==='declare'){w.status='active';w.revision=s.revision;return {kind:p.kind,campaign:p.campaign,status:w.status};}
  if(p.kind==='recon')return applyRecon(s,q,z);
- if(p.kind==='battle')return applyFormationBattle(s,z,success);
- if(['breach','repair-wall'].includes(p.kind))return applySiege(s,z,success);
+ if(p.kind==='battle'){const r=applyFormationBattle(s,z,success),civilian=civilianPressure(s,p.front,2);return {...r,...(civilian?{civilian}:{})};}
+ if(['breach','repair-wall'].includes(p.kind)){const r=applySiege(s,z,success),civilian=p.kind==='breach'&&r.change<0?civilianPressure(s,p.front,1):null;return {...r,...(civilian?{civilian}:{})};}
  const r={kind:p.kind,campaign:p.campaign,unit:p.unit};
  if(p.kind==='assemble'){u.assembly={target:q.targetId,front:p.front,until:s.time+86400,revision:s.revision};r.until=u.assembly.until;}
  else if(['stock-depot','draw-depot'].includes(p.kind))Object.assign(r,applyDepot(s,u,p));
@@ -167,7 +172,7 @@ export function applyWarfare(s,q,z,success){
   const attackLoss=clamp(Math.ceil(a*(success?4:12)/100),1,a),defendLoss=clamp(Math.ceil(b*(success?14:3)/100),1,b);
   r.ownLoss=loss(u,attackLoss);r.opponentLoss=loss(v,defendLoss);
   u.morale=clamp(u.morale+(success?5:-18),0,100);v.morale=clamp(v.morale+(success?-20:4),0,100);
-  delete u.assembly;delete v.assembly;delete u.surrenderOffer;delete v.surrenderOffer;consumeNativeSupport(s,u,p.front);consumeNativeSupport(s,v,p.front);v.revision=s.revision;r.opponent=p.opponent;r.front=p.front;r.victory=success;r.opponentRouted=!available(v);
+  delete u.assembly;delete v.assembly;delete u.surrenderOffer;delete v.surrenderOffer;consumeNativeSupport(s,u,p.front);consumeNativeSupport(s,v,p.front);v.revision=s.revision;r.opponent=p.opponent;r.front=p.front;r.victory=success;r.opponentRouted=!available(v);const civilian=civilianPressure(s,p.front,1);if(civilian)r.civilian=civilian;
  }
  u.revision=s.revision;return {...r,active:u.active,morale:u.morale,supplies:u.supplies,routed:!available(u)};
 }
@@ -180,5 +185,5 @@ export function warfareView(s,a){
  const member=o=>own(s.organisations[o]?.members,a);
  const units=Object.entries(s.militaryUnits??{}).filter(([,u])=>member(u.org)).map(([id,u])=>({id,...u}));
  const campaigns=Object.entries(s.militaryCampaigns??{}).filter(([,w])=>w.sides.some(member)).map(([id,w])=>({id,...w,fronts:Object.entries(s.militaryFronts??{}).filter(([,f])=>f.campaign===id).map(([id,f])=>({id,...f}))}));
- return units.length||campaigns.length?{military:{units,campaigns,depots:depotView(s,a),prisoners:prisonerView(s,a)}}:{};
+ const civilians=civilianView(s,a);return {...(units.length||campaigns.length?{military:{units,campaigns,depots:depotView(s,a),prisoners:prisonerView(s,a)}}:{}),...(civilians.length?{civilianSettlements:civilians}:{})};
 }

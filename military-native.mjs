@@ -3,6 +3,7 @@
 import {offensiveSystem,nativeOffense} from './combat-offense.mjs';
 import {counterDefinition,prepareCounter,validCounter,counterAbsorption} from './combat-defense.mjs';
 import {projectedMilitary} from './military-logistics.mjs';
+import {civilianPressure} from './civilian-economy.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),int=(x,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const kinds=['kinetic','magical','spiritual'],WINDOW=86400;
 const only=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
@@ -61,7 +62,7 @@ export function applyBattlefield(s,q,p,success){
  const gross=p.power.potentialDamage,absorbed=counterAbsorption(ward?.power,gross,p.damageKind),net=gross-absorbed;
  if(p.mode==='breach'){
   const change=Math.min(f.fortification,Math.floor(net/10));f.fortification-=change;f.revision=s.revision;
-  return {...r,power:p.power,absorbed,fortification:f.fortification,change:-change};
+  const civilian=change?civilianPressure(s,p.front,1):null;return {...r,power:p.power,absorbed,fortification:f.fortification,change:-change,...(civilian?{civilian}:{})};
  }
  // Anonymous formation disruption is deliberately not one personal HP per
  // soldier. Native output provides bounded pressure on a conserved roster.
