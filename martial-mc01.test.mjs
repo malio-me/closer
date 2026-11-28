@@ -103,3 +103,34 @@ test('attained Vital Core practitioner repairs one meridian injury through a pai
  s=step(s,'repairMeridian');assert.equal(s.martial.a.vital,before-12);assert.equal(s.actors.a.living.health.hp,hp);assert.equal(s.actors.a.living.health.injuries.length,0);assert.equal(rank(s),rankBefore);
  assert.equal(act(s,'repairMeridian').result.reason,'martial-capability');
 });
+
+import {candidateRunicLaw} from './runic.mjs';
+import {withRunicIdentity} from './runic-identity.mjs';
+import {withRunicRefinement} from './runic-refinement.mjs';
+test('attained Martial anatomy resists kinetic harm without absorbing an independently mastered Runic magical discharge',()=>{
+ let s=anatomy(coreReady(2),216,360);s=step(step(s,'physique'),'golden');s=advance(s,'external');
+ s.martialLaws.mc=withMartialRefinement(s.martialLaws.mc);s.actors.a.attribute=10;
+ s.actors.b={controller:'defender',location:'yard',mana:1000,attribute:200,proficiency:0,knowledge:[],living:ordinaryHuman('Artificer')};
+ const l=candidateRunicLaw(2);l.materials={plate:{tolerance:20,durability:20,families:['thermal']}};l.cores={};
+ const refined=withRunicRefinement(withRunicIdentity(l));
+ const ctx={actorId:'b',description:'Native application',dc:1,cost:0,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]};
+ const use={location:'yard',progress:0,context:{...ctx},runicUse:{site:'inscription',application:'warm'}};
+ const r=gm(s,{items:{plate:{name:'Metal plate',kind:'material'}},stocks:{b:{plate:2}},entities:{inscription:{kind:'object',name:'Inscription',summary:'Training rune',links:[]}},runicLaws:{ra:refined},runicPatterns:{pattern:{law:'ra',name:'Thermal pattern',glyphs:['thermal-warm'],material:'plate'}},runicSites:{inscription:{location:'yard',pattern:'pattern'}},runicEnroll:{b:{law:'ra',talent:'F',focus:'glyph-comprehension'}},targets:{proveRune:use}});
+ assert.equal(r.result.status,'committed',r.result.detail);s=r.state;
+ const b=(id,intent='attempt')=>resolve(s,{...q(s,id,intent),actorId:'b'},'defender');
+ function train(kind,subject){s.targets.runeTrain={location:'yard',progress:0,runic:{law:'ra',kind,subject,seconds:2,dc:1}};const out=b('runeTrain','cultivate-runic');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);}
+ while((s.runic.b.study['thermal-warm']??0)<refined.glyphs['thermal-warm'].study)train('study-glyph','thermal-warm');
+ train('draft-pattern','pattern');while(s.runic.b.patterns.pattern<refined.mastery)train('practice-pattern','pattern');train('inscribe','inscription');
+ const proof=b('proveRune');assert.equal(proof.result.success,true);s=proof.state;validate(s);
+ train('advance-order',1);
+ const strike={...structuredClone(use),combat:{kind:'strike',opponent:'a',damage:10,damageKind:'magical',scaling:'native'}};
+ s.targets.runeStrike=strike;
+ s.targets.kinetic={location:'yard',progress:0,context:{...ctx,cost:1},combat:{kind:'strike',opponent:'a',damage:10,damageKind:'kinetic'}};
+ const hp=s.actors.a.living.health.hp,vital=s.martial.a.vital;
+ const physical=b('kinetic');assert.equal(physical.result.status,'committed',JSON.stringify(physical.result));assert.equal(physical.result.combat.damage,0);assert.equal(physical.state.actors.a.living.health.hp,hp);
+ const artifact=s.runicArtifacts.inscription;
+ const magical=b('runeStrike');assert.equal(magical.result.status,'committed',JSON.stringify(magical.result));assert.equal(magical.result.success,true);validate(magical.state);
+ assert.ok(magical.result.combat.damage>0);assert.equal(magical.result.combat.offense.system,'runic');assert.equal(magical.result.combat.impact.nativeAbsorbed,0);
+ assert.equal(magical.state.martial.a.vital,vital);assert.equal(magical.state.actors.a.living.health.hp,hp-magical.result.combat.damage);
+ assert.ok(magical.state.runicArtifacts.inscription.integrity<artifact.integrity);assert.ok(magical.state.actors.b.mana<s.actors.b.mana);
+});
