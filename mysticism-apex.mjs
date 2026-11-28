@@ -60,8 +60,8 @@ export function prepareApex(s,q,t,m,l,plan,spend,certain,approved){const a=q.act
  return bad;
 }
 export function applyApex(s,q,plan,success,earn){const a=q.actorId,m=mFor(s,a),l=s.mysticismLaws?.[m?.law],{p,kind}=plan;
- if(kind==='use-sanctum'){mFor(s,plan.source).domain.remaining--;return;}
- if(['use-incarnation','use-sovereign'].includes(kind)){m.incarnation.remaining--;m.domain.remaining--;if(kind==='use-sovereign'){s.mysticismRequests[a].status='spent';if(success&&grade(m)===14){m.sovereignty={site:p.site,mission:q.targetId};earn(a,15);}}return;}
+ if(kind==='use-sanctum'){mFor(s,plan.source).domain.remaining-=plan.combatUses??1;return;}
+ if(['use-incarnation','use-sovereign'].includes(kind)){m.incarnation.remaining-=plan.combatUses??1;m.domain.remaining-=plan.combatUses??1;if(kind==='use-sovereign'){s.mysticismRequests[a].status='spent';if(success&&grade(m)===14){m.sovereignty={site:p.site,mission:q.targetId};earn(a,15);}}return;}
  if(kind==='restore-injury'){m.domain.remaining--;m.restorationOffer.status='spent';s.mysticismRequests[a].status='spent';if(success){const h=actor(s,p.patient).living.health;h.injuries=h.injuries.filter(i=>i.id!==p.injury);if(grade(m)===12){m.restoration={site:p.site,mission:plan.mission};earn(a,13);}return {patient:p.patient,treatedInjury:p.injury};}return;}
  if(['incarnate','link-sanctum'].includes(kind))m.domain.remaining--;if(!success)return;
  if(kind==='offer-restoration')m.restorationOffer={mission:p.mission,status:'offered',until:s.time+l.apex.consentSeconds};

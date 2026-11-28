@@ -6,14 +6,17 @@ const own=(o,k)=>!!o&&Object.hasOwn(o,k),max=BigInt(Number.MAX_SAFE_INTEGER);
 const directRunic=t=>!['network','array','construct','relay','authority'].some(k=>own(t.runicUse,k));
 const directArcane=(s,t)=>!s.arcaneSpells[t.arcaneUse.spell]?.sustained&&!t.arcaneUse.field&&!t.arcaneUse.manifestation&&!t.arcaneUse.origin;
 const directSoul=t=>!t.soulAccess.trait&&['projection','incarnation','split','domain','world'].includes(t.soulAccess.form);
-const directDivine=t=>['domain','anchor','authority'].includes(t.godhoodUse.mode);
+const directDivine=t=>['domain','anchor','authority','manifestation','personal-law'].includes(t.godhoodUse.mode);
+const sacredFields={manifestation:['manifestation'],sanctified:['sanctification'],domain:['domain'],incarnation:['incarnation','domain'],sanctum:['domain']};
 export function validInvestment(s,t){
  const c=t.combat;if(!own(c,'investment'))return true;
  if(!Number.isInteger(c.investment)||c.investment<2||c.investment>4||!['strike','area','guard','battlefield'].includes(c.kind)||c.scaling!=='native'||c.kind==='guard'&&c.mode!=='counter'||t.context.successFacts.length)return false;
  if(t.arcaneUse)return directArcane(s,t);
  if(t.runicUse)return directRunic(t);
  if(t.soulAccess)return directSoul(t);
- if(t.godhoodUse)return directDivine(t);
+ if(t.godhoodUse)return directDivine(t)||['delegated','kingdom'].includes(t.godhoodUse.mode);
+ if(t.covenantUse)return ['cooperative','projection','embodiment','network'].includes(t.covenantUse.mode);
+ if(t.mysticismUse)return own(sacredFields,t.mysticismUse.mode);
  return !!(t.martialUse||t.martialIntentUse||t.dimensionalUse&&!t.dimensionalUse.authority||t.transmutationUse);
 }
 const mult=(x,f)=>{if(!Number.isSafeInteger(x)||x<0)return null;const n=BigInt(x)*BigInt(f);return n>max?null:Number(n);};
@@ -65,10 +68,37 @@ export function prepareInvestment(s,q,t,plans){
   if(!p.metamorph||p.proof||p.vital||p.consume)return bad;
   return gate(p,['gcu','metabolic','strain'],Math.min(4,1+Math.floor(m.proofs.length/5)),x=>m.gcu>=x.gcu&&m.metabolic>=x.metabolic&&m.strain+x.strain<=l.strain,'genesis-charge');
  }
+ if(sys==='covenant'){
+  const p=plans.covenant,m=s.covenant[a],l=s.covenantLaws[m.law];
+  // Each independently issued permission names the exact target, hence the
+  // chosen intensity. The initiator alone pays additional CRU and strain.
+  if(!p.consumePermission&&!p.networkUse||p.proof)return bad;
+  return gate(p,['cru','strain'],Math.min(4,1+Math.floor(m.proofs.length/4)),x=>m.cru>=x.cru&&m.strain+x.strain<=l.maxStrain,'covenant-resonance');
+ }
+ if(sys==='mysticism'){
+  const p=plans.mysticism,source=p.source??a,m=s.mysticism[source],fields=sacredFields[t.mysticismUse.mode];
+  // An accessible public field allows ordinary use, not appropriation of
+  // multiple prepaid uses. Only its actual owner can amplify a discharge.
+  if(source!==a||!m||!fields||p.charge!==0||f>Math.min(4,1+Math.floor(m.proofs.length/5)))return bad;
+  if(fields.some(k=>!m[k]||m[k].remaining<f))return {reason:'mysticism-uses'};
+  p.combatUses=f;return {factor:f,system:sys};
+ }
  if(sys==='godhood'){
-  const m=s.divineFirmaments[a],p=plans.godhood;
-  if(!directDivine(t)||!p.deu||p.source&&p.source!==a||p.sourceDeu||p.reserveSpent)return bad;
-  return gate(p,['deu'],Math.min(4,1+Math.floor(m.proofs.length/4)),x=>m.deu>=x.deu,'divine-essence');
+  const p=plans.godhood,source=p.source??a,m=s.divineFirmaments[source],limit=Math.min(4,1+Math.floor(m.proofs.length/4));
+  if(t.godhoodUse.mode==='delegated'){
+   // Source owns the accepted mission and its essence. A finite grant is
+   // still consumed once; the offered exact target specifies intensity.
+   return gate(p,['sourceDeu'],limit,x=>m.deu>=x.sourceDeu,'divine-essence');
+  }
+  if(t.godhoodUse.mode==='kingdom')return gate(p,['reserveSpent'],limit,x=>m.network?.balance>=x.reserveSpent,'divine-essence');
+  if(!directDivine(t)||source!==a||!p.deu)return bad;
+  if(t.godhoodUse.mode==='personal-law')return gate(p,['deu','reserveSpent'],limit,x=>m.deu>=x.deu&&m.network?.balance>=x.reserveSpent,'divine-essence');
+  if(t.godhoodUse.mode==='manifestation'){
+   if(m.manifestation?.remaining<f)return {reason:'divine-manifestation-uses'};
+   const result=gate(p,['deu'],limit,x=>m.deu>=x.deu,'divine-essence');
+   if(!result.reason)p.combatUses=f;return result;
+  }
+  return gate(p,['deu'],limit,x=>m.deu>=x.deu,'divine-essence');
  }
  return bad;
 }

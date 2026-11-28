@@ -47,7 +47,7 @@ export function prepareMiddle(s,q,t,m,l,plan,pay,certain,cap){const a=q.actorId,
  if(k==='oppose-manifestation'){const x=mFor(s,p.rival),other=domain(s,x?.domain);return r>=7&&ready(m,7)&&p.rival!==a&&x?.law===m.law&&x.domain!==key&&other?.concept===d.concept&&other.location===d.location&&local(s,p.rival,x.domain)&&known(s,a,other.fact)&&active(s,m,n)&&active(s,x,n)&&s.targets[q.targetId]===t?pay(100000,{rival:p.rival,mission:q.targetId,action:{...plan.action,dc:plan.action.dc+rank(x)+(x.manifestation.guard?6:0)}}):bad;}
  return bad;}
 export function applyMiddle(s,q,m,l,plan,success,earn){const {kind:k,p}=plan;if(k==='use-delegated'){const x=mFor(s,plan.source);x.deu-=plan.sourceDeu;x.manifestation.remaining--;x.delegation.status='spent';return {source:plan.source,sourceDeuSpent:plan.sourceDeu};}
- if(k==='use-manifestation')m.manifestation.remaining--;
+ if(k==='use-manifestation')m.manifestation.remaining-=plan.combatUses??1;
  if(k==='oppose-manifestation'){const x=mFor(s,plan.rival);m.manifestation.remaining--;x.manifestation.guard=false;if(success){x.manifestation.remaining--;if(rank(m)===7){m.opposition={mission:plan.mission,rival:plan.rival};earn(8);}}return {rival:plan.rival,suppressedUses:success?1:0};}
  if(!success)return {};
  if(k==='form-reservoir')m.reservoir={balance:0,returned:false};else if(k==='deposit-domain')m.reservoir.balance+=p.amount;else if(k==='withdraw-domain'){m.reservoir.balance-=plan.gain;m.deu+=plan.gain;if(rank(m)===4){m.reservoir.returned=true;earn(5);}}

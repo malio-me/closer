@@ -102,7 +102,7 @@ export function nativeOffense(s,a,t,plans={}){
   if(peers.some(k=>!s.covenant?.[k]))return bad;
   const links=m.open.filter(k=>k.startsWith('link-')).length,nodes=m.open.filter(k=>k.startsWith('node-')).length;
   const nominal=({cooperative:10,projection:14,embodiment:18,network:28})[u.mode]??8;
-  const energy=n(Math.max(nominal,p.cru));
+  const energy=n(p.cru)>n(nominal)*investment?n(p.cru):n(nominal)*investment;
   const harmony=100n+8n*n(m.study.harmony??0)+n(links)+n(nodes)/2n+12n*n(peers.length);
   // Actual formed peer nexuses contribute, not an assumed consent or second drain.
   const peerStrength=peers.reduce((v,k)=>v+n(Math.min(30,s.covenant[k].open.length)),0n);
@@ -118,7 +118,7 @@ export function nativeOffense(s,a,t,plans={}){
   const vessel={blessing:4,manifestation:6,legate:8,sanctified:5,domain:10,mandate:12,incarnation:16,sovereign:20,sanctum:12,concord:24,theophany:32}[u.mode??'blessing'];
   if(!positive(vessel))return bad;
   const mode=u.mode??'blessing',channel=100n+(m.vessel&&mode!=='blessing'?15n:0n)+(['manifestation','legate','incarnation','sovereign'].includes(mode)?10n:0n)+(['domain','mandate','incarnation','sovereign','sanctum','concord','theophany'].includes(mode)?20n:0n)+(['incarnation','sovereign','theophany'].includes(mode)?25n:0n);
-  const energy=n(Math.max(vessel,p.charge));
+  const energy=n(p.charge)>n(vessel)*investment?n(p.charge):n(vessel)*investment;
   bonus=energy*channel/100n+2n*n(Math.max(0,p.modifier));
  }else if(system==='godhood'){
   const p=plans.godhood,u=t.godhoodUse;

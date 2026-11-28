@@ -53,8 +53,8 @@ export function prepareMiddle(s,q,t,m,l,plan,spend,certain,approved){
  return bad;
 }
 export function applyMiddle(s,q,plan,success,earn){const a=q.actorId,m=mFor(s,a),l=s.mysticismLaws?.[m?.law],{p,kind}=plan;
- if(kind==='use-sanctified'){mFor(s,plan.source).sanctification.remaining--;return true;}
- if(['use-manifestation','use-legate','sanctify'].includes(kind))m.manifestation.remaining--;
+ if(kind==='use-sanctified'){mFor(s,plan.source).sanctification.remaining-=plan.combatUses??1;return true;}
+ if(['use-manifestation','use-legate','sanctify'].includes(kind))m.manifestation.remaining-=plan.combatUses??1;
  if(kind==='use-legate'){s.mysticismRequests[a].status='spent';if(success){if(grade(m)===6)m.legate={site:p.site,mission:q.targetId};earn(a,7);}return true;}
  if(kind==='use-manifestation')return true;
  if(!success)return false;
