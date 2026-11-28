@@ -226,3 +226,7 @@ Optional Attainments VII–X: personal bounded spatial protection, persistent pr
 ## DA-01 advanced executable reconciliation
 
 Attainments XI–XIV add reusable anchored sanctuary, witnessed realmwalking, local sovereign authority and two-anchor dominion. Explicit local prepaid shelter access uses the shared health protection chain without owning HP or injuries. Realmwalking uses real prior Rift crossing and endpoint attunement. Sovereign authority modifies otherwise eligible contextual spatial applications; demonstrated use gates dominion. All costs, timings and anatomical gates are provisional engineering choices; no campaign migration.
+
+## DA-01 apex executable reconciliation
+
+Attainments XV–XIX implement private inner-world creation, prepaid world boundary, witnessed world corridor, material-backed genesis region and complete-lattice primordial unification. World locations are actual persistent shared entities; owner-only access, real goods and mana, finite protection and shared action chronology. Full autonomous universes, population creation, and all higher constitutional inheritances remain future work. Candidate numerical gates and resource costs are not recovered original canon.
