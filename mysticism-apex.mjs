@@ -15,7 +15,7 @@ export const apexPurposes=Object.keys(thresholds);
 export const apexKinds=['offer-restoration','accept-restoration','refuse-restoration','restore-injury','incarnate','dismiss-incarnation','link-sanctum','revoke-sanctum'];
 export const apexModes=['incarnation','sovereign','sanctum'];
 export function withApexMysticism(l){if(l.maxConsecration!==12||own(l,'apex'))throw Error('invalid Mysticism apex builder');return {...structuredClone(l),name:'Divine Mysticism apex candidate',maxConsecration:16,apex:{incarnationSeconds:180,incarnationUses:3,consentSeconds:120}};}
-export function validApexLaw(l){return l.maxConsecration!==16?!own(l,'apex'):only(l.apex,['incarnationSeconds','incarnationUses','consentSeconds'])&&int(l.apex.incarnationSeconds,10,3600)&&int(l.apex.incarnationUses,1,12)&&int(l.apex.consentSeconds,10,3600)&&l.capacity>=16;}
+export function validApexLaw(l){return ![16,18].includes(l.maxConsecration)?!own(l,'apex'):only(l.apex,['incarnationSeconds','incarnationUses','consentSeconds'])&&int(l.apex.incarnationSeconds,10,3600)&&int(l.apex.incarnationUses,1,12)&&int(l.apex.consentSeconds,10,3600)&&l.capacity>=16;}
 function restoration(s,a,k,mission){const p=target(s,mission)?.mysticism;return p?.kind==='restore-injury'&&p.site===k&&p.subject===a;}
 function sovereignty(s,a,k,mission){const t=target(s,mission);return t?.context?.actorId===a&&t.mysticismUse?.site===k&&t.mysticismUse?.mode==='sovereign';}
 function sanctum(s,k,mission){const p=target(s,mission)?.mysticism;return p?.kind==='link-sanctum'&&p.site===k;}
