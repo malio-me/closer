@@ -133,13 +133,20 @@ export function nativeEvasion(s,a,kind){
   const m=s.arcane?.[a],l=s.arcaneLaws?.[m?.law];
   if(l?.refinementLaw&&m.circle>=0&&m.stability){
    const formed=count(m,k=>k.startsWith('affinity-')||k.startsWith('formation-'));
-   candidates.push(Math.floor((m.circle+formed/3)*apt(s,a,'arcane','arcane-magical-control')/200));
+   const sight=max(expressed(s,a,'arcane-v1').map(c=>{
+    const t=l.identity?.traits[c.id],catalog=s.inheritanceCatalog?.[c.id];
+    return c.origin==='inherited'&&catalog?.nativeLaw==='arcane-v1'&&catalog.grade==='supreme'&&t?.gift==='eyes'?3+3*stage(m.architecture?.[c.id]):0;
+   }));
+   // Seeing the opposing spell's weave aids evasion, not passive absorption.
+   const stability=Math.min(100,Math.floor(100*m.stability/(l.stability??100)));
+   candidates.push(Math.floor((Math.floor((m.circle+formed/3)*apt(s,a,'arcane','arcane-magical-control')/200)+sight)*stability/100));
   }
  }else if(kind==='spiritual'){
   const m=s.souls?.[a],l=s.soulLaws?.[m?.law];
   if(l?.refinementLaw&&m.coherence&&m.integrity&&m.consciousness){
    const control=apt(s,a,'soul','soul-spiritual-perception');
-   candidates.push(Math.floor((proofCount(m)+(m.perception??0)/2)*control*Math.min(100,m.integrity,m.consciousness)/20000));
+   const perception=max(expressed(s,a,'soul-v1').map(c=>l.traits?.[c.id]?.specialties?.['spiritual-perception']??0));
+   candidates.push(Math.floor((proofCount(m)+(m.perception??0)/2+perception)*control*Math.min(100,m.integrity,m.consciousness,m.coherence)/20000));
   }
  }
  // Do not stack several disciplines into a synthetic universal defence rank.
