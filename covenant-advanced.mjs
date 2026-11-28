@@ -28,7 +28,7 @@ export function validateCovenantNetworks(s){
  for(const [k,n] of Object.entries(s.covenantNetworks??{})){
  if(!only(n,['law','owner','pacts','fact','location','state'])||s.covenantLaws?.[n.law]?.maxGrade!==12||s.covenant?.[n.owner]?.law!==n.law||!Array.isArray(n.pacts)||n.pacts.length!==2||new Set(n.pacts).size!==2||!n.pacts.every(j=>pact(s,j)?.initiator===n.owner&&pact(s,j).law===n.law)||new Set(members(s,n)).size!==2||s.world?.facts[n.fact]?.entityId!==k||s.world.facts[n.fact].kind!=='fact'||!own(s.world.entities,k)||typeof n.location!=='string'||!n.location)throw Error('invalid Covenant network');
  if(!own(n,'state'))continue;const x=n.state;
- if(!only(x,['joined','formed','uses','permissions'])||!rec(x.joined)||Object.entries(x.joined).some(([j,v])=>!n.pacts.includes(j)||v!==true)||typeof x.formed!=='boolean'||!int(x.uses,0,MAX)||!x.formed&&x.uses||x.formed&&rank(s,n.owner)<11||x.uses&&rank(s,n.owner)<12||!rec(x.permissions))throw Error('invalid network state');
+ if(!only(x,['joined','formed','uses','permissions'])||!rec(x.joined)||Object.entries(x.joined).some(([j,v])=>!n.pacts.includes(j)||v!==true||!pact(s,j).state?.channeled||current(s,j,s.time)&&busy(s,pact(s,j).spirit,k))||typeof x.formed!=='boolean'||!int(x.uses,0,MAX)||!x.formed&&x.uses||x.formed&&rank(s,n.owner)<11||x.uses&&rank(s,n.owner)<12||!rec(x.permissions))throw Error('invalid network state');
  for(const [j,p] of Object.entries(x.permissions)){if(!x.formed||!own(x.joined,j)||!only(p,['target','until','source'])||!networkTarget(s,p.target,k)||!int(p.until,1,pact(s,j).state.until)||p.until-s.time>120||typeof p.source!=='string')throw Error('invalid network permission');}
  }}
 export function registerCovenantNetworks(s,inputs){for(const [k,n] of Object.entries(inputs.covenantNetworks??{})){const d=s.covenantNetworks??={};if(own(d,k)||own(n,'state')||! /^[a-zA-Z0-9_-]{1,80}$/.test(k)||['__proto__','constructor','prototype'].includes(k))throw Error('invalid network registration');d[k]=structuredClone(n);}}
@@ -52,7 +52,7 @@ export function prepareAdvancedCovenant(s,q,t,l,m,plan,spend,certain,ready){
  if(k==='authorize-network'){const target=networkTarget(s,p.target,key);if(!j||!active(s,n,end)||!target||target.context.uses!==1||target.context.actorId!==n.owner||!local(s,a,n.owner)||t.location!==n.location||x.permissions[j]?.until>s.time||s.time>MAX-plan.action.seconds-120)return bad;
  const until=Math.min(...n.pacts.map(j=>pact(s,j).state.until),end+120);if(until<end+target.context.seconds)return bad;return spend(6,2,{networkId:key,permit:{j,target:p.target,until,source:t.location},action:{...plan.action,cost:3}});}
  if(k==='channel-harmony'&&p.mode==='network'){if(a!==n.owner||!gate(12)||t.location!==n.location||!active(s,n,end)||x.uses===MAX||!n.pacts.every(j=>{const z=x.permissions[j];return z?.target===q.targetId&&z.until>=end&&z.source===n.location&&local(s,a,pact(s,j).spirit);}))return bad;
- const interference=Object.entries(s.covenantNetworks??{}).filter(([k,z])=>k!==key&&z.location===n.location&&active(s,z,end)).length;
+ const interference=Object.entries(s.covenantNetworks??{}).filter(([k,z])=>k!==key&&z.location===n.location&&active(s,z,end)&&s.actors[z.owner].location===n.location&&members(s,z).every(b=>s.actors[b].location===n.location)).length;
  return spend(28,9,{networkId:key,networkUse:true,proof:r===11?'integration':null,modifier:plan.modifier+12,action:{...plan.action,dc:plan.action.dc+2*Math.min(6,interference)}});}
  return bad;
 }
