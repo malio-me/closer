@@ -558,3 +558,22 @@ test('a qualified independent healer offers known local care, respects refusal a
  assert.equal(care.result.health.patientId,'b');assert.equal(s.actors.b.living.health.hp,80);assert.equal(s.goods.stocks.a.salve,1);assert.equal(s.goods.stocks.b.salve,1);
  assert.equal(s.actors.b.agency.consents.length,0);assert.notEqual(act(s,'a','a','npc-turn').result.status,'committed');
 });
+
+test('calibrated Arcane control follows actual stability and earned origin casting, with independent wound impairment',()=>{
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a,l=s.arcaneLaws.l;
+ Object.assign(m,{circle:8,stability:100,architecture:{}});
+ l.stability=100;l.principles={fire:{kind:'essence'}};s.arcaneSpells={fire:{components:['fire']}};
+ const t={arcaneUse:{spell:'fire'}},p=(plans={arcaneUse:{}})=>refinedNative(s,'a',t,'arcane',plans);
+ const power=scaleNativeBonus(100n,p()),precision=deliveryPrecision(s,'a',t,'arcane',{arcaneUse:{}});
+ m.stability=50;assert.equal(p().condition,50);assert.equal(scaleNativeBonus(100n,p()),power/2n);assert.equal(deliveryPrecision(s,'a',t,'arcane',{arcaneUse:{}}),Math.floor(precision/2));
+ s.actors.a.living.health.injuries=[{id:'w',site:'mana-circuit'}];assert.equal(p().condition,40);
+ m.stability=0;assert.equal(scaleNativeBonus(100n,p()),0n);
+ // Only a prepared, validated native origin cast bypasses the stability factor.
+ assert.equal(p({arcaneUse:{origin:true}}).condition,80);
+});
+test('funding estimate excludes the final functional unit of spiritual coherence',()=>{
+ const s={actors:{a:{mana:100}},souls:{a:{su:100,coherence:12}}},p={action:{cost:0},soulAccess:{su:3,coherence:4}};
+ assert.deepEqual(fundingCeiling(s,'a',p),{scope:'owned-reserves-only',uses:2,limitedBy:[{resource:'soul-coherence'}]});
+ s.souls.a.coherence=13;assert.equal(fundingCeiling(s,'a',p).uses,3);
+ s.souls.a.coherence=4;assert.equal(fundingCeiling(s,'a',p).uses,0);
+});
