@@ -36,7 +36,7 @@ test('Rootwater mutual defence requires separately paid and accepted terms and d
  assert.equal(h.state.covenant.a.cru,0);assert.equal(h.state.covenant.a.proofs.length,0);
 });
 
-test('Spatial practitioner earns Passage and Boundary through local lattice proofs and compares actual field folding delivery',()=>{
+test('Spatial practitioner earns Passage and Boundary through local lattice proofs and compares actual field folding delivery',ctx=>{
  const s=fresh('dimensional','asteria');
  // Fund only the shared mana fixture for this long trajectory. No native
  // attainment, lattice structure, knowledge, anchor or SRU is pre-seeded.
@@ -71,6 +71,7 @@ test('Spatial practitioner earns Passage and Boundary through local lattice proo
  const sru=o=>o.expenditure.find(x=>x.resource==='SRU').amount;
  assert.ok(fold.delivery.amount>weave.delivery.amount);assert.ok(amplified.delivery.amount>fold.delivery.amount);
  assert.equal(sru(amplified),2*sru(fold));assert.ok(sru(fold)>sru(weave));
+ ctx.diagnostic('Native comparison '+JSON.stringify([weave,fold,amplified].map(x=>({targetId:x.targetId,delivery:x.delivery,expenditure:x.expenditure,seconds:x.seconds,funding:x.funding}))));
  const reserve=m().sru,hit=h.step('attempt','wild-asteria-native-fold-amplified');
  assert.ok(hit.combat.damage>0);assert.equal(m().sru,reserve-sru(amplified));
  assert.equal(h.act('attempt','wild-asteria-native-weave').status,'rejected');

@@ -36,3 +36,16 @@ test('organ restoration needs actual matching self injury and axis; failed resto
 test('contextual and native target shapes reject other power systems, forged recovery and other patients',()=>{const s=setup();for(const x of [{...use('perceive'),arcaneUse:{}},{...use('perceive'),physical:{}},{...t('restore-organ',{subject:'wound-heart',organ:'heart'}),healthCare:{}},t('reconstruct-tissue',{amount:2,heal:100}),t('restore-organ',{subject:'wound-heart',organ:'heart',patient:'b'})])assert.throws(()=>validateTransmutationTarget(s,x),/invalid transmutation/);s.actors.a.location='remote';assert.equal(plan(s,use('perceive')).reason,'genesis-capability');s.actors.a.location='garden';s.actors.a.living.health.hp=0;assert.equal(plan(s,use('perceive')).reason,'genesis-capability');});
 test('full five-stage trajectory from enrollment and actual injured health state; no seeded anatomy or rank',()=>{const s=reach(setup(),5);assert.deepEqual(m(s).proofs,['perception','attunement','cellular','tissue','organ']);assert.equal(v(s).stage.next,'Organ Modification');assert.equal(s.actors.a.living.health.hp,70);assert.equal(s.goods.stocks.a.biomass,95);validateTransmutation(s);});
 test('state validation rejects fabricated proofs, structural dependencies and excess native reserves',()=>{const s=reach(setup(),1);m(s).proofs.push('attunement');assert.throws(()=>validateTransmutation(s),/invalid Genesis actor/);m(s).proofs.pop();m(s).open.push('cellular-channel-1');assert.throws(()=>validateTransmutation(s),/invalid Genesis actor/);m(s).open.pop();m(s).gcu=999;assert.throws(()=>validateTransmutation(s),/invalid Genesis actor/);});
+
+test('public organ restoration selects a real matching self injury without naming a future wound',()=>{
+ const s=ready5(ready4(ready3(ready2(setup())))),h=s.actors.a.living.health,x=t('restore-organ',{organ:'heart'});
+ validateTransmutationTarget(s,x);
+ const another={id:'wound-heart-second',site:'heart',description:'Second actual heart injury'};h.injuries.push(another);
+ const p=plan(s,x);assert.equal(p.injury,'wound-heart');assert.equal(p.proof,'organ');
+ assert.equal(plan(s,t('restore-organ',{organ:'lung'})).reason,'genesis-capability');
+ assert.equal(plan(s,t('restore-organ',{organ:'heart',subject:'unrelated'})).reason,'genesis-capability');
+ const stock=s.goods.stocks.a.biomass;act(s,x,false);assert.equal(h.injuries.length,3);assert.equal(s.goods.stocks.a.biomass,stock-3);
+ refill(s);const r=act(s,x);assert.equal(r.restoredInjury,'wound-heart');assert.equal(r.proof,'organ');assert.ok(h.injuries.some(i=>i.id===another.id));assert.ok(h.injuries.some(i=>i.id==='wound-arm'));
+ refill(s);assert.equal(act(s,x).restoredInjury,another.id);assert.equal(plan(s,x).reason,'genesis-capability');
+ assert.deepEqual(h.injuries.map(i=>i.id),['wound-arm']);assert.equal(m(s).proofs.length,5);
+});

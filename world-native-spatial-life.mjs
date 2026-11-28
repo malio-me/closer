@@ -73,12 +73,12 @@ export function genesisAdvancedTraining(s){
  for(const [key,d] of Object.entries(l.positions)){
   if(key==='genesis-core'||key==='sanctuary-seed'||d.minimum>8)continue;
   const n=Number(key.split('-').at(-1));
-  if(key.endsWith('-integration')||n>16)continue;
+  if(key.endsWith('-integration')||n>(['hereditary','endocrine'].includes(d.axis)?20:16))continue;
   add(key,'open-position',{subject:key});
  }
- for(const [organ,axis] of [['heart','circulatory'],['lung','respiratory'],['bone','skeletal'],['muscle','muscular'],['brain','neural'],['immune','immune']])add('modify-'+organ,'modify-organ',{subject:organ});
+ for(const [organ,axis] of [['heart','circulatory'],['lung','respiratory'],['bone','skeletal'],['muscle','muscular'],['brain','neural'],['immune','immune']]){add('restore-'+organ,'restore-organ',{organ});add('modify-'+organ,'modify-organ',{subject:organ});}
  for(const [mode,a,b,channel] of [['endurance','heart','lung','environment'],['resilience','bone','muscle','kinetic'],['regulation','brain','immune','magical']]){
-  add('integrate-'+mode,'integrate-systems',{subject:a,other:b});add('adapt-'+channel,'activate-adaptation',{subject:channel});add('refine-'+mode,'refine-constitution',{subject:mode});
+  add('integrate-'+mode,'integrate-systems',{subject:a,other:b});add('adapt-'+channel,'activate-adaptation',{subject:channel});add('refine-'+mode,'refine-constitution',{subject:mode});add('imprint-'+mode,'imprint-heredity',{subject:mode});add('form-'+mode,'activate-metamorphosis',{subject:mode});
  }
  const entries=Object.entries(targets),batches=[];for(let i=0;i<entries.length;i+=60)batches.push({targets:Object.fromEntries(entries.slice(i,i+60))});return batches;
 }

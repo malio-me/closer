@@ -78,7 +78,7 @@ test('continental field opportunities preserve actual opponents, distinct native
  for(const k of ['flame','focus-amplified','martial','soul','arcane-counter'])assert.equal(h.act('attempt','wild-asteria-native-'+k).status,'rejected');
 });
 
-test('Soul practitioner earns twelve transformations from public native actions and compares live projection and dominion delivery',()=>{
+test('Soul practitioner earns twelve transformations from public native actions and compares live projection and dominion delivery',ctx=>{
  const h=harness(fresh('soul','elaris')),p='elaris-soul-',step=k=>h.step('cultivate-soul',p+k),m=()=>h.state.souls.a,l=h.state.soulLaws['foundation-soul'];
  const refill=n=>{for(let i=0;m().su<n&&i<50;i++)step('meditate');assert.ok(m().su>=n);};
  const open=(g,n)=>{for(let i=1;i<=n;i++)if(!m().open.includes(g+'-'+i)){refill(l.structureCost);step(g+'-'+i);}};
@@ -106,6 +106,7 @@ test('Soul practitioner earns twelve transformations from public native actions 
  const su=o=>o.expenditure.find(x=>x.resource==='SU').amount;
  assert.equal(su(domain),su(projection));assert.equal(su(amplified),2*su(projection));
  assert.ok(amplified.delivery.amount>projection.delivery.amount);
+ ctx.diagnostic('Native comparison '+JSON.stringify([projection,domain,amplified].map(x=>({targetId:x.targetId,delivery:x.delivery,expenditure:x.expenditure,seconds:x.seconds,funding:x.funding}))));
  const reserve=m().su,r=h.step('attempt',prefix+'soul-domain-counter');
  assert.equal(r.combat.established,true);assert.equal(m().su,reserve-su(domain));
  assert.equal(h.state.actors.a.combatGuard.counter.against,'spiritual');
@@ -124,7 +125,7 @@ test('ordinary settlement mana rest is renewable, bounded, local and replay safe
  assert.equal(h.state.actors.a.mana,100);
  assert.equal(h.act('rest','mana-rest-valedorn-capital').status,'rejected');
 });
-test('complete Arcane Circle V curriculum uses earned formula proof and higher local delivery',()=>{
+test('complete Arcane Circle V curriculum uses earned formula proof and higher local delivery',ctx=>{
  const s=fresh('arcane');s.actors.a.career={scholarship:{cp:20,skills:['research'],qualifications:[],mastery:{research:45},reputation:0}};
  const h=harness(s),m=()=>h.state.arcane.a,l=s.arcaneLaws['foundation-arcane'],step=k=>{while(h.state.actors.a.mana<40)h.step('rest','mana-rest-asteria-academy');return h.step('cultivate-arcane','asteria-arcane-'+k);};
  h.step('move','road-asteria-academy');h.step('join','join-asteria-academy');step('ignite');
@@ -143,9 +144,10 @@ test('complete Arcane Circle V curriculum uses earned formula proof and higher l
  const options=view(h.state,'a','player').combatOptions,base=options.find(x=>x.targetId==='wild-asteria-native-flame'),high=options.find(x=>x.targetId==='wild-asteria-native-stable-lance');
  assert.ok(base.ready&&high.ready);assert.ok(high.delivery.amount>base.delivery.amount);assert.ok(high.expenditure.find(x=>x.resource==='mana').amount>base.expenditure.find(x=>x.resource==='mana').amount);
  assert.ok(h.step('attempt',high.targetId).combat.damage>0);
+ ctx.diagnostic('Native comparison '+JSON.stringify([base,high].map(x=>({targetId:x.targetId,delivery:x.delivery,expenditure:x.expenditure,seconds:x.seconds,funding:x.funding}))));
 });
 
-test('Runic Order V requires paid proof, actual purchased cores, and renewable rest before stronger field delivery',()=>{
+test('Runic Order V requires paid proof, actual purchased cores, and renewable rest before stronger field delivery',ctx=>{
  const s=fresh('runic');
  // Fixture endows only ordinary money for the multiple purchases; no native
  // rank, material, pattern, glyph or energy is pre-seeded.
@@ -176,6 +178,7 @@ test('Runic Order V requires paid proof, actual purchased cores, and renewable r
  action('field-core-charge');h.step('attempt',prefix+'field-core-prove');action('field-core-calibrate');action('field-core-charge');
  const opts=view(h.state,'a','player').combatOptions,base=opts.find(x=>x.targetId===prefix+'native-core-rune'),amp=opts.find(x=>x.targetId===prefix+'native-core-rune-amplified');
  assert.ok(base.ready&&amp.ready);assert.ok(amp.delivery.amount>base.delivery.amount);
+ ctx.diagnostic('Native comparison '+JSON.stringify([base,amp].map(x=>({targetId:x.targetId,delivery:x.delivery,expenditure:x.expenditure,seconds:x.seconds,funding:x.funding}))));
  const charge=o=>o.expenditure.find(e=>e.resource==='runic-charge').amount;
  assert.equal(charge(amp),2*charge(base));assert.equal(amp.expenditure.find(e=>e.resource==='runic-integrity').amount,2*base.expenditure.find(e=>e.resource==='runic-integrity').amount);
  const old=h.state.runicArtifacts[site].charge,mana=h.state.actors.a.mana;const hit=h.step('attempt',amp.targetId);
