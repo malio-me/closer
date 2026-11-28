@@ -48,6 +48,10 @@ export function counterAbsorption(c,damage,kind){
  const fraction=affinities[c.system]?.[kind]??0;
  // A paid refined defence with overwhelming capacity may stop the whole
  // incoming application; otherwise maintain its native channel affinity.
- if(c.reinforced&&fraction&&BigInt(c.capacity)*BigInt(fraction)>=BigInt(damage)*200n)return damage;
+ if(c.reinforced&&fraction&&damage){
+  const d=BigInt(damage),cap=BigInt(c.capacity),base=BigInt(fraction),relative=cap*base/d;
+  const percent=relative<=base?base:base+(100n-base)*(relative-base)/(200n-base);
+  return Math.min(c.capacity,damage,Number(d*(percent>100n?100n:percent)/100n));
+ }
  return Math.min(c.capacity,Number(BigInt(damage)*BigInt(fraction)/100n));
 }

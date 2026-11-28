@@ -17,7 +17,7 @@ function hostilities(s,w){
 }
 export function validBattlefield(s,t){
  const c=t.combat,w=s.militaryCampaigns?.[c.campaign],f=s.militaryFronts?.[c.front],u=s.militaryUnits?.[c.unit];
- if(!only(c,['kind','mode','campaign','front','unit','org','damageKind','scaling','damage','requires','repeatable'])||!w||!f||f.campaign!==c.campaign||f.location!==t.location||!u||!compatible(s,c,u)||!w.sides.includes(c.org)||!['disrupt','protect','empower','breach'].includes(c.mode)||!kinds.includes(c.damageKind)||!['native','patronage'].includes(c.scaling)||c.damage!==1||t.context.seconds<2)return false;
+ if(!only(c,['kind','mode','campaign','front','unit','org','damageKind','scaling','damage','requires','repeatable','investment'])||!w||!f||f.campaign!==c.campaign||f.location!==t.location||!u||!compatible(s,c,u)||!w.sides.includes(c.org)||!['disrupt','protect','empower','breach'].includes(c.mode)||!kinds.includes(c.damageKind)||!['native','patronage'].includes(c.scaling)||c.damage!==1||t.context.seconds<2)return false;
  const friendly=['protect','empower'].includes(c.mode);
  if(friendly!==(u.org===c.org))return false;
  if(c.mode==='breach'&&(f.terrain!=='fortified'||c.damageKind==='spiritual'))return false;

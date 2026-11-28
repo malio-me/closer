@@ -7,7 +7,9 @@ export function validCombatRoutine(s,t){
  if(c.repeatable!==true||t.context.uses!==1||t.context.successFacts.length||!['strike','area','guard','recover','battlefield'].includes(c.kind)||c.scaling==='patronage')return false;
  // No delegated, covenant, sacred, origin, network, advanced manifestation or
  // mission-specific application becomes recurring merely by adding a flag.
- if(['covenantUse','mysticismUse','godhoodUse','soulAccess'].some(k=>own(t,k)))return false;
+ if(['covenantUse','mysticismUse'].some(k=>own(t,k)))return false;
+ if(t.soulAccess&&(t.soulAccess.trait||!['projection','incarnation','split','domain','world'].includes(t.soulAccess.form)))return false;
+ if(t.godhoodUse&&!['domain','anchor','authority'].includes(t.godhoodUse.mode))return false;
  if(t.arcaneUse){const p=s.arcaneSpells[t.arcaneUse.spell];if(!p||p.sustained||t.arcaneUse.field||t.arcaneUse.manifestation||t.arcaneUse.origin)return false;}
  if(t.runicUse&&['network','array','construct','relay','authority'].some(k=>own(t.runicUse,k)))return false;
  if(t.dimensionalUse?.authority)return false;
