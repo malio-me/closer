@@ -45,7 +45,7 @@ export function validateCombat(s){
   if(!only(g,['targetId','mode','until','revision',...(g?.mode==='counter'?['counter','receipt']:[])])||!actor.living||t?.combat?.kind!=='guard'||t.context.actorId!==a||t.context.uses!==0||t.progress!==1||g.mode!==t.combat.mode||!int(g.revision,1,s.revision)||!int(g.until,1)||g.until-s.time>WINDOW)throw Error('invalid combat guard state');
   if(g.mode==='counter'){
    const r=typeof g.receipt==='string'&&s.history?.[g.receipt]?.result,x=r?.combat;
-   if(!validCounter(t,g.counter)||r?.revision!==g.revision||r?.success!==true||x?.kind!=='guard'||x.established!==true||x.actorId!==a||x.targetId!==g.targetId||x.mode!=='counter'||x.until!==g.until||!validCounter(t,x.counter)||x.counter.capacity!==g.counter.capacity)throw Error('invalid combat counter evidence');
+   if(!validCounter(t,g.counter)||r?.revision!==g.revision||r?.success!==true||x?.kind!=='guard'||x.established!==true||x.actorId!==a||x.targetId!==g.targetId||x.mode!=='counter'||x.until!==g.until||!validCounter(t,x.counter)||x.counter.capacity!==g.counter.capacity||x.counter.reinforced!==g.counter.reinforced)throw Error('invalid combat counter evidence');
   }
  }
 }
@@ -91,6 +91,6 @@ function prepareImpact(s,q,t,seconds,damage){
 }
 export function applyCombatGuard(s,q,p,success){if(!success)return {kind:'guard',established:false};const a=s.actors[q.actorId];a.combatGuard={targetId:q.targetId,mode:p.mode,until:s.time+WINDOW,revision:s.revision,...(p.counter?{counter:{...p.counter},receipt:q.requestId}:{})};return {kind:'guard',established:true,mode:p.mode,until:a.combatGuard.until,...(p.counter?{actorId:q.actorId,targetId:q.targetId,counter:{...p.counter}}:{})};}
 export function incomingCombat(s,p,success){const b=s.actors[p.opponent];if(p.guard)delete b.combatGuard;consumeGroup(s,p.group);if(!success)return null;
- const raw=p.physical.onSuccess,absorbed=p.guard==='brace'?Math.floor(raw.damage/3):counterAbsorption(p.counter,raw.damage,raw.damageKind);const cover=coverAbsorption(p.group,raw.damage-absorbed);return {...p.physical,onSuccess:{...raw,damage:raw.damage-absorbed-cover},...(cover?{groupAbsorbed:cover}:{})};
+ const raw=p.physical.onSuccess,absorbed=p.guard==='brace'?Math.floor(raw.damage/3):counterAbsorption(p.counter,raw.damage,raw.damageKind);const cover=coverAbsorption(p.group,raw.damage-absorbed);const damage=raw.damage-absorbed-cover;return {...p.physical,onSuccess:{...raw,damage,...(!damage?{injury:undefined,fatal:false}:{})},...(cover?{groupAbsorbed:cover}:{})};
 }
 export function combatView(s,a){const g=activeCombatGuard(s,a);return {...recoveryView(s,a),...groupView(s,a),...(g?{combatGuard:{mode:g.mode,until:g.until,...(g.counter?{counter:{...g.counter}}:{})}}:{})};}

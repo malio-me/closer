@@ -1,6 +1,7 @@
 // Native offensive output is a pre-action calculation, not a second attack or resource owner.
 import {aptitudeGrade as martialGrade} from './martial-identity.mjs';
 import {aptitudeGrade as soulGrade,soulSpecialty} from './soul-identity.mjs';
+import {refinedNative,scaleNativeBonus} from './native-combat-delivery.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
 const baseGrade=(s,a,discipline)=>s.actors[a].living.development?.potential.find(g=>g.disciplines.includes(discipline))?.profile??'F';
 const motor={F:100,E:108,D:118,C:132,B:150,A:175,S:210,SS:260};
@@ -137,9 +138,10 @@ export function nativeOffense(s,a,t,plans={}){
   const p=plans.patronageEffect;
   // Fate and Fortune were paid by the patron and independently accepted for
   // this exact mission; an Aegis is a protection, never an offensive resource.
-  if(!p||!['fate','fortune'].includes(p.effect))return {reason:'patronage-blessing-required'};
-  bonus=n(p.effect==='fortune'?12:6)+(p.array?4n:0n);
+  if(!p||!['fate','fortune','greater-fortune'].includes(p.effect))return {reason:'patronage-blessing-required'};
+  bonus=n(p.effect==='greater-fortune'?90:p.effect==='fortune'?12:6)+(p.array?(p.effect==='greater-fortune'?30n:4n):0n);
  }
+ bonus=scaleNativeBonus(bonus,refinedNative(s,a,t,system,plans));
  const total=n(t.combat.damage)+bonus;
  if(total>max||bonus>max)return {reason:'overflow'};
  return {system,bonus:Number(bonus),potentialDamage:Number(total)};

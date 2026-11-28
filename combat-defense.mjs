@@ -1,5 +1,7 @@
 // One prepared defensive application. The native action pays for it at activation.
 import {offensiveSystem,nativeOffense} from './combat-offense.mjs';
+import {blessingCapacity} from './patronage.mjs';
+import {refinedNative} from './native-combat-delivery.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),positive=x=>Number.isSafeInteger(x)&&x>0;
 // Maximum interception fraction, by actual kind of incoming harm, rather than
 // a shared rank comparison. Native delivery is bounded independently by capacity.
@@ -22,26 +24,30 @@ export function counterDefinition(t){
 export function prepareCounter(s,a,t,plans){
  const d=counterDefinition(t),bad={reason:'combat-counter-capability'};
  if(!d)return bad;
- let capacity;
+ let capacity,reinforced=false;
  if(d.system==='patronage'){
   const p=plans.patronageEffect;
-  if(p?.effect!=='aegis')return {reason:'patronage-blessing-required'};
-  capacity=p.array?20:12;
+  if(!['aegis','sovereign-aegis'].includes(p?.effect))return {reason:'patronage-blessing-required'};
+  capacity=blessingCapacity(p);reinforced=p.effect==='sovereign-aegis';
  }else{
   // Use the same eligible, already prepared native application; never resolve
   // an extra roll, deal an attack or charge an additional cost.
   const power=nativeOffense(s,a,asApplication(t,d.channel),plans);
   if(power.reason)return power;
   capacity=Math.max(1,power.bonus);
+  reinforced=!!refinedNative(s,a,asApplication(t,d.channel),d.system,plans);
  }
- return {system:d.system,against:d.against,capacity};
+ return {system:d.system,against:d.against,capacity,...(reinforced?{reinforced:true}:{})};
 }
 export function validCounter(t,c){
  const d=counterDefinition(t);
- return !!d&&!!c&&Object.keys(c).length===3&&c.system===d.system&&c.against===d.against&&positive(c.capacity);
+ return !!d&&!!c&&(Object.keys(c).length===3&&!own(c,'reinforced')||Object.keys(c).length===4&&c.reinforced===true)&&c.system===d.system&&c.against===d.against&&positive(c.capacity);
 }
 export function counterAbsorption(c,damage,kind){
  if(!c||c.against!==kind)return 0;
  const fraction=affinities[c.system]?.[kind]??0;
+ // A paid refined defence with overwhelming capacity may stop the whole
+ // incoming application; otherwise maintain its native channel affinity.
+ if(c.reinforced&&fraction&&BigInt(c.capacity)*BigInt(fraction)>=BigInt(damage)*200n)return damage;
  return Math.min(c.capacity,Number(BigInt(damage)*BigInt(fraction)/100n));
 }

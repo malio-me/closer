@@ -1,0 +1,86 @@
+// Combat conversion for explicitly refined native laws. No additional resource
+// owner, generic cultivation rank or unearned inheritance is introduced here.
+const grades={F:100,E:110,D:125,C:145,B:170,A:200,S:250,SS:300};
+const apt=(s,a,discipline,family)=>{const p=s.actors[a]?.living?.development?.potential??[];return grades[p.find(x=>x.disciplines.includes(family))?.profile??p.find(x=>x.disciplines.includes(discipline))?.profile]??100;};
+const expressed=(s,a,native)=> (s.actors[a]?.living?.development?.constitutions??[]).filter(x=>x.nativeLaw===native&&x.expression==='expressed');
+const stage=x=>Array.isArray(x)?x.length:Number.isSafeInteger(x)&&x>0?x:0;
+const max=(xs)=>Math.max(0,...xs);
+function familyInheritance(s,a,l,m,native,family){
+ return max(expressed(s,a,native).map(c=>{const t=l.identity?.traits[c.id];return t?.family===family?(t.strength??0)+2*stage(m.evolutions?.[c.id]??m.architecture?.[c.id]):0;}));
+}
+function specialty(s,a,l,m,native,family){
+ return max(expressed(s,a,native).map(c=>{const t=(l.identity?.traits??l.traits??{})[c.id];return (t?.specialties?.[family]??0)+ (t?.specialties?.[family]?4*stage(m.architecture?.[c.id]):0);}));
+}
+const count=(m,p)=>m.open.filter(p).length;
+const proofCount=m=>m.proofs?.length??0;
+function pair(s,system,a,t,plans){
+ if(system==='martial')return [s.martial?.[a],s.martialLaws];
+ if(system==='arcane')return [s.arcane?.[a],s.arcaneLaws];
+ if(system==='soul')return [s.souls?.[a],s.soulLaws];
+ if(system==='runic'){const site=s.runicSites[t.runicUse.site],pattern=s.runicPatterns[site.pattern];return [pattern,s.runicLaws];}
+ if(system==='dimensional')return [s.dimensional?.[a],s.dimensionalLaws];
+ if(system==='transmutation')return [s.transmutation?.[a],s.transmutationLaws];
+ if(system==='covenant')return [s.covenant?.[a],s.covenantLaws];
+ if(system==='mysticism'){const source=plans.mysticism?.source??(t.mysticismUse.mode===undefined?s.mysticismBlessings?.[a]?.source:a);return [s.mysticism?.[source],s.mysticismLaws,source];}
+ if(system==='godhood'){const source=plans.godhood?.source??a;return [s.divineFirmaments?.[source],s.divineFirmamentLaws,source];}
+ return [];
+}
+export function refinedNative(s,a,t,system,plans={}){
+ const [m,laws,source=a]=pair(s,system,a,t,plans),l=laws?.[m?.law];
+ if(!l?.refinementLaw)return null;
+ let architecture=100,talent=100,heritage=0;
+ if(system==='martial'){
+  // Proven tissues, connected gates and actual reservoir construction.
+  architecture+=12*proofCount(m)+6*(m.mc01?.chambers.length??0)+(m.mc01?.core?60:0)+(m.depth?.sea?25:0);
+  heritage=max(expressed(s,a,'martial-v1').map(c=>{const x=l.traits[c.id];return 5*(x?.specialties?.reinforce?.control??0)+4*(x?.specialties?.['study-technique']?.control??0);}));
+ }else if(system==='arcane'){
+  const circle=Math.max(0,m.circle);
+  architecture+=8*circle+Math.floor(circle*circle/2)+2*count(m,k=>k.startsWith('formation-'));
+  talent=apt(s,a,'arcane','arcane-magical-control');
+  heritage=3*specialty(s,a,l,m,'arcane-v1','magical-control');
+  const essence=s.arcaneSpells[t.arcaneUse.spell].components.filter(k=>l.principles[k].kind==='essence');
+  // Only an actual completed constitution architecture aligned to this cast.
+  if(essence.length===1&&m.attunedEssence===essence[0])heritage+=25;
+  if(plans.arcaneUse.origin)heritage+=50;
+ }else if(system==='soul'){
+  const form=t.soulAccess.form,depth={projection:20,incarnation:45,split:65,domain:100,world:180,primordial:300}[form]??0;
+  architecture+=depth+7*proofCount(m)+Math.floor(count(m,k=>k.startsWith('anchor-'))/2);
+  // Resonance grade already participates in the base formula.
+  heritage=2*specialty(s,a,l,m,'soul-v1','authority-potential');
+ }else if(system==='runic'){
+  // Power belongs to the proven artifact, not a wielder's unrelated talent.
+  const artifact=s.runicArtifacts[t.runicUse.site],u=t.runicUse;
+  architecture+=15*(artifact.calibration?.level??0)+(u.array?45:0)+(u.construct?65:0)+(u.authority?100:0);
+  heritage=0;
+ }else if(system==='dimensional'){
+  const family=t.dimensionalUse.authority?'authority':'lattice';
+  architecture+=3*count(m,k=>l.positions[k].group==='junction')+2*count(m,k=>l.positions[k].group==='boundary')+(t.dimensionalUse.authority?80:0);
+  talent=apt(s,a,'dimensional','dimensional-'+family);
+  heritage=8*familyInheritance(s,a,l,m,'dimensional-v1',family);
+ }else if(system==='transmutation'){
+  architecture+=3*count(m,k=>['skeletal','muscular','circulatory','respiratory'].includes(l.positions[k].axis))+10*proofCount(m);
+  talent=apt(s,a,'transmutation','genesis-adaptation');
+  heritage=8*familyInheritance(s,a,l,m,'transmutation-v1','adaptation');
+ }else if(system==='covenant'){
+  const mode=t.covenantUse.mode,family=mode==='network'?'network':mode==='cooperative'?'coordination':mode?'manifestation':'conduit';
+  architecture+=8*proofCount(m)+Math.floor(m.open.length/3)+({cooperative:20,projection:45,embodiment:75,network:110}[mode]??0);
+  talent=apt(s,a,'covenant','covenant-'+family);
+  heritage=8*familyInheritance(s,a,l,m,'covenant-v1',family);
+ }else if(system==='mysticism'){
+  const mode=t.mysticismUse.mode??'blessing',family=['manifestation','legate','incarnation','sovereign'].includes(mode)?'manifestation':['domain','sanctified','sanctum','mandate'].includes(mode)?'sanctuary':['concord','theophany'].includes(mode)?'concord':'liturgy';
+  architecture+=12*proofCount(m)+({incarnation:65,sovereign:100,concord:120,theophany:200}[mode]??0);
+  talent=apt(s,source,'mysticism','mysticism-'+family);
+  heritage=8*familyInheritance(s,source,l,m,'mysticism-v1',family);
+ }else if(system==='godhood'){
+  const mode=t.godhoodUse.mode,family=mode==='personal-law'?'sovereignty':mode==='manifestation'?'manifestation':mode==='delegated'||mode==='kingdom'?'legacy':mode==='anchor'?'construction':mode==='authority'?'authority':'affinity';
+  architecture+=15*proofCount(m)+Math.floor(m.open.length/4)+({jurisdiction:80,kingdom:110,'personal-law':250}[mode]??0);
+  talent=apt(s,source,'godhood','godhood-'+family);
+  heritage=8*familyInheritance(s,source,l,m,'godhood-v1',family);
+ }
+ // Bounded calculation from validated native anatomy. No dormant trait,
+ // unproven form or stored-but-unspent resource adds delivery.
+ return {architecture:Math.min(2000,architecture),talent,heritage:Math.min(400,heritage)};
+}
+export function scaleNativeBonus(bonus,profile){
+ return profile?bonus*BigInt(profile.architecture+profile.heritage)*BigInt(profile.talent)/10000n:bonus;
+}
