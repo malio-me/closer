@@ -2,6 +2,7 @@
 // This final intrinsic resistance is applied to combat impacts only, after
 // existing typed active protections, never to cultivation trials or training.
 import {mcRealm} from './martial-mc01.mjs';
+import {genesisGift} from './transmutation-identity.mjs';
 const int=x=>Number.isSafeInteger(x)&&x>=0;
 const profiles={F:100,E:110,D:125,C:145,B:170,A:200,S:250,SS:300};
 const potential=(s,a,f,b)=>{const v=s.actors[a]?.living?.development?.potential??[];return profiles[v.find(x=>x.disciplines.includes(f))?.profile??v.find(x=>x.disciplines.includes(b))?.profile]??100;};
@@ -30,19 +31,57 @@ function soulStructure(s,a){
  const stability=Math.min(100,m.coherence,m.integrity,m.consciousness);
  return Math.floor((extra*(extra+1)+Math.floor(anchors/6)+heritage)*potential(s,a,'soul-spiritual-adaptation','soul')*stability/10000);
 }
+// A stable, advanced mana circuit can disperse hostile magical delivery
+// through its own architecture. This is not a prepaid mana barrier and
+// cannot intercept kinetic or spiritual harm.
+function arcaneStructure(s,a){
+ const m=s.arcane?.[a],l=s.arcaneLaws?.[m?.law];
+ if(!l?.refinementLaw||m.circle<8||!m.stability||!l.stability)return 0;
+ const depth=m.circle-7,formed=(m.open??[]).filter(k=>k.startsWith('formation-')).length;
+ const traits=l.identity?.traits??{};
+ const resilience=Math.max(0,...expressed(s,a,'arcane-v1').map(c=>{
+  const t=traits[c.id];if(!t)return 0;
+  return (t.specialties?.resilience??0)*(1+(m.architecture?.[c.id]??0));
+ }));
+ const condition=Math.min(100,Math.floor(100*m.stability/l.stability));
+ return Math.floor((depth*(depth+1)+Math.floor(formed/4)+resilience)*potential(s,a,'arcane-resilience','arcane')*condition/10000);
+}
+// Advanced Genesis integrates actual healthy organs; an inactive temporary
+// adaptation does not confer its paid protection. Acquired refinement
+// determines the channel, rather than a universal cultivation tier.
+function genesisStructure(s,a,kind){
+ const m=s.transmutation?.[a],l=s.transmutationLaws?.[m?.law],h=s.actors[a]?.living?.health;
+ const rank=m?.proofs?.length??0,pair=kind==='kinetic'?['bone','muscle']:['brain','immune'];
+ if(!l?.refinementLaw||rank<13||!h?.hp||m.strain>=l.strain||
+    m.refinement!==(kind==='kinetic'?'resilience':'regulation')||
+    !pair.every(k=>m.integrated?.includes(k)&&!h.injuries.some(i=>i.site===k)))return 0;
+ const depth=rank-12,formed=(m.open??[]).filter(k=>pair.includes(({skeletal:'bone',muscular:'muscle',neural:'brain',immune:'immune'})[l.positions[k]?.axis])).length;
+ const gift=l.identity?genesisGift(s,a,l,m,'adaptation'):0;
+ const regulation=Math.max(0,100-Math.floor(100*m.strain/l.strain));
+ return Math.floor((depth*(depth+1)+Math.floor(formed/12)+4*gift*depth)*potential(s,a,'genesis-adaptation','transmutation')*regulation/10000);
+}
+function intrinsicProfiles(s,a){
+ const best=(a,b)=>b.resistance>a.resistance?b:a;
+ return {
+  kinetic:best({system:'martial',resistance:martialStructure(s,a)},{system:'transmutation',resistance:genesisStructure(s,a,'kinetic')}),
+  magical:best({system:'arcane',resistance:arcaneStructure(s,a)},{system:'transmutation',resistance:genesisStructure(s,a,'magical')}),
+  spiritual:{system:'soul',resistance:soulStructure(s,a)}
+ };
+}
 export function intrinsicDurability(s,a){
- return {kinetic:martialStructure(s,a),spiritual:soulStructure(s,a)};
+ const p=intrinsicProfiles(s,a);
+ return {kinetic:p.kinetic.resistance,spiritual:p.spiritual.resistance,...(p.magical.resistance?{magical:p.magical.resistance}:{})};
 }
 export function applyIntrinsicDurability(s,a,t,plan,success){
  const k=success?'onSuccess':'onFailure',e=plan?.[k];
  if(!t.combatImpact||!e?.damage||!s.actors[a]?.living?.health.hp)return {plan};
- const resistance=intrinsicDurability(s,a)[e.damageKind]??0;
+ const profile=intrinsicProfiles(s,a)[e.damageKind],resistance=profile?.resistance??0;
  if(!int(resistance)||!resistance)return {plan};
  const absorbed=Math.min(e.damage,resistance),damage=e.damage-absorbed;
  // An attack that barely exceeds intrinsic resistance cannot force the
  // scenario's injury tag through fully integrated anatomy.
  const injuryPrevented=!!e.injury&&damage<=Math.floor(resistance/4);
- return {plan:{...plan,[k]:{...e,damage,...(!damage?{fatal:false}:{}),...(!damage||injuryPrevented?{injury:undefined}:{})}},report:{system:e.damageKind==='kinetic'?'martial':'soul',absorbed,...(injuryPrevented?{injuryPrevented:true}:{})}};
+ return {plan:{...plan,[k]:{...e,damage,...(!damage?{fatal:false}:{}),...(!damage||injuryPrevented?{injury:undefined}:{})}},report:{system:profile.system,absorbed,...(injuryPrevented?{injuryPrevented:true}:{})}};
 }
 // High-grade paid wards can fully intercept sufficiently weak channel-matched
 // output. Use remaining funded capacity, not total theoretical capacity.
