@@ -5,6 +5,7 @@ const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__',
 const DAY=86400,MAX=1000000,STOCK=1000000000;
 const fields=['name','location','founder','food','population','storage','productivity'];
 const permission=(s,org,a,p)=>s.organisations[org]?.roles[s.organisations[org]?.members[a]?.role]?.permissions.includes(p);
+import {prepareTravel} from './travel-law.mjs';
 import {ownerAt} from './military-territory.mjs';
 const owner=(s,c)=>ownerAt(s,c.location)??c.founder;
 export function registerCivilians(s,inputs){
@@ -59,11 +60,15 @@ export function civilianPressure(s,front,amount){
  c.infrastructure-=damage;c.stability=Math.max(0,c.stability-damage);c.resident-=moved;c.displaced+=moved;c.revision=s.revision;
  return {settlement,infrastructureLoss:damage,displaced:moved};
 }
-export const civilianKinds=['relief','rebuild','resettle','release-surplus','repatriate'];
+export const civilianKinds=['relief','rebuild','resettle','release-surplus','repatriate','civilian-convoy'];
 export function validCivilianOrder(s,t){
  const p=t.warfare,c=s.civilianSettlements?.[p.settlement],w=s.militaryCampaigns?.[p.campaign],a=t.context.actorId;
- if(!c||!w?.sides.includes(p.org)||c.location!==t.location)return false;
+ if(!c||!own(s.organisations,p.org)||c.location!==t.location||(own(p,'campaign')?!w?.sides.includes(p.org):p.kind==='repatriate'))return false;
  const keys=['kind','campaign','settlement','org'];
+ if(p.kind==='civilian-convoy'){
+  const d=s.civilianSettlements[p.destination],route=s.targets[p.route];
+  return !own(p,'campaign')&&only(p,[...keys,'destination','route','amount'])&&d&&p.destination!==p.settlement&&d.food===c.food&&route?.travel&&!route.dimensionalGateAccess&&route.location===c.location&&route.travel.to===d.location&&t.context.seconds>=route.travel.seconds&&t.context.cost>=route.travel.cost&&int(p.amount,1,STOCK);
+ }
  if(p.kind==='repatriate'){
   const u=s.militaryUnits?.[p.unit];return only(p,[...keys,'unit','count'])&&u?.sourceSettlement===p.settlement&&u.org===p.org&&u.commander===a&&int(p.count,1,MAX);
  }
@@ -75,6 +80,12 @@ export function prepareCivilian(s,q,t){
  const p=t.warfare,c=s.civilianSettlements[p.settlement],a=q.actorId,org=p.org,stock=s.goods.stocks[p.settlement],ownStock=s.goods.stocks[org],bad={reason:'civilian-capability'};
  if(!validCivilianOrder(s,t)||owner(s,c)!==org||!permission(s,org,a,'treasury'))return bad;
  const count=stock[c.food]??0;
+ if(p.kind==='civilian-convoy'){
+  const d=s.civilianSettlements[p.destination],to=s.goods.stocks[p.destination];
+  if(owner(s,d)!==org||count-dailyCivilian(c).need*3<p.amount||(to[d.food]??0)>d.storage-p.amount)return bad;
+  const travel=prepareTravel(s.actors[a],s.targets[p.route]);if(travel.reason)return travel;
+  return {p,certain:true,travel};
+ }
  if(p.kind==='relief'){if((ownStock?.[c.food]??0)<p.amount||count>c.storage-p.amount)return bad;}
  else if(p.kind==='release-surplus'){
   if(!ownStock||count-dailyCivilian(c).need*3<p.amount||!Number.isSafeInteger((ownStock[c.food]??0)+p.amount))return bad;
@@ -88,8 +99,12 @@ export function prepareCivilian(s,q,t){
 }
 function debit(stock,k,n){const left=stock[k]-n;if(left)stock[k]=left;else delete stock[k];}
 export function applyCivilian(s,z){
- const p=z.p,c=s.civilianSettlements[p.settlement],stock=s.goods.stocks[p.settlement],org=s.goods.stocks[p.org],r={kind:p.kind,campaign:p.campaign,settlement:p.settlement};
- if(p.kind==='relief'){debit(org,c.food,p.amount);stock[c.food]=(stock[c.food]??0)+p.amount;r.transferred=p.amount;c.stability=Math.min(100,c.stability+5);}
+ const p=z.p,c=s.civilianSettlements[p.settlement],stock=s.goods.stocks[p.settlement],org=s.goods.stocks[p.org],r={kind:p.kind,...(p.campaign?{campaign:p.campaign}:{}),settlement:p.settlement};
+ if(p.kind==='civilian-convoy'){
+  const d=s.civilianSettlements[p.destination],to=s.goods.stocks[p.destination];
+  debit(stock,c.food,p.amount);to[d.food]=(to[d.food]??0)+p.amount;d.revision=s.revision;
+  r.destination=p.destination;r.transferred=p.amount;
+ }else if(p.kind==='relief'){debit(org,c.food,p.amount);stock[c.food]=(stock[c.food]??0)+p.amount;r.transferred=p.amount;c.stability=Math.min(100,c.stability+5);}
  else if(p.kind==='release-surplus'){debit(stock,c.food,p.amount);org[c.food]=(org[c.food]??0)+p.amount;r.transferred=p.amount;}
  else if(p.kind==='rebuild'){debit(org,p.item,p.amount);const change=Math.min(100-c.infrastructure,p.amount);c.infrastructure+=change;c.stability=Math.min(100,c.stability+change);r.rebuilt=change;}
  else if(p.kind==='resettle'){const food=Math.ceil(p.count/10);debit(stock,c.food,food);c.displaced-=p.count;c.resident+=p.count;r.resettled=p.count;}
@@ -98,4 +113,35 @@ export function applyCivilian(s,z){
 }
 export function civilianView(s,a){
  return Object.entries(s.civilianSettlements??{}).filter(([,c])=>own(s.organisations[owner(s,c)]?.members,a)||c.location===s.actors[a].location).map(([id,c])=>({id,name:c.name,location:c.location,owner:owner(s,c),resident:c.resident,displaced:c.displaced,infrastructure:c.infrastructure,stability:c.stability,...(own(s.organisations[owner(s,c)]?.members,a)?{food:s.goods.stocks[id][c.food]??0,allocated:c.allocated,...dailyCivilian(c)}:{})}));
+}
+
+ // Opt-in stewardship uses known local orders and the owning institution's
+ // administrative stock reports, not private stock of foreign settlements.
+export function validateStewardship(s,a){
+ const p=s.actors[a].agency.civilianStewardship;
+ if(p===undefined)return;
+ if(!Array.isArray(p)||!p.length||new Set(p).size!==p.length||p.some(k=>!own(s.civilianSettlements,k)))throw Error('invalid civilian stewardship');
+}
+export function civilianGoals(s,a){
+ const actor=s.actors[a],policy=actor.agency.civilianStewardship;
+ if(!policy||!actor.living.health.hp)return [];
+ const out=[];
+ for(const [targetId,t] of Object.entries(s.targets)){
+  const p=t.warfare,c=s.civilianSettlements?.[p?.settlement],ctx=t.context;
+  if(!c||!civilianKinds.includes(p.kind)||p.campaign!==undefined||!policy.includes(p.settlement)||t.location!==actor.location||ctx?.actorId!==a||!ctx.uses||!ctx.requiresKnowledge.every(k=>actor.knowledge.includes(k))||owner(s,c)!==p.org||!permission(s,p.org,a,'treasury')||actor.agency.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='attempt'))continue;
+  const count=s.goods.stocks[p.settlement][c.food]??0,need=dailyCivilian(c).need;
+  let priority=0,motive='duty';
+  if(p.kind==='relief'&&count<need*3){priority=60+Math.floor(20*(need*3-count)/Math.max(1,need*3));motive='aid';}
+  else if(p.kind==='rebuild'&&c.infrastructure<100)priority=30+Math.floor((100-c.infrastructure)/2);
+  else if(p.kind==='resettle'&&c.displaced)priority=40+Math.floor(30*c.displaced/c.population);
+  else if(p.kind==='civilian-convoy'){
+   const d=s.civilianSettlements[p.destination];
+   if(!policy.includes(p.destination)||owner(s,d)!==p.org||count-need*3<p.amount)continue;
+   const missing=dailyCivilian(d).need*3-(s.goods.stocks[p.destination][d.food]??0);
+   if(missing<=0)continue;
+   priority=55;motive='aid';
+  }else if(p.kind==='release-surplus'&&count>need*6)priority=15;
+  if(priority)out.push({id:targetId,source:'civilian',targetId,intent:'attempt',motive,priority,repeat:true,done:false});
+ }
+ return out;
 }
