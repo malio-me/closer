@@ -79,3 +79,69 @@ export function recoveryUrgency(s,a,d,p){
  }
  return positive(amount)?Math.floor(100*amount/(Math.max(1,current)+amount)):0;
 }
+
+
+// One read-only budget calculation for actor-owned resources. A ceiling
+// counts only current funding at the prepared price, not future availability,
+// successful hits, renewed consent, duration, damage or passive recovery.
+const headroom=(limit,used)=>Number.isSafeInteger(limit)&&Number.isSafeInteger(used)?Math.max(0,limit-used):undefined;
+export function ownedCombatCosts(s,a,p){
+ const pools=new Map(),actor=s.actors[a],add=(resource,cost,available,site)=>{
+  if(!positive(cost)||!Number.isSafeInteger(available)||available<0)return;
+  const key=JSON.stringify([resource,site??null]),old=pools.get(key);
+  if(old)old.cost+=BigInt(cost);
+  else pools.set(key,{resource,cost:BigInt(cost),available,...(site?{site}:{})});
+ };
+ add('mana',p.action.cost,actor.mana);
+ add('vital',p.technique?.cost,s.martial?.[a]?.vital);
+ add('vital',p.martial?.p?.vitalCost,s.martial?.[a]?.vital);
+ add('vital',p.transmutation?.vital,s.martial?.[a]?.vital);
+ const soul=s.souls?.[a],space=s.dimensional?.[a],genesis=s.transmutation?.[a],covenant=s.covenant?.[a],sacred=s.mysticism?.[a],div=s.divineFirmaments?.[a];
+ add('SU',p.soulAccess?.su,soul?.su);add('SU',p.soul?.p?.su,soul?.su);
+ add('soul-coherence',p.soulAccess?.coherence,soul?.coherence);
+ add('SRU',p.dimensional?.sru,space?.sru);
+ add('spatial-strain',p.dimensional?.strain,headroom(s.dimensionalLaws?.[space?.law]?.strain,space?.strain));
+ add('GCU',p.transmutation?.gcu,genesis?.gcu);
+ add('metabolic',p.transmutation?.metabolic,genesis?.metabolic);
+ add('regulatory-strain',p.transmutation?.strain,headroom(s.transmutationLaws?.[genesis?.law]?.strain,genesis?.strain));
+ if(p.transmutation?.metamorph)add('metamorphic-uses',1,genesis?.form?.remaining);
+ add('CRU',p.covenant?.cru,covenant?.cru);
+ add('covenant-strain',p.covenant?.strain,headroom(s.covenantLaws?.[covenant?.law]?.maxStrain,covenant?.strain));
+ add('sacred-charge',p.mysticism?.charge,sacred?.charge);
+ const rites=p.mysticism;
+ if(rites&&(rites.source===undefined||rites.source===a)){
+  const fields={'use-manifestation':['manifestation'],'use-legate':['manifestation'],'use-sanctified':['sanctification'],'use-domain':['domain'],'use-mandate':['domain'],'use-incarnation':['incarnation','domain'],'use-sovereign':['incarnation','domain'],'use-sanctum':['domain']};
+  for(const k of fields[rites.kind]??[])add('sacred-'+k+'-uses',rites.combatUses??1,sacred?.[k]?.remaining);
+  if(rites.domainUses)add('sacred-domain-uses',rites.domainUses,sacred?.domain?.remaining);
+ }
+ add('DEU',p.godhood?.deu,div?.deu);
+ if(p.godhood?.source===a)add('DEU',p.godhood.sourceDeu,div?.deu);
+ if(p.godhood&&(p.godhood.source===undefined||p.godhood.source===a)){
+  add('divine-network-reserve',p.godhood.reserveSpent,div?.network?.balance);
+  if(p.godhood.kind==='use-manifestation'||p.godhood.kind==='use-delegated')add('divine-manifestation-uses',p.godhood.combatUses??1,div?.manifestation?.remaining);
+ }
+ const artifact=(site,charge,wear)=>{
+  const v=s.runicArtifacts?.[site];if(v?.owner!==a)return;
+  add('runic-charge',charge,v.charge,site);add('runic-integrity',wear,v.integrity,site);
+ };
+ const rune=p.runicUse;
+ if(rune?.apex){for(const x of rune.costs)artifact(x.site,x.charge,x.wear);}
+ else if(rune){artifact(rune.site,rune.charge,rune.wear);if(rune.donor)artifact(rune.donor,rune.donorCharge,1);}
+ // Native replenishment may itself consume finite materials. The same
+ // pressure discourages burning the final substrate for an unnecessary refill.
+ const stock=s.goods?.stocks[a],item=p.transmutation?.consume;
+ if(item)add('material',item.amount,stock?.[item.item],item.item);
+ if(Array.isArray(p.runic?.consume))for(const id of p.runic.consume)add('material',1,stock?.[id],id);
+ return [...pools.values()];
+}
+export function fundingCeiling(s,a,p){
+ const costs=ownedCombatCosts(s,a,p);
+ if(!costs.length)return null;
+ const bounds=costs.map(x=>({resource:x.resource,...(x.site?{site:x.site}:{}),uses:Number(BigInt(x.available)/x.cost)}));
+ const uses=Math.min(...bounds.map(x=>x.uses));
+ return {scope:'owned-reserves-only',uses,limitedBy:bounds.filter(x=>x.uses===uses).map(({uses,...x})=>x)};
+}
+export function ownedCostPressure(s,a,p){
+ const costs=ownedCombatCosts(s,a,p);
+ return Math.max(0,...costs.map(x=>x.available===0?35:Number((x.cost*35n/BigInt(x.available))>35n?35n:x.cost*35n/BigInt(x.available))));
+}
