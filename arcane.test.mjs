@@ -128,3 +128,15 @@ test('a native arcane counter is paid once, survives mismatched harm, and interc
  const r=attack(k.state,'magical');assert.equal(r.result.combat.counter.system,'arcane');assert.equal(r.result.combat.counter.absorbed,Math.min(cap,21));assert.equal(r.result.combat.damage,30-Math.min(cap,21));assert.equal(r.state.actors.a.combatGuard,undefined);assert.equal(r.state.actors.a.mana,before-6);
  const last=attack(r.state,'second');assert.equal(last.result.combat.damage,30);assert.equal(last.result.combat.counter,undefined);
 });
+
+test('a native area cast pays once, divides output, resolves separate defences and excludes absent targets',()=>{
+ let s=fill(ready(setup('F')));s.actors.a.attribute=80;
+ const opponent=(name,attribute,location='yard')=>({controller:name,location,mana:100,attribute,proficiency:0,knowledge:[],living:ordinaryHuman(name)});
+ s.actors.b=opponent('defender',10);s.actors.c=opponent('resistant',200);s.actors.d=opponent('absent',10,'elsewhere');
+ s.targets.area={...structuredClone(s.targets.cast),combat:{kind:'area',opponents:['b','c','d'],damage:30,damageKind:'magical',scaling:'native',tempo:'committed'}};s.targets.area.context.seconds=5;
+ s.targets.brace={location:'yard',progress:0,context:{actorId:'b',description:'Brace',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'guard',mode:'brace'}};
+ const guarded=resolve(s,{...q(s,'brace','attempt'),actorId:'b'},'defender');assert.equal(guarded.result.status,'committed',JSON.stringify(guarded.result));assert.equal(guarded.result.success,true);s=guarded.state;validate(s);
+ const invalid=structuredClone(s);invalid.targets.area.combat.opponents=['b','b','d'];assert.throws(()=>validate(invalid),/invalid combat area/);
+ const before=s.actors.a.mana,request=q(s,'area','attempt'),r=resolve(s,request,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.ok(Number.isInteger(r.result.roll));assert.equal(r.state.actors.a.mana,before-6);assert.equal(r.state.time,s.time+5);
+ const c=r.result.combat;assert.equal(c.kind,'area');assert.deepEqual(c.impacts.map(x=>x.opponent),['b','c']);const share=Math.ceil(c.offense.potentialDamage/3);assert.equal(c.impacts[0].damage,share-Math.floor(share/3));assert.equal(c.impacts[1].hit,false);assert.equal(r.state.actors.c.living.health.hp,100);assert.equal(r.state.actors.d.living.health.hp,100);assert.equal(r.state.actors.b.combatGuard,undefined);assert.equal(r.state.actors.a.combatRecovery.until,r.state.time+5);validate(r.state);assert.deepEqual(resolve(r.state,request,'player').result,r.result);
+});

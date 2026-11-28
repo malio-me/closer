@@ -10,8 +10,8 @@ export function activeRecovery(s,a,seconds=0){
 export function validateRecovery(s,a){
  const x=s.actors[a].combatRecovery;if(!own(s.actors[a],'combatRecovery'))return;
  const t=s.targets[x?.targetId],r=typeof x?.receipt==='string'&&s.history?.[x.receipt]?.result,c=r?.combat;
- const e=c?.recovery?.find(z=>z.actorId===a);
- if(!x||Object.keys(x).length!==5||!s.actors[a].living||t?.combat?.kind!=='strike'||!tempoProfile(t.combat.tempo)||t.context.uses!==0||!int(x.revision,1,s.revision)||!int(x.until,1)||x.until-s.time>10||!['exertion','stagger'].includes(x.cause)||r?.revision!==x.revision||r?.status!=='committed'||c?.kind!=='strike'||c.targetId!==x.targetId||!e||e.until!==x.until||e.cause!==x.cause||(x.cause==='exertion'?t.context.actorId!==a:t.combat.opponent!==a||t.combat.tempo!=='heavy'||!c.hit||!c.damage))throw Error('invalid combat recovery evidence');
+ const e=c?.recovery?.find(z=>z.actorId===a),impact=c?.kind==='area'?c.impacts?.find(z=>z.opponent===a):c;
+ if(!x||Object.keys(x).length!==5||!s.actors[a].living||!['strike','area'].includes(t?.combat?.kind)||!tempoProfile(t.combat.tempo)||t.context.uses!==0||!int(x.revision,1,s.revision)||!int(x.until,1)||x.until-s.time>10||!['exertion','stagger'].includes(x.cause)||r?.revision!==x.revision||r?.status!=='committed'||!['strike','area'].includes(c?.kind)||c.kind!==t.combat.kind||c.targetId!==x.targetId||!e||e.until!==x.until||e.cause!==x.cause||(x.cause==='exertion'?t.context.actorId!==a:(t.combat.kind==='area'?!t.combat.opponents.includes(a):t.combat.opponent!==a)||t.combat.tempo!=='heavy'||!impact?.hit||!impact.damage))throw Error('invalid combat recovery evidence');
 }
 export function prepareTempo(s,q,t,seconds){
  const c=t.combat,profile=tempoProfile(c.tempo);
