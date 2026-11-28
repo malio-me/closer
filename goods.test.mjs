@@ -242,3 +242,36 @@ test('independent appraisers earn private knowledge from their own sample',()=>{
  const q=nextNpcTurn(s,'world');assert.ok(q);const r=resolve(s,q,'world');assert.equal(r.result.success,true);validate(r.state);assert.ok(r.state.actors.b.knowledge.includes('fact-resonance'));assert.ok(!r.state.actors.a.knowledge.includes('fact-resonance'));
  assert.equal(view(r.state,'a','player').inventory.find(i=>i.item==='riftMetal').material.properties.spatial,undefined);assert.equal(view(r.state,'b','world').inventory.find(i=>i.item==='riftMetal').material.properties.spatial,140);
 });
+
+function equipmentFixture(){
+ let s=creationFixture(95);
+ s.goods.recipes.design.creation.equipment={slot:'weapon',channel:'kinetic',property:'hardness',divisor:10,precision:{property:'spatial',divisor:40,maximum:4}};
+ let r=act(s,'craft','createSword');assert.equal(r.result.success,true);s=r.state;const blade=r.result.inventory.creation.item;
+ s.actors.b={...structuredClone(s.actors.a),controller:'defender',attribute:14,knowledge:[],living:ordinaryHuman('Defender')};delete s.actors.b.career;
+ s.goods.stocks.b={};s.economy.balances.b=0;
+ const o=author(s,{targets:{readyBlade:target('equip',{item:blade}),stowBlade:target('unequip',{item:blade}),sellBlade:target('sell',{item:blade,vendor:'shop',quantity:1,price:5}),strike:{location:'yard',progress:0,context:{actorId:'a',description:'Sword strike',cost:3,seconds:5,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:20,damageKind:'kinetic',weapon:true}}}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));return {s:o.state,blade};
+}
+test('crafted weapon is an owned readied item whose actual properties alter one shared combat impact',()=>{
+ let {s,blade}=equipmentFixture();reject(s,'attempt','strike','equipment-capability');
+ const r=act(s,'equip','readyBlade');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);assert.equal(view(s,'a','player').equipment.weapon.item,blade);assert.equal(s.goods.stocks.a[blade],1);
+ const x=s.goods.items[blade].creationRecord,bonus=Math.floor(x.properties.hardness/10),q=req(s,'attempt','strike'),hit=resolve(s,q,'player');assert.equal(hit.result.success,true);validate(hit.state);
+ assert.equal(hit.result.combat.damage,20+bonus);assert.equal(hit.result.combat.weapon.bonus,bonus);assert.equal(hit.state.actors.b.living.health.hp,80-bonus);assert.equal(hit.state.actors.a.mana,s.actors.a.mana-3);
+ assert.deepEqual(resolve(hit.state,q,'player').result,hit.result);assert.equal(hit.state.goods.stocks.a[blade],1);
+});
+test('equipped stock sale clears the reference; unowned equipment cannot be readied or used',()=>{
+ let {s,blade}=equipmentFixture();s=step(s,'equip','readyBlade');s=step(s,'unequip','stowBlade');assert.equal(view(s,'a','player').equipment,undefined);
+ s=step(s,'equip','readyBlade');s=step(s,'sell','sellBlade');validate(s);
+ assert.equal(s.goods.stocks.shop[blade],1);assert.equal(view(s,'a','player').equipment,undefined);reject(s,'equip','readyBlade','equipment-unavailable');reject(s,'attempt','strike','equipment-capability');
+});
+test('crafted armor reduces matching direct impact without duplicating native health or guard ownership',()=>{
+ let s=creationFixture(95);
+ const o=author(s,{items:{plate:{name:'Forged plate',kind:'armor'}},recipes:{plateDesign:{inputs:{riftMetal:2},tools:{hammer:1},outputs:{plate:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:80,properties:{hardness:['riftMetal']},equipment:{slot:'armor',channel:'kinetic',property:'hardness',divisor:10}}}},targets:{makePlate:target('craft',{recipe:'plateDesign',dc:10})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;const r=act(s,'craft','makePlate');assert.equal(r.result.success,true);s=r.state;const plate=r.result.inventory.creation.item,capacity=Math.floor(r.result.inventory.creation.properties.hardness/10);
+ s.actors.b={...structuredClone(s.actors.a),controller:'attacker',attribute:100,knowledge:[],living:ordinaryHuman('Attacker')};delete s.actors.b.career;s.economy.balances.b=0;s.goods.stocks.b={};
+ s.targets.wearPlate=target('equip',{item:plate});s=step(s,'equip','wearPlate');
+ const strike=(kind)=>({location:'yard',progress:0,context:{actorId:'b',description:'Strike',cost:3,seconds:5,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage:30,damageKind:kind}});
+ s.targets.kinetic=strike('kinetic');s.targets.magical=strike('magical');validate(s);
+ const hit=act(s,'attempt','kinetic','b','attacker');assert.equal(hit.result.success,true);assert.equal(hit.result.combat.damage,30-capacity);assert.deepEqual(hit.result.combat.armor,{item:plate,absorbed:capacity});validate(hit.state);
+ const magic=act(hit.state,'attempt','magical','b','attacker');assert.equal(magic.result.success,true);assert.equal(magic.result.combat.damage,30);assert.equal(magic.result.combat.armor,undefined);validate(magic.state);
+});
