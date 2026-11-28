@@ -103,7 +103,13 @@ export function refinedNative(s,a,t,system,plans={}){
  }
  // Bounded calculation from validated native anatomy. No dormant trait,
  // unproven form or stored-but-unspent resource adds delivery.
- const condition=architectureCondition(s,source,system);
+ // Refined Arcane output and control previously remained at full strength
+ // until stability reached zero, unlike its resistance and domain pressure.
+ // A lawfully prepared origin cast is the distinct evolved exception.
+ let condition=architectureCondition(s,source,system);
+ if(system==='arcane'&&!plans.arcaneUse?.origin&&Number.isSafeInteger(m.stability)&&Number.isSafeInteger(l.stability)&&l.stability>0){
+  condition=Number(BigInt(condition)*BigInt(Math.min(l.stability,Math.max(0,m.stability)))/BigInt(l.stability));
+ }
  return {architecture:Math.min(2000,architecture),talent,heritage:Math.min(400,heritage),...(condition<100?{condition}:{}),...(precisionGift?{precisionGift}:{})};
 }
 export function scaleNativeBonus(bonus,profile){
