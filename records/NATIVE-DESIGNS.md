@@ -202,3 +202,7 @@ Optional formation warfare uses explicit local institutional contests, actual na
 ## RA-01 Supreme architectural domains
 
 Optional Order 16 specialisation of actual institutional grand formations: Citadel ward absorption/opposed resistance, Loom engineering assistance, Resonance energy economy. Each depends on compatible anchor glyphs, demonstrated authority, mastered pattern and finite materials/charge/wear. Existing evolved Authority, Precision and Network gifts enhance only their corresponding domain. No rank evidence or independent resource/clock; no change to other constitutional abilities. No campaign migration.
+
+## RA-01 Supreme constitutional masterworks
+
+Living Codex synthesis combines complementary proven designs while retaining existing study, manual and grammar gates. Origin Material Vessel conversion conserves real stock through lossy material exchange in an adapted Eternal Foundry. Primordial Construct Matrix retrofits a proven industrial installation using finite material/core inputs and existing foundry provenance; reduced wear integrates both personal and institutional production. All use actual evolved gifts, shared action ownership and native progression. No campaign migration.
