@@ -9,7 +9,7 @@ const local=(s,a,b)=>a!==b&&live(s,b)&&s.actors[a].location===s.actors[b].locati
 const law=(s,a)=>s.transmutationLaws?.[s.transmutation?.[a]?.law];
 const rank=(s,a)=>s.transmutation?.[a]?.proofs.length??0;
 const known=(s,a,f)=>s.actors[a]?.knowledge.includes(f);
-const manager=(s,a,o)=>{const org=s.organisations?.[o],role=org?.roles?.[org?.members?.[a]?.role];return live(s,a)&&role?.permissions.includes('treasury')&&(!role.credential||hasCredential(s.actors[a],role.credential));};
+export const genesisEnterpriseManager=(s,a,o)=>{const org=s.organisations?.[o],role=org?.roles?.[org?.members?.[a]?.role];return live(s,a)&&role?.permissions.includes('treasury')&&(!role.credential||hasCredential(s.actors[a],role.credential));};
 const stock=(s,k)=>s.goods?.stocks[k];
 const organAxes={heart:'circulatory',lung:'respiratory',brain:'neural',bone:'skeletal',muscle:'muscular',immune:'immune'};
 const developed=(m,axis)=>m.open.includes(axis+'-axis')&&Array.from({length:4},(_,j)=>j+1).every(j=>['channel','node','locus'].every(k=>m.open.includes(axis+'-'+k+'-'+j)));
@@ -56,10 +56,10 @@ export function prepareGenesisInfrastructure(s,q,t,l,m,plan,spend,consume){const
  const d=s.genesisSites?.[p.subject],x=s.genesisSanctuaries?.[p.subject],enterprise=s.genesisEnterprises?.[p.subject];
  if(!d?.growth||d.owner!==a||d.location!==t.location||!known(s,a,d.fact))return bad;
  if(k==='commission-genesis-site'){
- if(r<13||enterprise||!manager(s,a,p.organisation)||!stock(s,p.organisation))return bad;
+ if(r<13||enterprise||!genesisEnterpriseManager(s,a,p.organisation)||!stock(s,p.organisation))return bad;
  return {...plan,commission:{organisation:p.organisation},action:{...plan.action,dc:0}};}
  if(k==='dispatch-genesis-stock'){
- const dst=enterprise&&stock(s,enterprise.organisation),src=stock(s,p.subject);if(!enterprise||!manager(s,a,enterprise.organisation)||!dst)return bad;
+ const dst=enterprise&&stock(s,enterprise.organisation),src=stock(s,p.subject);if(!enterprise||!genesisEnterpriseManager(s,a,enterprise.organisation)||!dst)return bad;
  if((src[d.output]??0)<p.amount||(dst[d.output]??0)>MAX-p.amount)return {reason:'stock'};
  return {...plan,dispatch:{organisation:enterprise.organisation,item:d.output,amount:p.amount},action:{...plan.action,dc:0}};}
  const region=regionAt(s,d.location);if(r<16||!m.open.includes('sanctuary-seed')||!region||!known(s,a,s.worldScopes[region].fact))return bad;
