@@ -11,7 +11,7 @@ export const middlePositions={
 };
 const ready=(m,r)=>Object.entries(middlePositions).filter(([,z])=>z[0]<=r).every(([k])=>m.open.includes(k));
 export function withMiddleGodhood(l){if(l.maxRank!==4||own(l,'middle'))throw Error('invalid Godhood middle builder');return {...structuredClone(l),name:'Divine Firmament middle candidate',maxRank:8,sourceDrawMax:1000000,middle:{reserveCapacity:200000,manifestSeconds:300,manifestUses:4,grantSeconds:120}};}
-export function validMiddleLaw(l){return l.maxRank===4?!own(l,'middle'):l.maxRank===8&&only(l.middle,['reserveCapacity','manifestSeconds','manifestUses','grantSeconds'])&&int(l.middle.reserveCapacity,10000,10000000)&&int(l.middle.manifestSeconds,10,3600)&&int(l.middle.manifestUses,2,20)&&int(l.middle.grantSeconds,10,3600);}
+export function validMiddleLaw(l){return l.maxRank===4?!own(l,'middle'):[8,12].includes(l.maxRank)&&only(l.middle,['reserveCapacity','manifestSeconds','manifestUses','grantSeconds'])&&int(l.middle.reserveCapacity,10000,10000000)&&int(l.middle.manifestSeconds,10,3600)&&int(l.middle.manifestUses,2,20)&&int(l.middle.grantSeconds,10,3600);}
 export const middleKinds=['form-reservoir','deposit-domain','withdraw-domain','manifest-authority','dismiss-authority','offer-delegation','accept-delegation','decline-delegation','revoke-delegation','fortify-manifestation','oppose-manifestation'];
 export const middleModes=['authority','manifestation','delegated'];
 function mission(s,id,a,k,mode,source){const t=s.targets[id],p=t?.godhoodUse;return t?.context?.actorId===a&&p?.domain===k&&p.mode===mode&&(mode!=='delegated'||p.source===source);}
