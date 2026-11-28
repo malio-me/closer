@@ -1,0 +1,86 @@
+// Divine Mysticism: provisional early native Consecrations, not recovered numerical canon.
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
+const id=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
+const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b,MAX=Number.MAX_SAFE_INTEGER;
+const live=(s,a)=>!!s.actors[a]?.living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death;
+const known=(s,a,f)=>s.actors[a]?.knowledge.includes(f),local=(s,a,b)=>live(s,a)&&live(s,b)&&s.actors[a].location===s.actors[b].location;
+export const mysticismIntent='cultivate-mysticism',mysticismTotal=18;
+export const mysticismNames=Object.freeze(['Communion','Consecration','Benediction','Intercession']);
+const profiles={F:[1,0,400],E:[1,0,250],D:[2,1,150],C:[2,2,100],B:[3,3,60],A:[4,5,30],S:[5,8,9],SS:[6,12,1]};
+const mFor=(s,a)=>s.mysticism?.[a],lawFor=(s,a)=>s.mysticismLaws?.[mFor(s,a)?.law],potential=(s,a)=>s.actors[a]?.living?.development?.potential?.find(g=>g.disciplines.includes('mysticism'))?.profile;
+const grade=m=>m.proofs.length,cap=(l,m)=>grade(m)>=2?l.capacity:0;
+const purposes=['communion','benediction','intercession'],kinds=['assess','petition','answer','decline','commune','consecrate','prepare-rite','benediction','offer-intercession','accept-intercession'];
+const active=(r,s)=>r&&r.until>s.time,finishes=(r,s,n)=>r&&r.until-s.time>=n;
+export function candidateMysticismLaw(){return {name:'Divine Mysticism early candidate',maxConsecration:4,capacity:18,permissionSeconds:180,blessingSeconds:120};}
+function validateLaw(l){if(!only(l,['name','maxConsecration','capacity','permissionSeconds','blessingSeconds'])||typeof l.name!=='string'||!l.name.trim()||l.maxConsecration!==4||!int(l.capacity,6,1000)||!int(l.permissionSeconds,10,3600)||!int(l.blessingSeconds,10,3600))throw Error('invalid Mysticism law');}
+function draw(s){let x;do{s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;x=s.rng;}while(x>=4294967000);let n=x%1000;for(const [k,v] of Object.entries(profiles)){if(n<v[2])return k;n-=v[2];}throw Error('invalid Mysticism potential');}
+function validSite(s,k,v){return id(k)&&only(v,['law','patron','location','fact'])&&own(s.mysticismLaws,v.law)&&own(s.divinities,v.patron)&&!!s.actors[v.patron]?.living&&id(v.location)&&s.world?.facts[v.fact]?.kind==='fact'&&s.world.facts[v.fact].entityId===k&&known(s,v.patron,v.fact);}
+function validRequest(s,a,r){const site=s.mysticismSites?.[r?.site],m=mFor(s,a),l=lawFor(s,a);return only(r,['site','purpose','beneficiary','status','until'])&&site&&m&&site.law===m.law&&purposes.includes(r.purpose)&&['pending','approved','declined','spent'].includes(r.status)&&!!s.actors[r.beneficiary]?.living&&(r.purpose==='intercession'?a!==r.beneficiary:a===r.beneficiary)&&int(r.until,1,MAX)&&r.until-s.time<=l.permissionSeconds;}
+function validBlessing(s,a,b){const site=s.mysticismSites?.[b?.site],m=mFor(s,b?.source),l=lawFor(s,b?.source);return only(b,['site','source','status','until','modifier'])&&site&&m&&site.law===m.law&&!!s.actors[a]?.living&&['offered','ready','spent'].includes(b.status)&&int(b.until,1,MAX)&&b.until-s.time<=l.blessingSeconds&&int(b.modifier,1,6)&&grade(m)>=3&&(b.source===a?b.status!=='offered':true);}
+export function validateMysticism(s){
+ for(const k of ['mysticismLaws','mysticism','mysticismSites','mysticismRequests','mysticismBlessings'])if(own(s,k)&&!rec(s[k]))throw Error('invalid Mysticism registry');
+ for(const [k,l] of Object.entries(s.mysticismLaws??{})){if(!id(k))throw Error('invalid Mysticism law id');validateLaw(l);}
+ for(const [k,v] of Object.entries(s.mysticismSites??{}))if(!validSite(s,k,v))throw Error('invalid Mysticism site');
+ for(const [a,m] of Object.entries(s.mysticism??{})){const l=lawFor(s,a);if(!s.actors[a]?.living||!l||!own(profiles,potential(s,a))||!only(m,['law','proofs','assessed','charge','patron','site'])||!Array.isArray(m.proofs)||grade(m)>l.maxConsecration||!m.proofs.every((p,i)=>p===mysticismNames[i])||typeof m.assessed!=='boolean'||!int(m.charge,0,cap(l,m))||(grade(m)>0?(!own(s.divinities,m.patron)||s.mysticismSites?.[m.site]?.patron!==m.patron||s.mysticismSites[m.site].law!==m.law):own(m,'patron')||own(m,'site')))throw Error('invalid Mysticism actor');}
+ for(const [a,r] of Object.entries(s.mysticismRequests??{}))if(!validRequest(s,a,r))throw Error('invalid Mysticism petition');
+ for(const [a,b] of Object.entries(s.mysticismBlessings??{}))if(!validBlessing(s,a,b))throw Error('invalid Mysticism blessing');
+ for(const t of Object.values(s.targets))validateMysticismTarget(s,t);
+}
+export function registerMysticism(s,inputs){
+ for(const [k,l] of Object.entries(inputs.mysticismLaws??{})){const d=s.mysticismLaws??={};if(!id(k)||own(d,k))throw Error('duplicate Mysticism law');validateLaw(l);d[k]=structuredClone(l);}
+ for(const [k,v] of Object.entries(inputs.mysticismSites??{})){const d=s.mysticismSites??={};if(own(d,k)||!validSite(s,k,v))throw Error('invalid Mysticism site');d[k]=structuredClone(v);}
+ for(const [a,p] of Object.entries(inputs.mysticismEnroll??{})){const actor=s.actors[a],l=s.mysticismLaws?.[p?.law],d=s.mysticism??={};if(!actor?.living||!l||own(d,a)||!only(p,['law','talent']))throw Error('invalid Mysticism enrollment');const old=potential(s,a);
+ if(old!==undefined){if(own(p,'talent')||!own(profiles,old))throw Error('existing Mysticism potential');}else{const t=p.talent;if(!only(t,['group','disciplines','profile'])||!id(t.group)||!Array.isArray(t.disciplines)||new Set(t.disciplines).size!==t.disciplines.length||!t.disciplines.includes('mysticism')||!t.disciplines.every(id)||own(t,'profile')&&!own(profiles,t.profile))throw Error('invalid Mysticism potential');const dev=actor.living.development??={ancestry:{lineages:[]},constitutions:[],potential:[]};if(dev.potential.some(g=>g.group===t.group||g.disciplines.some(k=>t.disciplines.includes(k))))throw Error('overlapping potential');dev.potential.push({...t,profile:t.profile??draw(s)});}
+ d[a]={law:p.law,proofs:[],assessed:false,charge:0};}
+}
+export function validateMysticismTarget(s,t){
+ if(own(t,'mysticism')){const p=t.mysticism,l=s.mysticismLaws?.[p?.law],base=['law','kind','seconds','dc'],fields=x=>only(p,[...base,...x]);if(!l||!only(t,['location','progress','mysticism','secret','opportunity'])||!kinds.includes(p.kind)||!int(p.seconds,1,3600)||!int(p.dc,1,1000))throw Error('invalid Mysticism target');
+ if(p.kind==='assess'){if(!fields([]))throw Error('invalid Mysticism assessment');return;}
+ const site=s.mysticismSites?.[p.site];if(!site||site.law!==p.law)throw Error('invalid Mysticism target site');
+ let ok=false;if(p.kind==='petition')ok=fields(['site','purpose','beneficiary'])&&purposes.includes(p.purpose)&&(p.purpose==='intercession'?!!s.actors[p.beneficiary]?.living:!own(p,'beneficiary'));
+ else if(['answer','decline'].includes(p.kind))ok=fields(['site','subject'])&&!!mFor(s,p.subject);
+ else if(p.kind==='prepare-rite')ok=fields(['site','amount'])&&int(p.amount,1,6)&&p.seconds>=p.amount;
+ else ok=fields(['site']);
+ if(!ok||!['answer','decline','accept-intercession'].includes(p.kind)&&site.location!==t.location)throw Error('invalid Mysticism action');}
+ if(own(t,'mysticismUse')){const p=t.mysticismUse;if(!only(t,['location','progress','context','secret','mysticismUse'])||!only(p,['law','site'])||s.mysticismSites?.[p.site]?.law!==p.law||!t.context)throw Error('invalid Mysticism use');}
+}
+export function prepareMysticism(s,q,t){
+ const a=q.actorId,m=mFor(s,a),l=lawFor(s,a),p=t.mysticism??t.mysticismUse,bad={reason:'mysticism-capability'};if(!p)return null;
+ if(!live(s,a)||s.actors[a].location!==t.location)return bad;
+ const site=s.mysticismSites?.[p.site],k=p.kind??'use-blessing',plan={p,kind:k,charge:0,modifier:0,action:t.mysticismUse?{cost:t.context.cost,seconds:t.context.seconds,dc:t.context.dc}:{cost:0,seconds:p.seconds,dc:p.dc}};
+ const cost=(n,extra={})=>({...plan,...extra,action:{...plan.action,cost:n}}),certain=extra=>({...plan,...extra,action:{...plan.action,dc:0}});
+ const spend=(n,extra={})=>m.charge<n?{reason:'mysticism-charge'}:{...plan,charge:n,...extra};
+ if(k==='use-blessing'){const b=s.mysticismBlessings?.[a];return b?.site===p.site&&b.status==='ready'&&finishes(b,s,plan.action.seconds)?{...plan,modifier:b.modifier}:bad;}
+ if(['answer','decline'].includes(k)){const r=s.mysticismRequests?.[p.subject];return a===site.patron&&r?.site===p.site&&r.status==='pending'&&finishes(r,s,p.seconds)?certain({subject:p.subject}):bad;}
+ if(k==='accept-intercession'){const b=s.mysticismBlessings?.[a];return b?.site===p.site&&b.status==='offered'&&finishes(b,s,p.seconds)&&live(s,b.source)&&mFor(s,b.source)?.patron===site.patron?certain({source:b.source}):bad;}
+ if(!m||!l||m.law!==p.law)return bad;
+ const r=grade(m),[efficiency,modifier]=profiles[potential(s,a)];plan.modifier=modifier;
+ if(k==='assess')return m.assessed?bad:cost(1);
+ if(!site||!known(s,a,site.fact)||r&&m.patron!==site.patron||!live(s,site.patron))return bad;
+ const req=s.mysticismRequests?.[a],approved=purpose=>req?.site===p.site&&req.purpose===purpose&&req.status==='approved'&&finishes(req,s,p.seconds);
+ const free=b=>!active(s.mysticismBlessings?.[b],s)||s.mysticismBlessings[b].status==='spent';
+ if(k==='petition'){const b=p.beneficiary??a;return (!active(req,s)||['declined','spent'].includes(req.status))&&(p.purpose==='communion'?!r:p.purpose==='benediction'?r>=2:r>=3&&a!==b&&local(s,a,b))&&s.time<=MAX-p.seconds-l.permissionSeconds?cost(2,{beneficiary:b}):bad;}
+ if(k==='commune')return !r&&approved('communion')?cost(3):bad;
+ if(k==='consecrate')return r===1?cost(6):bad;
+ if(k==='prepare-rite'){const gain=Math.min(cap(l,m)-m.charge,efficiency*p.amount);return r>=2&&gain>0?cost(2*p.amount,{gain}):bad;}
+ if(k==='benediction')return r>=2&&approved('benediction')&&free(a)&&s.time<=MAX-p.seconds-l.blessingSeconds?spend(4,{beneficiary:a,blessingModifier:Math.min(6,2+Math.floor(modifier/3))}):bad;
+ if(k==='offer-intercession'){const b=req?.beneficiary;return r>=3&&approved('intercession')&&local(s,a,b)&&free(b)&&s.time<=MAX-p.seconds-l.blessingSeconds?spend(6,{beneficiary:b,blessingModifier:Math.min(6,2+Math.floor(modifier/3))}):bad;}
+ return bad;
+}
+export function applyMysticism(s,q,plan,success){
+ const a=q.actorId,m=mFor(s,a),l=lawFor(s,a),{p,kind}=plan,site=s.mysticismSites?.[p.site];
+ if(plan.charge)m.charge-=plan.charge;
+ if(kind==='use-blessing'){s.mysticismBlessings[a].status='spent';return {kind,success,modifier:plan.modifier};}
+ if(!success)return {kind,success,chargeSpent:plan.charge};
+ const earn=(actor,n)=>{const v=mFor(s,actor);if(grade(v)===n-1)v.proofs.push(mysticismNames[n-1]);};
+ if(kind==='assess')m.assessed=true;
+ else if(kind==='petition')(s.mysticismRequests??={})[a]={site:p.site,purpose:p.purpose,beneficiary:plan.beneficiary,status:'pending',until:s.time+l.permissionSeconds};
+ else if(kind==='answer'||kind==='decline')s.mysticismRequests[plan.subject].status=kind==='answer'?'approved':'declined';
+ else if(kind==='commune'){s.mysticismRequests[a].status='spent';m.patron=site.patron;m.site=p.site;earn(a,1);}
+ else if(kind==='consecrate')earn(a,2);
+ else if(kind==='prepare-rite')m.charge+=plan.gain;
+ else if(kind==='benediction'||kind==='offer-intercession'){s.mysticismRequests[a].status='spent';if(kind==='benediction')earn(a,3);(s.mysticismBlessings??={})[plan.beneficiary]={site:p.site,source:a,status:kind==='benediction'?'ready':'offered',until:s.time+l.blessingSeconds,modifier:plan.blessingModifier};}
+ else if(kind==='accept-intercession'){s.mysticismBlessings[a].status='ready';earn(plan.source,4);}
+ return {kind,success,...(m?{consecration:grade(m),charge:m.charge}:{}),...(kind==='assess'?{potential:potential(s,a)}:{})};
+}
+export function mysticismView(s,a){const m=mFor(s,a),l=lawFor(s,a),b=s.mysticismBlessings?.[a],r=s.mysticismRequests?.[a];return {...(m?{mysticism:{consecration:{number:grade(m),name:mysticismNames[grade(m)-1]??'Uninitiated',total:mysticismTotal,implementedThrough:l.maxConsecration},charge:{current:m.charge,capacity:cap(l,m)},...(m.assessed?{potential:potential(s,a)}:{}),...(m.patron?{patron:m.patron,site:m.site}:{}),...(active(r,s)?{petition:{...r}}:{})}}:{}),...(active(b,s)&&b.status!=='spent'?{mysticBlessing:{...b}}:{})};}
