@@ -1,3 +1,4 @@
+import {divineOpeningCost,divineContinuityCapacity,divineRecovery} from './godhood-identity.mjs';
 // Reconstructed conventional Firmament completion and ranks XIII–XVI.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
 const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b,MAX=Number.MAX_SAFE_INTEGER;
@@ -16,7 +17,7 @@ const compatible=(s,m,x,from,to)=>holds(m,from)&&holds(x,to)&&m!==x&&m.law===x.l
 const accordActive=(s,c,n=0)=>!!c&&['offered','accepted'].includes(c.status)&&c.until>s.time&&c.until-s.time>=n;
 const proofTarget=(s,id,k)=>s.targets[id]?.godhood?.kind===k?s.targets[id].godhood:null;
 export function validApexActor(s,a,m,l){const r=rank(m),z=m.continuity,c=m.accord;if(!l.apex)return !['continuity','primordial','accord','reciprocity','sovereigntyProof'].some(k=>own(m,k));
- if(own(m,'continuity')?(!only(z,['balance','restored'])||r<12||!ready(m,12)||!int(z.balance,0,l.apex.continuityCapacity)||z.restored!==(r>=13)):r>=13)return false;
+ if(own(m,'continuity')?(!only(z,['balance','restored'])||r<12||!ready(m,12)||!int(z.balance,0,divineContinuityCapacity(m,l.apex.continuityCapacity))||z.restored!==(r>=13)):r>=13)return false;
  const p=m.primordial,t=proofTarget(s,p?.mission,'restore-essence-source');if(r>=14?(!only(p,['mission','source'])||t?.source!==p.source||!sourceAt(s,m,p.source,t.subject)):own(m,'primordial'))return false;
  if(own(m,'accord')&&(!only(c,['recipient','from','to','amount','status','until'])||r<14||!ready(m,14)||!compatible(s,m,mFor(s,c.recipient),c.from,c.to)||!int(c.amount,1,1000000000)||!['offered','accepted','declined','revoked','spent'].includes(c.status)||!int(c.until,1,MAX)||c.until-s.time>l.apex.accordSeconds))return false;
  const v=m.reciprocity,u=proofTarget(s,v?.mission,'deliver-accord');if(r>=15?(!only(v,['mission','recipient'])||u?.recipient!==v.recipient||!compatible(s,m,mFor(s,v.recipient),u.subject,u.destination)):own(m,'reciprocity'))return false;
@@ -24,20 +25,20 @@ export function validApexActor(s,a,m,l){const r=rank(m),z=m.continuity,c=m.accor
 export function validApexTarget(s,l,t,p,fields){if(!l.apex)return false;
  if(p.kind==='open-constellation')return fields(['subject','amount'])&&apexGroups.includes(p.subject)&&int(p.amount,1,l.apex.batchMax);
  const d=domain(s,p.subject);if(d?.law!==p.law||d.location!==t.location)return false;
- if(p.kind==='deposit-continuity')return fields(['subject','amount'])&&int(p.amount,1,l.apex.continuityCapacity);
+ if(p.kind==='deposit-continuity')return fields(['subject','amount'])&&int(p.amount,1,(l.identity?3:1)*l.apex.continuityCapacity);
  if(p.kind==='restore-essence-source')return fields(['subject','source','amount'])&&source(s,p.source)?.law===p.law&&source(s,p.source).location===t.location&&int(p.amount,1,1000000000);
  if(['offer-accord','deliver-accord'].includes(p.kind))return fields(['subject','recipient','destination','amount'])&&mFor(s,p.recipient)?.law===p.law&&domain(s,p.destination)?.law===p.law&&int(p.amount,1,1000000000);
  if(['accept-accord','decline-accord'].includes(p.kind))return fields(['subject','source'])&&mFor(s,p.source)?.law===p.law;
  if(p.kind==='integrate-sovereignty')return fields(['subject','primary','satellite','amount'])&&p.primary!==p.satellite&&source(s,p.primary)?.law===p.law&&source(s,p.satellite)?.law===p.law&&int(p.amount,1,1000000000);
  return fields(['subject']);}
 export function prepareApex(s,q,t,m,l,plan,pay,certain,capacity){const a=q.actorId,p=plan.p,k=plan.kind,r=rank(m),n=plan.action.seconds,bad={reason:'divine-capability'};
- if(k==='open-constellation'){if(!l?.apex||r<12||r>15||m.law!==p.law||!holds(m,m.domain)||![m.domain,m.satellite].some(key=>domain(s,key)?.location===t.location&&known(s,a,domain(s,key).fact)))return bad;const open=new Set(m.open),positions=[];let cost=0;for(const [key,v] of Object.entries(apexPositions))if(key.startsWith(p.subject+'-')&&v[0]===r&&!open.has(key)){if(!v[2].every(x=>open.has(x)))return bad;positions.push(key);open.add(key);cost+=v[1];if(positions.length===p.amount)break;}return positions.length===p.amount?pay(cost,{positions}):bad;}
+ if(k==='open-constellation'){if(!l?.apex||r<12||r>15||m.law!==p.law||!holds(m,m.domain)||![m.domain,m.satellite].some(key=>domain(s,key)?.location===t.location&&known(s,a,domain(s,key).fact)))return bad;const open=new Set(m.open),positions=[];let cost=0;for(const [key,v] of Object.entries(apexPositions))if(key.startsWith(p.subject+'-')&&v[0]===r&&!open.has(key)){if(!v[2].every(x=>open.has(x)))return bad;positions.push(key);open.add(key);cost+=v[1];if(positions.length===p.amount)break;}return positions.length===p.amount?pay(divineOpeningCost(s,a,m,cost),{positions}):bad;}
  const d=domain(s,p.subject);if(!d||!local(s,a,p.subject)||!known(s,a,d.fact))return bad;
  if(['accept-accord','decline-accord'].includes(k)){const x=mFor(s,p.source),c=x?.accord;if(!compatible(s,x,m,c?.from,p.subject)||c?.recipient!==a||c.to!==p.subject||!live(s,p.source)||!accordActive(s,c,n))return bad;if(k==='accept-accord'&&(c.status!=='offered'||m.deu>capacity(m)-c.amount))return bad;return certain({source:p.source});}
  if(!m||!l?.apex||m.law!==p.law||!holds(m,p.subject))return bad;const z=m.continuity,c=m.accord;
  if(k==='bind-continuity')return r===12&&ready(m,12)&&!z?pay(20000000):bad;
- if(k==='deposit-continuity')return z&&p.amount<=l.apex.continuityCapacity-z.balance?pay(p.amount,{action:{...plan.action,dc:0}}):bad;
- if(k==='restore-continuity'){const h=s.actors[a].living.health,heal=Math.min(l.apex.recoveryHP,h.maxHp-h.hp);return z&&heal>0&&z.balance>=l.apex.recoveryCost?{...plan,heal,reserveSpent:l.apex.recoveryCost}:bad;}
+ if(k==='deposit-continuity')return z&&p.amount<=divineContinuityCapacity(m,l.apex.continuityCapacity)-z.balance?pay(p.amount,{action:{...plan.action,dc:0}}):bad;
+ if(k==='restore-continuity'){const h=s.actors[a].living.health,heal=Math.min(divineRecovery(m,l.apex.recoveryHP),h.maxHp-h.hp);return z&&heal>0&&z.balance>=l.apex.recoveryCost?{...plan,heal,reserveSpent:l.apex.recoveryCost}:bad;}
  if(k==='restore-essence-source'){const x=source(s,p.source);return r>=13&&ready(m,13)&&sourceAt(s,m,p.source,p.subject)&&known(s,a,x.fact)&&p.amount<=x.capacity-x.remaining&&s.targets[q.targetId]===t?pay(p.amount,{mission:q.targetId}):bad;}
  if(k==='offer-accord'||k==='deliver-accord'){const x=mFor(s,p.recipient);if(r<14||!ready(m,14)||!compatible(s,m,x,p.subject,p.destination)||!local(s,p.recipient,p.destination)||!known(s,a,domain(s,p.destination).fact)||!known(s,p.recipient,domain(s,p.destination).fact)||x.deu>capacity(x)-p.amount)return bad;if(k==='offer-accord')return !accordActive(s,c)&&m.deu>=p.amount+1000000&&s.time<=MAX-n-l.apex.accordSeconds?pay(1000000):bad;return c?.status==='accepted'&&c.recipient===p.recipient&&c.from===p.subject&&c.to===p.destination&&c.amount===p.amount&&accordActive(s,c,n)&&s.targets[q.targetId]===t?pay(p.amount,{mission:q.targetId}):bad;}
  if(k==='revoke-accord')return c?.from===p.subject&&accordActive(s,c,n)?certain({}):bad;
