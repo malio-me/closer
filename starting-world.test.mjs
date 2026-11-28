@@ -24,7 +24,7 @@ test('a new campaign can travel through real routes, enrol locally, and learn a 
  assert.deepEqual(resolve(s,learn,'gm').result,r.result);
 });
 test('world inhabitants execute independent paid duties using their existing roles and professional accounts',()=>{
- let s=start();s.time=3600;const q=nextNpcTurn(s,'world');assert.ok(q);const before=s.actors[q.actorId].mana,r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.ok(r.result.npcAction);if(r.result.npcAction.intent!=='work'){assert.ok(r.result.arcaneCultivation||r.result.runicCultivation||r.result.arena);validate(r.state);return;}assert.equal(r.state.actors[q.actorId].mana,before-1);assert.equal(r.result.occupation.coinDelta,1);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+ let s=start();s.time=3600;const scheduled=nextNpcTurn(s,'world');assert.ok(scheduled);const tick=resolve(s,scheduled,'world');assert.equal(tick.result.status,'committed',JSON.stringify(tick.result));assert.ok(tick.result.npcAction);validate(tick.state);assert.deepEqual(resolve(tick.state,scheduled,'world').result,tick.result);const actorId='valedorn-ruler',q={...req(s,'npc-turn',actorId),actorId};const before=s.actors[actorId].mana,r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.equal(r.result.npcAction.intent,'work');assert.equal(r.state.actors[actorId].mana,before-1);assert.equal(r.result.occupation.coinDelta,1);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
 });
 
 import {houseHeritages} from './starting-world-heritage.mjs';
@@ -409,9 +409,15 @@ test('a divine inhabitant earns its first native rank from finite essence rather
  let s=start(),g='deity-stars';const turn=()=>{s.time=Math.max(s.time,s.actors[g].agency.routine.nextAt);const q={...req(s,'npc-turn',g),actorId:g},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);return r.result;};
  assert.equal(turn().npcAction.targetId,'stars-offer');assert.equal(turn().npcAction.targetId,'stars-draw');assert.ok(s.divineFirmaments[g].deu>0);assert.ok(s.divineEssenceSources['essence-stars'].remaining<1000000);assert.equal(turn().npcAction.targetId,'stars-ignite');assert.equal(s.divineFirmaments[g].proofs.length,1);assert.equal(s.divinities[g].dp,0);
 });
-test('postmortem ascension can declare a genuine family legacy without registering a living person as a god',()=>{
- const s=start(),mortal='aurevane-head',family='house-aurevane',key='test-lineage-ascension',proof={law:'guided-practice-v1',discipline:'soul',capability:'stability'};
- const q={requestId:key,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs:{targets:{[key]:{location:s.actors[mortal].location,progress:0,ascension:{mortal,divineId:'aurevane-patron',mode:'postmortem',name:'Aurevane Patron',realm:'divine-heavens',maxHp:100,seconds:30,cost:0,proof,legacy:{family,organisation:family,location:s.actors[mortal].location,fact:'fact-'+family}}}}}};
- const registered=resolve(s,q,'gm');assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));assert.equal(registered.state.divinities['aurevane-patron'],undefined);const a=registered.state;
- const attempt={...req(a,'ascend',key),actorId:mortal};assert.equal(resolve(a,attempt,'world').result.reason,'ascension-state');validate(a);
+test('a genuine postmortem family ascension opens its native zero-DP legacy account only after proof and actual death',()=>{
+ let s=start(),mortal='aurevane-head',family='house-aurevane',key='test-lineage-ascension',proof={law:'guided-practice-v1',discipline:'soul',capability:'stability'},location=s.actors[mortal].location,g='aurevane-patron';
+ const q={requestId:key,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs:{targets:{
+ [key]:{location,progress:0,ascension:{mortal,divineId:g,mode:'postmortem',name:'Aurevane Patron',realm:'divine-heavens',maxHp:100,seconds:30,cost:0,proof,legacy:{family,organisation:family,location,fact:'fact-'+family}}},
+ 'test-lineage-proof':{location,progress:0,nativeChallenge:{kind:'demonstrate',...proof,minimumCP:0,cost:1,seconds:2,dc:1}},
+ 'test-lineage-fatal':{location,progress:0,physical:{onSuccess:{damage:100,fatal:true},onFailure:{damage:100,fatal:true}}}
+ }}};
+ const registered=resolve(s,q,'gm');assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;assert.equal(s.divinities[g],undefined);
+ const turn=(intent,targetId)=>{s.time=Math.max(s.time,s.actors[mortal].agency.routine.nextAt);s.actors[mortal].agency.goals=[{id:'test-legacy',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',mortal),actorId:mortal},r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;};
+ assert.equal(turn('ascend',key).status,'rejected');assert.equal(turn('demonstrate','test-lineage-proof').success,true);assert.equal(turn('ascend',key).status,'rejected');assert.equal(turn('practice','test-lineage-fatal').success,true);assert.ok(s.lifecycles[mortal].death);assert.equal(s.divinities[g],undefined);
+ const result=turn('ascend',key);assert.equal(result.status,'committed',JSON.stringify(result));assert.equal(result.divine.origin,'postmortem');assert.equal(s.divinities[g].mortal,mortal);assert.equal(s.divinities[g].dp,0);assert.equal(s.patronages[g].family,family);assert.equal(s.patronages[g].status,'unrecognised');assert.deepEqual(s.actors[g].knowledge,['fact-'+family]);assert.equal(incomeRate(s,g).total,0);assert.equal(turn('ascend',key).status,'rejected');
 });
