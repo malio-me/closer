@@ -4,6 +4,7 @@
 import {mcRealm} from './martial-mc01.mjs';
 import {genesisGift} from './transmutation-identity.mjs';
 import {breachResistance} from './combat-survival.mjs';
+import {architectureCondition} from './native-trauma.mjs';
 const int=x=>Number.isSafeInteger(x)&&x>=0;
 const profiles={F:100,E:110,D:125,C:145,B:170,A:200,S:250,SS:300};
 const potential=(s,a,f,b)=>{const v=s.actors[a]?.living?.development?.potential??[];return profiles[v.find(x=>x.disciplines.includes(f))?.profile??v.find(x=>x.disciplines.includes(b))?.profile]??100;};
@@ -63,10 +64,11 @@ function genesisStructure(s,a,kind){
 }
 function intrinsicProfiles(s,a){
  const best=(a,b)=>b.resistance>a.resistance?b:a;
+ const profile=(system,resistance)=>({system,resistance:Math.floor(resistance*architectureCondition(s,a,system)/100)});
  return {
-  kinetic:best({system:'martial',resistance:martialStructure(s,a)},{system:'transmutation',resistance:genesisStructure(s,a,'kinetic')}),
-  magical:best({system:'arcane',resistance:arcaneStructure(s,a)},{system:'transmutation',resistance:genesisStructure(s,a,'magical')}),
-  spiritual:{system:'soul',resistance:soulStructure(s,a)}
+  kinetic:best(profile('martial',martialStructure(s,a)),profile('transmutation',genesisStructure(s,a,'kinetic'))),
+  magical:best(profile('arcane',arcaneStructure(s,a)),profile('transmutation',genesisStructure(s,a,'magical'))),
+  spiritual:profile('soul',soulStructure(s,a))
  };
 }
 export function intrinsicDurability(s,a){
