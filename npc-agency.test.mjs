@@ -349,3 +349,13 @@ test('daily civilian hardship persists as grievances and erodes governing confid
  }
  const bad=civicFixture();bad.civilianSettlements.farm.governance.grievances=101;assert.throws(()=>validate(bad),/invalid civilian governance/);
 });
+
+test('local public procurement supplies a real qualified service rather than purchasing confidence directly',()=>{
+ let s=civicFixture();delete s.goods.stocks.farm.remedy;s.goods.stocks.mill.remedy=4;
+ s.targets.remedyShop={location:'yard',progress:0,goods:{kind:'buy',vendor:'mill',item:'remedy',quantity:2,price:8,cost:1,seconds:2,dc:0,uses:1}};
+ s.targets.procureRemedy={location:'yard',progress:0,context:{...s.targets.grant.context,uses:1},warfare:{kind:'purchase-service-supplies',org:'guild',settlement:'farm',purchase:'remedyShop',serviceOrder:'healthService'}};
+ validate(s);let r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'procureRemedy');s=r.state;validate(s);
+ assert.equal(s.economy.balances.farm,92);assert.equal(s.economy.balances.mill,38);assert.equal(s.goods.stocks.farm.remedy,2);assert.equal(s.goods.stocks.mill.remedy,2);assert.equal(s.civilianSettlements.farm.governance.confidence.guild,60);
+ r=resolve(s,q(s,'npc-turn','c','c'),'artisan');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'healthService');s=r.state;validate(s);
+ assert.equal(s.economy.balances.farm,87);assert.equal(s.economy.balances.c,5);assert.equal(s.goods.stocks.farm.remedy,undefined);assert.equal(s.civilianSettlements.farm.governance.confidence.guild,63);
+});
