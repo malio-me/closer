@@ -115,3 +115,16 @@ test('stronger woven Arcane formula increases actual offensive output after Circ
  for(const family of ['channel','node','junction','affinity','formation'])s=step(s,family+'-1');s=step(s,'circle-1');s=fill(s);s=step(s,'study-focus');for(const k of ['weave','practice','prove'])s=step(s,k+'-2');s.targets.strike.arcaneUse.spell='spell-2';s=fill(s);
  const later=act(s,'strike','attempt');assert.equal(later.result.status,'committed',JSON.stringify(later.result));assert.equal(later.result.success,true);assert.ok(later.result.combat.damage>early.result.combat.damage);assert.equal(later.result.manaDelta,-8);validate(later.state);
 });
+
+test('a native arcane counter is paid once, survives mismatched harm, and intercepts one matching strike with receipt evidence',()=>{
+ let s=fill(ready(setup('F')));s.actors.a.attribute=80;s.actors.b={controller:'defender',location:'yard',mana:100,attribute:100,proficiency:0,knowledge:[],living:ordinaryHuman('Training opponent')};
+ s.targets.counter={...structuredClone(s.targets.cast),combat:{kind:'guard',mode:'counter',against:'magical',scaling:'native'}};
+ const hit=(kind)=>({location:'yard',progress:0,context:{actorId:'b',description:'Test attack',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage:30,damageKind:kind}});
+ s.targets.kinetic=hit('kinetic');s.targets.magical=hit('magical');s.targets.second=hit('magical');validate(s);
+ const before=s.actors.a.mana,g=act(s,'counter','attempt');assert.equal(g.result.status,'committed',JSON.stringify(g.result));assert.equal(g.result.success,true);assert.equal(g.state.actors.a.mana,before-6);s=g.state;validate(s);
+ const cap=s.actors.a.combatGuard.counter.capacity;assert.ok(cap>0);const forged=structuredClone(s);forged.actors.a.combatGuard.counter.capacity++;assert.throws(()=>validate(forged),/counter evidence/);
+ function attack(state,k){const r=resolve(state,{...q(state,k,'attempt'),actorId:'b'},'defender');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);return r;}
+ const k=attack(s,'kinetic');assert.equal(k.result.combat.damage,30);assert.equal(k.state.actors.a.combatGuard.counter.capacity,cap);
+ const r=attack(k.state,'magical');assert.equal(r.result.combat.counter.system,'arcane');assert.equal(r.result.combat.counter.absorbed,Math.min(cap,21));assert.equal(r.result.combat.damage,30-Math.min(cap,21));assert.equal(r.state.actors.a.combatGuard,undefined);assert.equal(r.state.actors.a.mana,before-6);
+ const last=attack(r.state,'second');assert.equal(last.result.combat.damage,30);assert.equal(last.result.combat.counter,undefined);
+});
