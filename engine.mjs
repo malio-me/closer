@@ -64,6 +64,7 @@ import {validateFamilies,prepareKinship,familyView} from './families.mjs';
 import {politicalIntents,validatePolitics,preparePolitics,applyPolitics,prepareTreatyAccess,politicsView} from './politics.mjs';
 import {validateOrganisations,prepareOrganisation,applyOrganisation,prepareAffiliation,applyAffiliation,organisationView} from './organisations.mjs';
 import {advanceNaturalEcology,removeWildDeath,reconcileWildScope} from './world-scope.mjs';
+import {populationInputs,validatePopulation,populationAdult} from './population.mjs';
 import {validateEvents,prepareEvent,advanceEvents,eventView} from './world-events.mjs';
 import {validateJustice,prepareJustice,applyJustice,justiceView} from './justice.mjs';
 import {validateGoods,prepareGoods,applyGoods,goodsView} from './goods.mjs';
@@ -92,7 +93,7 @@ export function validate(s) {
  for(const a of Object.values(s.actors)) if(Object.hasOwn(a,"living")){validateLiving(a.living);if(a.living.evidence?.some(e=>e.revision>s.revision))throw Error('future developmental evidence');}
  for(const [id,t] of Object.entries(s.targets)) if(!record(t)||!validId(id)||!validId(t.location)||!uint(t.progress)) throw Error('invalid target');
  for(const t of Object.values(s.targets)){if(Object.hasOwn(t,"nativePractice"))validateNativeTarget(t);if(Object.hasOwn(t,"nativeChallenge"))validateChallenge(t);if(Object.hasOwn(t,"physical"))validatePhysical(t);if(Object.hasOwn(t,"healthCare"))validateCare(t,s);validateWorldTarget(t);}
- validateProfessions(s);validateAcademicAssessments(s);validateGoods(s);validateJustice(s);validateEvents(s);validateOrganisations(s);validatePolitics(s);validateFamilies(s);validateLifecycles(s);validateDivinities(s);validateBackgrounds(s);validateImmersion(s);validateMartial(s);validateSoul(s);validateArcane(s);validateRunic(s);validateDimensional(s);validateTransmutation(s);validateCovenant(s);validateMysticism(s);validateGodhood(s);validatePatronage(s);validateCombat(s);validateArenaMatches(s);validateSponsorships(s);validateSponsoredTraining(s);validateCircleContests(s);validateWarfare(s);
+ validateProfessions(s);validateAcademicAssessments(s);validateGoods(s);validateJustice(s);validateEvents(s);validateOrganisations(s);validatePolitics(s);validateFamilies(s);validateLifecycles(s);validatePopulation(s);validateDivinities(s);validateBackgrounds(s);validateImmersion(s);validateMartial(s);validateSoul(s);validateArcane(s);validateRunic(s);validateDimensional(s);validateTransmutation(s);validateCovenant(s);validateMysticism(s);validateGodhood(s);validatePatronage(s);validateCombat(s);validateArenaMatches(s);validateSponsorships(s);validateSponsoredTraining(s);validateCircleContests(s);validateWarfare(s);
  for(const t of Object.values(s.targets))if(t.healthCare&&Object.hasOwn(t.healthCare,'credential')){if(t.healthCare.kind!=='treat')throw Error('invalid credential requirement');validateCredential(s,t.healthCare.credential);}
  for(const [id,a] of Object.entries(s.actors))if(Object.hasOwn(a,"agency"))validateAgency(s,id);
  for(const t of Object.values(s.targets))if(Object.hasOwn(t,"social"))validateSocial(s,t);
@@ -107,7 +108,7 @@ export function resolve(s,q,principal) {
  validate(s);
  const reject=reason=>({state:s,result:{status:'rejected',reason}});
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
- if(['gm-register','gm-reveal','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
+ if(['gm-register','gm-reveal','gm-populate','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
  if(Object.keys(q).some(k=>!["requestId","campaignId","expectedRevision","actorId","intent","targetId","rulesVersion","inputs"].includes(k))) return reject("request");
  if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
  if(q.campaignId!==s.campaignId || q.rulesVersion!==s.rulesVersion) return reject('scope');
@@ -237,7 +238,9 @@ function resolveGM(s,q,principal,reject){
  if(s.revision===Number.MAX_SAFE_INTEGER)return reject('overflow');
  try{
   const n=structuredClone(s);n.revision++;
-  const world=reflection?reflect(n,q.actorId,q.inputs):q.intent==='gm-register'?applyRegistration(n,q.inputs):applyReveal(n,q.inputs);
+  let world;
+  if(q.intent==='gm-populate'){const p=populationInputs(n,q.inputs);world=applyRegistration(n,p.batch);Object.assign(n.populationOrigins??={},p.records);world.population=Object.keys(p.records);}
+  else world=reflection?reflect(n,q.actorId,q.inputs):q.intent==='gm-register'?applyRegistration(n,q.inputs):applyReveal(n,q.inputs);
   const result={status:'committed',revision:n.revision,elapsed:0,world};
   n.history[q.requestId]={fingerprint,result};validate(n);return {state:n,result};
  }catch(e){return {state:s,result:{status:'rejected',reason:'world-definition',detail:e.message}};}
@@ -249,6 +252,7 @@ function planAction(s,q,principal){
  const challengeIntent=['demonstrate','awaken'].includes(q.intent),careIntent=['rest','treat'].includes(q.intent),socialIntent=['interact','request-care'].includes(q.intent),moveIntent=q.intent==='move',professionIntent=['work','qualify','apprentice'].includes(q.intent),contextIntent=q.intent==='attempt',goodsIntent=['craft','buy','sell','gather','appraise','equip','unequip','repair','commission','cancel-commission','certify'].includes(q.intent),organisationIntent=['join','leave','appoint','contribute','withdraw'].includes(q.intent),politicsIntent=politicalIntents.includes(q.intent),estateIntent=estateIntents.includes(q.intent),ascensionIntent=divineIntents.includes(q.intent),martialAction=q.intent===martialIntent,soulAction=q.intent===soulIntent,arcaneAction=q.intent===arcaneIntent,runicAction=q.intent===runicIntent,dimensionalAction=q.intent===dimensionalIntent,transmutationAction=q.intent===transmutationIntent,covenantAction=q.intent===covenantIntent,mysticismAction=q.intent===mysticismIntent,godhoodAction=q.intent===godhoodIntent,patronageAction=q.intent===patronageIntent;
  if(!Object.hasOwn(s.actors,q.actorId)||!Object.hasOwn(s.targets,q.targetId)||(!Object.hasOwn(actions,q.intent)&&!challengeIntent&&!careIntent&&!socialIntent&&!moveIntent&&!professionIntent&&!contextIntent&&!goodsIntent&&!organisationIntent&&!politicsIntent&&!estateIntent&&!ascensionIntent&&!martialAction&&!soulAction&&!arcaneAction&&!runicAction&&!dimensionalAction&&!transmutationAction&&!covenantAction&&!mysticismAction&&!godhoodAction&&!patronageAction)) return fail('unsupported');
  const a=s.actors[q.actorId],t=s.targets[q.targetId];
+ if(!populationAdult(s,q.actorId))return fail('population-minor');
  const justice=prepareJustice(s,q);if(justice?.reason)return fail(justice.reason);
  const event=prepareEvent(s,q);if(event?.reason)return fail(event.reason);
  if(s.reincarnations?.[q.actorId])return fail('reincarnated');
@@ -404,7 +408,7 @@ function selectNpc(s,q,principal){
 // No clock jump, mutation, hidden RNG use or authority over player actors.
 export function nextNpcTurn(s,principal){
  validate(s);
- const ids=Object.keys(s.actors).filter(id=>authorized(s,principal,id)&&s.actors[id].agency?.routine&&due(s.actors[id],s.time)).sort((a,b)=>s.actors[a].agency.routine.nextAt-s.actors[b].agency.routine.nextAt||(a<b?-1:a>b?1:0));
+ const ids=Object.keys(s.actors).filter(id=>authorized(s,principal,id)&&s.actors[id].agency?.routine&&populationAdult(s,id)&&due(s.actors[id],s.time)).sort((a,b)=>s.actors[a].agency.routine.nextAt-s.actors[b].agency.routine.nextAt||(a<b?-1:a>b?1:0));
  for(const actorId of ids){
   let requestId=`routine-${s.revision}`,i=0;
   while(Object.hasOwn(s.history,requestId))requestId=`routine-${s.revision}-${++i}`;

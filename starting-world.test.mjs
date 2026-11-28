@@ -479,3 +479,17 @@ test('an independent merchant competes for a known emergency order while unrelat
  assert.equal(s.goods.stocks[merchant][item],2);
  const response=turn();assert.equal(response.npcAction.targetId,'highmere-emergency-delivery');assert.equal(response.worldEvents[0].status,'resolved');assert.equal(s.worldEvents[key].actor,merchant);assert.equal(s.goods.stocks[merchant][item],undefined);
 });
+
+test('authorised population generation creates independent persistent residents through native enrollment and replay',()=>{
+ const s=start(),q={requestId:'generate-residents',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-populate',inputs:{location:'asteria-capital',count:3,discipline:'arcane'}};
+ assert.equal(resolve(s,q,'player').result.reason,'unauthorized');
+ const r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));const n=r.state;validate(n);
+ assert.equal(r.result.world.population.length,3);assert.equal(Object.keys(n.actors).length,Object.keys(s.actors).length+3);
+ for(const a of r.result.world.population){assert.equal(n.actors[a].controller,'world');assert.equal(n.actors[a].location,'asteria-capital');assert.equal(n.arcane[a].circle,-1);assert.deepEqual(n.arcane[a].open,[]);assert.equal(n.economy.balances[a],0);assert.equal(n.populationOrigins[a].kind,'arrival');assert.ok(n.actors[a].living.development.potential.length>1);}
+ assert.deepEqual(resolve(n,q,'gm').result,r.result);assert.deepEqual(resolve(s,q,'gm').state,n);assert.equal(worldView(n,'player','a').populationOrigins,undefined);
+});
+test('recorded newborn inherits a genuine family constitution without adult capability or automatic succession',()=>{
+ const s=start(),parent='aurevane-head',house='house-aurevane',location=s.actors[parent].location,q={requestId:'record-birth',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-populate',inputs:{location,count:1,birth:{parents:[parent],house},discipline:'arcane'}};
+ const r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));const n=r.state,a=r.result.world.population[0];validate(n);assert.equal(n.lifecycles[a].ageSeconds,0);assert.deepEqual(n.kinship[a].parents,[parent]);assert.equal(n.kinship[a].birthOrder,2);assert.equal(n.populationOrigins[a].kind,'birth');assert.equal(n.actors[a].living.development.constitutions[0].expression,'dormant');assert.equal(n.arcane[a].circle,-1);assert.equal(n.organisations[house].members[a],undefined);assert.equal(n.organisations[house].members[parent].role,'leader');assert.equal(resolve(n,q,'gm').state,n);
+ const bad={...q,requestId:'invalid-birth',inputs:{...q.inputs,location:'lythria-capital'}};assert.equal(resolve(s,bad,'gm').result.status,'rejected');
+});
