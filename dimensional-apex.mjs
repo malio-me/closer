@@ -1,0 +1,103 @@
+import {dimensionalIdentityEffects,dimensionalWardBonus} from './dimensional-identity.mjs';
+// DA-01 apex: persistent private spatial locations, real material investment and earned creation.
+import {prepareTravel} from './travel-law.mjs';
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
+const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b,MAX=Number.MAX_SAFE_INTEGER;
+const id=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
+const label=x=>typeof x==='string'&&x.trim().length>0&&x.length<=120;
+const anchor=(s,k,law)=>own(s.dimensionalAnchors,k)&&s.dimensionalAnchors[k].law===law?s.dimensionalAnchors[k]:null;
+const known=(s,a,m,k)=>{const d=anchor(s,k,m.law);return d&&s.actors[a].knowledge.includes(d.fact)&&m.anchors.includes(k)?d:null;};
+const local=(s,a,m,k,loc)=>known(s,a,m,k)?.location===loc;
+const window=(s,b,seconds)=>!!b&&b.until>s.time&&seconds<=b.until-s.time;
+const inside=(d,loc)=>loc===d.entry||loc===d.region;
+const entity=(s,a,k,name,kind)=>({kind,name,summary:'Created spatial location',links:[{kind:'actor',id:a}],revision:s.revision??0});
+const matches=(s,a,k,name,kind)=>{const x=s.world?.entities[k];return x?.kind===kind&&x.name===name&&x.links?.length===1&&x.links[0].kind==='actor'&&x.links[0].id===a;};
+const seed=(s,k,a,law)=>{const d=s.dimensionalWorldSeeds?.[k];return d?.owner===a&&d.law===law?d:null;};
+const available=(s,a,d,n)=>s.goods?.stocks[a]?.[d.substrate]>=n;
+const consume=(s,a,d,n)=>{const stock=s.goods.stocks[a];stock[d.substrate]-=n;if(!stock[d.substrate])delete stock[d.substrate];};
+export const apexKinds=['form-inner-world','enter-inner-world','leave-inner-world','raise-world-boundary','weave-world-corridor','cross-world-corridor','genesis-space','enter-genesis','leave-genesis','unify-space'];
+export function validateApexRegistry(s){
+ if(own(s,'dimensionalWorldSeeds')&&!rec(s.dimensionalWorldSeeds))throw Error('invalid dimensional world registry');
+ const owners=new Set(),locations=new Set();
+ for(const [k,d] of Object.entries(s.dimensionalWorldSeeds??{})){
+ const m=s.dimensional?.[d?.owner],l=m&&s.dimensionalLaws[m.law],i=m?.inner;
+ if(!id(k)||!only(d,['owner','law','anchor','entry','region','name','regionName','substrate'])||!m||m.law!==d.law||l.maxAttainment!==19||owners.has(d.owner)||!own(s.world?.entities,k)||!anchor(s,d.anchor,d.law)||!id(d.entry)||!id(d.region)||d.entry===d.region||!label(d.name)||!label(d.regionName)||s.goods?.items[d.substrate]?.kind!=='material')throw Error('invalid dimensional world seed');
+ owners.add(d.owner);
+ for(const [loc,created,name,kind] of [[d.entry,!!i,d.name,'inner-world'],[d.region,!!i?.genesis,d.regionName,'inner-region']]){
+ if(locations.has(loc)||own(s.actors,loc)||own(s.goods?.stocks,loc)||own(s.organisations,loc)||own(s.runicSites,loc)||own(s.economy?.balances,loc)||Object.values(s.dimensionalAnchors??{}).some(x=>x.location===loc)|| (created?!matches(s,d.owner,loc,name,kind):own(s.world?.entities,loc)))throw Error('invalid reserved spatial location');
+ locations.add(loc);
+ if(Object.entries(s.actors).some(([a,v])=>v.location===loc&&(!created||a!==d.owner)))throw Error('unauthorized inner world occupant');
+ }
+ }
+}
+export function validApexActor(s,a,l,m){
+ const r=m.proofs.length,i=m.inner;
+ if(!own(m,'inner'))return r<15;
+ const d=seed(s,i?.seed,a,m.law);
+ if(l.maxAttainment!==19||r<15||!d||!only(i,['seed','boundary','corridor','genesis','visited','primordial'])||!m.anchors.includes(d.anchor))return false;
+ if(own(i,'boundary')){const b=i.boundary;if(r<16||!only(b,['until','remaining'])||!int(b.until,1,MAX)||b.until-s.time>180||!int(b.remaining,0,4))return false;}
+ if(r>=16&&!i.boundary)return false;
+ if(own(i,'corridor')){const c=i.corridor,rift=s.dimensionalRifts?.[c?.rift];if(r<16||!only(c,['rift','anchor','used'])||!rift||rift.law!==m.law||!m.riftHistory?.includes(c.rift)||![rift.from,rift.to].includes(c.anchor)||!m.anchors.includes(c.anchor)||anchor(s,c.anchor,m.law)?.location===anchor(s,d.anchor,m.law).location||typeof c.used!=='boolean'||c.used!==(r>=17))return false;}
+ if(r>=17&&!i.corridor?.used)return false;
+ if(own(i,'genesis')&&(r<18||i.genesis!==true)||r>=18&&i.genesis!==true||own(i,'visited')&&(r<18||i.visited!==true)||own(i,'primordial')&&(r!==19||i.primordial!==true)||r===19&&(!i.primordial||!i.visited))return false;
+ return true;
+}
+export function validateApexTarget(s,l,t){const p=t.dimensional,k=p.kind,d=s.dimensionalWorldSeeds?.[p.subject],base=['law','kind','seconds','dc','subject'],fields=xs=>only(p,[...base,...xs]);let ok=false;
+ if(l.maxAttainment!==19||d?.law!==p.law)throw Error('invalid apex dimensional law');
+ const outside=anchor(s,d.anchor,d.law)?.location;
+ if(k==='form-inner-world'||k==='enter-inner-world')ok=fields([])&&t.location===outside&&p.seconds>=4;
+ else if(k==='leave-inner-world'||k==='raise-world-boundary'||k==='genesis-space'||k==='enter-genesis')ok=fields([])&&t.location===d.entry&&p.seconds>=4;
+ else if(k==='leave-genesis'||k==='unify-space')ok=fields([])&&t.location===d.region&&p.seconds>=4;
+ else if(k==='weave-world-corridor'||k==='cross-world-corridor'){const r=s.dimensionalRifts?.[p.rift],a=anchor(s,p.anchor,p.law);ok=fields(['rift','anchor'])&&r?.law===p.law&&[r.from,r.to].includes(p.anchor)&&!!a&&a.location!==outside&&(t.location===d.entry||k==='cross-world-corridor'&&t.location===a.location)&&p.seconds>=6;}
+ if(!ok)throw Error('invalid apex dimensional action');
+}
+export function prepareApex(s,q,t,l,m,plan,spend,ready,loadCapacity){const a=q.actorId,p=t.dimensional,k=p.kind,r=m.proofs.length,loc=t.location,d=seed(s,p.subject,a,m.law),i=m.inner,bad={reason:'dimensional-capability'},gate=n=>r>=n-1&&(r>=n||ready(l,m,n)),load=n=>loadCapacity(l,m)>=n;
+ if(l.maxAttainment!==19||!d)return bad;
+ const out=anchor(s,d.anchor,m.law).location;
+ const move=(to,cost,requires=[])=>{const leg=prepareTravel(s.actors[a],{travel:{to,cost,seconds:p.seconds,requires}});return leg.reason?leg:{travel:{to},action:{...plan.action,cost}};};
+ if(k==='form-inner-world'){
+ if(!gate(15)||i||!local(s,a,m,d.anchor,loc)||m.sanctuary?.mode!=='dominion'||m.sanctuary.anchor!==d.anchor||!window(s,m.sanctuary,p.seconds)||!load(14)||own(s.world.entities,d.entry))return bad;
+ const units=8-dimensionalIdentityEffects(s,a,l,m,k,p).material;
+ if(!available(s,a,d,units))return {reason:'materials-or-tools'};
+ return spend(36,14,{proof:'inner-world',wear:4,seed:p.subject,consume:units,action:{...plan.action,cost:12}});}
+ if(!i||i.seed!==p.subject)return bad;
+ if(k==='leave-inner-world'||k==='leave-genesis'){if(loc!==(k==='leave-inner-world'?d.entry:d.region)||k==='leave-genesis'&&!i.genesis)return bad;return {...plan,travel:{to:k==='leave-inner-world'?out:d.entry},action:{...plan.action,dc:0}};}
+ if(k==='enter-inner-world'||k==='enter-genesis'){
+ if(k==='enter-inner-world'&&!local(s,a,m,d.anchor,loc)||k==='enter-genesis'&&(!i.genesis||loc!==d.entry))return bad;
+ const step=move(k==='enter-inner-world'?d.entry:d.region,2);return step.reason?step:spend(8,3,{...step,wear:1});}
+ if(k==='raise-world-boundary'){
+ if(!gate(16)||loc!==d.entry||window(s,i.boundary,0)||!load(15)||s.time>MAX-p.seconds-180)return bad;
+ return spend(30,15,{proof:r===15?'world-boundary':null,wear:4,boundary:{until:s.time+p.seconds+180,remaining:4}});}
+ if(k==='weave-world-corridor'||k==='cross-world-corridor'){
+ const rift=s.dimensionalRifts?.[p.rift],dest=known(s,a,m,p.anchor);
+ if(!gate(17)||!rift||!dest||!m.riftHistory?.includes(p.rift)||!s.actors[a].knowledge.includes(rift.fact)||!load(16))return bad;
+ if(k==='weave-world-corridor'){
+ if(i.corridor||loc!==d.entry||!window(s,i.boundary,p.seconds))return bad;
+ return spend(32,16,{wear:4,corridor:{rift:p.rift,anchor:p.anchor,used:false}});}
+ if(i.corridor?.rift!==p.rift||i.corridor.anchor!==p.anchor||loc!==d.entry&&loc!==dest.location)return bad;
+ const step=move(loc===d.entry?dest.location:d.entry,rift.mana+6,rift.requires);return step.reason?step:spend(28,12,{...step,proof:r===16?'worldweaver':null,wear:4});}
+ if(k==='genesis-space'){
+ if(!gate(18)||loc!==d.entry||!i.corridor?.used||i.genesis||!window(s,i.boundary,p.seconds)||!load(18)||own(s.world.entities,d.region))return bad;
+ const units=12-dimensionalIdentityEffects(s,a,l,m,k,p).material;
+ if(!available(s,a,d,units))return {reason:'materials-or-tools'};
+ return spend(44,18,{proof:'genesis',wear:5,consume:units,action:{...plan.action,cost:18}});}
+ if(k==='unify-space'){
+ if(r!==18||!ready(l,m,19)||loc!==d.region||!i.genesis||!i.visited||!i.corridor?.used||!window(s,i.boundary,p.seconds)||!load(20))return bad;
+ return spend(50,20,{proof:'primordial',wear:6,action:{...plan.action,cost:20}});}
+ return bad;
+}
+export function applyApex(s,a,m,p,success){const d=seed(s,p.p.subject,a,m.law);if(p.consume)consume(s,a,d,p.consume);if(!success)return;
+ const k=p.kind;
+ if(k==='form-inner-world'){s.world.entities[d.entry]=entity(s,a,d.entry,d.name,'inner-world');m.inner={seed:p.seed};}
+ else if(k==='raise-world-boundary')m.inner.boundary={...p.boundary};
+ else if(k==='weave-world-corridor')m.inner.corridor={...p.corridor};
+ else if(k==='cross-world-corridor')m.inner.corridor.used=true;
+ else if(k==='genesis-space'){s.world.entities[d.region]=entity(s,a,d.region,d.regionName,'inner-region');m.inner.genesis=true;}
+ else if(k==='enter-genesis')m.inner.visited=true;
+ else if(k==='unify-space')m.inner.primordial=true;
+}
+export function apexAnchorFree(s,m,k){const i=m.inner,d=i&&s.dimensionalWorldSeeds?.[i.seed];return !i||d?.anchor!==k&&i.corridor?.anchor!==k;}
+export function spatialTravelAllowed(s,a,from,to,plan){for(const [k,d] of Object.entries(s.dimensionalWorldSeeds??{}))if(inside(d,from)||inside(d,to)){if(d.owner!==a||plan?.p?.subject!==k||!['enter-inner-world','leave-inner-world','cross-world-corridor','enter-genesis','leave-genesis'].includes(plan.kind)||plan.travel?.to!==to)return false;}return true;}
+export function apexView(s,a,m){const i=m.inner,d=i&&seed(s,i.seed,a,m.law);return d?{innerWorld:{seed:i.seed,location:d.entry,name:d.name,...(i.genesis?{region:d.region,regionName:d.regionName}:{}),...(i.boundary?{boundary:{...i.boundary,active:window(s,i.boundary,0)&&i.boundary.remaining>0}}:{}),...(i.corridor?{corridor:{...i.corridor}}:{}),primordial:!!i.primordial}}:{};}
+export function prepareWorldWard(s,a,t,seconds){const m=s.dimensional?.[a],i=m?.inner,d=i&&seed(s,i.seed,a,m.law);if(!d||!inside(d,t.location)||s.actors[a].location!==t.location||!window(s,i.boundary,seconds)||!i.boundary.remaining)return null;return {worldBoundary:true,strength:(i.primordial?16:12)+dimensionalWardBonus(s,a)};}
+export function applyWorldWard(s,a,p,physical,success){const k=success?'onSuccess':'onFailure',e=physical?.[k],b=s.dimensional?.[a]?.inner?.boundary;if(!b?.remaining||!e?.damage||!['kinetic','environment','magical'].includes(e.damageKind))return {plan:physical};const absorbed=Math.min(p.strength,e.damage);b.remaining--;return {plan:{...physical,[k]:{...e,damage:e.damage-absorbed}},report:{worldBoundary:true,absorbed,remaining:b.remaining}};}

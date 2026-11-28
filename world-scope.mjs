@@ -1,0 +1,28 @@
+// Shared world scale: leaf ecology is authoritative; ancestor aggregates are computed, never duplicated.
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
+const id=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
+const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
+const sizes={region:0,world:1,realm:2};
+export function scopeLeaves(s,k){const x=s.worldScopes?.[k];if(!x)return [];if(x.kind==='region')return [k];return Object.keys(s.worldScopes).filter(j=>s.worldScopes[j].parent===k).sort().flatMap(j=>scopeLeaves(s,j));}
+export function regionAt(s,loc){return Object.keys(s.worldScopes??{}).find(k=>s.worldScopes[k].kind==='region'&&s.worldScopes[k].locations.includes(loc));}
+export function scopeContains(s,k,loc){return scopeLeaves(s,k).includes(regionAt(s,loc));}
+export function scopeTotals(s,k){let capacity=0,population=0;const species={};for(const j of scopeLeaves(s,k)){const b=s.biospheres[j];capacity+=b.capacity;for(const [i,n] of Object.entries(b.populations)){population+=n;species[i]=(species[i]??0)+n;}}return {capacity,population,species};}
+export function ecologyDepleted(s,loc){const k=regionAt(s,loc);return !!k&&scopeTotals(s,k).population===0;}
+export function validateWorldScopes(s){
+ for(const k of ['worldScopes','biospheres','wildSpecies'])if(own(s,k)&&!rec(s[k]))throw Error('invalid world scope registry');
+ const scopes=s.worldScopes??{},bios=s.biospheres??{},species=s.wildSpecies??{},locations=new Set();
+ if(Object.keys(scopes).length>512||Object.keys(species).length>128)throw Error('world scope capacity');
+ for(const [k,x] of Object.entries(species))if(!id(k)||!only(x,['fact','family'])||!id(x.family)||s.world?.facts[x.fact]?.entityId!==k||s.world.facts[x.fact].kind!=='fact'||s.world.entities[k]?.kind!=='species')throw Error('invalid wild species');
+ for(const [k,x] of Object.entries(scopes)){
+ if(!id(k)||!only(x,['kind','parent','locations','fact','resistance'])||!own(sizes,x.kind)||s.world?.entities[k]?.kind!==x.kind||s.world?.facts[x.fact]?.entityId!==k||s.world.facts[x.fact].kind!=='fact'||!int(x.resistance,0,12))throw Error('invalid world scope');
+ if(x.kind==='realm'?own(x,'parent'):!own(scopes,x.parent)||sizes[scopes[x.parent].kind]!==sizes[x.kind]+1)throw Error('invalid scope hierarchy');
+ if(x.kind==='region'){if(!Array.isArray(x.locations)||!x.locations.length||x.locations.some(loc=>!id(loc)||locations.has(loc)||(locations.add(loc),false))||!own(bios,k))throw Error('invalid regional locations');}
+ else if(own(x,'locations')||own(bios,k))throw Error('invalid parent ecology');
+ }
+ for(const [k,b] of Object.entries(bios)){if(scopes[k]?.kind!=='region'||!only(b,['capacity','populations'])||!int(b.capacity,1,1000000000000)||!rec(b.populations)||Object.entries(b.populations).some(([i,n])=>!own(species,i)||!int(n,1,b.capacity))||Object.values(b.populations).reduce((n,x)=>n+x,0)>b.capacity)throw Error('invalid biosphere');}
+}
+export function registerWorldScopes(s,inputs){
+ for(const k of ['worldScopes','wildSpecies','biospheres'])if(own(inputs,k)){const d=s[k]??={};for(const [i,v] of Object.entries(inputs[k])){if(!id(i)||own(d,i))throw Error('duplicate scope identity');if(k==='biospheres'&&!own(inputs.worldScopes,i))throw Error('biosphere requires new scope');if(k==='worldScopes'){let parent=v.parent;for(let depth=0;parent&&depth<3;depth++){if(own(s.lifeDominions,parent))throw Error('cannot extend claimed scope');parent=(d[parent]??inputs.worldScopes?.[parent])?.parent;}}d[i]=structuredClone(v);}}
+ validateWorldScopes(s);
+}
+export function scopeView(s,a){const knowledge=s.actors[a]?.knowledge??[];return Object.entries(s.worldScopes??{}).filter(([k,x])=>knowledge.includes(x.fact)&&scopeContains(s,k,s.actors[a].location)).map(([id,x])=>({id,kind:x.kind,...((s.transmutation?.[a]?.proofs.length??0)>=13?scopeTotals(s,id):{})}));}
