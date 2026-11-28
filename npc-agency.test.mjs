@@ -149,3 +149,39 @@ test('institutional production validates affiliation and separates labour author
  delete s.actors.c.agency;const blocked=act(s,'gather','fiber','c','artisan');assert.equal(blocked.result.reason,'organisation-authority');assert.equal(blocked.state,s);
  s.economy.balances.guild=2;const unpaid=act(s,'craft','weave','c','artisan');assert.equal(unpaid.result.reason,'funds');assert.equal(unpaid.state,s);
 });
+
+import {marketPrice} from './goods.mjs';
+test('local market prices react to finite stock and settlement demand through actual paid transactions',()=>{
+ let s=livelihoodFixture();delete s.actors.b.agency;s.economy.balances.b=40;
+ s.targets.purchase={location:'yard',progress:0,goods:{kind:'buy',vendor:'mill',item:'fiber',quantity:2,price:10,cost:1,seconds:2,dc:0,uses:2,market:{stockTarget:4,minPercent:50,maxPercent:200}}};
+ const p=s.targets.purchase.goods;assert.equal(marketPrice(s,p),10);assert.equal(marketPrice(s,p,'upper'),20);assert.equal(marketPrice(s,p,'lower'),5);
+ const buy=()=>{const req=q(s,'buy','purchase','b'),r=resolve(s,req,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);assert.deepEqual(resolve(r.state,req,'world').result,r.result);s=r.state;return r.result.inventory;};
+ assert.equal(buy().price,10);assert.equal(s.economy.balances.b,30);assert.equal(s.economy.balances.mill,40);
+ assert.equal(buy().price,15);assert.equal(s.economy.balances.b,15);assert.equal(s.economy.balances.mill,55);assert.equal(s.goods.stocks.b.fiber,4);assert.equal(s.goods.stocks.mill.fiber,undefined);
+ assert.equal(marketPrice(s,s.targets.purchase.goods),20);
+ const bad=structuredClone(s);bad.targets.purchase.goods.market.stockTarget=0;assert.throws(()=>validate(bad),/invalid market pricing/);
+});
+function merchantFixture(){
+ const s=livelihoodFixture(),a=s.actors.b;a.agency.livelihood={coinReserve:5,stock:{fiber:1},opportunities:{buyLot:'source-market',sellLot:'destination-market'},commerce:[{buy:'buyLot',sell:'sellLot',margin:2}]};
+ a.knowledge.push('source-market','destination-market','road-east','road-west');s.economy.balances.b=15;s.goods.stocks.b.fiber=1;
+ s.targets.buyLot={location:'yard',progress:0,goods:{kind:'buy',vendor:'mill',item:'fiber',quantity:2,price:4,cost:1,seconds:2,dc:0,uses:1,market:{stockTarget:4,minPercent:50,maxPercent:200}}};
+ s.targets.sellLot={location:'east',progress:0,goods:{kind:'sell',vendor:'market',item:'fiber',quantity:2,price:12,cost:1,seconds:2,dc:0,uses:1,market:{stockTarget:4,minPercent:50,maxPercent:200}}};
+ s.targets.eastRoad={location:'yard',progress:0,travel:{to:'east',cost:2,seconds:6,knowledge:'road-east'}};
+ s.targets.westRoad={location:'east',progress:0,travel:{to:'yard',cost:2,seconds:6,knowledge:'road-west'}};
+ return s;
+}
+test('independent merchant buys a real lot, carries it along a known route and sells at the destination quote',()=>{
+ let s=merchantFixture();validate(s);
+ const step=id=>{const req=q(s,'npc-turn','b','b'),r=resolve(s,req,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,id);validate(r.state);assert.deepEqual(resolve(r.state,req,'world').result,r.result);s=r.state;return r.result;};
+ assert.equal(step('buyLot').inventory.price,4);assert.equal(s.goods.stocks.b.fiber,3);assert.equal(s.economy.balances.b,11);
+ assert.equal(step('eastRoad').elapsed,6);assert.equal(s.actors.b.location,'east');assert.equal(s.goods.stocks.b.fiber,3);
+ assert.equal(step('sellLot').inventory.price,24);assert.equal(s.goods.stocks.b.fiber,1);assert.equal(s.goods.stocks.market.fiber,2);assert.equal(s.economy.balances.b,35);
+ assert.equal(s.economy.balances.mill,34);assert.equal(s.economy.balances.market,6);assert.equal(s.time,10);assert.equal(turn(s).result.status,'rejected');
+});
+test('commercial travel does not inspect remote buyer funds and does not sell cargo when the buyer cannot pay',()=>{
+ let s=merchantFixture();s.economy.balances.market=0;
+ let r=turn(s);assert.equal(r.result.npcAction.targetId,'buyLot');s=r.state;
+ r=turn(s);assert.equal(r.result.npcAction.targetId,'eastRoad');s=r.state;
+ assert.equal(s.actors.b.location,'east');assert.equal(turn(s).result.status,'rejected');assert.equal(s.goods.stocks.b.fiber,3);assert.equal(s.economy.balances.b,11);
+ const unknown=merchantFixture();unknown.actors.b.knowledge=unknown.actors.b.knowledge.filter(k=>k!=='destination-market');assert.equal(turn(unknown).result.status,'rejected');
+});
