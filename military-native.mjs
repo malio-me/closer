@@ -5,6 +5,7 @@ import {counterDefinition,prepareCounter,validCounter,counterAbsorption} from '.
 import {projectedMilitary} from './military-logistics.mjs';
 import {civilianPressure} from './civilian-economy.mjs';
 import {resistancePerPerson} from './military-balance.mjs';
+import {completedCombat} from './combat-routine.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),int=(x,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const kinds=['kinetic','magical','spiritual'],WINDOW=86400;
 const only=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
@@ -16,7 +17,7 @@ function hostilities(s,w){
 }
 export function validBattlefield(s,t){
  const c=t.combat,w=s.militaryCampaigns?.[c.campaign],f=s.militaryFronts?.[c.front],u=s.militaryUnits?.[c.unit];
- if(!only(c,['kind','mode','campaign','front','unit','org','damageKind','scaling','damage','requires'])||!w||!f||f.campaign!==c.campaign||f.location!==t.location||!u||!compatible(s,c,u)||!w.sides.includes(c.org)||!['disrupt','protect','empower','breach'].includes(c.mode)||!kinds.includes(c.damageKind)||!['native','patronage'].includes(c.scaling)||c.damage!==1||t.context.seconds<2)return false;
+ if(!only(c,['kind','mode','campaign','front','unit','org','damageKind','scaling','damage','requires','repeatable','investment'])||!w||!f||f.campaign!==c.campaign||f.location!==t.location||!u||!compatible(s,c,u)||!w.sides.includes(c.org)||!['disrupt','protect','empower','breach'].includes(c.mode)||!kinds.includes(c.damageKind)||!['native','patronage'].includes(c.scaling)||c.damage!==1||t.context.seconds<2)return false;
  const friendly=['protect','empower'].includes(c.mode);
  if(friendly!==(u.org===c.org))return false;
  if(c.mode==='breach'&&(f.terrain!=='fortified'||c.damageKind==='spiritual'))return false;
@@ -32,7 +33,7 @@ export function validateNativeField(s,k,u){
  for(const [mode,key] of [['protect','nativeWard'],['empower','nativeSupport']]){
   if(!own(u,key))continue;
   const x=u[key],t=s.targets[x?.target],r=s.history?.[x?.receipt]?.result,c=r?.combat;
-  if(!only(x,['front','until','target','receipt','revision','power'])||!t||!validBattlefield(s,t)||t.combat.unit!==k||t.combat.mode!==mode||t.combat.front!==x.front||t.context.uses!==0||t.progress!==1||!int(x.revision,1,s.revision)||!int(x.until,1)||x.until-s.time>WINDOW||r?.revision!==x.revision||r?.success!==true||c?.kind!=='battlefield'||c.mode!==mode||c.unit!==k||c.until!==x.until||c.targetId!==x.target||!x.power||!c.power||Object.keys(c.power).length!==Object.keys(x.power).length||Object.entries(x.power).some(([k,v])=>c.power[k]!==v))throw Error('invalid native battlefield evidence');
+  if(!only(x,['front','until','target','receipt','revision','power'])||!t||!validBattlefield(s,t)||t.combat.unit!==k||t.combat.mode!==mode||t.combat.front!==x.front||!completedCombat(t,true)||!int(x.revision,1,s.revision)||!int(x.until,1)||x.until-s.time>WINDOW||r?.revision!==x.revision||r?.success!==true||c?.kind!=='battlefield'||c.mode!==mode||c.unit!==k||c.until!==x.until||c.targetId!==x.target||!x.power||!c.power||Object.keys(c.power).length!==Object.keys(x.power).length||Object.entries(x.power).some(([k,v])=>c.power[k]!==v))throw Error('invalid native battlefield evidence');
   if(mode==='protect'?!validCounter(synthetic(t),x.power):!only(x.power,['system','bonus','potentialDamage'])||x.power.system!==offensiveSystem(t)||!int(x.power.bonus,0)||!int(x.power.potentialDamage,1)||x.power.potentialDamage!==x.power.bonus+1)throw Error('invalid native battlefield power');
  }
 }

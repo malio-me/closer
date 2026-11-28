@@ -4,7 +4,7 @@ import {politicalIntents} from './politics.mjs';
 import {hasCredential} from './professions.mjs';
 import {validateRoutine,opportunityGoals,achieved,advanceRoutine} from './world-routines.mjs';
 import {validateMilitaryStrategy,militaryGoals} from './military-strategy.mjs';
-import {tacticalOutcome} from './npc-combat.mjs';
+import {tacticalOutcome,reactiveCombatGoals} from './npc-combat.mjs';
 // Private NPC state. Trusted campaign setup defines motives, goals and boundaries.
 // Scoring and thresholds are provisional; they are not setting-wide personality laws.
 const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -45,10 +45,10 @@ export function goalScore(s,actorId,g){
 }
 export function rankedGoals(s,actorId){
  const a=s.actors[actorId],n=a.agency;
- return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))),...opportunityGoals(s,a),...militaryGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
+ return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))),...opportunityGoals(s,a),...militaryGoals(s,actorId),...reactiveCombatGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
 }
 export function finishGoal(s,actorId,goal,targetId,intent,result,traveling=false){
- const a=s.actors[actorId],n=a.agency,g=['opportunity','military'].includes(goal.source)?goal:n.goals.find(g=>g.id===goal.id);
+ const a=s.actors[actorId],n=a.agency,g=['opportunity','military','combat'].includes(goal.source)?goal:n.goals.find(g=>g.id===goal.id);
  if(!traveling&&achieved(result)&&!g.repeat)g.done=true;
  advanceRoutine(a,g,s.time,traveling);
  remember(s,n,actorId,targetId,intent,(n.combatTactics&&!traveling?tacticalOutcome(result):null)??result.social?.outcome??(result.success?'success':'failure'));

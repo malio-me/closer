@@ -1,4 +1,5 @@
 // Tactical deliberation only reads the actor's own capabilities, goals and observations.
+import {recurringCombat} from './combat-routine.mjs';
 import {tempoProfile,activeRecovery} from './combat-timing.mjs';
 const observed=new Set(['attacked-hit','attacked-miss']);
 const outgoing=new Set(['combat-hit','combat-miss','combat-countered','combat-staggered','combat-defeated']);
@@ -67,7 +68,7 @@ export function tacticalAdjustment(s,a,g,p,awareness){
    if(until>=s.time+p.action.seconds)score+=25;
   }
   const recentAttempt=awareness.history.find(e=>e.opponent===c.opponent&&e.kind===c.damageKind);
-  if(recentAttempt?.outcome==='combat-countered')score-=35;
+  if(recentAttempt?.outcome==='combat-countered')score-=35-12*((c.investment??1)-1);
   if(recentAttempt?.outcome==='combat-miss')score-=15;
   if(recentAttempt?.outcome==='combat-hit')score+=8;
   if(awareness.history.some(e=>e.opponent===c.opponent&&e.outcome==='combat-staggered'&&e.time+4>=s.time+p.action.seconds))score+=20;
@@ -75,6 +76,7 @@ export function tacticalAdjustment(s,a,g,p,awareness){
   if(c.tempo==='quick'&&threat)score+=Math.floor(stress/3);
   score-=Math.floor(hurt*caution/150);
  }
+ if((c.investment??1)>1){const extra=c.investment-1;score+=extra*(Math.floor((traits.ambition-caution)/12)+(threat?4:-8));}
  return clamp(score,-150,200)-costPressure(s,a,p)-Math.min(20,p.action.seconds);
 }
 export function tacticalOutcome(result){
@@ -85,4 +87,21 @@ export function tacticalOutcome(result){
  if(c.staggered)return 'combat-staggered';
  if(c.counter?.absorbed>0||c.guard==='brace'||c.coordination?.absorbed>0)return 'combat-countered';
  return 'combat-hit';
+}
+
+export function reactiveCombatGoals(s,a){
+ const actor=s.actors[a],n=actor.agency;
+ if(!n.combatTactics)return [];
+ const observed= combatAwareness(s,a),recovering=!!activeRecovery(s,a);
+ if(!observed.threats.size&&!recovering)return [];
+ return Object.entries(s.targets).filter(([id,t])=>{
+  if(!recurringCombat(t)||t.context.actorId!==a||t.location!==actor.location||t.context.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||n.goals.some(g=>g.targetId===id&&g.intent==='attempt'))return false;
+  const c=t.combat;
+  if(c.kind==='recover')return recovering;
+  if(!observed.threats.size)return false;
+  if(c.kind==='guard')return c.mode!=='counter'||[...observed.threats.values()].some(x=>x.kind===c.against);
+  if(c.kind==='strike')return observed.threats.has(c.opponent);
+  // Never generate a reactive area attack that also includes unobserved actors.
+  return c.kind==='area'&&c.opponents.every(b=>observed.threats.has(b));
+ }).map(([targetId,t])=>({id:targetId,source:'combat',targetId,intent:'attempt',motive:'survival',priority:20,repeat:true,done:false}));
 }

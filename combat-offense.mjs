@@ -1,6 +1,7 @@
 // Native offensive output is a pre-action calculation, not a second attack or resource owner.
 import {aptitudeGrade as martialGrade} from './martial-identity.mjs';
 import {aptitudeGrade as soulGrade,soulSpecialty} from './soul-identity.mjs';
+import {refinedNative,scaleNativeBonus} from './native-combat-delivery.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
 const baseGrade=(s,a,discipline)=>s.actors[a].living.development?.potential.find(g=>g.disciplines.includes(discipline))?.profile??'F';
 const motor={F:100,E:108,D:118,C:132,B:150,A:175,S:210,SS:260};
@@ -28,7 +29,7 @@ export function offensiveSystem(t){
 export function nativeOffense(s,a,t,plans={}){
  const system=offensiveSystem(t),bad={reason:'combat-native-capability'};
  if(!system)return bad;
- let bonus;
+ let bonus;const investment=BigInt(plans.investment??1);
  if(system==='martial'){
   const m=s.martial?.[a],p=plans.technique,l=s.martialLaws?.[m?.law],u=t.martialUse;
   if(!m?.awake||!l||!positive(p?.cost)||(u?p.technique!==u.technique||!m.depth?.techniques[u.technique]?.proven:p.intent!==t.martialIntentUse.domain||!m.high?.intent))return bad;
@@ -37,7 +38,7 @@ export function nativeOffense(s,a,t,plans={}){
   // Open conduits, completed tempering and actual formed reservoirs improve delivery.
   const structure=100+Math.min(400,m.open.length*2+refined*5+(m.depth?.sea?25:0)+(m.mc01?.chambers.length??0)*10+(m.mc01?.core?40:0));
   const grade=martialGrade(s,a,{kind:'study-technique'})??baseGrade(s,a,'martial');
-  bonus=n(Math.max(nominal,p.cost))*n(structure)*n(motor[grade]??100)/10000n+2n*n(Math.max(0,p.modifier));
+  bonus=(n(nominal)*investment>n(p.cost)?n(nominal)*investment:n(p.cost))*n(structure)*n(motor[grade]??100)/10000n+2n*n(Math.max(0,p.modifier));
  }else if(system==='arcane'){
   const m=s.arcane?.[a],p=plans.arcaneUse,l=s.arcaneLaws?.[m?.law],spell=s.arcaneSpells?.[t.arcaneUse.spell];
   if(!m||!l||!spell||p?.spell!==t.arcaneUse.spell||!m.spells[p.spell]?.proven||!positive(p.cost))return bad;
@@ -45,7 +46,7 @@ export function nativeOffense(s,a,t,plans={}){
   const efficiency=100n+3n*n(l.control[m.circle])+n(l.throughput[m.circle])/4n+5n*n(complexity);
   // Economy/identity discounts preserve the woven spell's output; a stronger paid
   // manifestation can exceed nominal formula energy. Precision contributes separately.
-  const energy=nominal>n(p.cost)?nominal:n(p.cost);
+  const energy=nominal*investment>n(p.cost)?nominal*investment:n(p.cost);
   bonus=energy*efficiency/100n+2n*n(Math.max(0,p.modifier));
  }else if(system==='soul'){
   const m=s.souls?.[a],p=plans.soulAccess,l=s.soulLaws?.[m?.law];
@@ -66,7 +67,7 @@ export function nativeOffense(s,a,t,plans={}){
   const nominal=n(Math.max(1,base))*n(scale);
   const paid=p.apex?p.costs.reduce((v,x)=>v+n(x.charge),0n):n(p.cost)+n(p.charge)+n(p.donorCharge??0);
   if(paid<=0n)return bad;
-  const energy=nominal>paid?nominal:paid;
+  const energy=nominal*investment>paid?nominal*investment:paid;
   const material=l.materials[pattern.material],core=l.cores[pattern.core];
   const delivery=100n+2n*n(glyphs.reduce((v,g)=>v+g.load,0))+12n*n(roots-1)+n(material.tolerance)+n(core?.throughput??0)/2n;
   // Wear reduces delivery, but remains paid and validated by the existing artifact owner.
@@ -76,7 +77,7 @@ export function nativeOffense(s,a,t,plans={}){
   const u=t.dimensionalUse,p=plans.dimensional,m=s.dimensional?.[a],l=s.dimensionalLaws?.[m?.law];
   if(!m||!l||!p||p.kind!==u.application||!positive(p.sru)||!m.anchors.includes(u.anchor)||!m.integrity)return bad;
   const fold=u.application==='fold',count=g=>m.open.filter(k=>l.positions[k].group===g).length;
-  const nominal=fold?7:5,energy=n(Math.max(p.sru,nominal+(u.authority?2:0)));
+  const nominal=fold?7:5,energy=n(p.sru)>n(nominal+(u.authority?2:0))*investment?n(p.sru):n(nominal+(u.authority?2:0))*investment;
   const geometry=100n+8n*n(m.study[fold?'folding':'fabric']??0)+2n*n(count('pathway'))+n(count('junction'))/2n+n(count('boundary'))/2n+(fold?20n:0n);
   const integrity=50n+50n*n(m.integrity)/n(l.integrity),stability=100n-50n*n(m.strain)/n(l.strain);
   bonus=energy*geometry*integrity*stability/1000000n+2n*n(Math.max(0,p.modifier));
@@ -89,7 +90,7 @@ export function nativeOffense(s,a,t,plans={}){
   const formed=m.open.filter(k=>axes.includes(l.positions[k].axis)).length;
   const reinforcement=100n+3n*n(formed)+8n*n(m.study.modification??0)+6n*n(m.study.metamorphosis??0)+(resilience?40n:10n);
   const condition=50n+50n*n(h.hp)/n(h.maxHp),regulation=100n-50n*n(m.strain)/n(l.strain);
-  const energy=n(Math.max(6,p.gcu))+2n*n(p.metabolic);
+  const energy=(6n*investment>n(p.gcu)?6n*investment:n(p.gcu))+2n*n(p.metabolic);
   bonus=energy*reinforcement*condition*regulation/1000000n+2n*n(Math.max(0,p.modifier));
  }else if(system==='covenant'){
   const u=t.covenantUse,p=plans.covenant,m=s.covenant?.[a],l=s.covenantLaws?.[m?.law];
@@ -101,7 +102,7 @@ export function nativeOffense(s,a,t,plans={}){
   if(peers.some(k=>!s.covenant?.[k]))return bad;
   const links=m.open.filter(k=>k.startsWith('link-')).length,nodes=m.open.filter(k=>k.startsWith('node-')).length;
   const nominal=({cooperative:10,projection:14,embodiment:18,network:28})[u.mode]??8;
-  const energy=n(Math.max(nominal,p.cru));
+  const energy=n(p.cru)>n(nominal)*investment?n(p.cru):n(nominal)*investment;
   const harmony=100n+8n*n(m.study.harmony??0)+n(links)+n(nodes)/2n+12n*n(peers.length);
   // Actual formed peer nexuses contribute, not an assumed consent or second drain.
   const peerStrength=peers.reduce((v,k)=>v+n(Math.min(30,s.covenant[k].open.length)),0n);
@@ -117,7 +118,7 @@ export function nativeOffense(s,a,t,plans={}){
   const vessel={blessing:4,manifestation:6,legate:8,sanctified:5,domain:10,mandate:12,incarnation:16,sovereign:20,sanctum:12,concord:24,theophany:32}[u.mode??'blessing'];
   if(!positive(vessel))return bad;
   const mode=u.mode??'blessing',channel=100n+(m.vessel&&mode!=='blessing'?15n:0n)+(['manifestation','legate','incarnation','sovereign'].includes(mode)?10n:0n)+(['domain','mandate','incarnation','sovereign','sanctum','concord','theophany'].includes(mode)?20n:0n)+(['incarnation','sovereign','theophany'].includes(mode)?25n:0n);
-  const energy=n(Math.max(vessel,p.charge));
+  const energy=n(p.charge)>n(vessel)*investment?n(p.charge):n(vessel)*investment;
   bonus=energy*channel/100n+2n*n(Math.max(0,p.modifier));
  }else if(system==='godhood'){
   const p=plans.godhood,u=t.godhoodUse;
@@ -129,7 +130,7 @@ export function nativeOffense(s,a,t,plans={}){
   // Divine Essence has its own order of magnitude. A square-root conversion
   // allows genuinely advanced divine expenditure without linear DEU-to-HP inflation.
   const nominal=({domain:1000,anchor:2000,authority:25000,manifestation:5000,delegated:5000,jurisdiction:1000000,kingdom:25000,'personal-law':30100000})[u.mode];
-  const energy=paid>n(nominal)?paid:n(nominal);
+  const energy=paid>n(nominal)*investment?paid:n(nominal)*investment;
   const formed=m.open.filter(k=>k.startsWith('node-')||k.startsWith('interface-')||k.startsWith('anchor-')).length;
   const authority=100n+n(formed)/2n+(m.anchor?20n:0n)+(m.personalLaw?50n:0n);
   bonus=root(energy/10n)*authority/100n+3n*n(Math.max(0,p.modifier));
@@ -137,9 +138,10 @@ export function nativeOffense(s,a,t,plans={}){
   const p=plans.patronageEffect;
   // Fate and Fortune were paid by the patron and independently accepted for
   // this exact mission; an Aegis is a protection, never an offensive resource.
-  if(!p||!['fate','fortune'].includes(p.effect))return {reason:'patronage-blessing-required'};
-  bonus=n(p.effect==='fortune'?12:6)+(p.array?4n:0n);
+  if(!p||!['fate','fortune','greater-fortune'].includes(p.effect))return {reason:'patronage-blessing-required'};
+  bonus=n(p.effect==='greater-fortune'?90:p.effect==='fortune'?12:6)+(p.array?(p.effect==='greater-fortune'?30n:4n):0n);
  }
+ bonus=scaleNativeBonus(bonus,refinedNative(s,a,t,system,plans));
  const total=n(t.combat.damage)+bonus;
  if(total>max||bonus>max)return {reason:'overflow'};
  return {system,bonus:Number(bonus),potentialDamage:Number(total)};

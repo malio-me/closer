@@ -1,4 +1,5 @@
 // Combat tempo uses the world clock; no separate round counter or queued attack.
+import {completedCombat} from './combat-routine.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const profiles=Object.freeze({quick:{seconds:2,recovery:2},committed:{seconds:5,recovery:5},heavy:{seconds:8,recovery:10}});
@@ -11,7 +12,7 @@ export function validateRecovery(s,a){
  const x=s.actors[a].combatRecovery;if(!own(s.actors[a],'combatRecovery'))return;
  const t=s.targets[x?.targetId],r=typeof x?.receipt==='string'&&s.history?.[x.receipt]?.result,c=r?.combat;
  const e=c?.recovery?.find(z=>z.actorId===a),impact=c?.kind==='area'?c.impacts?.find(z=>z.opponent===a):c;
- if(!x||Object.keys(x).length!==5||!s.actors[a].living||!['strike','area'].includes(t?.combat?.kind)||!tempoProfile(t.combat.tempo)||t.context.uses!==0||!int(x.revision,1,s.revision)||!int(x.until,1)||x.until-s.time>10||!['exertion','stagger'].includes(x.cause)||r?.revision!==x.revision||r?.status!=='committed'||!['strike','area'].includes(c?.kind)||c.kind!==t.combat.kind||c.targetId!==x.targetId||!e||e.until!==x.until||e.cause!==x.cause||(x.cause==='exertion'?t.context.actorId!==a:(t.combat.kind==='area'?!t.combat.opponents.includes(a):t.combat.opponent!==a)||t.combat.tempo!=='heavy'||!impact?.hit||!impact.damage))throw Error('invalid combat recovery evidence');
+ if(!x||Object.keys(x).length!==5||!s.actors[a].living||!['strike','area'].includes(t?.combat?.kind)||!tempoProfile(t.combat.tempo)||!completedCombat(t)||!int(x.revision,1,s.revision)||!int(x.until,1)||x.until-s.time>10||!['exertion','stagger'].includes(x.cause)||r?.revision!==x.revision||r?.status!=='committed'||!['strike','area'].includes(c?.kind)||c.kind!==t.combat.kind||c.targetId!==x.targetId||!e||e.until!==x.until||e.cause!==x.cause||(x.cause==='exertion'?t.context.actorId!==a:(t.combat.kind==='area'?!t.combat.opponents.includes(a):t.combat.opponent!==a)||t.combat.tempo!=='heavy'||!impact?.hit||!impact.damage))throw Error('invalid combat recovery evidence');
 }
 export function prepareTempo(s,q,t,seconds){
  const c=t.combat,profile=tempoProfile(c.tempo);

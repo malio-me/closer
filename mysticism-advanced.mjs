@@ -61,7 +61,7 @@ export function prepareAdvanced(s,q,t,m,l,plan,spend,certain,approved){const a=q
  return bad;
 }
 export function applyAdvanced(s,q,plan,success,earn){const a=q.actorId,m=mFor(s,a),l=s.mysticismLaws?.[m?.law],{p,kind}=plan;
- if(kind==='use-domain'||kind==='use-mandate'){mFor(s,plan.source).domain.remaining--;if(kind==='use-mandate'){s.mysticismRequests[a].status='spent';if(success&&grade(m)===10){m.mandate={site:p.site,mission:q.targetId};earn(a,11);}}return;}
+ if(kind==='use-domain'||kind==='use-mandate'){mFor(s,plan.source).domain.remaining-=plan.combatUses??1;if(kind==='use-mandate'){s.mysticismRequests[a].status='spent';if(success&&grade(m)===10){m.mandate={site:p.site,mission:q.targetId};earn(a,11);}}return;}
  if(kind==='perform-miracle'){const paid=p.purpose==='ministry';(paid?m.domain:m.sanctification).remaining--;m.miracleOffer.status='spent';s.mysticismRequests[a].status='spent';if(success){actor(s,p.patient).living.health.hp+=plan.heal;if(paid){s.economy.balances[p.organisation]-=p.fee;s.economy.balances[a]+=p.fee;}const n=paid?12:9;if(grade(m)===n-1){m[p.purpose]={site:p.site,mission:plan.mission};earn(a,n);}return {patient:p.patient,hpRestored:plan.heal,...(paid?{fee:p.fee}: {})};}return;}
  if(kind==='establish-domain')m.sanctification.remaining--;if(!success)return;
  if(kind==='offer-miracle')m.miracleOffer={mission:p.mission,status:'offered',until:s.time+l.advanced.consentSeconds};

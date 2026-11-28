@@ -66,3 +66,17 @@ test('independent group support and positions affect one real strike without tra
  assert.equal(r.result.combat.coordination.opening,'c');assert.equal(r.result.combat.coordination.cover,'d');assert.equal(r.result.combat.coordination.adjustment,-3);assert.equal(r.result.combat.coordination.absorbed,10);assert.equal(r.result.combat.damage,30);assert.equal(s.actors.b.living.health.hp,70);assert.equal(s.actors.d.living.health.hp,100);assert.equal(s.actors.c.combatTeam,undefined);assert.equal(s.actors.d.combatTeam,undefined);assert.equal(s.actors.c.mana,97);assert.equal(s.actors.d.mana,97);assert.deepEqual(resolve(s,request,'player').result,r.result);
  const follow=act(s,'second');s=commit(follow);assert.equal(follow.result.combat.damage,20);assert.equal(follow.result.combat.coordination.absorbed,0);
 });
+
+test('reusable combat actions remain paid, respect recovery, retain receipt ownership and replay once',()=>{
+ let s=setup();s.actors.b.attribute=80;
+ strike(s,'repeat',{damage:10,tempo:'quick',repeatable:true});s.targets.repeat.context.seconds=2;
+ target(s,'brace','b',{kind:'guard',mode:'brace',repeatable:true});s.targets.brace.context.seconds=2;
+ target(s,'recover','a',{kind:'recover',repeatable:true});Object.assign(s.targets.recover.context,{cost:0,seconds:2});
+ s.actors.a.attribute=200;
+ const initial=view(s,'a','player').combatOptions;assert.equal(initial.find(x=>x.targetId==='repeat').ready,true);assert.deepEqual(initial.find(x=>x.targetId==='repeat').expenditure,[{resource:'mana',amount:3,owner:'actor'}]);assert.equal(initial.some(x=>x.targetId==='brace'),false);
+ const guard=act(s,'brace','b');s=commit(guard);assert.equal(s.targets.brace.context.uses,1);
+ const request=req(s,'repeat'),first=resolve(s,request,'player');s=commit(first);assert.equal(s.targets.repeat.context.uses,1);assert.equal(first.result.combat.damage,7);assert.deepEqual(first.result.combat.execution.expenditure,[{resource:'mana',amount:3,owner:'actor'}]);assert.equal(view(s,'a','player').combatOptions.find(x=>x.targetId==='repeat').ready,false);assert.equal(s.actors.a.mana,97);assert.deepEqual(resolve(s,request,'player').result,first.result);
+ assert.equal(act(s,'repeat').result.reason,'combat-recovering');
+ s=commit(act(s,'recover'));assert.equal(s.targets.recover.context.uses,1);
+ s=commit(act(s,'brace','b'));const second=act(s,'repeat');s=commit(second);assert.equal(second.result.combat.damage,7);assert.equal(s.targets.repeat.progress,2);assert.equal(s.actors.a.mana,94);assert.equal(s.actors.b.mana,94);assert.equal(s.actors.b.living.health.hp,86);
+});
