@@ -4,7 +4,7 @@ export const academyPaths={
  valedorn:{arcane:[0,'B','magical-control'],runic:[3,'B','array-architecture'],summary:'Knightly training, public service, diplomacy and estate engineering; students seek court appointments, military sponsorship or independent careers.'},
  asteria:{arcane:[2,'S','comprehension'],runic:[3,'A','material-resonance'],summary:'Spell cultivation, research, duelling and Runic engineering; tower patrons compete for talented students.'},
  dravaryn:{arcane:[0,'A','magical-control'],runic:[2,'A','inscription-control'],summary:'Military cultivation, field tactics, combat and expedition logistics; military orders seek promising recruits.'},
- lythria:{arcane:[3,'B','circulation'],runic:[1,'A','energy-circulation'],summary:'Navigation, cultivation, mercantile law, protective formations and contract networks; merchant houses fund ambitious students.'},
+ lythria:{arcane:[3,'SS','circulation'],runic:[1,'A','energy-circulation'],summary:'Navigation, cultivation, mercantile law, protective formations and contract networks; merchant houses fund ambitious students.'},
  elaris:{arcane:[2,'A','affinity'],runic:[1,'B','glyph-comprehension'],summary:'Essence studies, healing, spirit stewardship, cultivation and wilderness survival; grove councils and guilds seek skilled specialists.'}
 };
 export function academyNativeFoundation(){

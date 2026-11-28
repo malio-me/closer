@@ -3,7 +3,7 @@
 // houses and initial historical assessments below are newly authored setting data.
 // No public standing constitutes a native cultivation proof or private potential.
 export const YEAR=365*86400;
-export const WORLD_EDITION='foundation-4';
+export const WORLD_EDITION='foundation-5';
 export const regions=[
  {id:'valedorn',name:'Valedorn',summary:'Feudal courts, productive river valleys, knightly service and noble tournaments. The Noble Limitation Doctrine binds hereditary office; licensed commoner champions and contracted military orders provide offensive power.',capital:'Highmere',terrain:'River plains',court:'House Caerwyn',ruler:'Queen Maerith Caerwyn',heir:'Prince Edric Caerwyn',houses:[
  ['aurevane','House Aurevane','Grand Duke','Alaric Aurevane','Seraphina Aurevane','Sunward March','Old grain estates and knightly patronage; seeks a charter to manage the eastern bridges.'],
@@ -39,6 +39,6 @@ export const guilds=[
 // Historical publication: prior inter-academy examination scores, NOT combat power.
 export const registerDefinitions=[
  {id:'youth',fact:'fact-foundation-youth-register',title:'Continental Youth Scholastic Register',basis:'Published pre-campaign inter-academy examinations, under-21 division; marks out of 100, not combat strength.',entries:regions.flatMap(r=>r.students.map((name,i)=>({id:r.id+'-student-'+(i+1),name,academy:r.id+'-academy',score:r.scores[i]}))).sort((a,b)=>b.score-a.score)},
- {id:'academies',fact:'fact-foundation-academy-register',title:'Continental Academy Register',basis:'Published historical scholarly council assessment of participating institutions; not an objective measure of every academy.',entries:['asteria','dravaryn','valedorn','elaris','lythria'].map(id=>({id:id+'-academy',name:regions.find(r=>r.id===id).academy}))},
+ {id:'academies',fact:'fact-foundation-academy-register',title:'Continental Academy Register',basis:'Published Concord 742 accreditation audit: faculty 25%, training 25%, resources 20%, opportunities 20%, student support 10%. Historical institutional ratings, not private talent or an exhaustive census.',entries:['asteria','dravaryn','valedorn','elaris','lythria'].map(id=>({id:id+'-academy',name:regions.find(r=>r.id===id).academy}))},
  {id:'houses',fact:'fact-foundation-house-register',title:'Known Noble House Register',basis:'Historical council ordering by publicly documented estate influence, court standing and institutional reach; not hidden assets or combat strength. Royal dynasties listed separately.',entries:['aurevane','veyr','dravenhart','solmere','moonveil','ardent','thornefield','kestrel','velmar','greenward'].map(id=>({id:'house-'+id,name:regions.flatMap(r=>r.houses).find(h=>h[0]===id)[1]}))}
 ];

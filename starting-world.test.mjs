@@ -16,7 +16,7 @@ test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, 
 });
 test('a new campaign can travel through real routes, enrol locally, and learn a published historical register without exposing hidden profiles',()=>{
  let s=start();let q=req(s,'move','road-valedorn-asteria'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;assert.equal(s.time,172800);assert.equal(s.actors.a.location,'asteria-capital');
- r=resolve(s,req(s,'move','road-asteria-academy'),'player');assert.equal(r.result.status,'committed');s=r.state;r=resolve(s,req(s,'join','join-asteria-academy'),'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
+ for(let i=0;i<12;i++){r=resolve(s,req(s,'apprentice','asteria-public-preparation'),'player');assert.equal(r.result.success,true,JSON.stringify(r.result));s=r.state;}r=resolve(s,req(s,'move','road-asteria-academy'),'player');assert.equal(r.result.status,'committed');s=r.state;r=resolve(s,req(s,'join','join-asteria-academy'),'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
  assert.equal(s.organisations['asteria-academy'].members.a.role,'member');assert.equal(view(s,'a','player').publishedRegisters,undefined);
  const learn={requestId:'learn-register',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-foundation-youth-register']}};
  r=resolve(s,learn,'gm');assert.equal(r.result.status,'committed');s=r.state;const v=view(s,'a','player').publishedRegisters;assert.equal(v.length,1);assert.equal(v[0].entries.length,10);assert.equal(v[0].entries[0].name,'Neris Quill');assert.equal(v[0].entries[0].rank,1);assert.ok(v[0].entries.every(e=>e.eligible&&!Object.hasOwn(e,'profile')));
@@ -87,4 +87,27 @@ test('academy candidates pursue distinct native cultivation goals alongside opti
   assert.ok(s.actors[ra].agency.goals.some(x=>x.intent==='cultivate-runic'));
  }
  s.time=3600;const actorId='asteria-student-3',q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'asteria-arcane-ignite');assert.equal(r.state.arcane[actorId].circle,0);assert.equal(r.state.arcane[actorId].spells['academy-flame-lance'],undefined);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+});
+
+import {academyRegister} from './academy-admission.mjs';
+test('academy accreditation compares institutional offerings independently of hidden student potential; exceptional talent can attend a lower-ranked academy',()=>{
+ const s=start('lythria'),rows=academyRegister(s);assert.equal(rows.length,5);assert.equal(rows[0].id,'asteria-academy');assert.equal(rows[4].id,'lythria-academy');
+ assert.equal(s.actors['lythria-student-4'].living.development.potential.find(p=>p.disciplines.includes('arcane')).profile,'SS');
+ assert.equal(s.organisations['lythria-academy'].members['lythria-student-4'].role,'member');
+ assert.ok(rows[0].score>rows[4].score);assert.equal(view(s,'a','player').publishedRegisters,undefined);
+ const changed=structuredClone(s);changed.actors['lythria-student-4'].living.development.potential.find(p=>p.disciplines.includes('academic')).profile='F';assert.deepEqual(academyRegister(changed),rows);
+});
+test('elite admission requires earned capability, tuition and a free place; entry-level academy accepts unproven applicants',()=>{
+ let s=start('asteria');
+ const action=(state,intent,target)=>resolve(state,req(state,intent,target),'player');
+ let r=action(s,'move','road-asteria-academy');s=r.state;
+ assert.equal(action(s,'join','join-asteria-academy').result.reason,'academy-admission-capability');
+ const talented=structuredClone(s);talented.actors.a.living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group:'academic',disciplines:['academic'],profile:'SS'}]};assert.equal(action(talented,'join','join-asteria-academy').result.reason,'academy-admission-capability');
+ s=action(s,'move','road-asteria-academy-return').state;
+ for(let i=0;i<12;i++){r=action(s,'apprentice','asteria-public-preparation');assert.equal(r.result.success,true);s=r.state;}
+ s=action(s,'move','road-asteria-academy').state;
+ const full=structuredClone(s);full.organisations['asteria-academy'].academy.capacity=4;assert.equal(action(full,'join','join-asteria-academy').result.reason,'academy-full');
+ const poor=structuredClone(s);poor.economy.balances.a=7;assert.equal(action(poor,'join','join-asteria-academy').result.reason,'funds');
+ const before=s.economy.balances['asteria-academy'],q=req(s,'join','join-asteria-academy');r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);assert.equal(r.result.institution.admission.path,'professional');assert.equal(r.state.economy.balances.a,4);assert.equal(r.state.economy.balances['asteria-academy'],before+8);assert.deepEqual(resolve(r.state,q,'player').result,r.result);
+ const other=start('lythria');const arrived=action(other,'move','road-lythria-academy').state;const joined=action(arrived,'join','join-lythria-academy');assert.equal(joined.result.status,'committed');assert.equal(joined.result.institution.admission.path,'open');assert.equal(joined.state.economy.balances.a,11);
 });
