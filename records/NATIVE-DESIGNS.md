@@ -194,3 +194,7 @@ Optional institutional infrastructure: finite prepaid service units with explici
 ## RA-01 coordinated grand formations
 
 Optional grand formation law: three to five connected proven institutional nodes with mutually exclusive membership, finite assembly materials, native engineer mastery, time-limited activation, live resource checks, and joint maintenance. Territorial wards protect specifically tagged local physical hazards through shared health resolution, while engineering formations assist tagged ordinary tasks. Historical title, native evidence and existing action ownership remain unchanged. No automatic siege or settlement simulation.
+
+## RA-01 opposed formations
+
+Optional formation warfare uses explicit local institutional contests, actual native authority and mastery, a derived defender DC, prepaid single-use fortification, bounded suppression and disruption, and resource-paid counter-inscription. Shared action ownership resolves one contest; no fabricated defender agency or earned rank evidence. Temporary state expires within the formation activation. No campaign migration.
