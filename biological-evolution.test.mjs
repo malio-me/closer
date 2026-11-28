@@ -61,17 +61,21 @@ test('five opening wildlife species have coherent, non-interchangeable branches 
  for(const species of ['reedhart','glasswing','frostmaw','tideclaw','thornstag'])assert.ok(speciesBiologicalForms('species-'+species).length>=2);
  const population=s.biospheres[scope].populations[sp];
  function turn(targetId,intent){s.actors[a].agency.goals=[{id:'test',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];s.actors[a].agency.routine.nextAt=s.time;const q={requestId:'coast-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:a,intent:'npc-turn',targetId:a};const r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);}return r.result;}
- s.actors[a].wildlife.potential='tideclaw-salt';
+ // Isolate lineage, resource and protection assertions from a legitimate failed roll.
+ s.actors[a].attribute=24;s.actors[a].wildlife.potential='tideclaw-salt';
  assert.equal(turn(scope+'-biology-shell-bracing','demonstrate').status,'rejected');
  assert.equal(turn(scope+'-biology-salt-endurance','demonstrate').success,true);
  assert.equal(turn(scope+'-biology-shell-resonance','demonstrate').success,true);
- assert.equal(turn(scope+'-evolve','attempt').evolution.form,'salt-tideclaw');
+ const first=turn(scope+'-evolve','attempt');assert.equal(first.success,true,JSON.stringify(first));assert.equal(first.evolution.form,'salt-tideclaw');
  assert.equal(s.actors[a].living.health.maxHp,65);assert.equal(s.biospheres[scope].populations[sp],population);
  assert.equal(view(s,a,'world').biologicalForm.environmentResistance,30);
  const hazard={onSuccess:{damage:20,damageKind:'environment'}};
  assert.equal(evolvedProtection(s,a,hazard,true).plan.onSuccess.damage,14);
  assert.equal(evolvedProtection(s,a,{onSuccess:{damage:20,damageKind:'kinetic'}},true).report,undefined);
  assert.equal(turn(scope+'-evolve-iron-tideclaw','attempt').status,'rejected');
+ assert.equal(turn(scope+'-biology-deep-current','demonstrate').success,true);
+ assert.equal(turn(scope+'-biology-sustained-brine','demonstrate').success,true);
+ const advanced=turn(scope+'-evolve-pearltide-tideclaw','attempt');assert.equal(advanced.success,true,JSON.stringify(advanced));assert.equal(advanced.evolution.form,'pearltide-tideclaw');assert.equal(s.actors[a].living.health.maxHp,87);assert.equal(s.biologicalForms[a].prior.form,'salt-tideclaw');assert.equal(evolvedProtection(s,a,hazard,true).plan.onSuccess.damage,11);assert.equal(s.biospheres[scope].populations[sp],population);
 });
 
 test('advanced morph needs its actual parent and new evidence, retains the parent receipt and replaces ordinary attack and ability',()=>{
