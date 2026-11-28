@@ -1,4 +1,5 @@
 import {validateMaterial,validateCreation,validateCreatedItem,prepareCreation,finishCreation,resolveCreationMaterials,chooseNpcCreationMaterials} from './material-creation.mjs';
+import {validateCommissions,prepareCommission,prepareCommissionSale,applyCommissionAction,settleCommission,commissionView} from './workshop-commissions.mjs';
 import {hostInventoryView} from './runic-host.mjs';
 import {validateEquipment,validEquipmentTarget,prepareEquipment,applyEquipment,equipmentView,equipmentCondition,validRepair,prepareRepair,restoreEquipment} from './crafted-equipment.mjs';
 import {ecologyDepleted} from './world-scope.mjs';
@@ -8,7 +9,7 @@ const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const uint=x=>Number.isSafeInteger(x)&&x>=0;
 const positive=x=>uint(x)&&x>0;
-const kinds=['craft','buy','sell','gather','appraise','equip','unequip','repair'];
+const kinds=['craft','buy','sell','gather','appraise','equip','unequip','repair','commission','cancel-commission'];
 const count=(m,k)=>own(m,k)?m[k]:0;
 const empty=()=>({items:{},recipes:{},stocks:{}});
 function quantities(g,m){return rec(m)&&Object.entries(m).every(([k,v])=>own(g.items,k)&&positive(v));}
@@ -71,11 +72,13 @@ export function validateGoods(s){
   if(p.market!==undefined){const m=p.market;if(!['buy','sell'].includes(p.kind)||!rec(m)||Object.keys(m).some(k=>!['stockTarget','minPercent','maxPercent'].includes(k))||!positive(m.stockTarget)||m.stockTarget>Math.floor(Number.MAX_SAFE_INTEGER/2)||!positive(m.minPercent)||m.minPercent>100||!uint(m.maxPercent)||m.maxPercent<100||m.maxPercent>300||!positive(p.price)||BigInt(p.price)*BigInt(m.maxPercent)>BigInt(Number.MAX_SAFE_INTEGER)*100n)throw Error('invalid market pricing');}
   if(p.institution!==undefined){const i=p.institution;if(!rec(i)||Object.keys(i).some(k=>!['id','wage'].includes(k))||!own(s.organisations,i.id)||!own(g.stocks,i.id)||!own(s.economy?.balances,i.id)||t.affiliation?.id!==i.id||!uint(i.wage)||p.kind!=='craft'&&i.wage!==0||i.id===p.vendor||own(s.civilianSettlements,i.id)||own(s.militaryDepots,i.id)||own(s.genesisSites,i.id)||own(s.dimensionalPockets,i.id)||s.runicArtifacts?.[i.id]?.enterprise)throw Error('invalid institutional goods target');}
   if(p.kind==='craft'){if(!own(g?.recipes,p.recipe)||!positive(p.dc))throw Error('invalid craft target');}
+  else if(['commission','cancel-commission'].includes(p.kind)){/* validated jointly with the work target below */}
   else if(p.kind==='repair'){if(!validRepair(s,p))throw Error('invalid repair target');}
   else if(['equip','unequip'].includes(p.kind)){if(!validEquipmentTarget(s,p))throw Error('invalid equipment target');}
   else if(p.kind==='appraise'){if(!positive(p.dc)||p.institution!==undefined||!appraisalDefinition(s,p)||['quantity','vendor','price','recipe'].some(k=>own(p,k)))throw Error('invalid appraisal target');}
   else if(!own(g?.items,p.item)||!positive(p.quantity)||!own(g?.stocks,p.vendor)||own(s.dimensionalPockets,p.vendor)||own(s.genesisSites,p.vendor)||own(s.actors,p.vendor)||p.dc!==0||!uint(p.price)||p.kind==='gather'&&p.price!==0||p.kind!=='gather'&&(!positive(p.price)||!own(s.economy?.balances,p.vendor)))throw Error('invalid trade target');
  }
+ validateCommissions(s);
 }
 // Only new non-actor entities may introduce opening stock; existing stock changes by actions.
 export function registerGoods(s,inputs){
@@ -115,6 +118,7 @@ export function prepareGoods(s,a,t,q){
  if(p.rift!==undefined){const r=s.dimensionalRifts[p.rift];if(!a.knowledge.includes(r.fact)||!s.dimensional?.[q.actorId]?.riftHistory?.includes(p.rift))return {reason:'rift-resource-access'};}
  if(p.kind==='gather'&&g.items[p.item]?.kind==='food'&&ecologyDepleted(s,t.location))return {reason:'biosphere-depleted'};
  const m=g.stocks[owner],action={cost:p.cost,seconds:p.seconds,dc:p.dc};
+ if(['commission','cancel-commission'].includes(p.kind)){const plan=prepareCommission(s,q,t);return plan.reason?plan:{action,success:{},failure:{},...plan};}
  if(p.kind==='repair'){const plan=prepareRepair(s,q.actorId,p);return plan.reason?plan:{action,...plan};}
  if(['equip','unequip'].includes(p.kind)){const plan=prepareEquipment(s,q.actorId,p);return plan.reason?plan:{action,success:{},failure:{},...plan};}
  if(p.kind==='appraise'){
@@ -125,6 +129,7 @@ export function prepareGoods(s,a,t,q){
   return {action,success:{},failure:{},appraisal:{...x,adjustment:Math.floor((mastery-x.challenge)/10)}};
  }
  if(p.kind==='craft'){
+  const sale=prepareCommissionSale(s,q,t);if(sale?.reason)return sale;
   const recipe=g.recipes[p.recipe];
   const selection=q.inputs?.materials??(a.agency?chooseNpcCreationMaterials(s,recipe,owner,q.actorId):{});
   if(selection===null)return {reason:'materials-or-tools'};
@@ -133,7 +138,7 @@ export function prepareGoods(s,a,t,q){
   const batch=prepareRecipeBatch(s,q.actorId,p.recipe,1,owner,true,selected.recipe.inputs);if(batch.reason)return batch;
   const creation=prepareCreation(s,q.actorId,p.recipe,owner,selected);if(creation?.reason)return creation;
   const wage=institution?.wage??0,b=s.economy?.balances;if(wage&&(!own(b,q.actorId)||b[owner]<wage||b[q.actorId]>Number.MAX_SAFE_INTEGER-wage))return {reason:'funds'};
-  return {action,...batch,...(creation?{creation}:{}),...(institution?{owner,wage}:{})};
+  return {action,...batch,...(creation?{creation}:{}),...(institution?{owner,wage}:{}),...(sale?{commissionSale:sale}:{})};
  }
  const trade=prepareTrade(s,owner,p);
  return trade.reason?trade:{action,...trade,...(institution?{owner}:{})};
@@ -156,12 +161,14 @@ export function applyTrade(s,owner,plan){
 export function applyGoods(s,q,plan,success,resolution={}){
  const p=s.targets[q.targetId].goods,owner=plan.owner??q.actorId,m=s.goods.stocks[owner],delta=success?plan.success:plan.failure;
  if(success&&plan.vendor)applyTrade(s,owner,plan);else change(m,delta);p.uses--;
+ if(plan.commissionAction)return {kind:p.kind,items:{},coinDelta:0,...(success?{commission:applyCommissionAction(s,plan.commissionAction)}:{})};
  if(plan.repair){const x=plan.repair,a=s.actors[q.actorId];if(!success)return {kind:p.kind,items:{...delta},coinDelta:0};const repair=restoreEquipment(s,x),mastery=advanceMastery(a.career[x.profession],[x.skill],x.challenge,a,s.economy.professions[x.profession]);return {kind:p.kind,items:{...delta},coinDelta:0,repair,mastery};}
  if(plan.equipment)return {kind:p.kind,items:{},coinDelta:0,...(success?{equipment:applyEquipment(s,q.actorId,plan.equipment)}:{})};
  if(plan.appraisal){const x=plan.appraisal,a=s.actors[q.actorId];if(!success)return {kind:p.kind,items:{},coinDelta:0};a.knowledge.push(x.fact);const growth=advanceMastery(a.career[x.profession],[x.skill],x.challenge,a,s.economy.professions[x.profession]);return {kind:p.kind,items:{},coinDelta:0,learned:[x.fact],mastery:growth,appraisal:{item:p.item,material:visibleMaterial(s.goods.items[p.item],a.knowledge)}};}
  const made=success&&plan.creation?finishCreation(s,q.actorId,plan.creation,resolution.total,resolution.dc,resolution.modifier):null;
- if(made?.key)m[made.key]=made.quantity;
+ if(made?.key&&!plan.commissionSale)m[made.key]=made.quantity;
  const wage=success?(plan.wage??0):0;if(wage){s.economy.balances[owner]-=wage;s.economy.balances[q.actorId]+=wage;}
- return {kind:p.kind,items:{...delta,...(made?.key?{[made.key]:made.quantity}:{})},...(made?.key?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth,...(Object.keys(plan.creation.tools).length?{workshop:structuredClone(plan.creation.tools)}:{}),...(made.learned.length?{learned:[...made.learned]}:{})}:made?{processing:{quantity:0,quality:made.quality},mastery:{}}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
+ const commission=made?.key&&plan.commissionSale?settleCommission(s,q,plan.commissionSale,made,owner):null;
+ return {kind:p.kind,items:{...delta,...(made?.key&&!commission?{[made.key]:made.quantity}:{})},...(commission?{commission}:{}),...(made?.key?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth,...(Object.keys(plan.creation.tools).length?{workshop:structuredClone(plan.creation.tools)}:{}),...(made.learned.length?{learned:[...made.learned]}:{})}:made?{processing:{quantity:0,quality:made.quality},mastery:{}}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage+(commission?.price??0):0}:{})};
 }
-export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{...equipmentView(s,actorId),inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity,...(hostInventoryView(s,actorId,item).length?{inscriptions:hostInventoryView(s,actorId,item)}:{}),...(equipmentCondition(s,item)?{integrity:equipmentCondition(s,item)}:{}),...(s.goods.items[item].material?{material:visibleMaterial(s.goods.items[item],s.actors[actorId].knowledge)}:{}),...(s.goods.items[item].creationRecord?{creation:structuredClone(s.goods.items[item].creationRecord)}:{})}))}:{};}
+export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{...equipmentView(s,actorId),...commissionView(s,actorId),inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity,...(hostInventoryView(s,actorId,item).length?{inscriptions:hostInventoryView(s,actorId,item)}:{}),...(equipmentCondition(s,item)?{integrity:equipmentCondition(s,item)}:{}),...(s.goods.items[item].material?{material:visibleMaterial(s.goods.items[item],s.actors[actorId].knowledge)}:{}),...(s.goods.items[item].creationRecord?{creation:structuredClone(s.goods.items[item].creationRecord)}:{})}))}:{};}
