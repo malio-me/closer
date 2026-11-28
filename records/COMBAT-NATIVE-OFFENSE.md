@@ -11,3 +11,11 @@ The existing native preparer owns eligibility and resource cost. Offense reads t
 * Soul: paid SU, resonance/refinement, nodes and anchors, relevant manifested authority, resonance-control aptitude and expressed resonance specialty, attenuated by the weakest of current coherence, integrity and consciousness (up to 100%). No passive perception attack. Actual local manifestation validity and payment remain required.
 
 All three add their calculated native bonus to trusted scene base damage; integer arithmetic rejects overflow instead of silently wrapping. These are provisional candidate coefficients, not final cross-system balance. The other native systems and multi-party action economy remain follow-up work. No campaign migration or legacy rewrite.
+
+## Combat III — artifact, spatial and biological offense
+
+* Runic Arts: a proven local or carried inscription, its actual composed glyph load, roots, material tolerance, core throughput, remaining integrity and paid direct/core/network/array energy. Existing native wear and ownership apply even on an opposed miss. Delegated construct operators may use local proven constructs; remote relay is not a local strike. A circuit discount does not lower the nominal energy of its pattern.
+* Dimensional Arts: local attuned weave/fold applications only. Spatial delivery uses studied geometry and formed pathways/junctions/boundaries, SRU, integrity, regulatory strain, and the actual authority/identity modifier. Orientation and remote travel are not damage abilities.
+* Living Transmutation: active endurance or resilience metamorphosis amplifies a physical strike through integrated organ anatomy, GCU, metabolic expenditure, bodily condition and strain. No remote restructuring, hostile treatment, consent bypass or automatic transformation. An expired or depleted form cannot strike. Regulation forms remain non-offensive in this pass.
+
+The same combat transaction owns the roll, time, guards, native resource expenditure, health and consequences. Trusted scene base damage is still added, and the numerical output laws remain provisional. No legacy authored strike damage has been recalculated. Next: covenant, sacred and divine offense, followed by broader tactical and balancing work.

@@ -65,7 +65,7 @@ export function validateTransmutationTarget(s,t){
  else if(['nourish','generate-charge','convert-vital','regulate','reconstruct-tissue'].includes(p.kind))ok=fields(['amount'])&&int(p.amount,1,4)&&p.seconds>=2*p.amount;
  else if(p.kind==='restore-organ')ok=fields(['subject','organ'])&&id(p.subject)&&own(axesForOrgan,p.organ)&&p.seconds>=6;
  if(!ok)throw Error('invalid transmutation action');}
- if(own(t,'transmutationUse')){const u=t.transmutationUse;if(!only(u,['law','application'])||!own(s.transmutationLaws,u.law)||!['perceive','cellular','metamorphic'].includes(u.application)||u.application==='metamorphic'&&s.transmutationLaws[u.law].maxStage<13||!only(t,['location','progress','context','secret','transmutationUse'])||!t.context||t.context.seconds<2)throw Error('invalid transmutation use');}
+ if(own(t,'transmutationUse')){const u=t.transmutationUse;if(!only(u,['law','application'])||!own(s.transmutationLaws,u.law)||!['perceive','cellular','metamorphic'].includes(u.application)||u.application==='metamorphic'&&s.transmutationLaws[u.law].maxStage<13||!only(t,['location','progress','context','secret','transmutationUse','combat'])||!t.context||t.context.seconds<2)throw Error('invalid transmutation use');}
 }
 export function validateTransmutation(s){
  for(const k of ['transmutationLaws','transmutation'])if(own(s,k)&&!rec(s[k]))throw Error('invalid transmutation registry');

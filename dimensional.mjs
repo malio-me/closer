@@ -63,7 +63,7 @@ export function validateDimensionalTarget(s,t){
   if(!ok)throw Error('invalid dimensional action');
  }
  if(own(t,'dimensionalUse')){const u=t.dimensionalUse,l=s.dimensionalLaws?.[u?.law],d=own(applications,u?.application)?applications[u.application]:null;
-  if(!l||!d||!only(t,['location','progress','context','dimensionalUse','secret'])||!t.context||t.context.seconds<d.seconds||!only(u,['law','application','anchor','authority'])||own(u,'authority')&&(u.authority!==true||l.maxAttainment<14)||(u.application==='orient'?own(u,'anchor'):anchorDef(s,u.anchor,u.law)?.location!==t.location))throw Error('invalid dimensional use');
+  if(!l||!d||!only(t,['location','progress','context','dimensionalUse','secret','combat'])||!t.context||t.context.seconds<d.seconds||!only(u,['law','application','anchor','authority'])||own(u,'authority')&&(u.authority!==true||l.maxAttainment<14)||(u.application==='orient'?own(u,'anchor'):anchorDef(s,u.anchor,u.law)?.location!==t.location))throw Error('invalid dimensional use');
  }
 }
 export function validateDimensional(s){
