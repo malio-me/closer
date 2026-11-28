@@ -1,4 +1,4 @@
-import {advanceMastery} from './professions.mjs';
+import {advanceMastery,eligibleSpecialisation,validCreationSpecialisation} from './professions.mjs';
 // Sparse material properties and component-driven personal creations.
 // The goods ledger remains the sole owner of physical items.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -16,7 +16,8 @@ export function validateMaterial(s,item){
 export function validateCreation(s,r){
  const d=r.creation;if(d===undefined)return;
  const profession=s.economy?.professions[d?.profession],out=Object.entries(r.outputs),process=d?.process;
- if(!only(d,['profession','skills','properties','knowledge','challenge','process','insight','capabilities'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(k=>id(k)&&own(s.world?.facts,k)))||d.capabilities!==undefined&&(!properties(d.capabilities)||Object.values(d.capabilities).some(v=>v<1))||d.insight!==undefined&&(!label(d.insight)||s.world?.facts[d.insight]?.discovery!=='resolved'||s.world.facts[d.insight].kind!=='fact')||out.length!==1||(!process&&(!rec(d.properties)||!Object.keys(d.properties).length||out[0][1]!==1))||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
+ if(!only(d,['profession','skills','properties','knowledge','challenge','process','insight','capabilities','specialisation'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(k=>id(k)&&own(s.world?.facts,k)))||d.capabilities!==undefined&&(!properties(d.capabilities)||Object.values(d.capabilities).some(v=>v<1))||d.insight!==undefined&&(!label(d.insight)||s.world?.facts[d.insight]?.discovery!=='resolved'||s.world.facts[d.insight].kind!=='fact')||out.length!==1||(!process&&(!rec(d.properties)||!Object.keys(d.properties).length||out[0][1]!==1))||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
+ if(d.specialisation!==undefined&&(!id(d.specialisation)||!validCreationSpecialisation(profession,d.specialisation,d.skills)))throw Error('invalid creation specialisation');
  if(process!==undefined){
   const inputs=Object.keys(r.inputs).map(k=>s.goods.items[k].material),template=s.goods.items[out[0][0]];
   if(!only(process,['purity','recovery'])||!int(process.purity,1,100)||!int(process.recovery,1,100)||d.properties!==undefined||template.kind!=='material'||!template.material||inputs.some(m=>!m||!m.unit||m.unit!==template.material.unit)||Object.keys(r.failure).some(k=>s.goods.items[k].material))throw Error('invalid material process');
@@ -42,6 +43,8 @@ export function prepareCreation(s,a,recipe,stockOwner=a){
  const actor=s.actors[a],career=actor.career?.[d.profession],mastery=career?.mastery??{};
  if(d.knowledge?.some(k=>!actor.knowledge.includes(k))||d.skills.some(k=>!career?.skills.includes(k)))return {reason:'professional-capability'};
  if(!Number.isSafeInteger(s.revision+1)||own(s.goods.items,`crafted-${s.revision+1}`))return {reason:'creation-identity'};
+ const profession=s.economy.professions[d.profession],specialisation=d.specialisation===undefined?null:eligibleSpecialisation(actor,profession,career,d.specialisation);
+ if(d.specialisation!==undefined&&!specialisation)return {reason:'professional-capability'};
  const competency=Math.floor(d.skills.reduce((sum,k)=>sum+(mastery[k]??10),0)/d.skills.length);
  // Challenge is technique complexity, not an elapsed-time requirement.
  // Ordinary generic attribute and proficiency still contribute to the roll.
@@ -62,8 +65,8 @@ export function prepareCreation(s,a,recipe,stockOwner=a){
   tools[property]={item:chosen,value:best};
   support=Math.max(support,Number((BigInt(best)-BigInt(minimum))*4n/BigInt(minimum)>4n?4n:(BigInt(best)-BigInt(minimum))*4n/BigInt(minimum)));
  }
- const adjustment=Math.floor((competency-d.challenge)/10)+support;
- return {recipe,competency,adjustment,tools};
+ const adjustment=Math.floor((competency-d.challenge)/10)+support+(specialisation?.precision??0);
+ return {recipe,competency,adjustment,tools,workmanship:specialisation?.workmanship??0};
 }
 // All inputs are expressed in a common registered unit (e.g. gram).
 // Recoverable pure content is conserved; missing properties dilute blends.
@@ -89,7 +92,7 @@ function processedProfile(s,r,quality){
 export function finishCreation(s,a,plan,total,dc,modifier){
  const r=s.goods.recipes[plan.recipe],d=r.creation,template=s.goods.items[Object.keys(r.outputs)[0]];
  const margin=Math.max(0,(total??(modifier+1))-dc);
- const quality=Math.min(100,Math.max(1,50+Math.floor(plan.competency/2)+Math.min(20,margin)-Math.floor(d.challenge/4)));
+ const quality=Math.min(100,Math.max(1,50+Math.floor(plan.competency/2)+Math.min(20,margin)-Math.floor(d.challenge/4)+(plan.workmanship??0)));
  const processed=d.process?processedProfile(s,r,quality):null;
  if(processed&&!processed.quantity)return {quantity:0,quality,growth:{}};
  const derived=processed?processed.material.properties:{};
@@ -106,7 +109,7 @@ export function finishCreation(s,a,plan,total,dc,modifier){
  const key=`crafted-${s.revision}`;
  const creationRecord={design:plan.recipe,maker:a,revision:s.revision,quality,properties:derived,components:{...r.inputs},grade,...(processed?{quantity:processed.quantity}:{})};
  s.goods.items[key]={name:template.name,kind:template.kind,creationRecord,...(processed?{material:processed.material}:{})};
- const career=s.actors[a].career[d.profession],growth=advanceMastery(career,d.skills,d.challenge);
+ const career=s.actors[a].career[d.profession],growth=advanceMastery(career,d.skills,d.challenge,s.actors[a],s.economy.professions[d.profession]);
  const learned=d.insight&&!s.actors[a].knowledge.includes(d.insight)?[d.insight]:[];
  s.actors[a].knowledge.push(...learned);
  return {key,record:creationRecord,growth,quantity:processed?.quantity??1,learned};

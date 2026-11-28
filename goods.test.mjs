@@ -133,3 +133,32 @@ test('individual manufacture and ordinary professional work share capability rec
  const r=act(s,'craft','createSword');assert.equal(r.result.success,true);validate(r.state);
  assert.equal(view(r.state,'a','player').career[0].title,'Spatial metalworker');assert.equal(r.state.actors.a.career.smith.cp,0);
 });
+
+test('individual creation reuses grouped potential across related professional skills with no extra item or rank',()=>{
+ const s=creationFixture(70);
+ s.economy.professions.smith.talent={forging:'metalwork',metallurgy:'metalwork'};
+ s.actors.a.living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group:'artisanship',disciplines:['metalwork','runic'],profile:'SS'}]};
+ validate(s);const r=act(s,'craft','createSword');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(r.state.actors.a.career.smith.mastery.forging,80);assert.equal(r.state.actors.a.career.smith.mastery.metallurgy,80);
+ assert.equal(r.state.goods.stocks.a[r.result.inventory.creation.item],1);
+ assert.equal(r.state.actors.a.career.smith.cp,0);
+});
+test('specialised manufacture requires actual knowledge, skill mastery and expressed architecture, then improves only its own design',()=>{
+ let s=creationFixture(70);
+ const o=author(s,{entities:{archive:{kind:'site',name:'Artisan archive',summary:'Technical archive',links:[]}},facts:{'fact-phase-temper':{entityId:'archive',text:'Phase tempering principle',kind:'fact',discovery:'narrative'}}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ const d=s.economy.professions.smith;d.specialisations={phaseTempering:{mastery:{forging:70,metallurgy:70},knowledge:['fact-phase-temper'],constitution:{id:'phase-eyes',nativeLaw:'artisan-v1'},precision:2,workmanship:12}};
+ s.actors.a.living.development={ancestry:{lineages:['phase-line']},constitutions:[{id:'phase-eyes',nativeLaw:'artisan-v1',origin:'inherited',lineage:'phase-line',expression:'dormant'}],potential:[]};
+ s.goods.recipes.design.creation.specialisation='phaseTempering';validate(s);
+ reject(s,'craft','createSword','professional-capability');
+ const revealed=resolve(s,{requestId:'reveal-phase',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-phase-temper']}},'gm');
+ assert.equal(revealed.result.status,'committed',JSON.stringify(revealed.result));s=revealed.state;
+ reject(s,'craft','createSword','professional-capability');s.actors.a.living.development.constitutions[0].expression='expressed';
+ assert.deepEqual(view(s,'a','player').career[0].specialisations,['phaseTempering']);validate(s);
+ const ordinary=structuredClone(s);delete ordinary.goods.recipes.design.creation.specialisation;
+ const novice=structuredClone(s);novice.actors.a.career.smith.mastery.forging=69;reject(novice,'craft','createSword','professional-capability');
+ const a=act(ordinary,'craft','createSword'),b=act(s,'craft','createSword');assert.equal(a.result.success,true);assert.equal(b.result.success,true);validate(b.state);
+ assert.ok(b.result.inventory.creation.quality>a.result.inventory.creation.quality);
+ assert.equal(b.state.goods.stocks.a.riftMetal,undefined);assert.equal(b.state.goods.stocks.a.channel,undefined);assert.equal(b.state.goods.stocks.a.hammer,1);
+ const invalid=structuredClone(s);invalid.goods.recipes.design.creation.skills=['forging'];assert.throws(()=>validate(invalid),/creation specialisation/);
+});

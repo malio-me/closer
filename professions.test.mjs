@@ -63,3 +63,26 @@ test('failed professional work grants no mastery and preserves existing costs',(
  let r;for(let seed=1;seed<=50&&!r;seed++){const x=structuredClone(s);x.rng=seed;const y=act(x,'work','job');if(y.result.status==='committed'&&!y.result.success)r=y;}
  assert.ok(r);assert.equal(r.state.actors.a.career.smith.mastery,undefined);assert.equal(r.result.occupation.coinDelta,0);assert.equal(r.state.time,s.time+5);validate(r.state);
 });
+
+test('grouped potential changes demonstrated professional learning without granting skill, rank or free advancement',()=>{
+ const make=profile=>{const s=setup();s.economy.professions.smith.skills.push('casting');s.economy.professions.smith.talent={temper:'metalwork',casting:'metalwork'};
+ s.actors.a.living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group:'artisan',disciplines:['metalwork','arcane'],profile}]};
+ Object.assign(s.targets.learn.profession,{cp:0,development:{skills:['temper'],challenge:50}});
+ validate(s);return s;};
+ const ordinary=make('D'),weak=make('F'),gifted=make('SS');
+ for(const [s,want] of [[ordinary,13],[weak,11],[gifted,28]]){
+  reject(s,'work','job','professional-capability');
+  const r=act(s,'apprentice','learn');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);
+  assert.equal(r.state.actors.a.career.smith.mastery.temper,want);assert.deepEqual(r.state.actors.a.career.smith.skills,['temper']);
+  assert.equal(r.state.actors.a.career.smith.cp,0);assert.equal(view(r.state,'a','player').career[0].title,'Apprentice');
+  assert.equal(view(r.state,'a','player').career[0].potential,undefined);
+ }
+ const invalid=make('A');invalid.actors.a.living.development.potential[0].profile='unknown';assert.throws(()=>validate(invalid),/professional potential profile/);
+});
+test('talented apprenticeship remains bounded by demonstrated challenge',()=>{
+ let s=setup();s.economy.professions.smith.talent={temper:'craft'};
+ s.actors.a.living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group:'crafts',disciplines:['craft'],profile:'SS'}]};
+ Object.assign(s.targets.learn.profession,{cp:0,development:{skills:['temper'],challenge:12}});
+ s=trained(s);assert.equal(s.actors.a.career.smith.mastery.temper,12);
+ s=trained(s);assert.equal(s.actors.a.career.smith.mastery.temper,12);validate(s);
+});
