@@ -4,6 +4,7 @@ import {prepareTravel} from './travel-law.mjs';
 import {registerLogistics,validateLogistics,projectedMilitary,prepareDepot,applyDepot,depotView,validConvoy,prepareConvoy,applyConvoy} from './military-logistics.mjs';
 import {validateFormationSupport,prepareFormationBattle,applyFormationBattle,prepareSiege,applySiege} from './military-battle.mjs';
 import {recurringOrders,validateMilitaryIntel,prepareRecon,applyRecon} from './military-strategy.mjs';
+import {validateNativeField,nativeFormationBonus,consumeNativeSupport,clearNativeField} from './military-native.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x));
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -21,7 +22,7 @@ const rivalry=(s,w)=>(s.politics?.rivalries??[]).some(x=>bilateral(x,...w.sides)
 const hostile=(s,w)=>w.status==='active'&&!truce(s,w)&&rivalry(s,w);
 const available=u=>u.active>0&&u.morale>=20;
 const ration=u=>Math.max(1,Math.ceil(u.active/10));
-const unitKeys=['org','commander','name','kind','location','capacity','training','supplyItem','reserve','active','wounded','dead','deserted','morale','supplies','revision','home','assembly','intel'];
+const unitKeys=['org','commander','name','kind','location','capacity','training','supplyItem','reserve','active','wounded','dead','deserted','morale','supplies','revision','home','assembly','intel','nativeWard','nativeSupport'];
 export function registerWarfare(s,inputs){
  for(const [key,map,fields] of [['militaryUnits','militaryUnits',['org','commander','name','kind','location','capacity','training','supplyItem']],['militaryCampaigns','militaryCampaigns',['sides','name']],['militaryFronts','militaryFronts',['campaign','location','terrain','owner']]]){
   if(!own(inputs,key))continue;
@@ -42,7 +43,7 @@ export function validateWarfare(s){
  const stamp=x=>int(x,0,s.revision);
  for(const [k,u] of Object.entries(units)){
   if(!id(k)||!only(u,unitKeys)||!own(s.organisations,u.org)||!own(s.actors,u.commander)||!s.actors[u.commander].living||commanders.has(u.commander)||typeof u.name!=='string'||!u.name.trim()||!kinds.includes(u.kind)||!id(u.location)||u.home!==undefined&&!id(u.home)||!int(u.capacity,1,MAX)||!int(u.training,1,100)||s.goods?.items[u.supplyItem]?.kind!=='food'||!['reserve','active','wounded','dead','deserted'].every(f=>int(u[f],0,u.capacity))||u.reserve+u.active+u.wounded+u.dead+u.deserted!==u.capacity||!int(u.morale,0,100)||!int(u.supplies,0,STOCK)||!stamp(u.revision))throw Error('invalid military unit');
-  validateFormationSupport(s,k,u);validateMilitaryIntel(s,k,u);commanders.add(u.commander);
+  validateFormationSupport(s,k,u);validateMilitaryIntel(s,k,u);validateNativeField(s,k,u);commanders.add(u.commander);
  }
  for(const [k,w] of Object.entries(wars)){
   if(!id(k)||!only(w,['sides','name','status','revision'])||!Array.isArray(w.sides)||w.sides.length!==2||w.sides[0]===w.sides[1]||!w.sides.every(o=>own(s.organisations,o))||typeof w.name!=='string'||!w.name.trim()||!['planned','active','ended'].includes(w.status)||!stamp(w.revision))throw Error('invalid military campaign');
@@ -124,7 +125,7 @@ export function prepareWarfare(s,q,t){
   }else{
    const v=s.militaryUnits[p.opponent];
    if(v.location!==u.location||!available(v))return {reason:'military-opponent-unavailable'};
-   const attack=strength(u),defend=strength(v),terrain=f.owner===v.org?({fortified:5,highland:3,woodland:2,urban:3,plain:0})[f.terrain]:0;
+   const attack=Math.min(Number.MAX_SAFE_INTEGER,strength(u)+nativeFormationBonus(s,u,p.front)),defend=Math.min(Number.MAX_SAFE_INTEGER,strength(v)+nativeFormationBonus(s,v,p.front)),terrain=f.owner===v.org?({fortified:5,highland:3,woodland:2,urban:3,plain:0})[f.terrain]:0;
    const readiness=v.supplies>=ration(v)?0:3;
    const dc=clamp(12+Math.trunc(8*(defend-attack)/Math.max(attack,defend))+terrain-readiness,3,30);
    return {p,certain:false,dc,modifier:Math.floor((u.training-50)/10)+Math.floor((u.morale-50)/20),attack,defend};
@@ -149,7 +150,7 @@ export function applyWarfare(s,q,z,success){
  else if(['stock-depot','draw-depot'].includes(p.kind))Object.assign(r,applyDepot(s,u,p));
  else if(p.kind==='muster'){u.reserve-=p.count;u.active+=p.count;s.economy.balances[u.org]-=p.coins;r.recruited=p.count;r.coinsSpent=p.coins;}
  else if(p.kind==='resupply'){const stock=s.goods.stocks[u.org],n=stock[u.supplyItem]-p.amount;if(n)stock[u.supplyItem]=n;else delete stock[u.supplyItem];u.supplies+=p.amount;r.transferred=p.amount;}
- else if(['march','withdraw'].includes(p.kind)){r.suppliesSpent=spend(u,ration(u));u.location=z.travel.to;delete u.assembly;if(p.kind==='withdraw')u.morale=Math.max(0,u.morale-5);r.location=u.location;}
+ else if(['march','withdraw'].includes(p.kind)){r.suppliesSpent=spend(u,ration(u));u.location=z.travel.to;delete u.assembly;clearNativeField(u);if(p.kind==='withdraw')u.morale=Math.max(0,u.morale-5);r.location=u.location;}
  else if(p.kind==='rally'){r.suppliesSpent=spend(u,ration(u));u.morale=Math.min(100,u.morale+15);}
  else if(p.kind==='recover-wounded'){r.suppliesSpent=spend(u,Math.max(1,Math.ceil(u.wounded/10)));const healed=Math.max(1,Math.floor(u.wounded/4));u.wounded-=healed;u.active+=healed;r.recovered=healed;}
  else if(p.kind==='capture'){r.suppliesSpent=spend(u,ration(u));const f=s.militaryFronts[p.front];f.owner=u.org;f.revision=s.revision;r.front=p.front;r.owner=u.org;}
@@ -160,13 +161,13 @@ export function applyWarfare(s,q,z,success){
   const attackLoss=clamp(Math.ceil(a*(success?4:12)/100),1,a),defendLoss=clamp(Math.ceil(b*(success?14:3)/100),1,b);
   r.ownLoss=loss(u,attackLoss);r.opponentLoss=loss(v,defendLoss);
   u.morale=clamp(u.morale+(success?5:-18),0,100);v.morale=clamp(v.morale+(success?-20:4),0,100);
-  delete u.assembly;delete v.assembly;v.revision=s.revision;r.opponent=p.opponent;r.front=p.front;r.victory=success;r.opponentRouted=!available(v);
+  delete u.assembly;delete v.assembly;consumeNativeSupport(s,u,p.front);consumeNativeSupport(s,v,p.front);v.revision=s.revision;r.opponent=p.opponent;r.front=p.front;r.victory=success;r.opponentRouted=!available(v);
  }
  u.revision=s.revision;return {...r,active:u.active,morale:u.morale,supplies:u.supplies,routed:!available(u)};
 }
 export function settleMilitaryTruces(s){
  const ended=[];
- for(const [id,w] of Object.entries(s.militaryCampaigns??{}))if(w.status==='active'&&truce(s,w)){w.status='ended';w.revision=s.revision;for(const u of Object.values(s.militaryUnits??{}))if(u.assembly&&s.militaryFronts[u.assembly.front]?.campaign===id)delete u.assembly;ended.push(id);}
+ for(const [id,w] of Object.entries(s.militaryCampaigns??{}))if(w.status==='active'&&truce(s,w)){w.status='ended';w.revision=s.revision;for(const u of Object.values(s.militaryUnits??{})){if(u.assembly&&s.militaryFronts[u.assembly.front]?.campaign===id)delete u.assembly;for(const key of ['nativeWard','nativeSupport'])if(s.militaryFronts[u[key]?.front]?.campaign===id)delete u[key];}ended.push(id);}
  return ended;
 }
 export function warfareView(s,a){

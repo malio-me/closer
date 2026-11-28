@@ -15,7 +15,7 @@ export function validateMilitaryIntel(s,k,u){
  const x=u.intel;
  if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).length!==6||!own(s.militaryFronts,x.front)||!s.militaryCampaigns[s.militaryFronts[x.front].campaign].sides.includes(u.org)||!integer(x.time,0,s.time)||!integer(x.revision,1,s.revision)||!['none','small','substantial','vast'].includes(x.estimate)||!integer(x.formations,0,Number.MAX_SAFE_INTEGER)||typeof x.target!=='string'||s.targets[x.target]?.warfare?.kind!=='recon'||s.targets[x.target].warfare.unit!==k||s.targets[x.target].warfare.front!==x.front)throw Error('invalid military intelligence');
 }
-export function freshIntel(s,u,front){const x=u.intel;return x?.front===front&&s.time-x.time<3*DAY?x:null;}
+export function freshIntel(s,u,front){const x=u.intel;return x&&x.front===front&&s.time-x.time<3*DAY?x:null;}
 export function prepareRecon(s,p){
  const u=s.militaryUnits[p.unit],f=s.militaryFronts[p.front];
  if(u.intel?.front===p.front&&s.time-u.intel.time<DAY)return {reason:'military-intelligence-current'};
