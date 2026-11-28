@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createStartingWorld} from './starting-world.mjs';
 import {resolve,validate,view} from './engine.mjs';
 const fresh=(discipline,region)=>createStartingWorld({campaignId:'native-'+discipline,playerName:'Mira',region,creation:{origin:'commoner',discipline}});
-function harness(s){s.actors.a.attribute=100;return {get state(){return s;},act(intent,targetId){const q={requestId:'native-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId};const r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;},step(intent,targetId){const r=this.act(intent,targetId);assert.equal(r.status,'committed',JSON.stringify(r));assert.equal(r.success,true,JSON.stringify(r));return r;}};}
+function harness(s){s.actors.a.attribute=100;return {get state(){return s;},learn(facts){if(!facts.length)return;const q={requestId:'native-learn-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts}};const r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);},act(intent,targetId){const q={requestId:'native-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId};const r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;},step(intent,targetId){const r=this.act(intent,targetId);assert.equal(r.status,'committed',JSON.stringify(r));assert.equal(r.success,true,JSON.stringify(r));return r;}};}
 test('ordinary dimensional enrollment starts unawakened and requires native evidence before orientation',()=>{
  const h=harness(fresh('dimensional','asteria'));assert.equal(h.state.dimensionalLaws['foundation-dimensional'].maxAttainment,19);assert.equal(h.state.dimensionalLaws['foundation-dimensional'].refinementLaw.version,1);
  assert.deepEqual(h.state.dimensional.a.proofs,[]);assert.equal(h.act('attempt','spatial-orient').status,'rejected');h.step('cultivate-dimensional','spatial-awaken');
@@ -34,4 +34,43 @@ test('Rootwater mutual defence requires separately paid and accepted terms and d
  assert.equal(h.act('attempt','root-player-harmony-counter').status,'rejected');
  assert.equal(h.act('attempt','root-player-cooperative-counter').status,'rejected');
  assert.equal(h.state.covenant.a.cru,0);assert.equal(h.state.covenant.a.proofs.length,0);
+});
+
+test('Spatial practitioner earns Passage and Boundary through local lattice proofs and compares actual field folding delivery',()=>{
+ const s=fresh('dimensional','asteria');
+ // Fund only the shared mana fixture for this long trajectory. No native
+ // attainment, lattice structure, knowledge, anchor or SRU is pre-seeded.
+ s.actors.a.mana=500;
+ const h=harness(s),m=()=>h.state.dimensional.a,l=s.dimensionalLaws['foundation-dimensional'],step=k=>h.step('cultivate-dimensional','spatial-'+k);
+ const refill=(n=16)=>{if(m().strain>=12)step('stabilize-deep');for(let i=0;m().sru<n&&i<20;i++)step('recover-deep');assert.ok(m().sru>=n);};
+ const opens=(g,n)=>{for(let i=1;i<=n;i++)if(!m().open.includes(g+'-'+i)){refill();step(g+'-'+i);}};
+ const study=k=>{for(let i=0;(m().study[k]??0)<l.study&&i<10;i++){refill();step('study-'+k);}assert.equal(m().study[k],l.study);};
+ const use=k=>{refill();return h.step('attempt','spatial-'+k);};
+ step('awaken');opens('axis',6);opens('facet',6);study('orientation');use('orient');assert.equal(m().proofs.length,2);
+ opens('pathway',6);opens('anchor',4);study('anchoring');h.step('attempt','survey-spatial-asteria');refill();step('attune-asteria');assert.equal(m().proofs.length,3);
+ opens('facet',12);opens('pathway',12);opens('junction',6);study('fabric');use('weave-asteria');assert.equal(m().proofs.length,4);
+ opens('junction',12);opens('boundary',6);study('folding');use('fold-asteria');assert.equal(m().proofs.length,5);
+ opens('boundary',12);opens('chamber',1);study('passage');
+ assert.equal(h.act('cultivate-dimensional','spatial-passage-asteria').status,'rejected');
+ h.step('move','road-asteria-valedorn');h.step('attempt','survey-spatial-valedorn');
+ if(m().strain>=12)step('stabilize-valedorn');while(m().sru<16)step('recover-valedorn');step('attune-valedorn');
+ const before=h.state.time,passage=step('passage-valedorn');
+ assert.equal(passage.dimensional.destination,'asteria-capital');assert.equal(h.state.actors.a.location,'asteria-capital');assert.equal(h.state.time-before,30);assert.equal(m().proofs.length,6);
+ opens('pathway',24);opens('junction',24);opens('boundary',24);study('boundary');refill();step('boundary-asteria');
+ assert.equal(m().proofs.length,7);assert.equal(m().boundary.anchor,'continental-spatial-anchor-asteria');step('release-boundary-asteria');step('release-asteria');
+ // The field survey and attunement are a separate real journey.
+ h.step('move','road-wild-asteria');h.step('attempt','wild-asteria-field-survey');
+ const field=k=>h.step('cultivate-dimensional','wild-asteria-field-'+k);
+ if(m().strain>0)field('spatial-stabilize');while(m().sru<30)field('spatial-recover');field('attune');
+ const missing=h.state.targets['wild-asteria-strike-a'].context.requiresKnowledge.filter(k=>!h.state.actors.a.knowledge.includes(k));
+ h.learn(missing);
+ const option=k=>view(h.state,'a','player').combatOptions.find(x=>x.targetId==='wild-asteria-native-'+k);
+ const weave=option('weave'),fold=option('fold'),amplified=option('fold-amplified');
+ assert.ok(weave.ready&&fold.ready&&amplified.ready);
+ const sru=o=>o.expenditure.find(x=>x.resource==='SRU').amount;
+ assert.ok(fold.delivery.amount>weave.delivery.amount);assert.ok(amplified.delivery.amount>fold.delivery.amount);
+ assert.equal(sru(amplified),2*sru(fold));assert.ok(sru(fold)>sru(weave));
+ const reserve=m().sru,hit=h.step('attempt','wild-asteria-native-fold-amplified');
+ assert.ok(hit.combat.damage>0);assert.equal(m().sru,reserve-sru(amplified));
+ assert.equal(h.act('attempt','wild-asteria-native-weave').status,'rejected');
 });

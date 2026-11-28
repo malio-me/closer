@@ -37,6 +37,7 @@ export function expandedFieldBatches(s){
    const spatialUse={dimensionalUse:{law:spatial,application:mode,anchor}};
    b.targets[prefix+'-field-'+mode]={location,progress:0,context:context('Demonstrate spatial '+mode+'.',seconds,[af],1),...spatialUse};
    strike('native-'+mode,'Apply a local spatial '+mode+' against the creature.','magical',spatialUse,5,'committed',[...knowledge,af]);
+   if(mode==='fold')strike('native-fold-amplified','Commit twice the spatial resonance to an already proven fold.','magical',spatialUse,8,'heavy',[...knowledge,af],2);
    counter('native-'+mode+'-counter','Prepare a paid spatial '+mode+' counter.','magical',spatialUse,4,[...knowledge,af]);
   }
   for(const [kind,extra] of [['nourish',{amount:4}],['generate-charge',{amount:2}],['regulate',{amount:2}]])add('field-genesis-'+kind,'transmutation',kind,extra);
