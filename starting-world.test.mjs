@@ -163,6 +163,7 @@ test('institutional honours training requires earned standing without inventing 
  const learned=turn('lythria-honours-arcane');assert.equal(learned.success,true,JSON.stringify(learned));assert.equal(learned.npcAction.targetId,'lythria-honours-arcane');assert.equal(s.arcane[actorId].circle,0);
 });
 
+import {prepareSponsorship} from './academy-sponsorship.mjs';
 test('academy and noble sponsors issue independent competing offers, pay only on acceptance and honour a real earned milestone',()=>{
  let s=start('valedorn');const house='valedorn-grant-house',school='valedorn-grant-independent',h=s.academySponsorships[house],c=s.academySponsorships[school],student=h.student;
  const turn=(actor,targetId,intent='attempt')=>{s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-sponsor',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actor),actorId:actor},r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;};
@@ -177,7 +178,7 @@ test('academy and noble sponsors issue independent competing offers, pay only on
  assert.equal(view(s,student,'world').sponsorships.length,2);
  const accepted=turn(student,h.actions.accept);assert.equal(accepted.sponsorship.amount,12);assert.equal(s.economy.balances[student],before+12);assert.equal(s.economy.balances[h.sponsor],treasury-12);
  assert.equal(s.organisations[h.sponsor].members[student],undefined);
- assert.equal(turn(student,c.actions.accept).reason,'no-feasible-goal');assert.equal(turn(student,c.actions.decline).sponsorship.status,'declined');
+ assert.equal(prepareSponsorship(s,{actorId:student,targetId:c.actions.accept},60).reason,'sponsorship-ineligible');assert.equal(turn(student,c.actions.decline).sponsorship.status,'declined');
  assert.equal(turn(student,h.actions.claim).reason,'no-feasible-goal');
  for(let i=0;i<5;i++)assert.equal(turn(student,'valedorn-study-duty','work').success,true);
  const payout=turn(student,h.actions.claim);assert.equal(payout.sponsorship.amount,18);assert.equal(payout.sponsorship.status,'fulfilled');assert.equal(s.economy.balances[h.sponsor],treasury-30);

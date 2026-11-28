@@ -32,7 +32,7 @@ export function validateSponsorships(s){
    const receipt=x.receipts[kind];
    if(receipt!==undefined){
     const r=s.history?.[receipt]?.result,v=r?.sponsorship;
-    if(typeof receipt!=='string'||!r?.success||r.status!=='committed'||v?.id!==k||v.kind!==kind||v.actor!==actor||v.amount!==(kind==='accept'?x.initial:kind==='claim'?x.award:0)||c.uses!==0)fail();
+    if(typeof receipt!=='string'||!r?.success||r.status!=='committed'||v?.id!==k||v.kind!==kind||v.actor!==actor||v.sponsor!==x.sponsor||v.student!==x.student||v.amount!==(kind==='accept'?x.initial:kind==='claim'?x.award:0)||c.uses!==0)fail();
    }
    else if(c.uses!==1)fail();
   }
