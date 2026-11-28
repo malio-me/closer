@@ -19,7 +19,7 @@ function walk(s,target){const p=prepareTravel(s.actors.a,s.targets[target]);asse
 function reach(s,n){if(n>=1)act(s,t('awaken'));if(n>=2){opens(s,'axis',6);opens(s,'facet',6);study(s,'orientation');refill(s);act(s,use('orient'));}if(n>=3){opens(s,'pathway',6);opens(s,'anchor',4);study(s,'anchoring');refill(s);act(s,t('attune-anchor',{subject:'west'}));}if(n>=4){opens(s,'facet',12);opens(s,'pathway',12);opens(s,'junction',6);study(s,'fabric');refill(s);act(s,use('weave','west'));}if(n>=5){opens(s,'junction',12);opens(s,'boundary',6);study(s,'folding');refill(s);act(s,use('fold','west'));}if(n>=6){opens(s,'boundary',12);opens(s,'chamber',1);study(s,'passage');walk(s,'road');refill(s);act(s,t('attune-anchor',{subject:'east'},'east'));walk(s,'back');refill(s);act(s,t('traverse',{subject:'west',other:'east',route:'road',seconds:4}));}return s;}
 
 import {prepareDimensionalWard,applyDimensionalWard} from './dimensional-middle.mjs';
-import {validateGoods,prepareGoods} from './goods.mjs';
+import {validateGoods,prepareGoods,applyGoods} from './goods.mjs';
 
 function extended(){
  const s=setup();s.world.entities.vault={};s.world.entities.rift={};s.world.entities.far={};
@@ -75,3 +75,18 @@ test('dominion demands two local anchors, active sanctuary and actual current au
 test('dominion replaces sanctuary without refund and protects kinetic and magical damage but not spiritual backlash',()=>{const s=reachAdv(advanced(),14);s.actors.b.location='yard';const x=hazard('a','west','yard'),before=m(s).sru;for(const damageKind of ['kinetic','magical','environment']){const p=prepareDimensionalWard(s,'b',x,2);assert.equal(applyDimensionalWard(s,'b',p,{onSuccess:{damage:14,damageKind}},true).plan.onSuccess.damage,4);}for(const damageKind of ['spiritual','backlash']){const p=prepareDimensionalWard(s,'b',x,2);assert.equal(applyDimensionalWard(s,'b',p,{onSuccess:{damage:14,damageKind}},true).report,undefined);}assert.equal(m(s).sanctuary.remaining,3);assert.equal(m(s).sru,before);});
 test('persistent structure references block anchor release until their explicit release; renewal requires new authority use',()=>{const s=reachAdv(advanced(),14);assert.equal(plan(s,here(s,'release-anchor',{subject:'west2'})).reason,'dimensional-capability');act(s,here(s,'release-sanctuary',{subject:'west'}));act(s,here(s,'release-anchor',{subject:'west2'}));assert.equal(m(s).anchors.includes('west2'),false);act(s,here(s,'release-spatial-authority',{subject:'west'}));refill(s);act(s,sovereign(s,'west'));assert.equal(m(s).authority.used,false);assert.equal(m(s).authorityUsed,'west');validateDimensional(s);});
 test('complete fourteen-Attainment trajectory preserves earlier state and validates earned proofs',()=>{const s=reachAdv(advanced(),14);assert.equal(v(s).attainment.number,14);assert.equal(v(s).attainment.next,'Inner World Attainment');assert.deepEqual(m(s).proofs,['awaken','orient','anchor','weave','fold','passage','boundary','pocket','navigation','rift','sanctuary','realmwalk','sovereign','dominion']);assert.equal(v(s).pocket.capacity,48);assert.equal(s.actors.a.location,'yard');validateDimensional(s);m(s).authorityUsed='unknown';assert.throws(()=>validateDimensional(s),/dimensional actor/);});
+
+test('a finite rift deposit requires earned native traversal, matching endpoint and learned rift knowledge',()=>{
+ const s=advanced();s.world.entities.seam={};
+ s.goods.items.crystal={name:'Rift crystal',kind:'material',material:{grade:8,rarity:'rare',purity:90,condition:100,origin:'Far realm',form:'crystal',properties:{spatial:180},traits:[]}};
+ s.goods.stocks.seam={crystal:4};
+ const target={location:'far-realm',progress:0,goods:{kind:'gather',item:'crystal',vendor:'seam',quantity:2,price:0,dc:0,cost:0,seconds:3,uses:4,rift:'rift'}};
+ s.targets.seam=target;validateGoods(s);
+ const req={actorId:'a',intent:'gather',targetId:'seam'};
+ assert.equal(prepareGoods(s,s.actors.a,target,req).reason,'rift-resource-access');
+ reachMid(s,10);assert.equal(s.actors.a.location,'far-realm');assert.deepEqual(m(s).riftHistory,['rift']);
+ const hidden=structuredClone(s);hidden.actors.a.knowledge=hidden.actors.a.knowledge.filter(k=>k!=='fact-rift');assert.equal(prepareGoods(hidden,hidden.actors.a,hidden.targets.seam,req).reason,'rift-resource-access');
+ for(let i=0;i<2;i++){const p=prepareGoods(s,s.actors.a,target,req);assert.equal(p.reason,undefined);s.time+=p.action.seconds;applyGoods(s,req,p,true);}
+ assert.equal(s.goods.stocks.a.crystal,4);assert.equal(s.goods.stocks.seam.crystal,undefined);assert.equal(prepareGoods(s,s.actors.a,target,req).reason,'stock');validateGoods(s);validateDimensional(s);
+ const invalid=structuredClone(s);invalid.targets.seam.location='east';assert.throws(()=>validateGoods(invalid),/invalid rift resource target/);
+});
