@@ -85,7 +85,7 @@ export function prepareGoods(s,a,t,q){
  const m=g.stocks[owner],action={cost:p.cost,seconds:p.seconds,dc:p.dc};
  if(p.kind==='craft'){
   const batch=prepareRecipeBatch(s,q.actorId,p.recipe,1,owner,true);if(batch.reason)return batch;
-  const creation=prepareCreation(s,q.actorId,p.recipe);if(creation?.reason)return creation;
+  const creation=prepareCreation(s,q.actorId,p.recipe,owner);if(creation?.reason)return creation;
   const wage=institution?.wage??0,b=s.economy?.balances;if(wage&&(!own(b,q.actorId)||b[owner]<wage||b[q.actorId]>Number.MAX_SAFE_INTEGER-wage))return {reason:'funds'};
   return {action,...batch,...(creation?{creation}:{}),...(institution?{owner,wage}:{})};
  }
@@ -113,6 +113,6 @@ export function applyGoods(s,q,plan,success,resolution={}){
  const made=success&&plan.creation?finishCreation(s,q.actorId,plan.creation,resolution.total,resolution.dc,resolution.modifier):null;
  if(made?.key)m[made.key]=made.quantity;
  const wage=success?(plan.wage??0):0;if(wage){s.economy.balances[owner]-=wage;s.economy.balances[q.actorId]+=wage;}
- return {kind:p.kind,items:{...delta,...(made?.key?{[made.key]:made.quantity}:{})},...(made?.key?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth,...(made.learned.length?{learned:[...made.learned]}:{})}:made?{processing:{quantity:0,quality:made.quality},mastery:{}}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
+ return {kind:p.kind,items:{...delta,...(made?.key?{[made.key]:made.quantity}:{})},...(made?.key?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth,...(Object.keys(plan.creation.tools).length?{workshop:structuredClone(plan.creation.tools)}:{}),...(made.learned.length?{learned:[...made.learned]}:{})}:made?{processing:{quantity:0,quality:made.quality},mastery:{}}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
 }
 export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity,...(s.goods.items[item].material?{material:structuredClone(s.goods.items[item].material)}:{}),...(s.goods.items[item].creationRecord?{creation:structuredClone(s.goods.items[item].creationRecord)}:{})}))}:{};}
