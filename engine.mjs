@@ -140,7 +140,7 @@ export function resolve(s,q,principal) {
    death=recordDeath(n,b,q.targetId,harm);const soul=retainSoul(n,b,death);retainCovenantSpirit(n,b,death,soul);
   }
   observeCombat(n,b,q.actorId,q.targetId,success,harm);
-  combatResult={kind:'strike',opponent:b,hit:success,guard:combat.guard,damage:-(harm?.hpDelta??0),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})};
+  combatResult={kind:'strike',opponent:b,hit:success,guard:combat.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})};
  }
  const interaction=social?applyInteraction(n,q,social):null;
  const movement=travel&&(!(dimensional?.travel||covenant?.travel)||success)?{from:a.location,to:travel.to}:null;
