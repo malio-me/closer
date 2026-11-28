@@ -34,7 +34,7 @@ const mFor=(s,a)=>s.covenant?.[a];
 const lawFor=(s,a)=>s.covenantLaws?.[mFor(s,a)?.law];
 const attuned=(s,a,b)=>mFor(s,a)?.attuned===b;
 const reserved=c=>['offered','accepted','active','fulfilled'].includes(c?.status);
-const burden=(s,a)=>Object.entries(s.covenantPacts??{}).filter(([,p])=>[p.initiator,p.spirit].includes(a)&&reserved(p.state)).length;
+const burden=(s,a)=>Object.entries(s.covenantPacts??{}).filter(([,p])=>reserved(p.state)&&(p.initiator===a||p.spirit===a&&p.state.status!=='offered')).length;
 const member=(p,a)=>p.initiator===a||p.spirit===a;
 const other=(p,a)=>p.initiator===a?p.spirit:p.initiator;
 const share=(p,a)=>p.initiator===a?'initiator':'spirit';
@@ -108,7 +108,7 @@ export function prepareCovenant(s,q,t){
  if(k==='settle-pact')return c&&['active','fulfilled'].includes(c.status)&&s.time>=c.until?certain({pactId,settle:termsDone(b,c)?'closed':'breached'}):bad;
  if(!local(s,a,peer))return bad;
  if(k==='offer-pact')return a===b.initiator&&r>=3&&attuned(s,a,b.spirit)&&known(s,peer,b.fact)&&!c&&!burden(s,a)&&!burden(s,peer)&&grade(mFor(s,peer))>=1?certain({pactId,offer:true}):bad;
- if(k==='accept-pact')return a===b.spirit&&c?.status==='offered'?certain({pactId,accept:true}):bad;
+ if(k==='accept-pact')return a===b.spirit&&c?.status==='offered'&&!burden(s,a)?certain({pactId,accept:true}):bad;
  if(k==='seal-pact')return a===b.initiator&&gate(4)&&c?.status==='accepted'&&grade(mFor(s,peer))>=1&&s.time<=MAX-p.seconds-b.duration?spend(8,3,{pactId,seal:s.time+p.seconds+b.duration,proof:r===3?'binding':null}):bad;
  if(k==='contribute-resonance'){if(c?.status!=='active'||c.until<s.time+p.seconds)return bad;const side=share(b,a),amount=b.terms[side]-c.paid[side],otherM=mFor(s,peer);if(!amount||cap(l,otherM)-otherM.cru<amount)return bad;return spend(amount+1,1,{pactId,contribute:{side,amount,peer}});}
  if(k==='channel-harmony')return a===b.initiator&&gate(5)&&c?.status==='fulfilled'&&!c.channeled&&c.until>=s.time+plan.action.seconds?spend(8,3,{pactId,channel:true,modifier:modifier+4,proof:r===4?'harmony':null}):bad;
@@ -137,4 +137,4 @@ export function applyCovenant(s,q,p,success){
  if(p.proof)m.proofs.push(p.proof);}
  return {kind:p.kind,success,grade:grade(m),cruDelta:m.cru-before,strain:m.strain,...(success&&p.proof?{proof:p.proof}:{}),...(success&&p.pactId?{pact:p.pactId,status:s.covenantPacts[p.pactId].state.status}:{}),...(success&&p.contribute?{transferred:p.contribute.amount,recipient:p.contribute.peer}:{}),...(success&&p.communion?{learned:p.communion.fact}:{})};
 }
-export function covenantView(s,a){const m=mFor(s,a);if(!m)return {};const l=lawFor(s,a),r=grade(m);return {covenant:{grade:{number:r,name:names[r-1]??null,next:names[r]??null,total:15,implementedThrough:l.maxGrade},resonance:{current:m.cru,capacity:cap(l,m)},strain:{current:m.strain,maximum:l.maxStrain},nexus:{open:m.open.length,total:538,groups:Object.fromEntries(Object.keys(nexusCounts).map(k=>[k,counts(l,m,k)]))},open:[...m.open],study:{...m.study},proofs:[...m.proofs],...(m.assessed?{potential:potential(s,a)}:{}),...(m.perceived?{perceived:m.perceived}:{}),...(m.attuned?{attuned:m.attuned}:{}),pacts:Object.entries(s.covenantPacts??{}).filter(([,p])=>member(p,a)&&known(s,a,p.fact)).map(([id,p])=>({id,other:other(p,a),terms:{...p.terms},duration:p.duration,...(p.state?{state:structuredClone(p.state)}:{})})),...(s.spiritMessages?.[a]?{message:{spirit:s.spiritMessages[a].spirit,until:s.spiritMessages[a].until}}:{})}};}
+export function covenantView(s,a){const m=mFor(s,a);if(!m)return {};const l=lawFor(s,a),r=grade(m);return {covenant:{grade:{number:r,name:names[r-1]??null,next:names[r]??null,total:15,implementedThrough:l.maxGrade},resonance:{current:m.cru,capacity:cap(l,m)},strain:{current:m.strain,maximum:l.maxStrain},nexus:{open:m.open.length,total:538,groups:Object.fromEntries(Object.keys(nexusCounts).map(k=>[k,counts(l,m,k)]))},open:[...m.open],study:{...m.study},proofs:[...m.proofs],...(m.assessed?{potential:potential(s,a)}:{}),...(m.perceived?{perceived:m.perceived}:{}),...(m.attuned?{attuned:m.attuned}:{}),pacts:Object.entries(s.covenantPacts??{}).filter(([,p])=>member(p,a)&&known(s,a,p.fact)).map(([id,p])=>({id,other:other(p,a),terms:{...p.terms},duration:p.duration,...(p.state?{state:structuredClone(p.state),overdue:['active','fulfilled'].includes(p.state.status)&&s.time>=p.state.until}:{})})),...(s.spiritMessages?.[a]?{message:{spirit:s.spiritMessages[a].spirit,until:s.spiritMessages[a].until}}:{})}};}
