@@ -1,6 +1,6 @@
 import {genesisCapacity,metabolicCapacity,genesisGain,tissueYield,validateGenesisRefinement,validateGenesisBatch,prepareGenesisBatch,genesisRefinementView} from './transmutation-refinement.mjs';
 import {consentKinds,infrastructureKinds,validateGenesisInfrastructure,validateGenesisInfrastructureTarget,prepareGenesisConsent,applyGenesisConsent,prepareGenesisInfrastructure,consumeGenesisConsent,applyGenesisInfrastructure,spendSanctuaryWards,genesisInfrastructureView} from './transmutation-infrastructure.mjs';
-import {genesisIdentityKinds,validateGenesisIdentityLaw,enrollGenesisIdentity,validGenesisIdentity,genesisIdentityEffects,validateGenesisIdentityTarget,prepareGenesisIdentity,applyGenesisIdentity,genesisIdentityView} from './transmutation-identity.mjs';
+import {genesisGift,genesisIdentityKinds,validateGenesisIdentityLaw,enrollGenesisIdentity,validGenesisIdentity,genesisIdentityEffects,validateGenesisIdentityTarget,prepareGenesisIdentity,applyGenesisIdentity,genesisIdentityView} from './transmutation-identity.mjs';
 import {registerWorldScopes,validateWorldScopes,scopeView} from './world-scope.mjs';
 import {apexKinds,apexReady,validApexTransmutation,validateLifeDominions,validateApexTarget,prepareApexTransmutation,applyApexTransmutation,apexTransmutationView} from './transmutation-apex.mjs';
 import {advancedKinds,advancedReady,validAdvancedTransmutation,validateGenesisSites,validateAdvancedTarget,prepareAdvancedTransmutation,prepareMetamorphicUse,applyAdvancedTransmutation,advancedTransmutationView} from './transmutation-advanced.mjs';
@@ -48,7 +48,7 @@ function ready(l,m,next){if(next===1)return true;if(m.study[principles[next-2]]!
  if(next>9)return advancedReady(m,next);
  if(next>5)return intermediateReady(l,m,next);
  return required(m,'circulatory',4)&&nodes(m,'circulatory',4)&&loci(m,'circulatory',4)&&Object.values(axesForOrgan).some(a=>required(m,a,4)&&nodes(m,a,4)&&loci(m,a,4));}
-const kinds=['assess','open-position','open-genesis-batch','study','nourish','generate-charge','convert-vital','regulate','attune','reconstruct-tissue','restore-organ',...intermediateKinds,...advancedKinds,...apexKinds,...genesisIdentityKinds,...consentKinds,...infrastructureKinds];
+const kinds=['assess','open-position','open-genesis-batch','study','nourish','generate-charge','convert-vital','regulate','attune','reconstruct-tissue','restore-organ','restore-genesis-core',...intermediateKinds,...advancedKinds,...apexKinds,...genesisIdentityKinds,...consentKinds,...infrastructureKinds];
 const base=['law','kind','seconds','dc'];
 export function validateTransmutationTarget(s,t){
  if(own(t,'transmutation')){const p=t.transmutation,l=s.transmutationLaws?.[p?.law];if(!l||!only(t,['location','progress','transmutation','secret','opportunity'])||!kinds.includes(p.kind)||!int(p.seconds,1,3600)||!int(p.dc,1,1000))throw Error('invalid transmutation target');
@@ -63,6 +63,7 @@ export function validateTransmutationTarget(s,t){
  else if(p.kind==='open-position')ok=fields(['subject'])&&own(l.positions,p.subject)&&p.subject!=='genesis-core';
  else if(p.kind==='study')ok=fields(['subject','effort'])&&principles.indexOf(p.subject)>=0&&principles.indexOf(p.subject)<l.maxStage-1&&int(p.effort,1,10)&&p.seconds>=p.effort;
  else if(['nourish','generate-charge','convert-vital','regulate','reconstruct-tissue'].includes(p.kind))ok=fields(['amount'])&&int(p.amount,1,4)&&p.seconds>=2*p.amount;
+ else if(p.kind==='restore-genesis-core')ok=!!l.refinementLaw&&fields(['subject'])&&id(p.subject)&&p.seconds>=8;
  else if(p.kind==='restore-organ')ok=fields(['subject','organ'])&&id(p.subject)&&own(axesForOrgan,p.organ)&&p.seconds>=6;
  if(!ok)throw Error('invalid transmutation action');}
  if(own(t,'transmutationUse')){const u=t.transmutationUse;if(!only(u,['law','application'])||!own(s.transmutationLaws,u.law)||!['perceive','cellular','metamorphic'].includes(u.application)||u.application==='metamorphic'&&s.transmutationLaws[u.law].maxStage<13||!only(t,['location','progress','context','secret','transmutationUse','combat'])||!t.context||t.context.seconds<2)throw Error('invalid transmutation use');}
@@ -112,6 +113,12 @@ export function prepareTransmutation(s,q,t){
  if(k==='attune')return r===1&&gate(2)?spend(4,2,2,{proof:'attunement'}):bad;
  if(k==='cellular')return gate(3)?spend(5,1,2,{proof:r===2?'cellular':null}):bad;
  if(k==='reconstruct-tissue'){if(!gate(4)||h.hp>=h.maxHp)return bad;const item=consume(l.substrate,p.amount);return !item?{reason:'substrate'}:spend(3*p.amount,p.amount,2*p.amount,{consume:item,heal:Math.min(h.maxHp-h.hp,tissueYield(s,a,l,m,(5+effects.heal+identity.heal)*p.amount)),proof:r===3?'tissue':null});}
+ if(k==='restore-genesis-core'){
+  const heart=genesisGift(s,a,l,m,'regeneration'),minimum=heart>=2?8:13;
+  if(!l.refinementLaw||r<minimum||!h.hp||!h.injuries.some(i=>i.id===p.subject&&i.site==='genesis-core'))return bad;
+  const item=consume(l.substrate,heart>=3?2:4);if(!item)return {reason:'substrate'};
+  return spend(18,4,8,{consume:item,injury:p.subject,action:{...plan.action,cost:4}});
+ }
  if(k==='restore-organ'){const axis=axesForOrgan[p.organ],injury=h.injuries.find(i=>i.id===p.subject&&i.site===p.organ);if(!gate(5)||!injury||!required(m,axis,4)||!nodes(m,axis,4)||!loci(m,axis,4))return bad;const item=consume(l.substrate,3);return !item?{reason:'substrate'}:spend(12,3,6,{consume:item,injury:p.subject,proof:r===4?'organ':null});}
  return bad;
 }
