@@ -1,0 +1,33 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {candidateGodhoodLaw,divineRanks,divineReferenceDEU,firmamentCounts,firmamentPositions,registerGodhood,validateGodhood,validateGodhoodTarget,prepareGodhood,applyGodhood,godhoodView} from './godhood.mjs';
+const a='god',b='custodian',c='rival';
+function setup(profile='F',refined=true){const actor=(knowledge=[])=>({location:'realm',mana:100,knowledge,living:{health:{hp:100,maxHp:100,injuries:[]}}});const s={time:0,rng:1234,actors:{god:actor(['spring-fact','domain-fact']),rival:actor(['spring-fact','domain-fact']),custodian:actor(['domain-fact']),other:actor()},divinities:{god:{dp:75},rival:{dp:20}},targets:{},world:{facts:{'spring-fact':{kind:'fact',entityId:'spring'},'domain-fact':{kind:'fact',entityId:'hearth'}}}};registerGodhood(s,{divineFirmamentLaws:{firm:refined?withGodhoodRefinement(withGodhoodIdentity(withApexGodhood(withAdvancedGodhood(withMiddleGodhood(candidateGodhoodLaw()))))):candidateGodhoodLaw()},divineFirmamentEnroll:{god:{law:'firm',talent:{group:'divine',disciplines:['godhood'],profile},...(refined?{focus:'construction'}:{})},rival:{law:'firm',talent:{group:'divine',disciplines:['godhood'],profile:'F'},...(refined?{focus:'essence'}:{})}},divineEssenceSources:{spring:{law:'firm',location:'realm',fact:'spring-fact',capacity:1000000000}},divineDomains:{hearth:{law:'firm',location:'realm',fact:'domain-fact',concept:'hearth',custodian:b}}});validateGodhood(s);return s;}
+const t=(kind,extra={},location='realm')=>({location,progress:0,godhood:{law:'firm',kind,seconds:3,dc:12,...extra}});
+const gather=(amount=100000)=>t('draw-essence',{subject:'spring',amount}),open=subject=>t('open-position',{subject}),petition=t('petition-domain',{subject:'hearth'}),accept=(claimant=a,kind='acknowledge-domain')=>t(kind,{subject:'hearth',claimant}),anchor=t('anchor-existence',{subject:'hearth'});
+const use=(actorId=a,mode='domain')=>({location:'realm',progress:0,context:{actorId,description:'Demonstrate a bounded hearth capability',dc:12,seconds:5,cost:2,uses:1,requiresKnowledge:['domain-fact'],successFacts:[]},godhoodUse:{law:'firm',domain:'hearth',mode}});
+const m=(s,who=a)=>s.divineFirmaments[who],r=(s,who=a)=>m(s,who).proofs.length,stock=s=>s.divineEssenceSources.spring.remaining,plan=(s,x,who=a)=>prepareGodhood(s,{actorId:who},x);
+function act(s,x,who=a,success=true){validateGodhoodTarget(s,x);const p=plan(s,x,who);assert.equal(p.reason,undefined,JSON.stringify({p,x,who}));assert.ok(s.actors[who].mana>=p.action.cost);s.actors[who].mana-=p.action.cost;s.time+=p.action.seconds;const result=applyGodhood(s,{actorId:who},p,success);validateGodhood(s);return result;}
+function fill(s,who=a){const cap=godhoodView(s,who).godhood.essence.capacity;while(m(s,who).deu<cap)act(s,gather(),who);}
+const one=['axis-identity','axis-essence','channel-1','channel-2','node-1','node-2','essence-1'],two=['axis-domain','facet-1','channel-3','node-3'],three=['axis-anchoring','channel-4','node-4','interface-1','anchor-1'];
+function spark(s=setup(),who=a){fill(s,who);act(s,t('ignite-spark'),who);return s;}
+function nascent(s=setup(),who=a){spark(s,who);for(const k of one)act(s,open(k),who);act(s,t('stabilize-circulation'),who);fill(s,who);return s;}
+function acknowledged(s=setup(),who=a){nascent(s,who);for(const k of two)act(s,open(k),who);act(s,petition,who);act(s,accept(who),b);return s;}
+function lesser(s=setup(),who=a){acknowledged(s,who);act(s,use(who),who);fill(s,who);return s;}
+function established(s=setup()){lesser(s);for(const k of three)act(s,open(k));act(s,anchor);return s;}
+
+import {withGodhoodRefinement,withGodhoodIdentity,withMiddleGodhood,withAdvancedGodhood,withApexGodhood} from './godhood.mjs';
+test('actual I–IV trajectory keeps independent domain authority and reference curve with correlated essence',()=>{
+ const old=established(setup('F',false)),low=established(setup()),high=established(setup('SS'));
+ for(const s of [old,low,high]){assert.equal(r(s),4);assert.equal(m(s).claim.status,'spent');assert.equal(s.divinities.god.dp,75);assert.equal(godhoodView(s,a).godhood.firmament.total,1179);}
+ assert.deepEqual(m(high).proofs,m(old).proofs);assert.deepEqual(m(high).open,m(old).open);assert.equal(godhoodView(old,a).godhood.essence.capacity,1000000);assert.equal(godhoodView(low,a).godhood.essence.capacity,1000000);assert.equal(godhoodView(high,a).godhood.essence.capacity,3000000);assert.ok(m(high).deu<3000000);validateGodhood(JSON.parse(JSON.stringify(high)));
+});
+test('native draw moves exact finite essence, never Divinity Points, even at high aptitude',()=>{
+ const s=spark(setup('SS'));const sourceBefore=stock(s),before=m(s).deu;act(s,gather(),a,false);assert.equal(stock(s),sourceBefore);assert.equal(m(s).deu,before);const p=plan(s,gather());act(s,gather());assert.equal(stock(s),sourceBefore-p.gain);assert.equal(m(s).deu,before+p.gain);assert.equal(s.divinities.god.dp,75);
+});
+test('native paid batch failure and success; dependent nodes and first proof remain gated',()=>{
+ const s=spark(setup('SS'));fill(s);const x=t('open-firmament-batch',{positions:['axis-identity','axis-essence'],seconds:4});const before=m(s).deu;assert.equal(plan(s,x).deu,200);act(s,x,a,false);assert.equal(m(s).deu,before-200);assert.equal(m(s).open.includes('axis-identity'),false);act(s,x);assert.ok(x.godhood.positions.every(k=>m(s).open.includes(k)));assert.equal(r(s),1);assert.ok(plan(s,t('stabilize-circulation')).reason);assert.ok(plan(s,x).reason);
+});
+test('earned domain and anchor efficiencies cannot substitute for independent custodian acknowledgement',()=>{
+ const s=nascent(setup('SS'));for(const k of two)act(s,open(k));act(s,petition);assert.ok(plan(s,use()).reason);act(s,accept(),b);assert.equal(plan(s,use()).deu,1000);act(s,use());assert.equal(plan(s,use()).deu,750);fill(s);for(const k of three)act(s,open(k));act(s,anchor);assert.equal(plan(s,use(a,'anchor')).deu,1500);act(s,use(a,'anchor'));assert.equal(s.divinities.god.dp,75);
+});

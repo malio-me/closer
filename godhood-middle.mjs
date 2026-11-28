@@ -1,3 +1,4 @@
+import {refinedStore,refinedManifestUses} from './godhood-refinement.mjs';
 // Candidate ranks V–VIII. All transfers and manifestations use existing actors and DEU.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
 const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b,MAX=Number.MAX_SAFE_INTEGER;
@@ -16,9 +17,9 @@ export const middleKinds=['form-reservoir','deposit-domain','withdraw-domain','m
 export const middleModes=['authority','manifestation','delegated'];
 function mission(s,id,a,k,mode,source){const t=s.targets[id],p=t?.godhoodUse;return t?.context?.actorId===a&&p?.domain===k&&p.mode===mode&&(mode!=='delegated'||p.source===source);}
 export function validMiddleActor(s,a,m,l){const r=rank(m),z=m.reservoir,v=m.manifestation,g=m.delegation;if(!l.middle)return !['reservoir','authority','manifestation','delegation','opposition'].some(k=>own(m,k));
- if(own(m,'reservoir')?(!only(z,['balance','returned'])||r<4||!ready(m,4)||!int(z.balance,0,l.middle.reserveCapacity)||typeof z.returned!=='boolean'||z.returned!==(r>=5)):r>=5)return false;
+ if(own(m,'reservoir')?(!only(z,['balance','returned'])||r<4||!ready(m,4)||!int(z.balance,0,refinedStore(s,a,l,m,'reservoir',l.middle.reserveCapacity))||typeof z.returned!=='boolean'||z.returned!==(r>=5)):r>=5)return false;
  if(r>=6?!only(m.authority,['mission'])||!mission(s,m.authority.mission,a,m.domain,'authority'):own(m,'authority'))return false;
- if(r>=7?(!only(v,['until','remaining','guard'])||!int(v.until,1,MAX)||v.until-s.time>l.middle.manifestSeconds||!int(v.remaining,0,l.middle.manifestUses)||typeof v.guard!=='boolean'):own(m,'manifestation'))return false;
+ if(r>=7?(!only(v,['until','remaining','guard'])||!int(v.until,1,MAX)||v.until-s.time>l.middle.manifestSeconds||!int(v.remaining,0,refinedManifestUses(s,a,l,m))||typeof v.guard!=='boolean'):own(m,'manifestation'))return false;
  if(own(m,'delegation')&&(!only(g,['mission','recipient','until','generation','status'])||r<7||!s.actors[g.recipient]?.living||g.recipient===a||!mission(s,g.mission,g.recipient,m.domain,'delegated',a)||!int(g.generation,1,MAX)||!int(g.until,1,g.generation)||g.until-s.time>l.middle.grantSeconds||!['offered','accepted','declined','revoked','spent'].includes(g.status)))return false;
  const o=m.opposition,t=s.targets[o?.mission]?.godhood;if(r>=8?(!only(o,['mission','rival'])||t?.kind!=='oppose-manifestation'||t.subject!==m.domain||t.rival!==o.rival||o.rival===a||rank(mFor(s,o.rival))<7):own(m,'opposition'))return false;return true;
 }
@@ -34,7 +35,7 @@ export function prepareMiddle(s,q,t,m,l,plan,pay,certain,cap){const a=q.actorId,
   if(k==='accept-delegation')return task.context.uses===1&&g.status==='offered'?certain({source}):bad;if(k==='decline-delegation')return certain({source});return task.context.uses===1&&g.status==='accepted'&&x.deu>=5000?{...plan,source,sourceDeu:5000,modifier:8}:bad;}
  if(!m||!l?.middle||m.domain!==key||!known(s,a,d.fact))return bad;const r=rank(m),z=m.reservoir,v=m.manifestation;
  if(k==='form-reservoir')return r===4&&!z&&ready(m,4)?pay(40000):bad;
- if(k==='deposit-domain')return z&&p.amount<=l.middle.reserveCapacity-z.balance?pay(p.amount,{action:{...plan.action,dc:0}}):bad;
+ if(k==='deposit-domain')return z&&p.amount<=refinedStore(s,a,l,m,'reservoir',l.middle.reserveCapacity)-z.balance?pay(p.amount,{action:{...plan.action,dc:0}}):bad;
  if(k==='withdraw-domain')return z&&p.amount<=z.balance&&p.amount<=cap-m.deu?certain({gain:p.amount}):bad;
  if(k==='use-authority')return r>=5&&ready(m,5)&&t.context.actorId===a&&mission(s,q.targetId,a,key,'authority')?pay(25000,{modifier:plan.modifier+7,mission:q.targetId}):bad;
  if(k==='manifest-authority')return r>=6&&ready(m,6)&&!active(s,m)&&s.time<=MAX-n-l.middle.manifestSeconds?pay(200000):bad;
@@ -51,7 +52,7 @@ export function applyMiddle(s,q,m,l,plan,success,earn){const {kind:k,p}=plan;if(
  if(!success)return {};
  if(k==='form-reservoir')m.reservoir={balance:0,returned:false};else if(k==='deposit-domain')m.reservoir.balance+=p.amount;else if(k==='withdraw-domain'){m.reservoir.balance-=plan.gain;m.deu+=plan.gain;if(rank(m)===4){m.reservoir.returned=true;earn(5);}}
  else if(k==='use-authority'&&rank(m)===5){m.authority={mission:plan.mission};earn(6);}
- else if(k==='manifest-authority'){m.manifestation={until:s.time+l.middle.manifestSeconds,remaining:l.middle.manifestUses,guard:false};earn(7);}
+ else if(k==='manifest-authority'){m.manifestation={until:s.time+l.middle.manifestSeconds,remaining:refinedManifestUses(s,q.actorId,l,m),guard:false};earn(7);}
  else if(k==='dismiss-authority')m.manifestation.remaining=0;
  else if(k==='offer-delegation')m.delegation={mission:p.mission,recipient:plan.recipient,until:Math.min(s.time+l.middle.grantSeconds,m.manifestation.until),generation:m.manifestation.until,status:'offered'};
  else if(k==='accept-delegation'||k==='decline-delegation')mFor(s,plan.source).delegation.status=k==='accept-delegation'?'accepted':'declined';
