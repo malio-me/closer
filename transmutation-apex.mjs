@@ -1,0 +1,70 @@
+// Apex Genesis: supernatural population-scale operations over registered shared world scopes.
+import {scopeLeaves,scopeContains,scopeTotals,ecologyDepleted} from './world-scope.mjs';
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
+const live=(s,a)=>!!s.actors[a]?.living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death;
+const known=(s,a,f)=>s.actors[a].knowledge.includes(f);
+const level={region:14,world:15,realm:17};
+const rank=(s,a)=>s.transmutation?.[a]?.proofs.length??0;
+const integrated=(m,axes)=>axes.every(a=>m.open.includes(a+'-integration'));
+export function withApexTransmutation(l){if(l.maxStage!==13)throw Error('invalid apex Genesis builder');return {...structuredClone(l),maxStage:17};}
+export function apexReady(m,n){
+ if(n===14)return integrated(m,['hereditary','immune','endocrine'])&&!!m.architectureProof;
+ if(n===15)return integrated(m,['neural','metabolic','circulatory'])&&!!m.speciesProof;
+ if(n===16)return integrated(m,['skeletal','muscular','respiratory','integrative'])&&!!m.dominionProof;
+ if(n===17)return m.open.length===602&&m.open.includes('sanctuary-seed')&&!!m.genesisProof;
+ return false;
+}
+export function validateLifeDominions(s){if(own(s,'lifeDominions')&&!rec(s.lifeDominions))throw Error('invalid Life Dominion registry');
+ for(const [k,d] of Object.entries(s.lifeDominions??{})){const x=s.worldScopes?.[k],m=s.transmutation?.[d?.owner];if(!x||!only(d,['owner'])||!m||s.transmutationLaws[m.law].maxStage!==17||rank(s,d.owner)<Math.max(15,level[x.kind]))throw Error('invalid Life Dominion');}}
+export function validApexTransmutation(s,a,l,m){const r=m.proofs.length,keys=['speciesProof','dominionProof','genesisProof','primordialProof'];
+ if(l.maxStage<17)return !keys.some(k=>own(m,k));
+ for(const [i,k] of keys.entries()){const x=s.worldScopes?.[m[k]],kind=['region','region','world','realm'][i];if(own(m,k)?r<14+i||x?.kind!==kind:r>=14+i)return false;}return true;}
+export const apexKinds=['reconstruct-species','assert-life-dominion','release-life-dominion','form-biosphere','unify-primordial','unmake-biosphere'];
+export function validateApexTarget(s,l,t){const p=t.transmutation,k=p.kind,x=s.worldScopes?.[p.subject],base=['law','kind','seconds','dc','subject'];let ok=l.maxStage===17&&x&&scopeContains(s,p.subject,t.location)&&p.seconds>=12;
+ if(k==='reconstruct-species')ok=ok&&x.kind==='region'&&only(p,[...base,'from','to'])&&p.from!==p.to&&own(s.wildSpecies,p.from)&&own(s.wildSpecies,p.to)&&s.wildSpecies[p.from].family===s.wildSpecies[p.to].family;
+ else if(k==='form-biosphere'||k==='unify-primordial')ok=ok&&x.kind===(k==='form-biosphere'?'world':'realm')&&only(p,[...base,'species'])&&own(s.wildSpecies,p.species);
+ else ok=ok&&only(p,base);
+ if(!ok)throw Error('invalid apex Genesis target');}
+const overlaps=(s,a,b)=>{const xs=new Set(scopeLeaves(s,a));return scopeLeaves(s,b).some(k=>xs.has(k));};
+function contest(s,a,k,r){let dc=8+s.worldScopes[k].resistance,conflicts=[];
+ for(const [j,d] of Object.entries(s.lifeDominions??{}).sort(([a],[b])=>a.localeCompare(b)))if(d.owner!==a&&live(s,d.owner)&&overlaps(s,k,j)){dc=Math.max(dc,10+2*(rank(s,d.owner)-13)+s.worldScopes[j].resistance);conflicts.push(j);}
+ return {dc,conflicts};}
+const claim=(s,a,k)=>Object.entries(s.lifeDominions??{}).some(([j,d])=>d.owner===a&&scopeLeaves(s,k).every(x=>scopeLeaves(s,j).includes(x)));
+export function prepareApexTransmutation(s,q,t,l,m,plan,spend,ready,consume){
+ const a=q.actorId,p=t.transmutation,k=p.kind,x=s.worldScopes?.[p.subject],r=m.proofs.length,bad={reason:'genesis-capability'},gate=n=>r>=n-1&&(r>=n||ready(l,m,n));
+ if(l.maxStage!==17||!x||!scopeContains(s,p.subject,t.location)||!known(s,a,x.fact))return bad;
+ const leaves=scopeLeaves(s,p.subject),tot=scopeTotals(s,p.subject);if(!leaves.length)return bad;
+ const c=contest(s,a,p.subject,r),action=cost=>({...plan.action,cost,dc:Math.max(plan.action.dc,c.dc)}),mod=plan.modifier+2*Math.max(0,r-13);
+ const extra=(cost,fields)=>({modifier:mod,action:action(cost),...fields});
+ if(k==='release-life-dominion')return s.lifeDominions?.[p.subject]?.owner===a?{...plan,release:p.subject,action:{...plan.action,dc:0}}:bad;
+ if(k==='reconstruct-species'){
+ if(!gate(14)||x.kind!=='region'||!known(s,a,s.wildSpecies[p.from].fact)||!known(s,a,s.wildSpecies[p.to].fact)||!tot.species[p.from])return bad;
+ const item=consume(l.substrate,16);return !item?{reason:'substrate'}:spend(48,10,14,extra(24,{consume:item,scopeEffect:{kind:k,scope:p.subject,from:p.from,to:p.to,affected:tot.species[p.from]},proof:r===13?'species':null}));}
+ if(k==='assert-life-dominion'){
+ if(!gate(15)||r<level[x.kind]||x.kind!=='region'&&r<15||s.lifeDominions?.[p.subject]?.owner===a||r===14&&x.kind!=='region')return bad;
+ return spend(40,8,10,extra(20,{claim:p.subject,displace:c.conflicts,proof:r===14?'dominion':null}));}
+ if(k==='form-biosphere'||k==='unify-primordial'){
+ const primordial=k==='unify-primordial',n=primordial?17:16;
+ if(!gate(n)||x.kind!==(primordial?'realm':'world')||!known(s,a,s.wildSpecies[p.species].fact)||tot.population>=tot.capacity||!claim(s,a,primordial?m.genesisProof:p.subject)||primordial&&!scopeLeaves(s,m.genesisProof).every(j=>leaves.includes(j)))return bad;
+ // A realm must actually contain multiple worlds, not a renamed single region.
+ if(primordial&&Object.values(s.worldScopes).filter(j=>j.parent===p.subject&&j.kind==='world').length<2)return bad;
+ const units=primordial?32:24,item=consume(l.substrate,units);
+ return !item?{reason:'substrate'}:spend(primordial?72:60,12,18,extra(primordial?44:32,{consume:item,scopeEffect:{kind:k,scope:p.subject,species:p.species,affected:tot.capacity-tot.population},...(primordial?{claim:p.subject,displace:c.conflicts}:{}),proof:r===n-1?(primordial?'primordial':'genesis'):null}));}
+ if(k==='unmake-biosphere'){
+ if(r<16||r<level[x.kind]||x.kind==='region'||!claim(s,a,p.subject)||!tot.population)return bad;
+ return spend(x.kind==='realm'?80:64,14,20,extra(x.kind==='realm'?50:36,{scopeEffect:{kind:k,scope:p.subject,affected:tot.population}}));}
+ return bad;
+}
+export function applyApexTransmutation(s,a,m,p){
+ if(p.release)delete s.lifeDominions[p.release];
+ if(p.claim){const d=s.lifeDominions??={};for(const k of p.displace??[])delete d[k];d[p.claim]={owner:a};}
+ const e=p.scopeEffect;if(e)for(const j of scopeLeaves(s,e.scope)){const b=s.biospheres[j],v=b.populations;
+ if(e.kind==='reconstruct-species'){v[e.to]=(v[e.to]??0)+v[e.from];delete v[e.from];}
+ else if(e.kind==='unmake-biosphere')b.populations={};
+ else {const gap=b.capacity-Object.values(v).reduce((n,x)=>n+x,0);if(gap)v[e.species]=(v[e.species]??0)+gap;}}
+ if(p.proof==='species')m.speciesProof=e.scope;
+ if(p.proof==='dominion')m.dominionProof=p.claim;
+ if(p.proof==='genesis')m.genesisProof=e.scope;
+ if(p.proof==='primordial')m.primordialProof=e.scope;
+}
+export function apexTransmutationView(s,a,l,m){if(l.maxStage!==17)return {};return {sanctuarySeed:m.open.includes('sanctuary-seed'),...(m.primordialProof?{primordialRealm:m.primordialProof}:{}),lifeDominions:Object.entries(s.lifeDominions??{}).filter(([,d])=>d.owner===a).map(([id])=>({id,...scopeTotals(s,id)}))};}
