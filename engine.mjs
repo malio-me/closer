@@ -17,6 +17,7 @@ import {arcaneIntent,validateArcane,prepareArcane,applyArcane,prepareArcaneUse,a
 import {cycleRenewalAllowed} from './soul-origin.mjs';
 import {engraveDiscovery} from './soul-architecture.mjs';
 import {retainSoul,disembodiedAction,remoteSoulAction} from './soul-apex.mjs';
+import {applySpiritualWard} from './soul-refinement.mjs';
 import {soulIntent,validateSoul,prepareSoul,applySoul,prepareSoulAccess,applySoulAccess,soulAfter,soulView} from './soul.mjs';
 import {inheritanceView} from './inheritance.mjs';
 import {heritageProtection} from './martial-heritage.mjs';
@@ -132,9 +133,11 @@ export function resolve(s,q,principal) {
  const ward=applyDimensionalWard(n,q.actorId,dimensionalWard,formationEffect?.plan??integrity?.plan,success);
  const biological=applyBiologicalProtection(n,q.actorId,biologicalProtection,ward.plan,success);
  const divineProtection=applyPatronageEffect(n,patronageEffect,biological.plan,success);
- const effectivePhysical=divineProtection.plan;
+ const spiritualWard=applySpiritualWard(n,q.actorId,t,divineProtection.plan,success);
+ const effectivePhysical=spiritualWard.plan;
  const health=care?applyCare(n,q.targetId,care):physical?applyPhysical(n.actors[q.actorId],effectivePhysical,success):null;
  const soulDamage=soulAfter(n,q.actorId,t,effectivePhysical,success,health);if(soulDamage)health.soulDamage=soulDamage;
+ if(health&&spiritualWard.report)health.spiritualWard=spiritualWard.report;
  if(health&&biological.report)health.biologicalProtection=biological.report;
  if(health&&ward.report)health.dimensionalWard=ward.report;
  if(health&&supreme?.absorbed)health.supremeProtection=supreme.effects;
