@@ -215,3 +215,29 @@ test('earned Arcane Domain authority opposes a local magical assault through a r
  const tick=hit('wait-'+i);assert.equal(tick.result.status,'committed',JSON.stringify(tick.result));s=tick.state;}
  s.targets.expired=attack('magical',3);const expired=hit('expired');assert.equal(expired.result.status,'committed');assert.equal(expired.result.combat.domainContest,undefined);validate(expired.state);
 });
+
+test('attained Arcane architecture wounds survive rest and require wound treatment as well as native stabilization',()=>{
+ let s=midReady(8,middleSetup(3));s=step(midProof(s,8),'circle-8');s=fill(s);
+ s.arcaneLaws.ac=withArcaneRefinement(s.arcaneLaws.ac);
+ s.actors.b={...combatDummy(),attribute:200};
+ const strike=(damage,site)=>({location:'yard',progress:0,context:{actorId:'b',description:'Architecture strike',dc:1,cost:3,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage,damageKind:'magical',injury:{site,description:'Damaged structure'}}});
+ s.targets.weak=strike(1,'mana-circuit');s.targets.trauma=strike(35,'mana-circuit');
+ const initial=view(s,'a','player').intrinsicDurability.magical,stability=s.arcane.a.stability,attainment=s.arcane.a.circle;
+ const attack=id=>{const r=resolve(s,{...q(s,id,'attempt'),actorId:'b'},'defender');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);s=r.state;validate(s);return r.result.combat;};
+ const weak=attack('weak');assert.equal(weak.damage,0);assert.equal(weak.architectureTrauma,undefined);assert.equal(s.arcane.a.stability,stability);
+ const hit=attack('trauma');assert.equal(hit.architectureTrauma.system,'arcane');assert.ok(hit.damage>0);
+ assert.equal(s.arcane.a.stability,stability-Math.max(1,Math.floor(hit.damage/4)));
+ const wound=s.actors.a.living.health.injuries[0].id;
+ assert.deepEqual(view(s,'a','player').architectureWounds,[{system:'arcane',condition:80,injuries:[wound]}]);
+ assert.ok(view(s,'a','player').intrinsicDurability.magical<initial);
+ s.targets.restWound={location:'yard',progress:0,healthCare:{kind:'rest',hp:100,cost:0,seconds:2,uses:1}};
+ s=step(s,'restWound','rest');assert.equal(s.actors.a.living.health.hp,100);assert.equal(s.actors.a.living.health.injuries.length,1);
+ s.targets.repairCircuit=t('stabilize',{effort:100});s=step(s,'repairCircuit');
+ assert.equal(s.arcane.a.stability,s.arcaneLaws.ac.stability);
+ assert.equal(view(s,'a','player').architectureWounds[0].condition,80);
+ s.targets.treatWound={location:'yard',progress:0,healthCare:{kind:'treat',hp:0,injuryId:wound,cost:2,seconds:5,uses:1}};
+ const request=q(s,'treatWound','treat'),r=resolve(s,request,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);
+ assert.equal(r.result.health.treatedInjury,wound);assert.equal(view(s,'a','player').architectureWounds,undefined);
+ assert.equal(view(s,'a','player').intrinsicDurability.magical,initial);assert.equal(s.arcane.a.circle,attainment);
+ assert.deepEqual(resolve(s,request,'player').result,r.result);
+});
