@@ -235,6 +235,17 @@ test('attained Arcane architecture wounds survive rest and require wound treatme
  s.targets.repairCircuit=t('stabilize',{effort:100});s=step(s,'repairCircuit');
  assert.equal(s.arcane.a.stability,s.arcaneLaws.ac.stability);
  assert.equal(view(s,'a','player').architectureWounds[0].condition,80);
+ // A separate native action uses the same wound and does not invent a cure.
+ const native=structuredClone(s);
+ native.targets.restoreCircuit=t('restore-circuit',{subject:wound,seconds:8});
+ const beforeMana=native.actors.a.mana;
+ const fixed=act(native,'restoreCircuit');assert.equal(fixed.result.status,'committed',JSON.stringify(fixed.result));assert.equal(fixed.result.success,true);validate(fixed.state);
+ assert.equal(fixed.state.actors.a.mana,beforeMana-12);
+ assert.equal(fixed.result.arcaneCultivation.restoredInjury,wound);
+ assert.equal(view(fixed.state,'a','player').architectureWounds,undefined);
+ assert.equal(fixed.state.arcane.a.circle,attainment);
+ assert.equal(fixed.state.actors.a.living.health.hp,native.actors.a.living.health.hp);
+ assert.equal(act(fixed.state,'restoreCircuit').result.reason,'arcane-capability');
  s.targets.treatWound={location:'yard',progress:0,healthCare:{kind:'treat',hp:0,injuryId:wound,cost:2,seconds:5,uses:1}};
  const request=q(s,'treatWound','treat'),r=resolve(s,request,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);
  assert.equal(r.result.health.treatedInjury,wound);assert.equal(view(s,'a','player').architectureWounds,undefined);
