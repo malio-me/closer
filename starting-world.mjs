@@ -1,3 +1,4 @@
+import {dragonTerritory} from './starting-world-dragons.mjs';
 import {mortalBody,racialProfile} from './species.mjs';
 import {fixture,resolve,validate} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
@@ -192,6 +193,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const f of independentOrders)s=register(s,buildIndependentOrder(f,helpers),'order-'+f[0]);
  for(const b of clandestineBatches(helpers))s=register(s,b,Object.keys(b.organisations)[0]);
  for(const b of wildernessBatches({...helpers,route}))s=register(s,b,'wilderness-'+Object.keys(b.worldScopes)[0]);
+ s=register(s,dragonTerritory({...helpers,route}),'auroral-dragon-territory');
  for(const b of archaeologyBatches({...helpers,route}))s=register(s,b,'archaeology-'+Object.keys(b.actors)[0]);
  // Resolve the short pre-opening ancestral events using actual NPC requests.
  for(const slug of Object.keys(ancestralLegacies)){

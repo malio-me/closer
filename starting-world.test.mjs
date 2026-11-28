@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,148);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,61);
- assert.equal(Object.keys(s.lifecycles).length,146);assert.equal(Object.keys(s.backgrounds).length,131);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,149);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,61);
+ assert.equal(Object.keys(s.lifecycles).length,147);assert.equal(Object.keys(s.backgrounds).length,131);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -325,7 +325,7 @@ test('a religious initiate actually perceives an independent spirit through the 
 import {wildRegions} from './starting-world-wilderness.mjs';
 import {scopeTotals,advanceNaturalEcology} from './world-scope.mjs';
 test('five wilderness districts share the authoritative regional ecology, and aggregate totals do not duplicate life',()=>{
- const s=start();assert.equal(Object.keys(s.biospheres).length,5);assert.equal(Object.keys(s.wildSpecies).length,12);assert.equal(scopeTotals(s,'elyndra-world').population,Object.values(s.biospheres).reduce((sum,b)=>sum+Object.values(b.populations).reduce((x,y)=>x+y,0),0));
+ const s=start();assert.equal(Object.keys(s.biospheres).length,6);assert.equal(Object.keys(s.wildSpecies).length,14);assert.equal(scopeTotals(s,'elyndra-world').population,Object.values(s.biospheres).reduce((sum,b)=>sum+Object.values(b.populations).reduce((x,y)=>x+y,0),0));
  for(const [region,,,,,,,,,,] of wildRegions){assert.ok(s.targets['road-wild-'+region]);assert.ok(s.targets['road-wild-'+region+'-ruin']);assert.ok(s.actors['guide-'+region]);}validate(s);
 });
 test('successful actual harvest transfers living resources into inventory once; exhausted species cannot be harvested',()=>{
@@ -564,4 +564,17 @@ test('racial creation and generated residents share racial physiology without al
  const q={requestId:'new-dwarf-residents',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-populate',inputs:{location:'elaris-capital',count:2,race:'dwarf'}},r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);
  for(const a of r.result.world.population){assert.equal(r.state.actors[a].living.race,'dwarf');assert.equal(r.state.actors[a].living.health.maxHp,115);assert.ok(r.state.lifecycles[a].ageSeconds>=25*YEAR);}
  assert.throws(()=>createStartingWorld({campaignId:'bad-origin',playerName:'Iri',creation:{origin:'noble-descendant',house:'house-aurevane',race:'elf'}}),/lineage/);
+});
+
+test('intelligent dragon independently grants safe conduct and respects it until actual assault; breath spends resources and uses shared combat',()=>{
+ let s=start('asteria'),a='dragon-veyrath',place='auroral-roost',mana=s.actors[a].mana;
+ const act=(intent,targetId)=>{const r=resolve(s,req(s,intent,targetId),'player');s=r.state;validate(s);return r.result;};
+ const turn=()=>{clock(s,Math.max(s.time,s.actors[a].agency.routine.nextAt));const q={...req(s,'npc-turn',a),actorId:a},r=resolve(s,q,'world');s=r.state;validate(s);return r.result;};
+ assert.equal(act('move','road-auroral-reach').status,'committed');assert.equal(s.actors.a.location,place);
+ assert.equal(act('request-care','request-auroral-conduct').status,'rejected');assert.equal(act('interact','request-auroral-conduct').social.outcome,'declined');
+ assert.equal(act('attempt','read-auroral-warning').success,true);assert.equal(act('interact','greet-'+a).social.outcome,'welcomed');const grant=act('interact','request-auroral-conduct');assert.equal(grant.social.outcome,'shared');assert.equal(grant.creaturePassage.visitor,'a');assert.equal(view(s,'a','player').creatureTerritories[0].safeConduct,true);
+ assert.equal(turn().status,'rejected');assert.equal(s.actors[a].mana,mana);
+ const strike=act('attempt','auroral-strike-dragon');assert.equal(strike.status,'committed');assert.equal(view(s,'a','player').creatureTerritories[0].safeConduct,false);
+ const before=s.actors.a.living.health.hp,attack=turn();assert.equal(attack.npcAction.targetId,'auroral-breath-player');assert.equal(attack.naturalAttack.kind,'auroral-breath');assert.equal(s.actors[a].mana,mana-12);assert.equal(s.actors.a.living.health.hp,before-attack.combat.damage);assert.equal(s.biospheres['auroral-reach'].populations['species-auroral-dragon'],1);
+ const tampered=structuredClone(s);delete tampered.history[tampered.creaturePassages[a].a.receipt];assert.throws(()=>validate(tampered),/passage receipt/);
 });

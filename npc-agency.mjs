@@ -1,3 +1,4 @@
+import {territoryConsent} from './creature-territory.mjs';
 import {dialogueDecision} from './dialogue.mjs';
 import {circleCompetitionGoals} from './academy-circle-contests.mjs';
 import {sponsorshipGoals} from './academy-sponsorship.mjs';
@@ -116,6 +117,7 @@ export function prepareInteraction(s,a,t,q){
  let outcome,topic;
  if(consent)outcome=willingCare(npc,q.actorId)?'accepted':'declined';
  else if(p.kind==='greet')outcome=disposition+n.personality.sociability>=25?'welcomed':'reserved';
+ else if(territoryConsent(s,q,npcId)){outcome=territoryConsent(s,q,npcId).allowed?'shared':'declined';if(outcome==='shared')topic=p.topic;}
  else {outcome=n.shareable.includes(p.topic)&&npc.knowledge.includes(p.topic)&&disposition>=20+Math.floor(n.personality.caution/4)?'shared':'declined';if(outcome==='shared')topic=p.topic;}
  return {npcId,outcome,topic,window:consent?p.consentWindow:0,action:{cost:0,seconds,dc:0}};
 }
