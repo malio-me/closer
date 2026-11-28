@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,54);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,28);
- assert.equal(Object.keys(s.lifecycles).length,54);assert.equal(Object.keys(s.backgrounds).length,53);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,69);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,28);
+ assert.equal(Object.keys(s.lifecycles).length,69);assert.equal(Object.keys(s.backgrounds).length,68);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -52,4 +52,25 @@ test('a native hereditary awakening follows a paid resolved action and remains p
  assert.deepEqual(resolve(r.state,q,'world').result,r.result);
  assert.equal(r.state.runic[actorId].order,0);
  const no=resolve(r.state,{...req(r.state,'cultivate-runic','ardent-awaken'),actorId},'world');assert.equal(no.result.status,'rejected');
+});
+
+import {EXAM_EDITION,EXAM_FACT} from './starting-world-academics.mjs';
+test('expanded academy has individual faculty and students; academic talent affects actual apprenticeship mastery',()=>{
+ let s=start('asteria');assert.equal(s.actors['asteria-student-3'].living.name,'Tessa Vale');assert.equal(s.organisations['asteria-academy'].members['asteria-faculty-2'].role,'assistant');
+ const actorId='asteria-student-3',q={...req(s,'apprentice','asteria-research-apprentice'),actorId};
+ const r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);assert.equal(r.state.actors[actorId].career.scholarship.mastery.research,28);assert.equal(r.result.occupation.coinDelta,-1);
+ assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+});
+test('real examinations require local enrolment, age, knowledge, mastery and time; marks persist and are only locally published',()=>{
+ let s=start('asteria'),actorId='asteria-student-3';
+ const action=(state,intent,targetId,who=actorId,principal='world')=>resolve(state,{...req(state,intent,targetId),actorId:who},principal);
+ assert.equal(action(s,'qualify','asteria-research-exam').result.status,'rejected');
+ s=action(s,'apprentice','asteria-research-apprentice').state;s.time=86400;
+ const q={...req(s,'qualify','asteria-research-exam'),actorId},r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);s=r.state;
+ assert.equal(r.result.occupation.assessment.score,28);assert.equal(r.result.occupation.assessment.edition,EXAM_EDITION);assert.equal(r.result.occupation.qualification,'concord-742-research');
+ assert.equal(action(s,'qualify','asteria-research-exam').result.reason,'assessment-completed');assert.deepEqual(resolve(s,q,'world').result,r.result);
+ assert.equal(view(s,actorId,'world').academicBoards[0].entries[0].name,'Tessa Vale');assert.equal(view(s,'a','player').academicBoards,undefined);
+ assert.equal(view(s,'asteria-student-1','world').academicBoards[0].entries[0].score,28);
+ const other=structuredClone(s);other.actors[actorId].location='valedorn-academy';assert.equal(view(other,actorId,'world').academicAssessments[0].score,28);
+ const bad=structuredClone(s);Object.values(bad.academicAssessments)[0].score=99;assert.throws(()=>validate(bad),/invalid academic assessment record/);
 });

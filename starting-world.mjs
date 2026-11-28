@@ -2,6 +2,7 @@ import {fixture,resolve,validate} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {regions,guilds,registerDefinitions,YEAR,WORLD_EDITION} from './starting-world-data.mjs';
+import {academyExpansion,EXAM_EDITION,EXAM_FACT,EXAM_CLOSE} from './starting-world-academics.mjs';
 import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
 export {WORLD_EDITION};
 const link=(kind,id)=>({kind,id});
@@ -75,16 +76,23 @@ function academyBatch(r){
  const b=batch(),id=r.id,capital=id+'-capital',academy=id+'-academy',professor=id+'-professor';
  b.entities[academy]=entity('academy',r.academy,'An established academy specialising in '+r.subject+'. Admissions and inter-academy assessment are institutionally administered.',[link('entity',id),link('entity',capital),link('actor',professor),...r.students.map((_,i)=>link('actor',id+'-student-'+(i+1)))]);
  b.facts['fact-'+academy]=fact(academy,r.academy+' specialises in '+r.subject+'. '+r.professor+' leads the initial faculty.');
- const schoolFact='fact-'+academy,regFacts=registerDefinitions.map(x=>x.fact);
+ const schoolFact='fact-'+academy,regFacts=[...registerDefinitions.map(x=>x.fact),EXAM_FACT];
  person(b,{id:professor,name:r.professor,location:academy,age:46,story:r.professor+' leads instruction in '+r.subject+' and serves on the regional examination board.',traits:[71,92,77,72,46],job:career('scholarship',['research','instruction'],30,35),org:academy,goal:id+'-lecture-duty',share:[schoolFact,...regFacts]});
  for(const topic of regFacts)b.targets['read-'+id+'-'+topic]={location:academy,progress:0,social:{npc:professor,kind:'request-knowledge',topic,seconds:300}};
  const students=r.students.map((name,i)=>{const sid=id+'-student-'+(i+1);person(b,{id:sid,name,location:academy,age:18+i,story:name+' is a scholarship student of '+r.academy+'; prior public examination mark '+r.scores[i]+'/100.',traits:[88-i*8,86-i*9,47+i*14,62-i*6,58+i*15],job:career('scholarship',['research'],4,2),org:academy,group:'academic',profile:i===0?'A':'B',goal:id+'-study-duty',share:[schoolFact]});return sid;});
  relation(b,students[0],students[1],12,35);
+ const extra=academyExpansion[id],assistant=id+'-faculty-2';
+ person(b,{id:assistant,name:extra.faculty[0],location:academy,age:extra.faculty[2],story:extra.faculty[0]+' teaches '+extra.faculty[1]+'.',traits:[62,93,83,75,53],job:career('scholarship',['research','instruction'],24,28),org:academy,goal:id+'-lecture-duty',share:[schoolFact,EXAM_FACT]});
+ for(const [i,[name,age,story,profile,traits]] of extra.students.entries()){const sid=id+'-student-'+(i+3);person(b,{id:sid,name,location:academy,age,story,traits,job:career('scholarship',['research'],2,1),org:academy,group:'academic',profile,goal:id+'-study-duty',share:[schoolFact,EXAM_FACT]});students.push(sid);relation(b,sid,students[0],8+i*5,32-i*5);}
+ for(const sid of students){const a=b.actors[sid];if(!a.knowledge.includes(EXAM_FACT))a.knowledge.push(EXAM_FACT);a.agency.goals.push({id:'continental-examination',intent:'qualify',targetId:id+'-research-exam',motive:'growth',priority:20,repeat:false,done:false});}
+ b.entities[academy].links.push(link('actor',assistant),...students.slice(2).map(s=>link('actor',s)));
  b.accounts.push(academy);b.stocks[academy]={};
- b.organisations[academy]=institution({member:role('Student',0),leader:role('Faculty chair',2,['appoint','treasury']),assistant:role('Faculty member',1)},[[professor,'leader'],...students.map(s=>[s,'member'])]);
+ b.organisations[academy]=institution({member:role('Student',0),leader:role('Faculty chair',2,['appoint','treasury']),assistant:role('Faculty member',1)},[[professor,'leader'],[assistant,'assistant'],...students.map(s=>[s,'member'])]);
  b.organisations[academy].open=true;
  work(b,id+'-lecture-duty',academy,academy,'scholarship','instruction',['leader','assistant']);
  work(b,id+'-study-duty',academy,academy,'scholarship','research',['member']);
+ b.targets[id+'-research-apprentice']={location:academy,progress:0,profession:{kind:'apprentice',profession:'scholarship',minimumCP:0,cost:1,seconds:3600,dc:8,cp:1,uses:100,requiresSkills:[],requiresQualifications:[],skill:'research',wage:0,fee:1,employer:academy,reputation:0,development:{skills:['research'],challenge:40}},affiliation:{id:academy,roles:['member'],standing:1}};
+ b.targets[id+'-research-exam']={location:academy,progress:0,profession:{kind:'qualify',profession:'scholarship',minimumCP:0,cost:2,seconds:3600,dc:12,cp:0,uses:100,requiresSkills:['research'],requiresQualifications:[],qualification:'concord-742-research',minimumMastery:{research:25},wage:0,fee:1,employer:academy,reputation:2,assessment:{edition:EXAM_EDITION,fact:EXAM_FACT,skill:'research',maximumAge:20,opensAt:86400,closesAt:EXAM_CLOSE}},affiliation:{id:academy,roles:['member'],standing:2}};
  b.targets['join-'+academy]={location:academy,progress:0,organisation:{id:academy,kind:'join',seconds:1800,cost:0,uses:50}};
  b.targets['road-'+id+'-academy']=route(capital,academy,900);b.targets['road-'+id+'-academy-return']=route(academy,capital,900);
  return b;
@@ -111,8 +119,10 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  let s=fixture(campaignId);s.rng=seed;s.actors.a.location=region+'-capital';s.actors.a.living=ordinaryHuman(playerName);s.targets={};s.world=emptyWorld('gm');
  const base=batch();base.accounts.push('a');base.stocks.a={};base.lifecycles.a={ageSeconds:playerAge*YEAR};
  base.professions={governance:prof(['administration','diplomacy'],'Court assistant','Senior administrator'),scholarship:prof(['research','instruction'],'Scholar','Senior scholar'),'guild-service':prof(['administration','assessment'],'Guild assistant','Senior guild officer')};
+ base.professions.scholarship.qualifications.push('concord-742-research');base.professions.scholarship.talent={research:'academic'};
  base.entities['continental-registers']=entity('archive','Continental Register Office','Published historical assessment records from participating scholarly institutions.');
  for(const r of registerDefinitions)base.facts[r.fact]=fact('continental-registers',r.title+'. '+r.basis+' '+r.entries.map((e,i)=>(i+1)+'. '+e.name+(e.score!==undefined?' ('+e.score+'/100)':'')).join('; '));
+ base.facts[EXAM_FACT]=fact('continental-registers','The Concord 742 research examination accepts enrolled students under 21 with at least 25 research mastery. One attempt per candidate across all participating academies; successful marks record demonstrated pre-examination mastery. The examination window opens tomorrow and closes after sixty days. Results are available on participating academy boards.');
  base.calendars={common:{name:'Common calendar',era:'Concord Era',year:742,day:120,second:28800,weekday:1,weekdays:['Firstday','Secondday','Thirdday','Fourthday','Fifthday','Sixthday','Seventhday'],months:['Frostwane','Thaw','Seedrise','Bloom','Sunreach','Highsun','Goldleaf','Harvest','Mistfall','Duskwane','Longnight','Yearsend'].map((name,i)=>({name,days:i===11?35:30,season:['winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter','winter'][i]}))}};
  Object.assign(base,heritageFoundation());
  s=register(s,base,'base');
