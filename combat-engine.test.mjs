@@ -356,4 +356,5 @@ test('domain clashes compare strongest eligible field without universal ranks, e
  assert.equal(combinedAuthorityPressure({adjustment:-12},{adjustment:-6}),-12);
  assert.equal(combinedAuthorityPressure({adjustment:4},{adjustment:-6}),-2);
  assert.equal(tacticalOutcome({combat:{kind:'strike',hit:false,domainContest:{outcome:'suppressed'}}}),'combat-suppressed');
+ assert.equal(tacticalOutcome({combat:{kind:'strike',hit:false,domainContest:{outcome:'suppressed'},authorityContest:{outcome:'penetrated'},authorityPressure:'dominant'}}),'combat-miss');
 });
