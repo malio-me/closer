@@ -1,3 +1,4 @@
+import {linkedSanctumAt} from './mysticism-apex.mjs';
 // Candidate advanced Consecrations: consent-based miracles, shared domains and paid ministry.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
 const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b,MAX=Number.MAX_SAFE_INTEGER;
@@ -11,7 +12,7 @@ export const advancedPurposes=['miracle','domain','mandate','ministry'];
 export const advancedKinds=['offer-miracle','accept-miracle','refuse-miracle','approve-ministry','perform-miracle','establish-domain','revoke-domain'];
 export const advancedModes=['domain','mandate'];
 export function withAdvancedMysticism(l){if(l.maxConsecration!==8||own(l,'advanced'))throw Error('invalid Mysticism advanced builder');return {...structuredClone(l),name:'Divine Mysticism advanced candidate',maxConsecration:12,advanced:{domainSeconds:480,domainUses:6,consentSeconds:120,heal:20}};}
-export function validAdvancedLaw(l){return l.maxConsecration!==12?!own(l,'advanced'):only(l.advanced,['domainSeconds','domainUses','consentSeconds','heal'])&&int(l.advanced.domainSeconds,10,3600)&&int(l.advanced.domainUses,1,20)&&int(l.advanced.consentSeconds,10,3600)&&int(l.advanced.heal,1,100)&&l.capacity>=16;}
+export function validAdvancedLaw(l){return ![12,16].includes(l.maxConsecration)?!own(l,'advanced'):only(l.advanced,['domainSeconds','domainUses','consentSeconds','heal'])&&int(l.advanced.domainSeconds,10,3600)&&int(l.advanced.domainUses,1,20)&&int(l.advanced.consentSeconds,10,3600)&&int(l.advanced.heal,1,100)&&l.capacity>=16;}
 const mission=(s,k)=>s.targets[k];
 function miracleTarget(s,a,site,k,purpose){const t=mission(s,k),p=t?.mysticism;return p?.kind==='perform-miracle'&&p.site===site&&p.subject===a&&p.purpose===purpose;}
 function mandateTarget(s,a,site,k){const t=mission(s,k);return t?.context?.actorId===a&&t.mysticismUse?.site===site&&t.mysticismUse?.mode==='mandate';}
@@ -50,7 +51,7 @@ export function prepareAdvanced(s,q,t,m,l,plan,spend,certain,approved){const a=q
   if(paid){if(!d||d[0]!==a||!active(m.domain,s,seconds)||!manager(s,o.manager,p.organisation)||s.economy.balances[p.organisation]<p.fee||!int(s.economy.balances[a],0,MAX-p.fee))return bad;}
   else if(m.sanctification?.site!==p.site||!active(m.sanctification,s,seconds))return bad;
   return spend(paid?16:12,{patient:p.patient,heal:Math.min(l.advanced.heal,h.maxHp-h.hp),mission:q.targetId});}
- if(k==='establish-domain')return n>=9&&approved('domain')&&m.sanctification?.site===p.site&&active(m.sanctification,s,seconds)&&!d&&!active(m.domain,s)&&s.time<=MAX-seconds-l.advanced.domainSeconds?spend(16):bad;
+ if(k==='establish-domain')return n>=9&&approved('domain')&&m.sanctification?.site===p.site&&active(m.sanctification,s,seconds)&&!d&&!linkedSanctumAt(s,p.site)&&!active(m.domain,s)&&s.time<=MAX-seconds-l.advanced.domainSeconds?spend(16):bad;
  if(t.mysticismUse?.mode&&t.context.actorId===a&&d&&live(s,d[0])&&active(d[1].domain,s,seconds)){
   if(p.mode==='domain')return n>=2?{...plan,kind:'use-domain',source:d[0],modifier:6}:bad;
   if(p.mode==='mandate')return n>=10&&d[0]===a&&approved('mandate')&&req.mission===q.targetId?spend(8,{kind:'use-mandate',source:a,modifier:8}):bad;
