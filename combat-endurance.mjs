@@ -117,7 +117,8 @@ export function ownedCombatCosts(s,a,p){
  add('DEU',p.godhood?.deu,div?.deu);
  if(p.godhood?.source===a)add('DEU',p.godhood.sourceDeu,div?.deu);
  if(p.godhood&&(p.godhood.source===undefined||p.godhood.source===a)){
-  add('divine-network-reserve',p.godhood.reserveSpent,div?.network?.balance);
+  if(['use-kingdom','use-personal-law'].includes(p.godhood.kind))add('divine-network-reserve',p.godhood.reserveSpent,div?.network?.balance);
+  if(p.godhood.kind==='restore-continuity')add('divine-continuity-reserve',p.godhood.reserveSpent,div?.continuity?.balance);
   if(p.godhood.kind==='use-manifestation'||p.godhood.kind==='use-delegated')add('divine-manifestation-uses',p.godhood.combatUses??1,div?.manifestation?.remaining);
  }
  const artifact=(site,charge,wear)=>{
@@ -143,5 +144,9 @@ export function fundingCeiling(s,a,p){
 }
 export function ownedCostPressure(s,a,p){
  const costs=ownedCombatCosts(s,a,p);
- return Math.max(0,...costs.map(x=>x.available===0?35:Number((x.cost*35n/BigInt(x.available))>35n?35n:x.cost*35n/BigInt(x.available))));
+ return costs.reduce((pressure,x)=>{
+  const available=BigInt(x.available);
+  const ratio=available===0n?35n:(x.cost*70n+available)/(2n*available);
+  return Math.max(pressure,Number(ratio>35n?35n:ratio));
+ },0);
 }
