@@ -35,3 +35,13 @@ test('actual VIII sanctuary keeps a single shared counter and patron revocation'
  const s=sanctified();assert.equal(grade(s),8);assert.equal(m(s).sanctification.remaining,8);s.actors.b.knowledge.push('shrine-fact');registerMysticism(s,{mysticismEnroll:{b:{law:'my',talent:{group:'guest',disciplines:['mysticism'],profile:'F'},focus:'vessel'}}});
  act(s,petition('communion'),b);act(s,t('answer',{subject:b},'heaven'),g);act(s,t('commune'),b);act(s,t('consecrate'),b);const x=mission(s,'guest','sanctified',b),before=m(s).sanctification.remaining;act(s,x,b,false);assert.equal(m(s).sanctification.remaining,before-1);assert.equal(s.mysticism.b.sanctification,undefined);act(s,t('revoke-authority',{subject:a},'heaven'),g);assert.equal(m(s).sanctification.remaining,0);assert.ok(plan(s,x,b).reason);assert.equal(grade(s),8);assert.equal(s.divinities.god.dp,7);
 });
+
+test('earned mercy amplifies healing but retains petition, consent, actual charge and structural injury',()=>{
+ const s=sanctified(),h=s.actors.b.living.health;h.maxHp=100;h.hp=10;h.injuries=[{id:'scar'}];
+ function heal(id){return s.targets[id]=t('perform-miracle',{subject:a,patient:b,purpose:'miracle'});}
+ function approveHeal(id){charge(s);act(s,t('petition',{purpose:'miracle',mission:id}));act(s,answer(),g);act(s,t('offer-miracle',{mission:id}));}
+ function accept(id){act(s,t('accept-miracle',{mission:id}),b);}
+ const first=heal('heal');approveHeal('heal');assert.ok(plan(s,first).reason);accept('heal');const r=act(s,first);assert.equal(r.hpRestored,20);assert.equal(h.hp,30);assert.equal(grade(s),9);assert.deepEqual(h.injuries,[{id:'scar'}]);
+ const second=heal('repeat');approveHeal('repeat');assert.ok(plan(s,second).reason);accept('repeat');const before=m(s).charge,u=m(s).sanctification.remaining;act(s,second,a,false);assert.equal(h.hp,30);assert.equal(m(s).charge,before-12);assert.equal(m(s).sanctification.remaining,u-1);assert.ok(plan(s,second).reason);
+ const third=heal('third');approveHeal('third');accept('third');const result=act(s,third);assert.equal(result.hpRestored,70);assert.equal(h.hp,100);assert.deepEqual(h.injuries,[{id:'scar'}]);assert.equal(s.divinities.god.dp,7);
+});
