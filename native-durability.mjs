@@ -3,6 +3,7 @@
 // existing typed active protections, never to cultivation trials or training.
 import {mcRealm} from './martial-mc01.mjs';
 import {genesisGift} from './transmutation-identity.mjs';
+import {breachResistance} from './combat-survival.mjs';
 const int=x=>Number.isSafeInteger(x)&&x>=0;
 const profiles={F:100,E:110,D:125,C:145,B:170,A:200,S:250,SS:300};
 const potential=(s,a,f,b)=>{const v=s.actors[a]?.living?.development?.potential??[];return profiles[v.find(x=>x.disciplines.includes(f))?.profile??v.find(x=>x.disciplines.includes(b))?.profile]??100;};
@@ -77,11 +78,12 @@ export function applyIntrinsicDurability(s,a,t,plan,success){
  if(!t.combatImpact||!e?.damage||!s.actors[a]?.living?.health.hp)return {plan};
  const profile=intrinsicProfiles(s,a)[e.damageKind],resistance=profile?.resistance??0;
  if(!int(resistance)||!resistance)return {plan};
- const absorbed=Math.min(e.damage,resistance),damage=e.damage-absorbed;
+ const bypass=breachResistance(resistance,e.damage,t.tacticalBreach),effective=resistance-bypass;
+ const absorbed=Math.min(e.damage,effective),damage=e.damage-absorbed;
  // An attack that barely exceeds intrinsic resistance cannot force the
  // scenario's injury tag through fully integrated anatomy.
- const injuryPrevented=!!e.injury&&damage<=Math.floor(resistance/4);
- return {plan:{...plan,[k]:{...e,damage,...(!damage?{fatal:false}:{}),...(!damage||injuryPrevented?{injury:undefined}:{})}},report:{system:profile.system,absorbed,...(injuryPrevented?{injuryPrevented:true}:{})}};
+ const injuryPrevented=!!e.injury&&damage<=Math.floor(effective/4);
+ return {plan:{...plan,[k]:{...e,damage,...(!damage?{fatal:false}:{}),...(!damage||injuryPrevented?{injury:undefined}:{})}},report:{system:profile.system,absorbed,...(bypass?{breach:{opportunity:t.tacticalBreach.opportunity,bypassed:bypass}}:{}),...(injuryPrevented?{injuryPrevented:true}:{})}};
 }
 // High-grade paid wards can fully intercept sufficiently weak channel-matched
 // output. Use remaining funded capacity, not total theoretical capacity.
