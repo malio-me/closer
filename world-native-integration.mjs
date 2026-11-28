@@ -12,7 +12,34 @@ export function advancedArcaneSpells(){
  for(const [key,modifier,name,seconds] of [['extended','extend','Extended Flame Lance',4],['shaped','shape','Shaped Flame Lance',5],['stable','stabilize','Stabilized Flame Lance',6]]){
   components.push(modifier);spells['academy-'+key+'-lance']={law:'foundation-arcane',name,components:[...components],seconds};
  }
+ const components2=['flame','lance','focus','extend','shape','stabilize','align','light','persist','harmonize','converge','integrate','motion','unfold','confluence','dominion'];
+ const names=['Aligned Lance','Twin-Essence Lance','Persistent Circuit','Harmonized Circuit','Convergent Circuit','Integrated Circuit','Tri-Essence Circuit','Sovereign Release','Convergent Release','Sovereign Domain'];
+ for(let i=6;i<=15;i++)spells['academy-circuit-'+i]={law:'foundation-arcane',name:names[i-6],components:components2.slice(0,i+1),seconds:5,...(i===8?{sustained:true}:{})};
  return spells;
+}
+// Asteria's advanced laboratory is a real local curriculum, not a new
+// progression owner. The existing laws validate every study and proof.
+export function arcaneHigherCurriculum(s){
+ const location='asteria-academy',law='foundation-arcane',affiliation={id:location,roles:['member','leader','assistant'],standing:1},targets={};
+ const add=(key,kind,extra={},seconds=30)=>{targets['asteria-arcane-'+key]={location,progress:0,affiliation,arcane:{law,kind,seconds,dc:8,...extra}};};
+ const proof=(i,application,extra={})=>{targets['asteria-arcane-application-'+i]={location,progress:0,affiliation,context:{actorId:'a',description:'Demonstrate the proven circuit through its actual '+application+' application.',dc:8,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},arcaneUse:{spell:'academy-circuit-'+i,application,...extra}};};
+ add('deep-circulate','circulate',{effort:30},60);
+ add('attune-field','attune-field',{},3);
+ const subjects=['align','light','persist','harmonize','converge','integrate','motion','unfold','confluence','dominion'];
+ for(let i=6;i<=15;i++){
+  const spell='academy-circuit-'+i;
+  add('principle-'+subjects[i-6],'study-principle',{subject:subjects[i-6],effort:6});
+  for(const g of ['channel','node','junction','affinity','formation'])add('open-'+g+'-'+i,'open-structure',{subject:g+'-'+i});
+  for(const k of ['weave','practice','prove','refine'])add('circuit-'+i+'-'+k,k+'-spell',{subject:spell,...(k==='practice'?{effort:6}:{})});
+  add('circle-'+i,'advance-circle',{subject:i},3);
+  if(i>=11)add('integrate-'+i,'integrate-circuit',{subject:spell});
+  if(i===8)add('sustain-8','sustain-spell',{subject:spell},5);
+  if(i>=13)add('manifest-'+i,i===15?'raise-domain':'raise-release',{subject:spell},3);
+  proof(i,i===7?'illuminate':i===12?'move':'heat',i===10?{field:true}:i===13?{manifestation:'release'}:i===14?{manifestation:'release',field:true}:i===15?{manifestation:'domain'}:{});
+ }
+ const entries=Object.entries(targets),batches=[];
+ for(let i=0;i<entries.length;i+=50)batches.push({targets:Object.fromEntries(entries.slice(i,i+50))});
+ return batches;
 }
 export function nativeAcademyExtension(region){
  const id=region.id,location=id+'-academy',affiliation={id:location,roles:['member','leader','assistant'],standing:1},targets={};

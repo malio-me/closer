@@ -125,7 +125,7 @@ test('ordinary settlement mana rest is renewable, bounded, local and replay safe
  assert.equal(h.state.actors.a.mana,100);
  assert.equal(h.act('rest','mana-rest-valedorn-capital').status,'rejected');
 });
-test('complete Arcane Circle V curriculum uses earned formula proof and higher local delivery',ctx=>{
+function earnArcaneV(){
  const s=fresh('arcane');s.actors.a.career={scholarship:{cp:20,skills:['research'],qualifications:[],mastery:{research:45},reputation:0}};
  const h=harness(s),m=()=>h.state.arcane.a,l=s.arcaneLaws['foundation-arcane'],step=k=>{while(h.state.actors.a.mana<40)h.step('rest','mana-rest-asteria-academy');return h.step('cultivate-arcane','asteria-arcane-'+k);};
  h.step('move','road-asteria-academy');h.step('join','join-asteria-academy');step('ignite');
@@ -139,6 +139,10 @@ test('complete Arcane Circle V curriculum uses earned formula proof and higher l
   for(const family of ['channel','node','junction','affinity','formation'])step('open-'+family+'-'+i);
   step('circle-'+i);assert.equal(m().circle,i);
  }
+ return h;
+}
+test('complete Arcane Circle V curriculum uses earned formula proof and higher local delivery',ctx=>{
+ const h=earnArcaneV();
  while(h.state.actors.a.mana<90)h.step('rest','mana-rest-asteria-academy');
  h.step('move','road-asteria-academy-return');h.learn(h.state.targets['wild-asteria-strike-a'].context.requiresKnowledge.filter(k=>!h.state.actors.a.knowledge.includes(k)));h.step('move','road-wild-asteria');
  const options=view(h.state,'a','player').combatOptions,base=options.find(x=>x.targetId==='wild-asteria-native-flame'),high=options.find(x=>x.targetId==='wild-asteria-native-stable-lance');
@@ -202,4 +206,45 @@ test('Soul apex world curriculum registers every conventional structure, distinc
  assert.equal(s.targets['soul-trace-remote-echo'].soulAccess.form,'astral');
  assert.equal(s.targets['wild-elaris-native-soul-primordial'].soulAccess.minimum,18);
  assert.deepEqual(s.souls.a.proofs,[]);assert.equal(s.souls.a.apex,undefined);
+});
+
+test('Arcane practitioner earns Circles VI through XV, renews native reserves and compares actual Domain combat delivery',ctx=>{
+ const h=earnArcaneV(),m=()=>h.state.arcane.a,l=h.state.arcaneLaws['foundation-arcane'],p='asteria-arcane-';
+ const step=k=>h.step('cultivate-arcane',p+k),refill=n=>{for(let i=0;h.state.actors.a.mana<n&&i<60;i++)step('deep-circulate');assert.ok(h.state.actors.a.mana>=n,'native circulation funds the required proof');};
+ const paid=k=>{refill(100);return step(k);};
+ const cast=i=>h.step('attempt',p+'application-'+i);
+ const subjects=['align','light','persist','harmonize','converge','integrate','motion','unfold','confluence','dominion'];
+ for(let i=6;i<=15;i++){
+  const subject=subjects[i-6],spell='academy-circuit-'+i;
+  while((m().study[subject]??0)<l.principles[subject].study)paid('principle-'+subject);
+  paid('circuit-'+i+'-weave');
+  while(m().spells[spell].practice<l.mastery)paid('circuit-'+i+'-practice');
+  paid('circuit-'+i+'-prove');
+  for(const g of ['channel','node','junction','affinity','formation'])paid('open-'+g+'-'+i);
+  if(i!==7&&i!==12)assert.equal(h.act('cultivate-arcane',p+'circle-'+i).status,'rejected','missing specific Circle proof '+i);
+  if(i===6)paid('attune-field');
+  if(i===7){refill(100);cast(i);}
+  if(i===8){refill(180);step('sustain-8');cast(i);}
+  if(i>=9&&i!==12)paid('circuit-'+i+'-refine');
+  if(i===10){refill(150);step('attune-field');cast(i);}
+  if(i>=11&&i!==12)paid('integrate-'+i);
+  if(i===12){refill(150);cast(i);}
+  if(i>=13){refill(200);if(i===14)step('attune-field');step('manifest-'+i);assert.equal(h.act('cultivate-arcane',p+'circle-'+i).status,'rejected');cast(i);}
+  step('circle-'+i);assert.equal(m().circle,i);
+ }
+ assert.equal(m().open.length,76);
+ assert.ok(m().middle.sustainProofs.includes('academy-circuit-8'));
+ assert.ok(m().middle.fieldProofs.includes('academy-circuit-10'));
+ assert.ok(m().advanced.convergenceProofs.includes('academy-circuit-14'));
+ assert.ok(m().advanced.domainProofs.includes('academy-circuit-15'));
+ refill(350);h.step('move','road-asteria-academy-return');
+ h.learn(h.state.targets['wild-asteria-strike-a'].context.requiresKnowledge.filter(k=>!h.state.actors.a.knowledge.includes(k)));h.step('move','road-wild-asteria');
+ const prefix='wild-asteria-',option=k=>view(h.state,'a','player').combatOptions.find(x=>x.targetId===prefix+k);
+ assert.equal(option('native-arcane-circuit-15').ready,false);
+ h.step('cultivate-arcane',prefix+'arcane-prepare-15');
+ const normal=option('native-arcane-circuit-15-plain'),domain=option('native-arcane-circuit-15'),guard=option('native-arcane-circuit-15-counter');
+ assert.ok(normal.ready&&domain.ready&&guard.ready);
+ const before=h.state.actors.a.mana,r=h.step('attempt',domain.targetId),cost=domain.expenditure.find(x=>x.resource==='mana').amount;
+ assert.equal(h.state.actors.a.mana,before-cost);assert.ok(r.combat.damage>0);
+ ctx.diagnostic('Native Circle XV comparison '+JSON.stringify({options:[normal,domain,guard].map(x=>({targetId:x.targetId,delivery:x.delivery,expenditure:x.expenditure,seconds:x.seconds,funding:x.funding})),resolved:r.combat}));
 });

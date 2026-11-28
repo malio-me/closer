@@ -27,7 +27,7 @@ import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './star
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
 import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden} from './world-native-spatial-life.mjs';
 import {settlementManaRest} from './world-native-recovery.mjs';
-import {advancedArcaneSpells,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop} from './world-native-integration.mjs';
+import {advancedArcaneSpells,arcaneHigherCurriculum,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {nativeFieldBatches} from './world-native-combat.mjs';
 import {expandedFieldBatches,sacredFieldDefinitions,sacredFieldActions,divineDefences} from './world-native-field-expansion.mjs';
@@ -203,6 +203,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  // Trial realm links require the registered Dravaryn capital; train only after regional entities exist.
  for(const [i,b] of martialTrainingBatches(martial.martialLaws['foundation-martial'],martial.martialTechniques,{entity,link,fact,route}).entries())s=register(s,b,'mc01-training-'+i);
  for(const r of regions){s=register(s,nativeAcademyExtension(r),r.id+'-arcane-refinement');s=register(s,soulTraining(r,s.soulLaws['foundation-soul']),r.id+'-soul-training');}
+ for(const [i,b] of arcaneHigherCurriculum(s).entries())s=register(s,b,'arcane-higher-curriculum-'+i);
  for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
  s=register(s,runicWorkshop({batch,entity,link}),'continental-runic-workshop');
  const soulStudent='elaris-student-1';

@@ -24,6 +24,18 @@ export function nativeFieldBatches(s){
    counter('native-'+key+'-counter','Prepare a paid '+key+' Flame Lance counter.','magical',use,seconds);
   }
   counter('native-arcane-counter','Prepare a paid Arcane counter against magical harm.','magical',flame,3);
+  const arcane=(key,kind,subject,seconds=3,extra={})=>{targets[prefix+'-arcane-'+key]={location,progress:0,arcane:{law:'foundation-arcane',kind,seconds,dc:8,...(subject?{subject}:{}),...extra}};};
+  arcane('circulate','circulate',null,60,{effort:30});
+  arcane('field','attune-field');
+  for(const [i,form] of [[8,'sustain'],[13,'release'],[14,'release'],[15,'domain']]){
+   const spell='academy-circuit-'+i;
+   arcane('prepare-'+i,form==='sustain'?'sustain-spell':'raise-'+form,spell,5);
+   const normal={arcaneUse:{spell,application:'heat'}};
+   const use={arcaneUse:{spell,application:'heat',...(form==='sustain'?{}:{manifestation:form}),...(i===14?{field:true}:{})}};
+   strike('native-arcane-circuit-'+i,'Deliver the proven '+form+' circuit under its actual native constraints.','magical',use,'committed',5);
+   counter('native-arcane-circuit-'+i+'-counter','Prepare a paid '+form+' circuit counter.','magical',use,5);
+   if(i===15)strike('native-arcane-circuit-15-plain','Deliver the proven integrated circuit without Domain authority.','magical',normal,'committed',5);
+  }
   const projection={martialUse:{law:'foundation-martial',technique:'mc-external',application:'projection'}};
   strike('native-martial','Deliver a proven external Martial Art.','kinetic',projection,'committed',5);
   strike('native-martial-amplified','Invest additional Vital Force in an external Martial Art.','kinetic',projection,'heavy',8,2);
