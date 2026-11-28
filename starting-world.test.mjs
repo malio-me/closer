@@ -432,4 +432,15 @@ test('recognised ancestral legacy derives income from its actual living descenda
  const turn=(actorId,targetId,intent)=>{clock(s,Math.max(s.time,s.actors[actorId].agency.routine.nextAt));s.actors[actorId].agency.goals=[{id:'legacy-test',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);return r.result;};
  turn(g,slug+'-legacy-offer','patronage');turn(head,slug+'-legacy-recognise','patronage');assert.equal(incomeRate(s,g).lineage,2);assert.equal(incomeRate(s,g).faith,0);turn(heir,slug+'-legacy-faith','patronage');assert.equal(incomeRate(s,g).total,3);
  turn(heir,slug+'-legacy-service','attempt');assert.equal(s.divinities[g].dp,500);assert.equal(s.patronageAwards[slug+'-legacy-service'].credits[g],500);const before=s.divinities[g].dp;clock(s,86400);assert.equal(s.divinities[g].dp,before+3);validate(s);
+ // Fund and construct only after real divine progression and treasury labour.
+ const native=id=>turn(g,slug+'-legacy-'+id,'cultivate-godhood');
+ native('draw');native('ignite');
+ for(const id of ['axis-identity','axis-essence','channel-1','channel-2','node-1','node-2','essence-1'])native('open-'+id);
+ native('stabilise');native('draw');
+ for(const id of ['axis-domain','facet-1','channel-3','node-3'])native('open-'+id);
+ native('petition');turn('custodian-hearth',slug+'-legacy-acknowledge','cultivate-godhood');turn(g,slug+'-legacy-prove-domain','attempt');
+ assert.equal(s.divineFirmaments[g].proofs.length,3);
+ const dp=s.divinities[g].dp,deu=s.divineFirmaments[g].deu,site=slug+'-ancestor-sanctuary',material=slug+'-sanctuary-stone',house='house-'+slug;
+ turn(g,slug+'-legacy-fund','patronage');assert.equal(s.divinities[g].dp,dp-500);assert.equal(s.divineFirmaments[g].deu,deu-1000);assert.equal(s.patronageShrines[site].status,'funded');assert.equal(s.goods.stocks[house][material],10);
+ turn(head,slug+'-legacy-build','patronage');assert.equal(s.patronageShrines[site].status,'built');assert.equal(s.goods.stocks[house][material],6);assert.equal(incomeRate(s,g).investments.shrine,1);validate(s);
 });
