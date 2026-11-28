@@ -35,6 +35,19 @@ function costPressure(s,a,p){
  add(p.transmutation?.gcu,s.transmutation?.[a]?.gcu);add(p.transmutation?.metabolic,s.transmutation?.[a]?.metabolic);
  add(p.covenant?.cru,s.covenant?.[a]?.cru);add(p.mysticism?.charge,s.mysticism?.[a]?.charge);
  add(p.godhood?.deu,s.divineFirmaments?.[a]?.deu);
+ if(p.godhood?.source===a){add(p.godhood.sourceDeu,s.divineFirmaments?.[a]?.deu);add(p.godhood.reserveSpent,s.divineFirmaments?.[a]?.network?.balance);}
+ if(p.godhood?.source===undefined)add(p.godhood?.reserveSpent,s.divineFirmaments?.[a]?.network?.balance);
+ if(p.godhood?.kind==='use-manifestation')add(p.godhood.combatUses??1,s.divineFirmaments?.[a]?.manifestation?.remaining);
+ const sacred=p.mysticism;
+ if(sacred&&(sacred.source===undefined||sacred.source===a)){
+  const m=s.mysticism?.[a],fields={'use-manifestation':['manifestation'],'use-legate':['manifestation'],'use-sanctified':['sanctification'],'use-domain':['domain'],'use-mandate':['domain'],'use-incarnation':['incarnation','domain'],'use-sovereign':['incarnation','domain'],'use-sanctum':['domain']};
+  for(const k of fields[sacred.kind]??[])add(sacred.combatUses??1,m?.[k]?.remaining);
+  if(sacred.domainUses)add(sacred.domainUses,m?.domain?.remaining);
+ }
+ add(p.soulAccess?.coherence,s.souls?.[a]?.coherence);
+ if(p.dimensional?.strain)add(p.dimensional.strain,(s.dimensionalLaws?.[s.dimensional?.[a]?.law]?.strain??0)-(s.dimensional?.[a]?.strain??0));
+ if(p.transmutation?.strain)add(p.transmutation.strain,(s.transmutationLaws?.[s.transmutation?.[a]?.law]?.strain??0)-(s.transmutation?.[a]?.strain??0));
+ if(p.covenant?.strain)add(p.covenant.strain,(s.covenantLaws?.[s.covenant?.[a]?.law]?.maxStrain??0)-(s.covenant?.[a]?.strain??0));
  // Only inspect a directly owned inscription, never a delegated donor reserve.
  const r=p.runicUse&&s.runicArtifacts?.[p.runicUse.site];if(r?.owner===a){add(p.runicUse.charge,r.charge);add(p.runicUse.wear,r.integrity);}
  return ratios.length?Math.round(Math.max(...ratios)*35):0;
@@ -69,6 +82,9 @@ export function tacticalAdjustment(s,a,g,p,awareness){
   }
   const recentAttempt=awareness.history.find(e=>e.opponent===c.opponent&&e.kind===c.damageKind);
   if(recentAttempt?.outcome==='combat-countered')score-=35-12*((c.investment??1)-1);
+  // Known alternative channels are considered from one's own observed results,
+  // never a target's private susceptibility or current resource balance.
+  if(awareness.history.some(e=>e.opponent===c.opponent&&e.kind!==c.damageKind&&e.outcome==='combat-countered')&&!recentAttempt)score+=12;
   if(recentAttempt?.outcome==='combat-miss')score-=15;
   if(recentAttempt?.outcome==='combat-hit')score+=8;
   if(awareness.history.some(e=>e.opponent===c.opponent&&e.outcome==='combat-staggered'&&e.time+4>=s.time+p.action.seconds))score+=20;
@@ -85,7 +101,7 @@ export function tacticalOutcome(result){
  if(!c.hit)return 'combat-miss';
  if(c.incapacitated)return 'combat-defeated';
  if(c.staggered)return 'combat-staggered';
- if(c.counter?.absorbed>0||c.guard==='brace'||c.coordination?.absorbed>0)return 'combat-countered';
+ if(c.damage===0||c.counter?.absorbed>0||c.guard==='brace'||c.coordination?.absorbed>0||c.impact?.nativeAbsorbed>0&&c.impact.nativeAbsorbed>=c.damage)return 'combat-countered';
  return 'combat-hit';
 }
 

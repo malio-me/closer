@@ -407,7 +407,7 @@ function resolveCombatImpact(n,q,t,p,success){
   death=recordDeath(n,b,q.targetId,harm);const soul=retainSoul(n,b,death);retainCovenantSpirit(n,b,death,soul);
  }
  observeCombat(n,b,q.actorId,q.targetId,success,harm);
- return {harm,report:{kind:'strike',opponent:b,hit:success,guard:p.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(p.opening?{opening:true}:{}),...(p.counter?{counter:{system:p.counter.system,absorbed:hit?p.physical.onSuccess.damage-hit.onSuccess.damage-(hit.groupAbsorbed??0):0}}:{}),...(p.group?{coordination:{...p.group,absorbed:hit?.groupAbsorbed??0}}:{}),...(harm?.intrinsicProtection?{intrinsicProtection:harm.intrinsicProtection}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})}};
+ return {harm,report:{kind:'strike',opponent:b,hit:success,guard:p.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(p.opening?{opening:true}:{}),...(p.counter?{counter:{system:p.counter.system,absorbed:hit?p.physical.onSuccess.damage-hit.onSuccess.damage-(hit.groupAbsorbed??0):0}}:{}),...(p.group?{coordination:{...p.group,absorbed:hit?.groupAbsorbed??0}}:{}),...(harm?.combatMitigation?{impact:{output:p.physical.onSuccess.damage,guardAndCover:p.physical.onSuccess.damage-hit.onSuccess.damage,nativeAbsorbed:harm.combatMitigation.absorbed,delivered:harm.combatMitigation.delivered,excess:Math.max(0,harm.combatMitigation.delivered+harm.hpDelta)}}:{}),...(harm?.intrinsicProtection?{intrinsicProtection:harm.intrinsicProtection}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})}};
 }
 // Shared incoming-damage resolution; actor-targeted strikes and ordinary hazards use identical health and native defense owners.
 function resolveIncomingDamage(n,actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId}={}){
@@ -424,10 +424,15 @@ function resolveIncomingDamage(n,actorId,t,physical,success,{grand,dimensionalWa
  const spiritualWard=applySpiritualWard(n,actorId,t,divineProtection.plan,success);
  const manaBarrier=applyManaBarrier(n,actorId,t,spiritualWard.plan,success);
  const intrinsic=applyIntrinsicDurability(n,actorId,t,manaBarrier.plan,success);
- const effectivePhysical=intrinsic.plan;
+ let effectivePhysical=intrinsic.plan;
+ // A fully stopped combat impact cannot carry an authored wound through a
+ // native protection that historically preserved injury tags on hazards.
+ const key=success?'onSuccess':'onFailure',final=effectivePhysical?.[key];
+ if(t.combatImpact&&final?.damage===0&&(final.injury||final.fatal))effectivePhysical={...effectivePhysical,[key]:{...final,injury:undefined,fatal:false}};
  const health=care?applyCare(n,targetId,care):physical?applyPhysical(n.actors[actorId],effectivePhysical,success):null;
  const soulDamage=soulAfter(n,actorId,t,effectivePhysical,success,health);if(soulDamage)health.soulDamage=soulDamage;
  if(health&&intrinsic.report)health.intrinsicProtection=intrinsic.report;
+ if(health&&t.combatImpact){const incoming=physical?.[key]?.damage??0,delivered=effectivePhysical?.[key]?.damage??0;health.combatMitigation={absorbed:Math.max(0,incoming-delivered),delivered};}
  if(health&&spiritualWard.report)health.spiritualWard=spiritualWard.report;
  if(health&&manaBarrier.report)health.manaBarrier=manaBarrier.report;
  if(health&&biological.report)health.biologicalProtection=biological.report;

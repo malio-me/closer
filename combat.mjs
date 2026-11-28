@@ -75,6 +75,7 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
   // Divide the single paid output over the authored footprint, even if some
   // intended occupants have moved away. No refund or concentration on survivors.
   const count=BigInt(c.opponents.length),power=BigInt(offense.potentialDamage),share=power/count,remainder=power%count;
+  if(share===0n)return {reason:'combat-area-output'};
   const impacts=[];
   for(let i=0;i<c.opponents.length;i++){
    const b=c.opponents[i];if(!live(s,b)||s.actors[b].location!==t.location)continue;
