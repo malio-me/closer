@@ -6,10 +6,11 @@ const only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
 const int=(v,min=1,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const channels=['kinetic','magical','spiritual'];
 const systems=['martial','arcane','soul','runic','dimensional','transmutation','covenant','mysticism','godhood'];
-export function validEquipmentDesign(d,kind){
+export function validEquipmentDesign(s,d,kind){
  const e=d.equipment;if(e===undefined)return true;
- if(d.process||!only(e,['slot','channel','system','property','divisor','precision','durability'])||!channels.includes(e.channel)||!own(d.properties,e.property)||!int(e.divisor)||e.system!==undefined&&!systems.includes(e.system))return false;
+ if(d.process||!only(e,['slot','channel','system','property','divisor','precision','durability','activation'])||!channels.includes(e.channel)||!own(d.properties,e.property)||!int(e.divisor)||e.system!==undefined&&!systems.includes(e.system))return false;
  if(e.durability!==undefined&&(!only(e.durability,['property','divisor','wear'])||!own(d.properties,e.durability.property)||!int(e.durability.divisor)||!int(e.durability.wear)))return false;
+ if(e.activation!==undefined){const a=e.activation;if(e.slot!=='weapon'||e.system!==undefined&&e.system!=='arcane'||!only(a,['name','fact','mana','property','divisor','maximum','cooldown'])||typeof a.name!=='string'||!a.name.trim()||s.world?.facts[a.fact]?.kind!=='fact'||!own(d.properties,a.property)||!int(a.mana)||!int(a.divisor)||!int(a.maximum)||!int(a.cooldown))return false;}
  if(e.slot==='weapon')return kind==='weapon'&&(e.precision===undefined||only(e.precision,['property','divisor','maximum'])&&own(d.properties,e.precision.property)&&int(e.precision.divisor)&&int(e.precision.maximum,0,30));
  return e.slot==='armor'&&['armor','armour'].includes(kind)&&e.system===undefined&&e.precision===undefined;
 }
@@ -25,6 +26,8 @@ function active(s,a,slot){
  const item=s.goods?.equipment?.[a]?.[slot];return item&&(s.goods.stocks[a]?.[item]??0)>0?profile(s,item):null;
 }
 export function validateEquipment(s){
+ const uses=s.goods?.activationUntil;
+ if(uses!==undefined&&(!rec(uses)||Object.entries(uses).some(([item,v])=>!int(v)||!profile(s,item)?.activation||v-s.time>profile(s,item).activation.cooldown)))throw Error('invalid equipment activation');
  const wear=s.goods?.wear;
  if(wear!==undefined&&(!rec(wear)||Object.entries(wear).some(([item,v])=>!int(v)||!profile(s,item)?.integrity||v>profile(s,item).integrity.maximum)))throw Error('invalid equipment wear');
  const eq=s.goods?.equipment;if(eq===undefined)return;
@@ -55,17 +58,25 @@ export function applyEquipment(s,a,p){
  return {...p};
 }
 export function equipmentView(s,a){
- const eq=s.goods?.equipment?.[a];return eq?{equipment:Object.fromEntries(Object.keys(eq).map(slot=>{const p=active(s,a,slot);return [slot,{item:p.item,channel:p.channel,capacity:p.capacity,accuracy:p.accuracy,...(p.system?{system:p.system}:{}),...(p.integrity?{integrity:{...p.integrity}}:{})}];}))}:{};
+ const eq=s.goods?.equipment?.[a];return eq?{equipment:Object.fromEntries(Object.keys(eq).map(slot=>{const p=active(s,a,slot);return [slot,{item:p.item,channel:p.channel,capacity:p.capacity,accuracy:p.accuracy,...(p.system?{system:p.system}:{}),...(p.integrity?{integrity:{...p.integrity}}:{}),...(equipmentTechnique(s,a,p.item)?{technique:equipmentTechnique(s,a,p.item)}:{})}];}))}:{};
 }
-export function weaponDelivery(s,a,t,offense){
+export function weaponDelivery(s,a,t,offense,seconds=0){
  if(!t.combat.weapon)return null;
  const p=active(s,a,'weapon'),system=offense?.system;
  if(!p||p.integrity?.remaining===0||p.channel!==t.combat.damageKind||(p.system??null)!==(system??null))return {reason:'equipment-capability'};
  // A native weapon shapes the output of a real, already authorised native
  // action. It cannot supply native output where none exists.
- const base=offense?.potentialDamage??t.combat.damage,bonus=system?Math.min(p.capacity,base):p.capacity;
+ const base=offense?.potentialDamage??t.combat.damage,passive=system?Math.min(p.capacity,base):p.capacity;
+ let activation=null;
+ if(t.combat.weaponPower){const x=p.activation;if(!x||!s.actors[a].knowledge.includes(x.fact))return {reason:'equipment-technique'};if((s.goods.activationUntil?.[p.item]??0)>s.time)return {reason:'equipment-cooldown'};
+  const record=s.goods.items[p.item].creationRecord,raw=Math.min(x.maximum,Math.floor(record.properties[x.property]/x.divisor)),effective=p.integrity?Number(BigInt(raw)*BigInt(p.integrity.remaining)/BigInt(p.integrity.maximum)):raw;
+  const extra=system?Math.min(base-passive,effective):effective;
+  if(!extra)return {reason:'equipment-technique'};if(s.time>Number.MAX_SAFE_INTEGER-seconds-x.cooldown)return {reason:'overflow'};
+  activation={name:x.name,mana:x.mana,bonus:extra,cooldown:x.cooldown};
+ }
+ const bonus=passive+(activation?.bonus??0);
  if(!Number.isSafeInteger(base+bonus))return {reason:'overflow'};
- return {item:p.item,bonus,precision:p.accuracy,damage:base+bonus,...(p.integrity?{wear:Math.min(p.integrity.remaining,p.durability.wear)}:{})};
+ return {item:p.item,bonus,precision:p.accuracy,damage:base+bonus,...(activation?{activation}:{}),...(p.integrity?{wear:Math.min(p.integrity.remaining,p.durability.wear)}:{})};
 }
 export function armorDelivery(s,a,channel,damage){
  const p=active(s,a,'armor');
@@ -97,4 +108,14 @@ export function restoreEquipment(s,p){
  const before=profile(s,p.item).integrity,remaining=Math.min(before.maximum,before.remaining+p.restore),wear=before.maximum-remaining;
  if(wear)s.goods.wear[p.item]=wear;else delete s.goods.wear[p.item];
  return {item:p.item,restored:remaining-before.remaining,remaining,maximum:before.maximum};
+}
+
+export function spendEquipmentActivation(s,p){
+ if(!p?.activation)return null;const x=p.activation,until=s.time+x.cooldown;
+ (s.goods.activationUntil??={})[p.item]=until;
+ return {name:x.name,mana:x.mana,bonus:x.bonus,until};
+}
+export function equipmentTechnique(s,a,item){
+ const p=profile(s,item),x=p?.activation;if(!x||!s.actors[a].knowledge.includes(x.fact))return null;
+ return {name:x.name,mana:x.mana,maximum:x.maximum,remainingCooldown:Math.max(0,(s.goods.activationUntil?.[item]??0)-s.time)};
 }

@@ -322,3 +322,28 @@ test('a missed weapon attempt still wears the object; broken weapons cannot prov
  assert.equal(r.result.combat.weapon.integrity.broken,true);assert.equal(r.state.goods.stocks.a[blade],1);reject(r.state,'attempt','secondStrike','equipment-capability');
  const forged=structuredClone(r.state);forged.goods.wear[blade]=2;assert.throws(()=>validate(forged),/equipment wear/);
 });
+
+test('an individually forged active technique requires known instruction, shared mana and object-bound cooldown',()=>{
+ let {s,blade}=equipmentFixture();
+ const o=author(s,{facts:{'fact-resonant-edge':{entityId:'deposit',text:'The resonant edge can be activated by mana.',kind:'fact',discovery:'narrative'}}});assert.equal(o.result.status,'committed');s=o.state;
+ s.goods.recipes.design.creation.equipment.activation={name:'Resonant Edge',fact:'fact-resonant-edge',mana:7,property:'spatial',divisor:10,maximum:20,cooldown:30};
+ s.targets.strike.combat.weaponPower=true;s.targets.secondStrike=structuredClone(s.targets.strike);delete s.targets.secondStrike.combat.weaponPower;
+ s.targets.powerAgain=structuredClone(s.targets.strike);
+ s=step(s,'equip','readyBlade');reject(s,'attempt','strike','equipment-technique');assert.equal(view(s,'a','player').equipment.weapon.technique,undefined);
+ const learned=resolve(s,{requestId:'learn-edge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-resonant-edge']}},'gm');assert.equal(learned.result.status,'committed');s=learned.state;
+ const dry=structuredClone(s);dry.actors.a.mana=9;reject(dry,'attempt','strike','resource');
+ const plain=act(s,'attempt','secondStrike'),q=req(s,'attempt','strike'),r=resolve(s,q,'player');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(r.result.manaDelta,plain.result.manaDelta-7);assert.equal(r.result.combat.damage,plain.result.combat.damage+r.result.combat.weapon.activation.bonus);
+ assert.equal(view(r.state,'a','player').equipment.weapon.technique.remainingCooldown,30);assert.equal(r.state.goods.activationUntil[blade],r.state.time+30);
+ assert.deepEqual(resolve(r.state,q,'player').result,r.result);reject(r.state,'attempt','powerAgain','equipment-cooldown');
+ const ordinary=act(r.state,'attempt','secondStrike');assert.equal(ordinary.result.status,'committed');s=ordinary.state;
+ s=step(s,'sell','sellBlade');assert.equal(s.goods.activationUntil[blade],r.state.goods.activationUntil[blade]);validate(s);
+});
+test('failed restoration consumes actual replacement material and never increases integrity or mastery',()=>{
+ let {s,blade}=equipmentFixture();s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:20,wear:2};
+ s=step(s,'equip','readyBlade');s=act(s,'attempt','strike').state;s=step(s,'gather','metal');
+ const o=author(s,{targets:{repairBlade:target('repair',{item:blade,dc:12,cost:2,repair:{profession:'smith',skill:'forging',minimumMastery:10,challenge:80,material:'riftMetal',quantity:1,restore:2,tool:'hammer'}})}});assert.equal(o.result.status,'committed');s=o.state;
+ s.actors.a.attribute=10;s.actors.a.proficiency=0;s.actors.a.career.smith.mastery.forging=40;
+ let failed;for(let seed=1;seed<=50&&!failed;seed++){const x=structuredClone(s);x.rng=seed;const r=act(x,'repair','repairBlade');if(r.result.status==='committed'&&!r.result.success)failed=r;}
+ assert.ok(failed);validate(failed.state);assert.equal(failed.state.goods.wear[blade],s.goods.wear[blade]);assert.equal(failed.state.goods.stocks.a.riftMetal,1);assert.equal(failed.state.actors.a.mana,s.actors.a.mana-2);assert.equal(failed.state.actors.a.career.smith.mastery.forging,40);
+});
