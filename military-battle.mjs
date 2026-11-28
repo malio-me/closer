@@ -1,6 +1,7 @@
 // Fantasy formation contests. Individual actors are not members of these
 // anonymous rosters, and every offensive participant authorizes its own support.
-import {nativeFormationBonus,consumeNativeSupport} from './military-native.mjs';
+import {oppositionDC,impactBudget,distributeImpact,moraleImpact,formationChannel} from './military-balance.mjs';
+import {nativeFormationBonus,consumeNativeSupport,protectFormationImpact} from './military-native.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x)),ration=u=>Math.max(1,Math.ceil(u.active/10));
 const ready=u=>u.active>0&&u.morale>=20;
@@ -43,18 +44,21 @@ export function prepareFormationBattle(s,p,seconds){
  if(attackers.length+defenders.length>10000)return {reason:'military-formation-limit'};
  const a=attackers.map(k=>s.militaryUnits[k]),b=defenders.map(k=>s.militaryUnits[k]),attack=power(s,a,f.terrain,false,p.front),defend=power(s,b,f.terrain,true,p.front);
  const ward=f.owner===other?Math.ceil((f.fortification??0)/25):0;
- const dc=clamp(12+Number(8n*(BigInt(defend)-BigInt(attack))/BigInt(Math.max(attack,defend)))+ward,3,30);
+ const dc=oppositionDC(attack,defend,ward);
  const weighted=key=>Math.floor(a.reduce((v,u)=>v+u.active*u[key],0)/a.reduce((v,u)=>v+u.active,0));
- return {p,certain:false,dc,modifier:Math.floor((weighted('training')-50)/10)+Math.floor((weighted('morale')-50)/20),attackers,defenders};
+ return {p,certain:false,dc,modifier:Math.floor((weighted('training')-50)/10)+Math.floor((weighted('morale')-50)/20),attackers,defenders,attack,defend};
 }
-function impact(s,k,rate,morale,front){
+function impact(s,k,count,morale,front,kind){
  const u=s.militaryUnits[k],spent=Math.min(u.supplies,ration(u));u.supplies-=spent;
- const total=Math.min(u.active,Math.max(1,Math.ceil(u.active*rate/100))),dead=Math.floor(total/4),wounded=total-dead;
+ const protection=protectFormationImpact(s,u,front,count,kind),total=protection.count,dead=Math.floor(total/4),wounded=total-dead;
+ morale=moraleImpact(morale,total,u.active);
  u.active-=total;u.dead+=dead;u.wounded+=wounded;u.morale=clamp(u.morale+morale,0,100);u.revision=s.revision;delete u.assembly;delete u.surrenderOffer;consumeNativeSupport(s,u,front);
- return {unit:k,dead,wounded,suppliesSpent:spent,routed:!ready(u)};
+ return {unit:k,dead,wounded,suppliesSpent:spent,routed:!ready(u),...(protection.prevented?{wardPrevented:protection.prevented}:{})};
 }
 export function applyFormationBattle(s,z,success){
- return {kind:'battle',campaign:z.p.campaign,unit:z.p.unit,front:z.p.front,victory:success,attackers:z.attackers.map(k=>impact(s,k,success?4:12,success?5:-18,z.p.front)),defenders:z.defenders.map(k=>impact(s,k,success?14:3,success?-20:4,z.p.front))};
+ const a=z.attackers.map(k=>s.militaryUnits[k]),b=z.defenders.map(k=>s.militaryUnits[k]),population=us=>us.reduce((n,u)=>n+u.active,0);
+ const lossesA=distributeImpact(a,impactBudget(z.defend,population(a),success?4:12)),lossesB=distributeImpact(b,impactBudget(z.attack,population(b),success?14:3)),kindA=formationChannel(a),kindB=formationChannel(b);
+ return {kind:'battle',campaign:z.p.campaign,unit:z.p.unit,front:z.p.front,victory:success,attackers:z.attackers.map((k,i)=>impact(s,k,lossesA[i],success?5:-18,z.p.front,kindB)),defenders:z.defenders.map((k,i)=>impact(s,k,lossesB[i],success?-20:4,z.p.front,kindA))};
 }
 export function prepareSiege(s,p){
  const u=s.militaryUnits[p.unit],f=s.militaryFronts[p.front],wall=f.fortification??0;

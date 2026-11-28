@@ -3,6 +3,8 @@
 import {offensiveSystem,nativeOffense} from './combat-offense.mjs';
 import {counterDefinition,prepareCounter,validCounter,counterAbsorption} from './combat-defense.mjs';
 import {projectedMilitary} from './military-logistics.mjs';
+import {civilianPressure} from './civilian-economy.mjs';
+import {resistancePerPerson} from './military-balance.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),int=(x,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const kinds=['kinetic','magical','spiritual'],WINDOW=86400;
 const only=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
@@ -61,11 +63,11 @@ export function applyBattlefield(s,q,p,success){
  const gross=p.power.potentialDamage,absorbed=counterAbsorption(ward?.power,gross,p.damageKind),net=gross-absorbed;
  if(p.mode==='breach'){
   const change=Math.min(f.fortification,Math.floor(net/10));f.fortification-=change;f.revision=s.revision;
-  return {...r,power:p.power,absorbed,fortification:f.fortification,change:-change};
+  const civilian=change?civilianPressure(s,p.front,1):null;return {...r,power:p.power,absorbed,fortification:f.fortification,change:-change,...(civilian?{civilian}:{})};
  }
  // Anonymous formation disruption is deliberately not one personal HP per
  // soldier. Native output provides bounded pressure on a conserved roster.
- const disrupted=Math.min(u.active,Math.floor(net/4));u.active-=disrupted;u.wounded+=disrupted;
+ const disrupted=Math.min(u.active,Math.floor(net/resistancePerPerson(u,p.damageKind)));u.active-=disrupted;u.wounded+=disrupted;
  const shock=Math.min(40,Math.floor(100*disrupted/Math.max(1,u.active+disrupted)));
  u.morale=Math.max(0,u.morale-shock);u.revision=s.revision;delete u.surrenderOffer;
  if(u.active===0||u.morale<20)delete u.assembly;
@@ -79,3 +81,11 @@ export function consumeNativeSupport(s,u,front){
  if(fieldEffect(s,u,'empower',front))delete u.nativeSupport;
 }
 export function clearNativeField(u){delete u.nativeWard;delete u.nativeSupport;}
+
+export function protectFormationImpact(s,u,front,count,kind){
+ const ward=fieldEffect(s,u,'protect',front);
+ if(!count||ward?.power.against!==kind)return {count,prevented:0};
+ const resistance=resistancePerPerson(u,kind),absorbed=counterAbsorption(ward.power,count*resistance,kind),prevented=Math.min(count,Math.floor(absorbed/resistance));
+ delete u.nativeWard;
+ return {count:count-prevented,prevented};
+}
