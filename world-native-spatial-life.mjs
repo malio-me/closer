@@ -42,11 +42,11 @@ export function spatialTraining(h){
 }
 export function spatialAdvancedTraining(s){
  const targets={},l=s.dimensionalLaws[spatial];
- for(const [family,n] of [['facet',12],['pathway',48],['anchor',8],['junction',48],['boundary',48],['chamber',3]])for(let i=1;i<=n;i++){
+ for(const [family,n] of [['facet',12],['pathway',48],['anchor',24],['junction',108],['boundary',84],['chamber',6]])for(let i=1;i<=n;i++){
   const subject=family+'-'+i,id='spatial-'+subject;
   if(!Object.hasOwn(s.targets,id)&&Object.hasOwn(l.positions,subject))targets[id]={location:'asteria-capital',progress:0,dimensional:{law:spatial,kind:'open-position',subject,seconds:30,dc:8}};
  }
- for(const principle of ['containment','navigation','rift'])targets['spatial-study-'+principle]={location:'asteria-capital',progress:0,dimensional:{law:spatial,kind:'study',subject:principle,effort:6,seconds:30,dc:8}};
+ for(const principle of ['containment','navigation','rift','sanctuary','realmwalking','authority','dominion'])targets['spatial-study-'+principle]={location:'asteria-capital',progress:0,dimensional:{law:spatial,kind:'study',subject:principle,effort:6,seconds:30,dc:8}};
  const entries=Object.entries(targets),batches=[];for(let i=0;i<entries.length;i+=50)batches.push({targets:Object.fromEntries(entries.slice(i,i+50))});
  return batches;
 }
@@ -128,6 +128,7 @@ export function playerGenesisGarden(s){
 // laws own all movements, resource costs, discoveries and stock transfers.
 const riftHome='asteria-capital',riftFar='glassreach-basin',third='dravaryn-capital';
 const homeAnchor='continental-spatial-anchor-asteria',farAnchor='glassreach-lattice',thirdAnchor='continental-spatial-anchor-dravaryn';
+const courtAnchor='asteria-court-lattice';
 const outward='glassreach-rift-outward',inward='glassreach-rift-return',ore='glassreach-resonant-quartz',vein='glassreach-quartz-vein';
 const localSurvey=(description,facts,location)=>({location,progress:0,context:{...context(description,30),cost:0,successFacts:facts}});
 const spatialAction=(location,kind,extra={},seconds=30)=>({location,progress:0,dimensional:{law:spatial,kind,seconds,dc:8,...extra}});
@@ -139,8 +140,9 @@ export function spatialRiftFoundation(s,{entity,link}){
  addFact(thirdAnchor,'Dravaryn survey landmark','object','A measured anchor on the continental road network.',third);
  addFact(outward,'Glassreach outward rift','rift','A directed natural passage from Asteria to Glassreach, open for the first 180 days of the survey season.',riftHome);
  addFact(inward,'Glassreach return rift','rift','A separately mapped return passage. It closes with the same season; return requires knowledge and local attunement.',riftFar);
+ addFact(courtAnchor,'Asterian secondary court lattice','object','A separately surveyed local lattice for two-anchor spatial dominion.',riftHome);
  addFact(vein,'Glassreach quartz vein','object','A finite accessible deposit of resonant quartz; extraction removes actual stock.',riftFar);
- for(const [id,location] of [[farAnchor,riftFar],[thirdAnchor,third]])dimensionalAnchors[id]={law:spatial,location,fact:'fact-'+id};
+ for(const [id,location] of [[farAnchor,riftFar],[thirdAnchor,third],[courtAnchor,riftHome]])dimensionalAnchors[id]={law:spatial,location,fact:'fact-'+id};
  for(const [id,from,to] of [[outward,homeAnchor,farAnchor],[inward,farAnchor,homeAnchor]])dimensionalRifts[id]={law:spatial,from,to,fact:'fact-'+id,opensAt:s.time,closesAt:s.time+180*86400,requires:['walk'],mana:5};
  targets['spatial-survey-glassreach']=localSurvey('Survey the natural rift and map its distant landmark.', ['fact-'+outward,'fact-'+farAnchor,'fact-'+riftFar],riftHome);
  targets['spatial-survey-glassreach-return']=localSurvey('Locate the separate return passage and inspect the accessible vein.',['fact-'+inward,'fact-'+vein],riftFar);
@@ -152,6 +154,19 @@ export function spatialRiftFoundation(s,{entity,link}){
  }
  targets['spatial-navigate-dravaryn']=spatialAction(riftHome,'navigate',{subject:homeAnchor,other:thirdAnchor,routes:['road-asteria-valedorn','road-valedorn-dravaryn']},8);
  targets['spatial-navigate-asteria']=spatialAction(third,'navigate',{subject:thirdAnchor,other:homeAnchor,routes:['road-dravaryn-valedorn','road-valedorn-asteria']},8);
+ targets['spatial-survey-court-lattice']=localSurvey('Measure the secondary court lattice.', ['fact-'+courtAnchor],riftHome);
+ targets['spatial-attune-court']=spatialAction(riftHome,'attune-anchor',{subject:courtAnchor},4);
+ for(const [loc,suffix,anchor] of [[riftHome,'asteria',homeAnchor],[riftFar,'glassreach',farAnchor]]){
+  for(const [kind,seconds] of [['establish-sanctuary',4],['release-sanctuary',2],['assert-spatial-authority',4],['release-spatial-authority',2]])targets['spatial-'+kind+'-'+suffix]=spatialAction(loc,kind,{subject:anchor},seconds);
+  targets['spatial-recover-rapid-'+suffix]=spatialAction(loc,'recover',{effort:6},6);
+  targets['spatial-stabilize-rapid-'+suffix]=spatialAction(loc,'stabilize',{effort:6},6);
+  targets['spatial-realmwalk-'+suffix]=spatialAction(loc,'realmwalk',{subject:outward,anchor},6);
+ }
+ targets['spatial-boundary-glassreach']=spatialAction(riftFar,'raise-boundary',{subject:farAnchor},4);
+ targets['spatial-release-boundary-glassreach']=spatialAction(riftFar,'release-boundary',{subject:farAnchor},2);
+ targets['spatial-boundary-rapid-asteria']=spatialAction(riftHome,'raise-boundary',{subject:homeAnchor},4);
+ targets['spatial-authority-weave-asteria']={location:riftHome,progress:0,context:context('Channel an active spatial authority through a real weaving application.',3),dimensionalUse:{law:spatial,application:'weave',anchor:homeAnchor,authority:true}};
+ targets['spatial-establish-dominion']=spatialAction(riftHome,'establish-dominion',{subject:homeAnchor,other:courtAnchor},6);
  targets['spatial-cross-glassreach']=spatialAction(riftHome,'cross-rift',{subject:outward},6);
  targets['spatial-return-glassreach']=spatialAction(riftFar,'cross-rift',{subject:inward},6);
  targets['mana-rest-'+riftFar]={location:riftFar,progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
@@ -164,6 +179,12 @@ export function spatialPlayerPocket(s){
  for(const [loc,suffix,anchor] of [[riftHome,'asteria',homeAnchor],[riftFar,'glassreach',farAnchor]]){
   if(loc===riftHome)targets['spatial-form-pocket']=spatialAction(loc,'form-pocket',{subject:id,anchor},4);
   for(const kind of ['store','retrieve'])targets['spatial-'+kind+'-quartz-'+suffix]=spatialAction(loc,kind+'-pocket',{subject:id,anchor,item:ore,amount:2},2);
+ }
+ // Optional local trials use the same physical damage and prepaid ward
+ // owners as other gameplay actions, never grant proof or restore HP.
+ for(const [key,location,anchor,damageKind] of [['sanctuary-trial',riftFar,farAnchor,'environment'],['dominion-trial',riftHome,homeAnchor,'magical']]){
+  const harm={damage:15,damageKind};
+  targets['spatial-'+key]={location,progress:0,context:{...context('Optional controlled '+damageKind+' exposure; real nonfatal harm if not absorbed.',2),cost:0},physical:{onSuccess:{...harm},onFailure:{...harm}},sanctuaryAccess:{owner:'a',anchor}};
  }
  return {entities:{[id]:{kind:'object',name:'Personal pocket lattice',summary:'An unformed personal pocket identity. It contains no space or items until the native proof succeeds.',links:[{kind:'actor',id:'a'}]}},stocks:{[id]:{}},dimensionalPockets:{[id]:{law:spatial,owner:'a'}},targets};
 }

@@ -100,7 +100,7 @@ test('Genesis world progression offers genuine restoration, adaptation, bilatera
  assert.deepEqual(h.state.goods.stocks[site],{});
 });
 
-test('Spatial practitioner earns VIII-X, crosses a mapped natural rift and returns with conserved quartz',()=>{
+test('Spatial practitioner earns VIII-XIV, conserves rift quartz and demonstrates actual sanctuary and dominion',ctx=>{
  const s=fresh('dimensional','asteria');
  // Fund only the shared mana fixture for this long trajectory. No native
  // attainment, lattice structure, knowledge, anchor or SRU is pre-seeded.
@@ -144,4 +144,35 @@ test('Spatial practitioner earns VIII-X, crosses a mapped natural rift and retur
  recoverAt('glassreach');step('return-glassreach');assert.equal(h.state.actors.a.location,'asteria-capital');assert.ok(m().riftHistory.includes('glassreach-rift-return'));
  refill();step('retrieve-quartz-asteria');assert.equal(h.state.goods.stocks.a[ore],2);assert.deepEqual(h.state.goods.stocks[pocket],{});assert.equal(h.state.goods.items[ore].material.origin,far);assert.equal(h.state.goods.stocks[vein][ore]+h.state.goods.stocks.a[ore],stock);
  assert.equal(m().proofs.length,10);validate(h.state);
+ // XI: earn the anatomy at home, then prove actual protection on site.
+ const home='continental-spatial-anchor-asteria',farAnchor='glassreach-lattice';
+ const rapid=(suffix,need=64)=>{while(h.state.actors.a.mana<20)h.step('rest','mana-rest-'+h.state.actors.a.location);if(m().strain||m().integrity<l.integrity)step('stabilize-rapid-'+suffix);for(let i=0;m().sru<need&&i<20;i++)step('recover-rapid-'+suffix);assert.ok(m().sru>=need);};
+ opens('junction',60);opens('boundary',60);opens('chamber',4);study('sanctuary');
+ assert.equal(h.act('cultivate-dimensional','spatial-establish-sanctuary-asteria').status,'rejected');
+ rapid('asteria');step('cross-glassreach');rapid('glassreach');
+ step('boundary-glassreach');step('establish-sanctuary-glassreach');assert.equal(m().proofs.length,11);
+ const prepaid=m().sanctuary.remaining,energy=m().sru,trial=h.step('attempt','spatial-sanctuary-trial');
+ assert.equal(trial.health.dimensionalWard.sanctuary,'sanctuary');assert.equal(m().sanctuary.remaining,prepaid-1);assert.equal(m().sru,energy);
+ step('release-sanctuary-glassreach');step('release-boundary-glassreach');rapid('glassreach');step('return-glassreach');
+ // XII: train the lattice, traverse the actual witnessed corridor from both endpoints.
+ opens('anchor',16);opens('junction',72);study('realmwalking');rapid('asteria');
+ step('realmwalk-asteria');assert.equal(m().proofs.length,12);assert.equal(h.state.actors.a.location,far);
+ rapid('glassreach');step('realmwalk-glassreach');assert.equal(h.state.actors.a.location,'asteria-capital');
+ // XIII and XIV: live authority, independently mapped second anchor,
+ // real application and matched sanctuary; no grant of a dominion.
+ opens('junction',96);opens('boundary',72);opens('chamber',5);study('authority');rapid('asteria');step('assert-spatial-authority-asteria');
+ assert.equal(m().proofs.length,13);assert.equal(m().authority.used,false);
+ opens('anchor',24);opens('junction',108);opens('boundary',84);opens('chamber',6);study('dominion');
+ h.step('attempt','spatial-survey-court-lattice');rapid('asteria');step('attune-court');
+ if(m().boundary)step('release-boundary-asteria');
+ step('release-spatial-authority-asteria');rapid('asteria',100);
+ step('assert-spatial-authority-asteria');step('boundary-rapid-asteria');step('establish-sanctuary-asteria');
+ assert.equal(h.act('cultivate-dimensional','spatial-establish-dominion').status,'rejected');
+ const channel=h.step('attempt','spatial-authority-weave-asteria');assert.equal(m().authority.used,true);assert.equal(m().authorityUsed,home);
+ step('stabilize-rapid-asteria');step('establish-dominion');assert.equal(m().proofs.length,14);
+ assert.equal(m().sanctuary.mode,'dominion');assert.equal(m().sanctuary.other,'asteria-court-lattice');
+ const ward=h.step('attempt','spatial-dominion-trial');assert.equal(ward.health.dimensionalWard.sanctuary,'dominion');assert.equal(m().sanctuary.remaining,5);
+ assert.equal(h.state.goods.stocks.a[ore],2);assert.equal(m().anchors.includes(farAnchor),true);
+ ctx.diagnostic('Native Dimensional XIV '+JSON.stringify({sanctuary:trial.health,authority:channel.dimensional,dominion:ward.health,proofs:m().proofs,quartz:h.state.goods.stocks.a[ore]}));
+ validate(h.state);
 });
