@@ -1,3 +1,4 @@
+import {sanctuaryResistance} from './transmutation-infrastructure.mjs';
 import {genesisGift,genesisAuthorityResistance} from './transmutation-identity.mjs';
 // Apex Genesis: supernatural population-scale operations over registered shared world scopes.
 import {scopeLeaves,scopeContains,scopeTotals,ecologyDepleted} from './world-scope.mjs';
@@ -53,7 +54,7 @@ export function prepareApexTransmutation(s,q,t,l,m,plan,spend,ready,consume){
  return !item?{reason:'substrate'}:spend(primordial?72:60,12,18,extra(primordial?44:32,{consume:item,scopeEffect:{kind:k,scope:p.subject,species:p.species,affected:tot.capacity-tot.population},...(primordial?{claim:p.subject,displace:c.conflicts.filter(j=>scopeLeaves(s,j).every(k=>leaves.includes(k)))}:{}),proof:r===n-1?(primordial?'primordial':'genesis'):null}));}
  if(k==='unmake-biosphere'){
  if(r<16||r<level[x.kind]||x.kind==='region'||!claim(s,a,p.subject)||!tot.population)return bad;
- return spend(x.kind==='realm'?80:64,14,20,extra(x.kind==='realm'?50:36,{scopeEffect:{kind:k,scope:p.subject,affected:tot.population}}));}
+ const ward=sanctuaryResistance(s,a,p.subject,p.seconds);return spend(x.kind==='realm'?80:64,14,20,extra(x.kind==='realm'?50:36,{scopeEffect:{kind:k,scope:p.subject,affected:tot.population},sanctuaryWards:ward.sites,action:{...action(x.kind==='realm'?50:36),dc:Math.max(plan.action.dc,c.dc+ward.bonus)}}));}
  return bad;
 }
 export function applyApexTransmutation(s,a,m,p){
