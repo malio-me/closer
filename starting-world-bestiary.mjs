@@ -1,3 +1,4 @@
+import {installHuntWork} from './adventurer-contracts.mjs';
 import {installBeastPowers} from './beast-power-authoring.mjs';
 import {installBeastUtility} from './beast-utility.mjs';
 import {supernaturalEncounters} from './supernatural-creatures.mjs';
@@ -50,6 +51,7 @@ export function greatBestiary(h,encounters=bestiaryEncounters){
    b.targets[key+'-trophy']={location:place,progress:0,goods:{kind:'gather',cost:0,seconds:60,dc:0,uses:1,item:x.material,quantity:1,carcass:{actor,species},requiresKnowledge:[spFact]}};
    b.targets[key+'-contract']={location:capital,progress:0,goods:{kind:'sell',cost:0,seconds:60,dc:0,uses:1,item:x.material,quantity:1,vendor:'guild-adventurers',price:x.reward,requiresKnowledge:[spFact]}};
   }
+  installHuntWork(b,x,attack);
  }
  return batches;
 }

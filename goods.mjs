@@ -49,6 +49,7 @@ function appraisalDefinition(s,p){
  const a=p.appraisal,d=s.economy?.professions?.[a?.profession],item=s.goods?.items?.[p.item];
  return rec(a)&&Object.keys(a).every(k=>['profession','skill','minimumMastery','challenge','fact','tool'].includes(k))&&!!d&&d.skills.includes(a.skill)&&uint(a.minimumMastery)&&a.minimumMastery>=10&&a.minimumMastery<=100&&uint(a.challenge)&&a.challenge>=10&&a.challenge<=100&&!!item?.material&&Object.values(item.appraisal??{}).includes(a.fact)&&(a.tool===undefined||s.goods.items[a.tool]?.kind==='tool');
 }
+import {validateHuntContract,prepareHuntContract} from './adventurer-contracts.mjs';
 export function validateGoods(s){
  const g=s.goods;
  if(g!==undefined){
@@ -65,6 +66,7 @@ export function validateGoods(s){
  validateEquipment(s);
  for(const t of Object.values(s.targets))if(own(t,'goods')){
   const p=t.goods;
+  if(p)validateHuntContract(s,t);
   if(!rec(p)||!kinds.includes(p.kind)||!uint(p.cost)||!positive(p.seconds)||!uint(p.uses)||!uint(p.dc)||['travel','social','healthCare','nativePractice','nativeChallenge','profession','context'].some(k=>own(t,k)))throw Error('invalid goods target');
   if(p.requiresKnowledge!==undefined&&(!Array.isArray(p.requiresKnowledge)||!p.requiresKnowledge.length||new Set(p.requiresKnowledge).size!==p.requiresKnowledge.length||p.requiresKnowledge.some(k=>!own(s.world?.facts,k))))throw Error('invalid goods knowledge requirement');
   if(p.rift!==undefined){const d=s.dimensionalRifts?.[p.rift];if(p.kind!=='gather'||!d||![s.dimensionalAnchors?.[d.from]?.location,s.dimensionalAnchors?.[d.to]?.location].includes(t.location)||!g.items[p.item]?.material)throw Error('invalid rift resource target');}
@@ -148,8 +150,9 @@ export function prepareGoods(s,a,t,q){
  }
  if(p.carcass){const c=p.carcass,death=s.lifecycles[c.actor]?.death,animal=s.actors[c.actor],strike=s.targets[death?.targetId],delta={[p.item]:1};if(!death||animal.location!==t.location||animal.wildlife.species!==c.species||strike?.combat?.fatal!==true||strike.context?.actorId!==q.actorId)return {reason:'carcass-access'};if(!fits(m,delta))return {reason:'stock'};return {action,success:delta,failure:{},carcass:c.actor};}
  if(p.harvest){const region=regionAt(s,t.location),h=p.harvest,b=s.biospheres[region],delta={[p.item]:p.quantity};if(b.abstract?!untrackedPopulation(s,region,h.species):untrackedPopulation(s,region,h.species)<h.individuals)return {reason:'wild-population'};if(!fits(m,delta))return {reason:'stock'};return {action,success:delta,failure:{},harvest:{region,species:h.species,individuals:h.individuals}};}
+ const hunt=prepareHuntContract(s,q,t);if(hunt?.reason)return hunt;
  const trade=prepareTrade(s,owner,p);
- return trade.reason?trade:{action,...trade,...(institution?{owner}:{})};
+ return trade.reason?trade:{action,...trade,...(hunt?{hunt}:{}),...(institution?{owner}:{})};
 }
 // Shared stock and coin planning; callers own location, authority and usage checks.
 export function prepareTrade(s,owner,p){
@@ -180,6 +183,6 @@ export function applyGoods(s,q,plan,success,resolution={}){
  const wage=success?(plan.wage??0):0;if(wage){s.economy.balances[owner]-=wage;s.economy.balances[q.actorId]+=wage;}
  const commission=made?.key&&plan.commissionSale?settleCommission(s,q,plan.commissionSale,made,owner):null;
  if(made?.key&&commission?.status!=='complete')m[made.key]=made.quantity;
- return {kind:p.kind,items:{...delta,...(made?.key&&commission?.status!=='complete'?{[made.key]:made.quantity}:{})},...(commission?{commission}:{}),...(made?.key?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth,...(Object.keys(plan.creation.tools).length?{workshop:structuredClone(plan.creation.tools)}:{}),...(made.learned.length?{learned:[...made.learned]}:{})}:made?{processing:{quantity:0,quality:made.quality},mastery:{}}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage+(commission?.price??0):0}:{})};
+ return {kind:p.kind,...(success&&plan.hunt?{huntContract:plan.hunt}:{}),items:{...delta,...(made?.key&&commission?.status!=='complete'?{[made.key]:made.quantity}:{})},...(commission?{commission}:{}),...(made?.key?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth,...(Object.keys(plan.creation.tools).length?{workshop:structuredClone(plan.creation.tools)}:{}),...(made.learned.length?{learned:[...made.learned]}:{})}:made?{processing:{quantity:0,quality:made.quality},mastery:{}}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage+(commission?.price??0):0}:{})};
 }
 export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{...equipmentView(s,actorId),...commissionView(s,actorId),inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity,...(distinctionView(s,item)?{distinction:distinctionView(s,item)}:{}),...(hostInventoryView(s,actorId,item).length?{inscriptions:hostInventoryView(s,actorId,item)}:{}),...(equipmentCondition(s,item)?{integrity:equipmentCondition(s,item)}:{}),...(s.goods.items[item].material?{material:visibleMaterial(s.goods.items[item],s.actors[actorId].knowledge)}:{}),...(s.goods.items[item].creationRecord?{creation:structuredClone(s.goods.items[item].creationRecord)}:{})}))}:{};}

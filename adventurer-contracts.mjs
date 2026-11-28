@@ -1,0 +1,71 @@
+// Guild fieldwork uses existing careers, inventory, payment, knowledge and
+// combat. No separate quest ledger, experience pool or encounter simulator.
+export const guild='guild-adventurers';
+export const license={profession:'adventuring',qualification:'field-license'};
+export const advancedLicense={profession:'adventuring',qualification:'hazard-license'};
+export const hunterKits={
+ 'resonance-flare':{name:'Resonance Flare',channel:'magical',damage:24,cost:4,price:5,qualification:'hazard-license',families:['elemental','mimic']},
+ 'spirit-seal':{name:'Spirit Seal',channel:'spiritual',damage:24,cost:4,price:6,qualification:'hazard-license',families:['undead','spirit-beast']},
+ 'hardened-bolt':{name:'Hardened Bolt',channel:'kinetic',damage:28,cost:2,price:3,qualification:'field-license',families:['basilisk','manticore','leviathan']}
+};
+const has=(a,q)=>a.career?.adventuring?.qualifications.includes(q)===true;
+const member=(s,a)=>!!s.organisations?.[guild]?.members[a];
+export function validateHuntContract(s,t){
+ const p=t.goods,h=p.huntContract;if(h===undefined)return;
+ const animal=s.actors[h?.actor],trophy=s.targets[h?.trophy]?.goods;
+ if(!h||Object.keys(h).some(k=>!['actor','trophy','qualification'].includes(k))||p.kind!=='sell'||p.vendor!==guild||p.quantity!==1||p.uses>1||!animal?.wildlife||!animal.wildlife.aggressive||!trophy||trophy.carcass?.actor!==h.actor||trophy.item!==p.item||!['field-license','hazard-license'].includes(h.qualification)||!s.economy.professions.adventuring?.qualifications.includes(h.qualification))throw Error('invalid hunt contract');
+}
+export function prepareHuntContract(s,q,t){
+ const h=t.goods.huntContract;if(!h)return null;
+ const a=s.actors[q.actorId],death=s.lifecycles[h.actor]?.death,strike=s.targets[death?.targetId];
+ if(!member(s,q.actorId)||!has(a,h.qualification))return {reason:'hunt-license'};
+ if(!death||strike?.context?.actorId!==q.actorId||strike.combat?.opponent!==h.actor||strike.combat.fatal!==true||s.targets[h.trophy].goods.uses!==0)return {reason:'hunt-evidence'};
+ return {actor:q.actorId,target:q.targetId,creature:h.actor,qualification:h.qualification};
+}
+export function validateHuntReport(s,t){
+ const p=t.profession;if(p.huntReport===undefined)return;
+ const contract=s.targets[p.huntReport]?.goods?.huntContract;
+ if(!contract||p.kind!=='work'||p.profession!=='adventuring'||p.employer!==guild||p.uses>1||!p.requiresQualifications.includes(contract.qualification)||t.location!==s.targets[p.huntReport].location)throw Error('invalid hunt report');
+}
+export function prepareHuntReport(s,q,t){
+ const target=t.profession.huntReport;if(target===undefined)return null;
+ if(!member(s,q.actorId)||!Object.values(s.history).some(x=>x.result?.status==='committed'&&x.result.success===true&&x.result.inventory?.huntContract?.actor===q.actorId&&x.result.inventory.huntContract.target===target))return {reason:'hunt-report-evidence'};
+ return {target};
+}
+export function validateHunterCounter(s,t){
+ const key=t.combat.hunterKit;if(key===undefined)return;
+ const k=Object.hasOwn(hunterKits,key)?hunterKits[key]:undefined,w=s.actors[t.combat.opponent]?.wildlife;
+ if(!k||!w||!k.families.includes(s.wildSpecies[w.species]?.family)||s.goods?.items[key]?.kind!=='hunter-kit'||t.combat.kind!=='strike'||t.combat.damage!==k.damage||t.combat.damageKind!==k.channel||t.context.cost!==k.cost||t.combat.weapon||t.combat.scaling||t.combat.naturalForm||t.combat.injury||t.context.seconds!==5||!t.combat.repeatable||!t.context.requiresKnowledge.includes(s.wildSpecies[w.species].fact))throw Error('invalid hunter counter');
+}
+export function prepareHunterCounter(s,q,t){
+ const key=t.combat.hunterKit;if(key===undefined)return null;
+ const kit=hunterKits[key],a=s.actors[q.actorId];
+ if(!member(s,q.actorId)||!has(a,kit.qualification))return {reason:'hunt-license'};
+ if(!(s.goods.stocks[q.actorId]?.[key]>0))return {reason:'hunter-kit-unavailable'};
+ return {item:key,name:kit.name,channel:kit.channel};
+}
+export function spendHunterCounter(s,a,plan){
+ if(!plan)return null;const stock=s.goods.stocks[a],key=plan.item;stock[key]--;if(!stock[key])delete stock[key];return {...plan,consumed:1};
+}
+export function adventurerProfession(){return {skills:['fieldcraft','monster-lore'],qualifications:['field-license','hazard-license'],levels:[{cp:0,title:'Recruit'},{cp:4,title:'Licensed Adventurer',recognition:{qualifications:['field-license']}},{cp:12,title:'Hazard Specialist',recognition:{qualifications:['hazard-license'],mastery:{'monster-lore':20}}},{cp:30,title:'Veteran Hunter',recognition:{qualifications:['hazard-license'],reputation:25}}]};}
+export function adventurerFoundation(h){
+ const {batch,entity,link}=h,b=batch(),store='adventurer-outfitter',loc='dravaryn-capital';
+ b.entities[store]=entity('shop','Guild Field Outfitter','Finite stocks of mundane bolts and prepared one-use resonance devices.',[link('entity',guild),link('entity',loc)]);
+ b.accounts.push(store);b.stocks[store]={};b.items={};
+ for(const [id,k] of Object.entries(hunterKits)){b.items[id]={name:k.name,kind:'hunter-kit'};b.stocks[store][id]=20;b.targets['buy-'+id]={location:loc,progress:0,goods:{kind:'buy',cost:0,seconds:60,dc:0,uses:20,item:id,quantity:1,vendor:store,price:k.price}};}
+ const prof=(kind,extra)=>({location:loc,progress:0,profession:{kind,profession:'adventuring',minimumCP:0,cost:1,seconds:600,dc:1,cp:0,uses:100,requiresSkills:[],requiresQualifications:[],wage:0,fee:0,employer:guild,reputation:0,...extra}});
+ b.targets['adventurer-fieldcraft']=prof('apprentice',{skill:'fieldcraft',cp:1,development:{skills:['fieldcraft'],challenge:40}});
+ b.targets['adventurer-monster-lore']=prof('apprentice',{skill:'monster-lore',cp:1,development:{skills:['monster-lore'],challenge:45}});
+ b.targets['adventurer-field-license']=prof('qualify',{minimumCP:2,requiresSkills:['fieldcraft','monster-lore'],qualification:'field-license',fee:1,seconds:1200});
+ b.targets['adventurer-hazard-license']=prof('qualify',{minimumCP:6,requiresSkills:['fieldcraft','monster-lore'],requiresQualifications:['field-license'],minimumMastery:{'monster-lore':20},qualification:'hazard-license',fee:2,seconds:1800});
+ b.targets['adventurer-survey-duty']=prof('work',{minimumCP:2,requiresSkills:['fieldcraft'],requiresQualifications:['field-license'],cp:1,wage:2,reputation:1,seconds:3600,development:{skills:['fieldcraft'],challenge:45}});
+ return b;
+}
+export function installHuntWork(b,x,attack){
+ const {key,actor,kingdom,species,place}=x,capital=kingdom+'-capital',spFact='fact-'+species;
+ const qualification=x.legendary||['elemental','undead','mimic'].includes(x.family)?'hazard-license':'field-license';
+ if(x.material){const target=key+'-contract';b.targets[target].goods.huntContract={actor,trophy:key+'-trophy',qualification};
+ b.targets[key+'-report']={location:capital,progress:0,profession:{kind:'work',profession:'adventuring',minimumCP:0,cost:1,seconds:600,dc:1,cp:x.legendary?8:4,uses:1,requiresSkills:['monster-lore'],requiresQualifications:[qualification],wage:0,fee:0,employer:guild,reputation:x.legendary?10:4,development:{skills:['monster-lore'],challenge:x.legendary?80:50},huntReport:target}};}
+ for(const [id,k] of Object.entries(hunterKits))if(k.families.includes(x.family)){
+ const t=attack('a',actor,k.damage,[spFact]);t.context.cost=k.cost;t.combat.damageKind=k.channel;t.combat.hunterKit=id;t.combat.requires=['grip'];b.targets[key+'-counter-'+id]=t;}
+}
