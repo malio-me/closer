@@ -139,14 +139,20 @@ export function resolve(s,q,principal) {
  else if(combat&&['team','position'].includes(combat.kind))combatResult=applyGroup(n,q,combat,success);
  else if(combat?.kind==='recover'){const pending=activeRecovery(n,q.actorId);if(!pending)delete n.actors[q.actorId].combatRecovery;combatResult={kind:'recover',remaining:pending?pending.until-n.time:0};}
  else if(combat?.kind==='strike'){
-  const b=combat.opponent,hit=incomingCombat(n,combat,success);
-  let harm=null,death=null;
-  if(hit){const scene={location:t.location};harm=resolveIncomingDamage(n,b,scene,hit,true,{dimensionalWard:combat.ward,biologicalProtection:combat.biological,targetId:q.targetId}).health;
-   death=recordDeath(n,b,q.targetId,harm);const soul=retainSoul(n,b,death);retainCovenantSpirit(n,b,death,soul);
-  }
-  observeCombat(n,b,q.actorId,q.targetId,success,harm);
+  const {report,harm}=resolveCombatImpact(n,q,t,combat,success);
   const timing=commitTempo(n,q,combat,harm);
-  combatResult={kind:'strike',opponent:b,hit:success,guard:combat.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(timing??{}),...(combat.opening?{opening:true}:{}),...(combat.counter?{counter:{system:combat.counter.system,absorbed:hit?combat.physical.onSuccess.damage-hit.onSuccess.damage-(hit.groupAbsorbed??0):0}}:{}),...(combat.group?{coordination:{...combat.group,absorbed:hit?.groupAbsorbed??0}}:{}),...(combat.offense?{offense:combat.offense}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})};
+  combatResult={...report,...(timing??{}),...(combat.offense?{offense:combat.offense}:{})};
+ }else if(combat?.kind==='area'){
+  const impacts=[],recovery=[];
+  // One casting roll; individual opposed defence outcomes and each victim's
+  // own protection/health/lifecycle. Apply all prepared impacts once.
+  for(const p of combat.impacts){
+   const hit=total>=p.dc,{report,harm}=resolveCombatImpact(n,q,t,p,hit);
+   const timing=commitTempo(n,q,{...p,tempo:combat.tempo},harm);
+   recovery.push(...(timing?.recovery??[]));
+   const {kind,...impact}=report;impacts.push({...impact,...(timing?.staggered?{staggered:true}:{})});
+  }
+  combatResult={kind:'area',targetId:q.targetId,tempo:combat.tempo.tempo,offense:combat.offense,impacts,recovery};
  }
  const interaction=social?applyInteraction(n,q,social):null;
  const movement=travel&&(!(dimensional?.travel||covenant?.travel)||success)?{from:a.location,to:travel.to}:null;
@@ -282,7 +288,11 @@ function planAction(s,q,principal){
  const patronageEffect=preparePatronageEffect(s,q,t,action.seconds);
  const combat=prepareCombat(s,q,t,action.seconds,{technique,arcaneUse,soulAccess,runicUse,dimensional,transmutation,covenant,mysticism,godhood,patronageEffect});if(combat?.reason)return fail(combat.reason);
  if(combat?.kind==='recover')action={...action,dc:0};
- if(combat?.kind==='strike'){combat.ward=prepareDimensionalWard(s,combat.opponent,{location:t.location},action.seconds);combat.biological=prepareBiologicalProtection(s,combat.opponent,{location:t.location},action.seconds);action={...action,dc:Math.max(action.dc,combat.dc)};}
+ if(['strike','area'].includes(combat?.kind)){
+  const impacts=combat.kind==='area'?combat.impacts:[combat];
+  for(const p of impacts){p.ward=prepareDimensionalWard(s,p.opponent,{location:t.location},action.seconds);p.biological=prepareBiologicalProtection(s,p.opponent,{location:t.location},action.seconds);if(combat.kind==='area')p.dc=Math.max(action.dc,p.dc);}
+  action={...action,dc:Math.max(action.dc,combat.dc)};
+ }
  const biologicalProtection=physical?prepareBiologicalProtection(s,q.actorId,t,action.seconds):null;
  const dimensionalWard=physical?prepareDimensionalWard(s,q.actorId,t,action.seconds):null;
  const utility=prepareUtilityAccess(s,q,t,action.seconds);if(utility?.reason)return fail(utility.reason);
@@ -296,8 +306,8 @@ function planAction(s,q,principal){
  if(s.revision===Number.MAX_SAFE_INTEGER || s.time>Number.MAX_SAFE_INTEGER-action.seconds || t.progress===Number.MAX_SAFE_INTEGER || a.proficiency>Number.MAX_SAFE_INTEGER-Math.floor(a.attribute/2)-20) return fail("overflow");
  const modifier=Math.floor((a.attribute-10)/2)+a.proficiency+(martial?.modifier??0)+(soul?.modifier??0)+(arcane?.modifier??0)+(arcaneUse?.modifier??0)+(runic?.modifier??0)+(runicUse?.modifier??0)+(soulAccess?.modifier??0)+(technique?.modifier??0)+(grand?.modifier??0)+(support?.modifier??0)+(dimensional?.modifier??0)+(transmutation?.modifier??0)+(covenant?.modifier??0)+(mysticism?.modifier??0)+(godhood?.modifier??0)+(patronageEffect?.modifier??0)+(patronage?.modifier??0);
  if(!Number.isSafeInteger(modifier+20))return fail('overflow');
- if((challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction)&&action.dc!==0&&modifier+20<(combat?.kind==='strike'?t.context.dc:action.dc))return fail('capability');
- const certain=combat?.kind==='recover'||patronageAction&&action.dc===0||ascensionIntent||estateIntent||politicsIntent||organisationIntent||(runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction)&&action.dc===0||goodsIntent&&action.dc===0||moveIntent||socialIntent||careIntent||(challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction||patronageAction)&&modifier+1>=action.dc;
+ if((challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction)&&action.dc!==0&&modifier+20<(['strike','area'].includes(combat?.kind)?t.context.dc:action.dc))return fail('capability');
+ const certain=combat?.kind!=='area'&&(combat?.kind==='recover'||patronageAction&&action.dc===0||ascensionIntent||estateIntent||politicsIntent||organisationIntent||(runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction)&&action.dc===0||goodsIntent&&action.dc===0||moveIntent||socialIntent||careIntent||(challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction||patronageAction)&&modifier+1>=action.dc);
  return {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,runicTrial,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection,combat};
 }
 // Shared selection for explicit turns and the trusted scheduling query.
@@ -371,6 +381,14 @@ export function view(s,actorId,principal) {
  return {revision:s.revision,time:s.time,mana:a.mana,knowledge:[...a.knowledge],...(Object.hasOwn(a,"living")?{living:livingView(a.living),location:a.location,...careerView(s,actorId),...goodsView(s,actorId),...organisationView(s,actorId),...politicsView(s,actorId),...familyView(s,actorId),...lifecycleView(s,actorId),...divineView(s,actorId),...backgroundView(s,actorId),...immersionView(s,actorId),...martialView(s,actorId),...inheritanceView(s,actorId),...soulView(s,actorId),...arcaneView(s,actorId),...runicView(s,actorId),...dimensionalView(s,actorId),...gateView(s,actorId),...transmutationView(s,actorId),...covenantView(s,actorId),...mysticismView(s,actorId),...godhoodView(s,actorId),...patronageView(s,actorId),...combatView(s,actorId)}:{})};
 }
 
+function resolveCombatImpact(n,q,t,p,success){
+ const b=p.opponent,hit=incomingCombat(n,p,success);let harm=null,death=null;
+ if(hit){const scene={location:t.location};harm=resolveIncomingDamage(n,b,scene,hit,true,{dimensionalWard:p.ward,biologicalProtection:p.biological,targetId:q.targetId}).health;
+  death=recordDeath(n,b,q.targetId,harm);const soul=retainSoul(n,b,death);retainCovenantSpirit(n,b,death,soul);
+ }
+ observeCombat(n,b,q.actorId,q.targetId,success,harm);
+ return {harm,report:{kind:'strike',opponent:b,hit:success,guard:p.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(p.opening?{opening:true}:{}),...(p.counter?{counter:{system:p.counter.system,absorbed:hit?p.physical.onSuccess.damage-hit.onSuccess.damage-(hit.groupAbsorbed??0):0}}:{}),...(p.group?{coordination:{...p.group,absorbed:hit?.groupAbsorbed??0}}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})}};
+}
 // Shared incoming-damage resolution; actor-targeted strikes and ordinary hazards use identical health and native defense owners.
 function resolveIncomingDamage(n,actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId}={}){
  const body=physical?bodyProtection(n,actorId,t,physical,success):null;
