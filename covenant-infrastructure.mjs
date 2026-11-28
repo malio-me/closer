@@ -15,7 +15,7 @@ export const infrastructureKinds=['anchor-spirit','release-spirit-anchor','echo-
 const afterlifeKinds=['echo-message','release-spirit-anchor'];
 const surviving=(s,a)=>{const x=s.covenantContinuity?.[a];return !!x?.survival&&x.survival.remaining>0&&!!s.lifecycles?.[a]?.death&&!linked(s,a)&&s.actors[a].location===x.location;};
 export function disembodiedCovenantAction(s,q,t){return q.intent==='cultivate-covenant'&&afterlifeKinds.includes(t.covenant?.kind)&&surviving(s,q.actorId);}
-export function retainCovenantSpirit(s,a,death,survivingSoul){const x=s.covenantContinuity?.[a];if(!death||survivingSoul||!x||x.survival||linked(s,a)||s.actors[a].location!==x.location||!mFor(s,a)?.aspect)return null;
+export function retainCovenantSpirit(s,a,death,survivingSoul){const x=s.covenantContinuity?.[a];if(!death||s.lifecycles?.[a]?.death?.revision!==death.revision||s.actors[a]?.living?.health.hp!==0||survivingSoul||!x||x.survival||linked(s,a)||s.actors[a].location!==x.location||!mFor(s,a)?.aspect)return null;
  x.survival={revision:death.revision,remaining:3};return {location:x.location,remaining:3};}
 export function validateCovenantInfrastructure(s){
  for(const k of ['covenantContinuity','covenantEchoes','covenantSites','covenantServices'])if(own(s,k)&&!rec(s[k]))throw Error('invalid Covenant infrastructure registry');
