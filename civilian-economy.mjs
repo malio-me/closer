@@ -64,16 +64,16 @@ export function civilianPressure(s,front,amount){
  c.infrastructure-=damage;c.stability=Math.max(0,c.stability-damage);c.resident-=moved;c.displaced+=moved;c.revision=s.revision;
  return {settlement,infrastructureLoss:damage,displaced:moved};
 }
-export const civilianKinds=['relief','rebuild','resettle','release-surplus','repatriate','civilian-convoy','collect-levy','fund-settlement','purchase-provisions'];
+export const civilianKinds=['relief','rebuild','resettle','release-surplus','repatriate','civilian-convoy','collect-levy','fund-settlement','purchase-provisions','sell-provisions'];
 export function validCivilianOrder(s,t){
  const p=t.warfare,c=s.civilianSettlements?.[p.settlement],w=s.militaryCampaigns?.[p.campaign],a=t.context.actorId;
  if(!c||!own(s.organisations,p.org)||c.location!==t.location||(own(p,'campaign')?!w?.sides.includes(p.org):p.kind==='repatriate'))return false;
  const keys=['kind','campaign','settlement','org'];
- if(['collect-levy','fund-settlement','purchase-provisions'].includes(p.kind)){
+ if(['collect-levy','fund-settlement','purchase-provisions','sell-provisions'].includes(p.kind)){
   if(own(p,'campaign')||!c.fiscal||!own(s.economy?.balances,p.org))return false;
-  if(p.kind==='purchase-provisions'){
+  if(['purchase-provisions','sell-provisions'].includes(p.kind)){
    const t2=s.targets[p.purchase],x=t2?.goods;
-   return only(p,[...keys,'purchase'])&&t2?.location===c.location&&!t2.secret&&!t2.opportunity&&!t2.affiliation&&!t2.treatyAccess&&x?.kind==='buy'&&!x.institution&&x.item===c.food&&x.vendor!==p.org&&x.vendor!==p.settlement&&t.context.seconds>=x.seconds&&t.context.cost>=x.cost;
+   return only(p,[...keys,'purchase'])&&t2?.location===c.location&&!t2.secret&&!t2.opportunity&&!t2.affiliation&&!t2.treatyAccess&&x?.kind===(p.kind==='purchase-provisions'?'buy':'sell')&&!x.institution&&x.item===c.food&&x.vendor!==p.org&&x.vendor!==p.settlement&&t.context.seconds>=x.seconds&&t.context.cost>=x.cost;
   }
   return only(p,[...keys,'amount'])&&int(p.amount,1,STOCK);
  }
@@ -103,9 +103,9 @@ export function prepareCivilian(s,q,t){
   if(b[org]-p.amount<reserve||!Number.isSafeInteger(b[p.settlement]+p.amount))return {reason:'funds'};
   return {p,certain:true};
  }
- if(p.kind==='purchase-provisions'){
+ if(['purchase-provisions','sell-provisions'].includes(p.kind)){
   const x=s.targets[p.purchase].goods;
-  if(!x.uses||count>c.storage-x.quantity)return bad;
+  if(!x.uses||(p.kind==='purchase-provisions'?count>c.storage-x.quantity:count-dailyCivilian(c).need*3<x.quantity))return bad;
   const trade=prepareTrade(s,p.settlement,x);
   return trade.reason?trade:{p,certain:true,trade};
  }
@@ -134,9 +134,9 @@ export function applyCivilian(s,z){
   const b=s.economy.balances,levy=p.kind==='collect-levy',from=levy?p.settlement:p.org,to=levy?p.org:p.settlement;
   b[from]-=p.amount;b[to]+=p.amount;if(levy)c.lastLevyDay=z.day;
   r.coinsTransferred=p.amount;r.from=from;r.to=to;
- }else if(p.kind==='purchase-provisions'){
+ }else if(['purchase-provisions','sell-provisions'].includes(p.kind)){
   applyTrade(s,p.settlement,z.trade);s.targets[p.purchase].goods.uses--;
-  r.transferred=z.trade.success[c.food];r.coinsSpent=-z.trade.coin;r.vendor=z.trade.vendor;
+  r.transferred=Math.abs(z.trade.success[c.food]);if(z.trade.coin<0)r.coinsSpent=-z.trade.coin;else r.coinsReceived=z.trade.coin;r.vendor=z.trade.vendor;
  }else if(p.kind==='civilian-convoy'){
   const d=s.civilianSettlements[p.destination],to=s.goods.stocks[p.destination];
   debit(stock,c.food,p.amount);to[d.food]=(to[d.food]??0)+p.amount;d.revision=s.revision;
@@ -174,6 +174,7 @@ export function civilianGoals(s,a){
   let priority=0,motive='duty';
   if(p.kind==='collect-levy'&&c.fiscal&&count>=need*3&&c.stability>=50&&c.lastLevyDay!==Math.floor(s.time/DAY))priority=20;
   else if(p.kind==='fund-settlement'&&c.fiscal&&s.economy.balances[p.settlement]<c.fiscal.reserveCoins)priority=50;
+  else if(p.kind==='sell-provisions'&&count>need*6&&s.economy.balances[p.settlement]<c.fiscal.reserveCoins)priority=55;
   else if(p.kind==='purchase-provisions'&&count<need*3){priority=65;motive='aid';}
   else if(p.kind==='relief'&&count<need*3){priority=60+Math.floor(20*(need*3-count)/Math.max(1,need*3));motive='aid';}
   else if(p.kind==='rebuild'&&c.infrastructure<100)priority=30+Math.floor((100-c.infrastructure)/2);
