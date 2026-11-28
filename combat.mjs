@@ -6,8 +6,12 @@ import {tempoProfile,activeRecovery,validateRecovery,prepareTempo,exposedDefence
 import {groupDefinition,validateGroupState,prepareGroup,prepareGroupStrike,consumeGroup,coverAbsorption,groupView} from './combat-team.mjs';
 import {validBattlefield,prepareBattlefield} from './military-native.mjs';
 import {recurringCombat,validCombatRoutine,completedCombat} from './combat-routine.mjs';
-import {deliveryPrecision,nativeEvasion} from './native-combat-delivery.mjs';
+import {deliveryPrecision,nativeEvasion,refinedNative} from './native-combat-delivery.mjs';
+import {authorityContest} from './combat-authority.mjs';
+import {tacticalBreach,supportedPressure} from './combat-survival.mjs';
+import {domainContest,combinedAuthorityPressure} from './combat-domains.mjs';
 import {validInvestment} from './combat-investment.mjs';
+import {trackingDefinition,prepareTracking} from './combat-pursuit.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x));
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const live=(s,a)=>!!s.actors[a]?.living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death&&!s.reincarnations?.[a];
@@ -20,6 +24,9 @@ export function validateCombat(s){
   if(['team','position'].includes(c.kind)){
    if(native.some(k=>own(t,k))||!groupDefinition(s,t)||!int(t.context.cost,1)||!int(t.context.seconds,1,WINDOW)||t.context.successFacts.length)throw Error('invalid combat group action');
    validatePhysical({physical:{requires:c.requires}});continue;
+  }
+  if(c.kind==='track'){
+   if(!trackingDefinition(s,t)||native.filter(k=>own(t,k)).length!==1)throw Error('invalid native tracking action');continue;
   }
   if(c.kind==='recover'){
    if(!only(c,['kind','repeatable'])||native.some(k=>own(t,k))||t.context.cost!==0||!int(t.context.seconds,1,10)||t.context.dc!==1||t.context.successFacts.length)throw Error('invalid combat recovery action');continue;
@@ -62,6 +69,7 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  if(q.intent!=='attempt'||t.context.actorId!==a||!live(s,a)||s.actors[a].location!==t.location||s.actors[a].living.health.injuries.some(i=>i.blocks?.some(k=>c.requires?.includes(k))))return bad;
  if(c.kind==='recover')return activeRecovery(s,a)?{kind:'recover'}:{reason:'combat-recovery-unneeded'};
  if(activeRecovery(s,a))return {reason:'combat-recovering'};
+ if(c.kind==='track')return prepareTracking(s,q,t,plans);
  if(c.kind==='battlefield'){const field=prepareBattlefield(s,q,t,seconds,plans);return field.reason?field:{...field,precision:deliveryPrecision(s,a,t,field.power.system,plans)};}
  if(['team','position'].includes(c.kind))return prepareGroup(s,q,t,seconds);
  if(c.kind==='guard'){
@@ -74,11 +82,12 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
   const offense=nativeOffense(s,a,t,plans);if(offense.reason)return offense;
   // Divide the single paid output over the authored footprint, even if some
   // intended occupants have moved away. No refund or concentration on survivors.
-  const count=BigInt(c.opponents.length),power=BigInt(offense.potentialDamage),share=power/count,remainder=power%count;
+  const count=BigInt(c.opponents.length),power=BigInt(offense.potentialDamage),share=power/count,remainder=power%count,refined=!!refinedNative(s,a,t,offense.system,plans);
+  if(share===0n)return {reason:'combat-area-output'};
   const impacts=[];
   for(let i=0;i<c.opponents.length;i++){
    const b=c.opponents[i];if(!live(s,b)||s.actors[b].location!==t.location)continue;
-   const p=prepareImpact(s,q,{...t,combat:{...c,opponent:b}},seconds,Number(share+(BigInt(i)<remainder?1n:0n)));
+   const p=prepareImpact(s,q,{...t,combat:{...c,opponent:b}},seconds,Number(share+(BigInt(i)<remainder?1n:0n)),offense,refined);
    if(p.reason)return p;impacts.push(p);
   }
   if(!impacts.length)return {reason:'combat-opponent-unavailable'};
@@ -86,15 +95,20 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  }
  const b=c.opponent;if(!live(s,b)||s.actors[b].location!==t.location)return {reason:'combat-opponent-unavailable'};
  const offense=c.scaling?nativeOffense(s,a,t,plans):null;if(offense?.reason)return offense;
- const p=prepareImpact(s,q,t,seconds,offense?.potentialDamage??c.damage);if(p.reason)return p;
+ const p=prepareImpact(s,q,t,seconds,offense?.potentialDamage??c.damage,offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans));if(p.reason)return p;
  return {...p,...(tempo?{tempo}:{}),...(offense?{offense,precision:deliveryPrecision(s,a,t,offense.system,plans)}:{})};
 }
-function prepareImpact(s,q,t,seconds,damage){
+function prepareImpact(s,q,t,seconds,damage,offense,refined){
  const c=t.combat,b=c.opponent,x=s.actors[b];
  const opening=exposedDefence(s,b,seconds),group=prepareGroupStrike(s,q,t,seconds);
- const current=activeCombatGuard(s,b,seconds),guard=current?.mode==='counter'&&current.counter.against!==c.damageKind?null:current,dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0)+nativeEvasion(s,b,c.damageKind));if(!int(dc,1))return {reason:'overflow'};
+ const current=activeCombatGuard(s,b,seconds),guard=current?.mode==='counter'&&current.counter.against!==c.damageKind?null:current;
+ const contest=authorityContest(t,offense,refined,damage,guard?.counter,s.targets[guard?.targetId]);
+ const domain=domainContest(s,q.actorId,b,t,seconds,offense,refined);
+ const support=supportedPressure(combinedAuthorityPressure(contest,domain),group),pressure=support.adjustment;
+ const breach=tacticalBreach(t,refined,group,opening);
+ const dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0)+nativeEvasion(s,b,c.damageKind)+pressure);if(!int(dc,1))return {reason:'overflow'};
  const physical=preparePhysical(x,{physical:{onSuccess:effect({...c,damage})}},s.revision,q.targetId);if(physical.reason)return physical;
- return {kind:'strike',opponent:b,dc,physical,guard:guard?.mode??null,...(group?{group}:{}),...(opening?{opening}:{}),...(guard?.counter?{counter:guard.counter}:{})};
+ return {kind:'strike',opponent:b,dc,physical,guard:guard?.mode??null,...(group?{group}:{}),...(opening?{opening}:{}),...(guard?.counter?{counter:guard.counter}:{}),...(contest?{authorityContest:contest.report}:{}),...(domain?{domainContest:domain.report}:{}),...(breach?{breach}:{}),...(support.support?{authoritySupport:support.support}:{}),...((contest&&domain||support.support)?{authorityPressure:pressure>0?'suppressed':pressure<0?'dominant':'contested'}:{})};
 }
 export function applyCombatGuard(s,q,p,success){if(!success)return {kind:'guard',established:false};const a=s.actors[q.actorId];a.combatGuard={targetId:q.targetId,mode:p.mode,until:s.time+WINDOW,revision:s.revision,...(p.counter?{counter:{...p.counter},receipt:q.requestId}:recurringCombat(s.targets[q.targetId])?{receipt:q.requestId}:{})};return {kind:'guard',established:true,mode:p.mode,until:a.combatGuard.until,...(p.counter?{actorId:q.actorId,targetId:q.targetId,counter:{...p.counter}}:recurringCombat(s.targets[q.targetId])?{actorId:q.actorId,targetId:q.targetId}:{})};}
 export function incomingCombat(s,p,success){const b=s.actors[p.opponent];if(p.guard)delete b.combatGuard;consumeGroup(s,p.group);if(!success)return null;

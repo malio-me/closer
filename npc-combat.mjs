@@ -1,8 +1,10 @@
 // Tactical deliberation only reads the actor's own capabilities, goals and observations.
 import {recurringCombat} from './combat-routine.mjs';
+import {pursuitTrails,pursuitContacts} from './combat-pursuit.mjs';
+import {recoveryDefinition,relevantRecovery,recoveryUrgency,ownedCostPressure} from './combat-endurance.mjs';
 import {tempoProfile,activeRecovery} from './combat-timing.mjs';
 const observed=new Set(['attacked-hit','attacked-miss']);
-const outgoing=new Set(['combat-hit','combat-miss','combat-countered','combat-staggered','combat-defeated']);
+const outgoing=new Set(['combat-hit','combat-miss','combat-countered','combat-suppressed','combat-staggered','combat-defeated']);
 const horizon=90;
 const present=(s,a,b)=>b!==a&&s.actors[b]?.location===s.actors[a].location;
 const recent=(s,e)=>s.time-e.time<=horizon;
@@ -17,36 +19,46 @@ export function combatAwareness(s,a){
  }
  // A locally observed defeat ends that remembered threat until a later assault.
  for(const [id,t] of threats)if(history.some(e=>e.opponent===id&&e.outcome==='combat-defeated'&&e.time>=t.time))threats.delete(id);
- return {threats,history};
+ for(const e of pursuitContacts(s,a))if(!threats.has(e.actorId))threats.set(e.actorId,{actorId:e.actorId,time:e.time,hit:false});
+ return {threats,history,trails:pursuitTrails(s,a)};
 }
 export function tacticalAllowed(s,a,g,awareness){
  const t=s.targets[g.targetId];
  if(g.tactic==='retreat')return awareness.threats.size>0&&t.location===s.actors[a].location;
+ if(g.tactic==='pursuit')return awareness.trails.some(x=>x.targetId===g.targetId)&&!awareness.threats.size;
  // No remote pursuit based on hidden enemy coordinates.
  if(t.combat&&t.location!==s.actors[a].location)return false;
  return true;
 }
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-function costPressure(s,a,p){
- const actor=s.actors[a],ratios=[];
- const add=(cost,balance)=>{if(cost>0&&Number.isFinite(balance)&&balance>0)ratios.push(Math.min(1,cost/balance));};
- add(p.action.cost,actor.mana);add(p.technique?.cost,s.martial?.[a]?.vital);
- add(p.soulAccess?.su,s.souls?.[a]?.su);add(p.dimensional?.sru,s.dimensional?.[a]?.sru);
- add(p.transmutation?.gcu,s.transmutation?.[a]?.gcu);add(p.transmutation?.metabolic,s.transmutation?.[a]?.metabolic);
- add(p.covenant?.cru,s.covenant?.[a]?.cru);add(p.mysticism?.charge,s.mysticism?.[a]?.charge);
- add(p.godhood?.deu,s.divineFirmaments?.[a]?.deu);
- // Only inspect a directly owned inscription, never a delegated donor reserve.
- const r=p.runicUse&&s.runicArtifacts?.[p.runicUse.site];if(r?.owner===a){add(p.runicUse.charge,r.charge);add(p.runicUse.wear,r.integrity);}
- return ratios.length?Math.round(Math.max(...ratios)*35):0;
-}
+const costPressure=ownedCostPressure;
+ // Repeated observed failures against a present foe are evidence of danger,
+ // not a measurement of its hidden rank. Count only the most recent attempts.
+ function failedResistance(awareness){
+  return Math.max(0,...[...awareness.threats.keys()].map(id=>{
+   const attempts=awareness.history.filter(e=>e.opponent===id).slice(0,3);
+   return attempts.filter(e=>['combat-countered','combat-suppressed','combat-miss'].includes(e.outcome)).length;
+  }));
+ }
+
 export function tacticalAdjustment(s,a,g,p,awareness){
  const actor=s.actors[a],n=actor.agency,h=actor.living.health,c=s.targets[g.targetId].combat,traits=n.personality;
  const hurt=Math.floor(100*(h.maxHp-h.hp)/h.maxHp),threat=awareness.threats.size>0;
  const fear=Math.max(0,...[...awareness.threats.keys()].map(k=>n.relationships[k]?.fear??0));
  const caution=traits.caution,stress=Math.floor((hurt+caution+fear)/3);
  let score=0;
- if(g.tactic==='retreat')return 2*hurt+caution+fear-70-Math.min(20,p.action.seconds)-costPressure(s,a,p);
- if(!c){if(threat)score+=g.intent==='rest'||g.intent==='treat'?hurt-25:-35;return score-costPressure(s,a,p);}
+ if(g.tactic==='pursuit')return traits.ambition-caution-hurt+20-Math.min(20,p.action.seconds)-costPressure(s,a,p);
+ if(g.tactic==='retreat')return 2*hurt+caution+fear-70+failedResistance(awareness)*Math.floor(caution/3)-Math.min(20,p.action.seconds)-costPressure(s,a,p);
+ if(!c){
+  const d=recoveryDefinition(s,a,s.targets[g.targetId]);
+  if(threat&&d&&relevantRecovery(s,a,d,awareness.threats)){
+   const urgency=recoveryUrgency(s,a,d,p);
+   // Restore scarce native resources, but expose oneself to the time and
+   // actual cost of the chosen action. High balances favour combat instead.
+   return urgency+Math.floor(caution/5)-35-Math.min(20,p.action.seconds)-costPressure(s,a,p);
+  }
+  if(threat)score+=g.intent==='rest'||g.intent==='treat'?hurt-25:-35;return score-costPressure(s,a,p);
+ }
  if(c.kind==='recover')return activeRecovery(s,a)?70+Math.min(30,activeRecovery(s,a).until-s.time)*2-costPressure(s,a,p):-100;
  if(c.kind==='team'){
   // Explicit ally-support goals express cooperation; never infer a private alliance.
@@ -69,6 +81,10 @@ export function tacticalAdjustment(s,a,g,p,awareness){
   }
   const recentAttempt=awareness.history.find(e=>e.opponent===c.opponent&&e.kind===c.damageKind);
   if(recentAttempt?.outcome==='combat-countered')score-=35-12*((c.investment??1)-1);
+  if(recentAttempt?.outcome==='combat-suppressed')score-=40-8*((c.investment??1)-1);
+  // Known alternative channels are considered from one's own observed results,
+  // never a target's private susceptibility or current resource balance.
+  if(awareness.history.some(e=>e.opponent===c.opponent&&e.kind!==c.damageKind&&['combat-countered','combat-suppressed'].includes(e.outcome))&&!recentAttempt)score+=12;
   if(recentAttempt?.outcome==='combat-miss')score-=15;
   if(recentAttempt?.outcome==='combat-hit')score+=8;
   if(awareness.history.some(e=>e.opponent===c.opponent&&e.outcome==='combat-staggered'&&e.time+4>=s.time+p.action.seconds))score+=20;
@@ -82,10 +98,15 @@ export function tacticalAdjustment(s,a,g,p,awareness){
 export function tacticalOutcome(result){
  const c=result.combat;
  if(c?.kind!=='strike')return null;
- if(!c.hit)return 'combat-miss';
+ if(!c.hit)return (c.authorityPressure?c.authorityPressure==='suppressed':c.authorityContest?.outcome==='suppressed'||c.domainContest?.outcome==='suppressed')?'combat-suppressed':'combat-miss';
  if(c.incapacitated)return 'combat-defeated';
  if(c.staggered)return 'combat-staggered';
- if(c.counter?.absorbed>0||c.guard==='brace'||c.coordination?.absorbed>0)return 'combat-countered';
+ // Compare actual intercepted output with delivered output, not HP lost.
+ // A nearly defeated target's small remaining HP is not evidence of strong
+ // resistance. Conversely, a fully stopped attack reveals a real obstacle.
+ const impact=c.impact;
+ if(c.damage===0||c.counter?.absorbed>0||c.guard==='brace'||c.coordination?.absorbed>0||
+    impact?.nativeAbsorbed>0&&impact.nativeAbsorbed>=impact.delivered)return 'combat-countered';
  return 'combat-hit';
 }
 
@@ -93,9 +114,9 @@ export function reactiveCombatGoals(s,a){
  const actor=s.actors[a],n=actor.agency;
  if(!n.combatTactics)return [];
  const observed= combatAwareness(s,a),recovering=!!activeRecovery(s,a);
- if(!observed.threats.size&&!recovering)return [];
- return Object.entries(s.targets).filter(([id,t])=>{
-  if(!recurringCombat(t)||t.context.actorId!==a||t.location!==actor.location||t.context.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||n.goals.some(g=>g.targetId===id&&g.intent==='attempt'))return false;
+ if(!observed.threats.size&&!recovering&&!observed.trails.length)return [];
+ const actions=Object.entries(s.targets).filter(([id,t])=>{
+  if(t.secret||!recurringCombat(t)||t.context.actorId!==a||t.location!==actor.location||t.context.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||n.goals.some(g=>g.targetId===id&&g.intent==='attempt'))return false;
   const c=t.combat;
   if(c.kind==='recover')return recovering;
   if(!observed.threats.size)return false;
@@ -104,4 +125,28 @@ export function reactiveCombatGoals(s,a){
   // Never generate a reactive area attack that also includes unobserved actors.
   return c.kind==='area'&&c.opponents.every(b=>observed.threats.has(b));
  }).map(([targetId,t])=>({id:targetId,source:'combat',targetId,intent:'attempt',motive:'survival',priority:20,repeat:true,done:false}));
+ if(observed.threats.size)for(const [targetId,t] of Object.entries(s.targets)){
+  const d=recoveryDefinition(s,a,t);
+  if(!d||!relevantRecovery(s,a,d,observed.threats)||n.goals.some(g=>g.targetId===targetId&&g.intent===d.intent))continue;
+  actions.push({id:targetId,source:'combat',targetId,intent:d.intent,motive:'survival',priority:20,repeat:true,done:false});
+ }
+ // Self-preservation does not require a pre-authored retreat goal. A cautious
+ // combatant may consider an already known local route, not an invented safe
+ // destination. The shared movement planner still determines feasibility.
+ const h=actor.living.health,caution=n.personality.caution;
+ if(observed.threats.size&&caution>=60&&(h.hp<=Math.floor(h.maxHp*0.4)||failedResistance(observed)>=2)){
+  for(const [targetId,t] of Object.entries(s.targets)){
+   const route=t.travel;
+   if(!route||t.secret||t.location!==actor.location||route.to===actor.location||!route.knowledge||!actor.knowledge.includes(route.knowledge)||n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='move'))continue;
+   actions.push({id:targetId,source:'combat',targetId,intent:'move',tactic:'retreat',motive:'survival',priority:20,repeat:true,done:false});
+  }
+ }
+ // Pursuit is a choice, never a compelled response to flight.
+ if(!observed.threats.size&&!recovering&&n.personality.ambition>=n.personality.caution+20&&h.hp>Math.floor(h.maxHp/2)){
+  for(const targetId of new Set(observed.trails.map(x=>x.targetId))){
+   if(n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='move'))continue;
+   actions.push({id:targetId,source:'combat',targetId,intent:'move',tactic:'pursuit',motive:'survival',priority:20,repeat:true,done:false});
+  }
+ }
+ return actions;
 }

@@ -6,6 +6,7 @@ import {fixture,resolve,validate,view,worldView,nextNpcTurn} from './engine.mjs'
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {candidateArcaneLaw,circles} from './arcane.mjs';
+import {withArcaneRefinement} from './arcane-refinement.mjs';
 import {prepare,reconcile} from './bridge.mjs';
 import {decode} from './cloud-adapter.mjs';
 const t=(kind,extra={})=>({location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}});
@@ -155,4 +156,136 @@ test('native battlefield casting changes anonymous formations, protects allies, 
  const before=s.actors.a.mana,q1=q(s,'field','attempt'),r=resolve(s,q1,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);s=r.state;
  assert.equal(s.actors.a.mana,before-6);assert.equal(s.actors.b.living.health.hp,100);assert.equal(s.militaryUnits.westUnit.wounded,r.result.combat.disrupted);assert.equal(s.militaryUnits.westUnit.active+s.militaryUnits.westUnit.wounded,100);assert.deepEqual(resolve(s,q1,'player').result,r.result);
  s=step(s,'protection','attempt');assert.equal(s.militaryUnits.eastUnit.nativeWard.power.system,'arcane');s=step(s,'boost','attempt');assert.equal(s.militaryUnits.eastUnit.nativeSupport.power.system,'arcane');assert.equal(s.actors.a.mana,before-18);validate(s);
+});
+
+test('a genuinely attained eighth-circle refined Arcanist disperses weak magical combat but not ordinary kinetic harm',()=>{
+ let s=midReady(8,middleSetup(3));s=step(midProof(s,8),'circle-8');
+ // Use an attained fixture with the complete refined law. This is a test
+ // fixture only; no campaign law is edited by the runtime action.
+ s.arcaneLaws.ac=withArcaneRefinement(s.arcaneLaws.ac);
+ s.actors.b={...combatDummy(),attribute:200};
+ const strike=(damageKind,damage)=>({location:'yard',progress:0,context:{actorId:'b',description:'Test strike',dc:1,cost:3,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage,damageKind}});
+ s.targets.weak=strike('magical',3);s.targets.physical=strike('kinetic',5);s.targets.strong=strike('magical',20);
+ validate(s);
+ const reserve=s.actors.a.mana,resistance=view(s,'a','player').intrinsicDurability.magical;
+ assert.ok(resistance>=3);assert.equal(view(s,'b','defender').intrinsicDurability,undefined);
+ const attack=id=>{const r=resolve(s,{...q(s,id,'attempt'),actorId:'b'},'defender');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);s=r.state;validate(s);return r.result.combat;};
+ const weak=attack('weak');assert.equal(weak.damage,0);assert.equal(weak.intrinsicProtection.system,'arcane');assert.equal(weak.impact.nativeAbsorbed,3);assert.equal(s.actors.a.mana,reserve);
+ assert.equal(attack('physical').damage,5);
+ const strong=attack('strong');assert.equal(strong.damage,20-resistance);assert.equal(strong.impact.nativeAbsorbed,resistance);
+ assert.equal(s.actors.a.living.health.hp,100-5-(20-resistance));assert.equal(s.actors.a.mana,reserve);assert.equal(s.actors.b.mana,91);
+});
+
+test('earned Arcane Domain authority opposes a local magical assault through a real paid guard, once only',()=>{
+ let s=advancedReady(15,advancedSetup(3));s=step(advancedProof(s,15),'circle-15');s=fill(s);
+ if(!av(s).advanced.domain.active)s=step(s,'manifest-15');
+ s.arcaneLaws.ac=withArcaneRefinement(s.arcaneLaws.ac);
+ s.actors.b={...combatDummy(),attribute:200};
+ s.targets.authorityGuard={...structuredClone(s.targets['cast-15']),progress:0,context:{...s.targets['cast-15'].context,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'guard',mode:'counter',against:'magical',scaling:'native'}};
+ const attack=(kind,damage)=>({location:'yard',progress:0,context:{actorId:'b',description:'Test attack',dc:1,cost:3,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damageKind:kind,damage}});
+ s.targets.physical=attack('kinetic',3);s.targets.weak=attack('magical',3);s.targets.after=attack('magical',3);
+ validate(s);const reserve=s.actors.a.mana;
+ s=step(s,'authorityGuard','attempt');
+ const cap=s.actors.a.combatGuard.counter.capacity,paid=s.actors.a.mana;assert.ok(cap>=12);assert.ok(paid<reserve);
+ const hit=id=>resolve(s,{...q(s,id,'attempt'),actorId:'b'},'defender');
+ const physical=hit('physical');assert.equal(physical.result.status,'committed');assert.equal(physical.result.combat.authorityContest,undefined);assert.equal(physical.result.combat.domainContest,undefined);s=physical.state;assert.equal(s.actors.a.combatGuard.counter.capacity,cap);
+ const request={...q(s,'weak','attempt'),actorId:'b'},r=resolve(s,request,'defender');
+ assert.equal(r.result.status,'committed');assert.deepEqual(r.result.combat.authorityContest,{outcome:'suppressed',defending:'arcane-domain'});
+ assert.equal(r.result.combat.counter.absorbed,3);s=r.state;validate(s);assert.equal(s.actors.a.combatGuard,undefined);assert.equal(s.actors.a.mana,paid);assert.equal(s.actors.b.mana,94);
+ assert.deepEqual(resolve(s,request,'defender').result,r.result);
+ const after=hit('after');assert.equal(after.result.status,'committed');assert.equal(after.result.combat.authorityContest,undefined);assert.equal(after.state.actors.b.mana,91);
+ assert.deepEqual(r.result.combat.domainContest,{outcome:'suppressed',defending:'arcane-domain'});
+ assert.deepEqual(after.result.combat.domainContest,{outcome:'suppressed',defending:'arcane-domain'});
+ assert.equal(after.state.actors.a.mana,paid);validate(after.state);
+ // Advance time through ordinary paid actions, not a forged clock or new domain.
+ s=after.state;
+ // A second independent actor pays for a precise opening against the
+ // established field. It reduces pressure but does not destroy the domain.
+ s.actors.c={...combatDummy(),controller:'helper',attribute:200};
+ s.targets.supported=attack('magical',3);
+ s.targets.supportOpening={location:'yard',progress:0,context:{actorId:'c',description:'Distract the sovereign',dc:1,cost:3,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'team',mode:'opening',mission:'supported'}};
+ const help=resolve(s,{...q(s,'supportOpening','attempt'),actorId:'c'},'helper');
+ assert.equal(help.result.status,'committed',JSON.stringify(help.result));assert.equal(help.result.success,true);s=help.state;validate(s);
+ const supported=hit('supported');assert.equal(supported.result.status,'committed',JSON.stringify(supported.result));
+ assert.equal(supported.result.combat.authoritySupport,'opening');assert.equal(supported.result.combat.coordination.opening,'c');
+ assert.equal(supported.result.combat.authorityPressure,'suppressed');
+ s=supported.state;validate(s);assert.equal(s.actors.c.combatTeam,undefined);assert.equal(s.actors.c.mana,97);assert.equal(s.actors.b.mana,88);
+ const expires=s.arcane.a.advanced.domain.until;
+ for(let i=0;s.time<expires;i++){assert.ok(i<100);s.targets['wait-'+i]=attack('kinetic',1);s.targets['wait-'+i].context.seconds=5;s.targets['wait-'+i].context.cost=1;
+ const tick=hit('wait-'+i);assert.equal(tick.result.status,'committed',JSON.stringify(tick.result));s=tick.state;}
+ s.targets.expired=attack('magical',3);const expired=hit('expired');assert.equal(expired.result.status,'committed');assert.equal(expired.result.combat.domainContest,undefined);validate(expired.state);
+});
+
+test('attained Arcane architecture wounds survive rest and require wound treatment as well as native stabilization',()=>{
+ let s=midReady(8,middleSetup(3));s=step(midProof(s,8),'circle-8');s=fill(s);
+ s.arcaneLaws.ac=withArcaneRefinement(s.arcaneLaws.ac);
+ s.actors.b={...combatDummy(),attribute:200};
+ const strike=(damage,site)=>({location:'yard',progress:0,context:{actorId:'b',description:'Architecture strike',dc:1,cost:3,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage,damageKind:'magical',injury:{site,description:'Damaged structure'}}});
+ s.targets.weak=strike(1,'mana-circuit');s.targets.trauma=strike(35,'mana-circuit');
+ const initial=view(s,'a','player').intrinsicDurability.magical,stability=s.arcane.a.stability,attainment=s.arcane.a.circle;
+ const attack=id=>{const r=resolve(s,{...q(s,id,'attempt'),actorId:'b'},'defender');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);s=r.state;validate(s);return r.result.combat;};
+ const weak=attack('weak');assert.equal(weak.damage,0);assert.equal(weak.architectureTrauma,undefined);assert.equal(s.arcane.a.stability,stability);
+ const hit=attack('trauma');assert.equal(hit.architectureTrauma.system,'arcane');assert.ok(hit.damage>0);
+ assert.equal(s.arcane.a.stability,stability-Math.max(1,Math.floor(hit.damage/4)));
+ const wound=s.actors.a.living.health.injuries[0].id;
+ assert.deepEqual(view(s,'a','player').architectureWounds,[{system:'arcane',condition:80,injuries:[wound]}]);
+ assert.ok(view(s,'a','player').intrinsicDurability.magical<initial);
+ s.targets.restWound={location:'yard',progress:0,healthCare:{kind:'rest',hp:100,cost:0,seconds:2,uses:1}};
+ s=step(s,'restWound','rest');assert.equal(s.actors.a.living.health.hp,100);assert.equal(s.actors.a.living.health.injuries.length,1);
+ s.targets.repairCircuit=t('stabilize',{effort:100});s=step(s,'repairCircuit');
+ assert.equal(s.arcane.a.stability,s.arcaneLaws.ac.stability);
+ assert.equal(view(s,'a','player').architectureWounds[0].condition,80);
+ // A separate native action uses the same wound and does not invent a cure.
+ const native=structuredClone(s);
+ native.targets.restoreCircuit=t('restore-circuit',{subject:wound,seconds:8});
+ const beforeMana=native.actors.a.mana;
+ const fixed=act(native,'restoreCircuit');assert.equal(fixed.result.status,'committed',JSON.stringify(fixed.result));assert.equal(fixed.result.success,true);validate(fixed.state);
+ assert.equal(fixed.state.actors.a.mana,beforeMana-12);
+ assert.equal(fixed.result.arcaneCultivation.restoredInjury,wound);
+ assert.equal(view(fixed.state,'a','player').architectureWounds,undefined);
+ assert.equal(fixed.state.arcane.a.circle,attainment);
+ assert.equal(fixed.state.actors.a.living.health.hp,native.actors.a.living.health.hp);
+ assert.equal(act(fixed.state,'restoreCircuit').result.reason,'arcane-capability');
+ s.targets.treatWound={location:'yard',progress:0,healthCare:{kind:'treat',hp:0,injuryId:wound,cost:2,seconds:5,uses:1}};
+ const request=q(s,'treatWound','treat'),r=resolve(s,request,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);
+ assert.equal(r.result.health.treatedInjury,wound);assert.equal(view(s,'a','player').architectureWounds,undefined);
+ assert.equal(view(s,'a','player').intrinsicDurability.magical,initial);assert.equal(s.arcane.a.circle,attainment);
+ assert.deepEqual(resolve(s,request,'player').result,r.result);
+});
+
+test('refined Arcane combat calibration: actual attainment, stability, investment and repeated expenditure remain distinct',()=>{
+ let advanced=midReady(8,middleSetup(3));advanced=step(midProof(advanced,8),'circle-8');
+ const early=ready(setup('F',3));
+ function prepared(s){
+  s=fill(s);s.arcaneLaws.ac=withArcaneRefinement(s.arcaneLaws.ac);
+  s.actors.a.attribute=200;s.actors.b=combatDummy();
+  // A high-HP training opponent isolates delivered power from overkill.
+  Object.assign(s.actors.b.living.health,{hp:10000,maxHp:10000});
+  s.targets.repeated={...structuredClone(s.targets.cast),progress:0,context:{...s.targets.cast.context,dc:1,cost:0,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:10,damageKind:'magical',scaling:'native',repeatable:true}};
+  validate(s);return s;
+ }
+ advanced=prepared(advanced);const novice=prepared(early);
+ const evaluate=s=>{const r=act(s,'repeated','attempt');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);return r;};
+ const e=evaluate(novice),a=evaluate(advanced);
+ assert.ok(a.result.combat.offense.bonus>e.result.combat.offense.bonus);
+ const unstable=structuredClone(advanced);unstable.arcane.a.stability=Math.floor(unstable.arcaneLaws.ac.stability/2);
+ const u=evaluate(unstable);
+ assert.ok(u.result.combat.offense.bonus<a.result.combat.offense.bonus);
+ assert.equal(u.result.manaDelta,a.result.manaDelta);
+ const invested=structuredClone(advanced);invested.targets.repeated.combat.investment=2;
+ const x=evaluate(invested);assert.equal(x.result.manaDelta,2*a.result.manaDelta);
+ assert.ok(x.result.combat.offense.bonus>a.result.combat.offense.bonus);
+ const cost=-a.result.manaDelta;assert.ok(cost>0);
+ let duel=structuredClone(advanced);duel.actors.a.mana=cost*2;
+ assert.equal(view(duel,'a','player').combatOptions.find(x=>x.targetId==='repeated').funding.uses,2);
+ for(let i=0;i<2;i++){
+  const r=evaluate(duel),impact=r.result.combat.impact;
+  assert.equal(impact.output,impact.guardAndCover+impact.nativeAbsorbed+impact.delivered);
+  assert.equal(r.state.actors.a.mana,duel.actors.a.mana-cost);
+  assert.equal(r.state.actors.b.living.health.hp,duel.actors.b.living.health.hp-r.result.combat.damage);
+  duel=r.state;
+ }
+ const empty=act(duel,'repeated','attempt');assert.equal(empty.result.reason,'resource');assert.equal(empty.state,duel);
+ duel=step(duel,'fill');assert.ok(duel.actors.a.mana>=cost);
+ const resumed=evaluate(duel);assert.equal(resumed.result.manaDelta,-cost);
 });

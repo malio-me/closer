@@ -141,8 +141,13 @@ export function nativeOffense(s,a,t,plans={}){
   if(!p||!['fate','fortune','greater-fortune'].includes(p.effect))return {reason:'patronage-blessing-required'};
   bonus=n(p.effect==='greater-fortune'?90:p.effect==='fortune'?12:6)+(p.array?(p.effect==='greater-fortune'?30n:4n):0n);
  }
- bonus=scaleNativeBonus(bonus,refinedNative(s,a,t,system,plans));
- const total=n(t.combat.damage)+bonus;
+ const refined=refinedNative(s,a,t,system,plans);
+ bonus=scaleNativeBonus(bonus,refined);
+ // An authored base may describe the delivery vehicle, but cannot itself
+ // grant unlimited supernatural output to a refined native application.
+ // Legacy and unscaled actions retain their original authored magnitude.
+ const base=refined&&n(t.combat.damage)>bonus+1n?bonus+1n:n(t.combat.damage);
+ const total=base+bonus;
  if(total>max||bonus>max)return {reason:'overflow'};
  return {system,bonus:Number(bonus),potentialDamage:Number(total)};
 }

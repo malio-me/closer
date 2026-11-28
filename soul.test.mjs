@@ -159,3 +159,64 @@ test('a native Soul strike cannot use an expired manifestation or unpaid reserve
  const expired=structuredClone(s);expired.time=expired.souls.a.manifestations.projection.until;const e=act(expired,'strike','attempt');assert.equal(e.result.reason,'soul-presence-inactive');assert.equal(e.state,expired);
  const empty=structuredClone(s);empty.souls.a.su=0;const r=act(empty,'strike','attempt');assert.equal(r.result.reason,'soul-units');assert.equal(r.state,empty);assert.equal(empty.actors.b.living.health.hp,100);
 });
+
+import {withSoulRefinement} from './soul-refinement.mjs';
+test('attained Soul Projection can mend a specific spiritual anchor wound without replacing soul recovery',()=>{
+ let s=fill(projected(2));s.soulLaws.sc=withSoulRefinement(s.soulLaws.sc);
+ // Refined coherence capacity increases at higher transformations; actually
+ // stabilize to the restoration threshold rather than seeding coherence.
+ for(let i=0;s.souls.a.coherence<Math.ceil(sv(s).maxCoherence/2);i++){assert.ok(i<10);s=step(s,'stabilize');}
+ while(s.souls.a.su<12)s=step(s,'fill');
+ s.actors.a.living.health.injuries.push({id:'fracture',site:'soul-anchor',description:'Fractured spiritual anchor'});
+ s.targets.mendAnchor=t('restore-soul-anchor',{subject:'fracture',su:12,cost:4,seconds:10});
+ const before=s.souls.a.su,coherence=s.souls.a.coherence,hp=s.actors.a.living.health.hp;
+ s=step(s,'mendAnchor');assert.equal(s.souls.a.su,before-12);assert.equal(s.souls.a.coherence,coherence);assert.equal(s.actors.a.living.health.hp,hp);
+ assert.equal(s.actors.a.living.health.injuries.length,0);assert.equal(rank(s),9);
+ assert.equal(act(s,'mendAnchor').result.reason,'soul-capability');
+});
+
+import {candidateArcaneLaw,registerArcane,arcaneView} from './arcane.mjs';
+import {withArcaneRefinement} from './arcane-refinement.mjs';
+test('cross-system calibration: attained Soul and Arcane applications respect independently paid channel-specific wards',()=>{
+ let s=projected(2);s.soulLaws.sc=withSoulRefinement(s.soulLaws.sc);
+ s.actors.b={...combatDummy(),attribute:200};
+ const l=withArcaneRefinement(candidateArcaneLaw(3)),spells={
+  'spark-1':{law:'ac',name:'Spark lance',components:['flame','lance'],seconds:2},
+  'spark-2':{law:'ac',name:'Focused spark',components:['flame','lance','focus'],seconds:2}
+ };
+ registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:spells,arcaneEnroll:{b:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'F'}}}});
+ function train(kind,extra={}){
+  s.targets.arcTraining={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};
+  const r=resolve(s,{...q(s,'arcTraining','cultivate-arcane'),actorId:'b'},'defender');
+  assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);s=r.state;validate(s);
+ }
+ function refill(){for(let i=0;s.actors.b.mana<arcaneView(s,'b').arcane.capacity;i++){assert.ok(i<100);train('circulate',{effort:100});}}
+ train('ignite');
+ for(let i=1;i<=2;i++){
+  refill();
+  for(const k of spells['spark-'+i].components)if(!s.arcane.b.study[k])train('study-principle',{subject:k,effort:100});
+  for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'spark-'+i,...(kind==='practice-spell'?{effort:100}:{})});
+  for(const family of ['channel','node','junction','affinity','formation'])train('open-structure',{subject:family+'-'+i});
+  train('advance-circle',{subject:i});
+ }
+ refill();train('form-mana-barrier');
+ s=fill(s);
+ if(s.souls.a.manifestations.projection.until-s.time<10)s=step(s,'project-soul');
+ s.targets.soulWard=t('raise-soul-ward',{su:10,seconds:2});
+ s=step(s,'soulWard');
+ s.targets.spiritStrike={...structuredClone(s.targets['use-projection']),progress:0,combat:{kind:'strike',opponent:'b',damage:3,damageKind:'spiritual',scaling:'native',repeatable:true}};
+ s.targets.arcStrike={location:'yard',progress:0,context:{actorId:'b',description:'Paid Arcane application',dc:1,cost:0,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},arcaneUse:{spell:'spark-1',application:'heat'},combat:{kind:'strike',opponent:'a',damage:3,damageKind:'magical',scaling:'native',repeatable:true}};
+ validate(s);
+ // Separate matched-time scenarios isolate delivery, not an invented common rank.
+ const spiritual=structuredClone(s);spiritual.actors.a.attribute=200;spiritual.actors.b.attribute=10;
+ const sr=act(spiritual,'spiritStrike','attempt');assert.equal(sr.result.status,'committed',JSON.stringify(sr.result));assert.equal(sr.result.success,true);validate(sr.state);
+ assert.equal(sr.result.combat.offense.system,'soul');assert.ok(sr.result.combat.damage>0);
+ assert.equal(sr.state.souls.a.su,spiritual.souls.a.su-3);assert.equal(sr.state.actors.b.mana,spiritual.actors.b.mana);
+ assert.deepEqual(sr.state.arcane.b.barrier,spiritual.arcane.b.barrier);
+ const magical=structuredClone(s);magical.actors.a.attribute=10;magical.actors.b.attribute=200;
+ const ar=resolve(magical,{...q(magical,'arcStrike','attempt'),actorId:'b'},'defender');assert.equal(ar.result.status,'committed',JSON.stringify(ar.result));assert.equal(ar.result.success,true);validate(ar.state);
+ assert.equal(ar.result.combat.offense.system,'arcane');assert.ok(ar.result.combat.damage>0);
+ assert.ok(ar.state.actors.b.mana<magical.actors.b.mana);assert.equal(ar.state.souls.a.su,magical.souls.a.su);
+ assert.deepEqual(ar.state.souls.a.ward,magical.souls.a.ward);
+ for(const r of [sr,ar]){const x=r.result.combat.impact;assert.equal(x.output,x.guardAndCover+x.nativeAbsorbed+x.delivered);}
+});

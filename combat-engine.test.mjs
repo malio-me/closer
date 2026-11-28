@@ -21,7 +21,7 @@ test('actual arcane progression, barrier activation and opponent damage share ma
  function train(kind,extra={}){s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:10,...extra}};s=commit(act(s,'train','b','cultivate-arcane'));}
  function fill(){let n=0;while(s.actors.b.mana<arcaneView(s,'b').arcane.capacity){assert.ok(++n<1000);train('circulate',{effort:100});}}
  train('ignite');for(let i=1;i<=2;i++){fill();for(const k of spells['spell-'+i].components)if(!s.arcane.b.study[k])train('study-principle',{subject:k,effort:100});for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'spell-'+i,...(kind==='practice-spell'?{effort:100}:{})});for(const family of ['channel','node','junction','affinity','formation'])train('open-structure',{subject:family+'-'+i});train('advance-circle',{subject:i});}
- fill();train('form-mana-barrier');strike(s,'strike',{damageKind:'magical'});const mana=s.actors.b.mana,barrier=s.arcane.b.barrier.remaining,o=act(s,'strike');s=commit(o);assert.equal(o.result.combat.damage,16);assert.equal(s.actors.b.mana,mana-28);assert.equal(s.arcane.b.barrier.remaining,barrier-14);assert.equal(s.actors.a.mana,97);assert.equal(s.actors.b.living.health.hp,84);});
+ fill();train('form-mana-barrier');strike(s,'strike',{damageKind:'magical'});const mana=s.actors.b.mana,barrier=s.arcane.b.barrier.remaining,o=act(s,'strike');s=commit(o);assert.equal(o.result.combat.damage,16);assert.deepEqual(o.result.combat.impact,{output:30,guardAndCover:0,nativeAbsorbed:14,delivered:16,excess:0});assert.equal(s.actors.b.mana,mana-28);assert.equal(s.arcane.b.barrier.remaining,barrier-14);assert.equal(s.actors.a.mana,97);assert.equal(s.actors.b.living.health.hp,84);});
 
 test('timed combat creates real recovery openings, paid attacks, bounded stagger and certain recovery on the world clock',()=>{
  let s=setup();s.actors.b.attribute=80;
@@ -73,10 +73,568 @@ test('reusable combat actions remain paid, respect recovery, retain receipt owne
  target(s,'brace','b',{kind:'guard',mode:'brace',repeatable:true});s.targets.brace.context.seconds=2;
  target(s,'recover','a',{kind:'recover',repeatable:true});Object.assign(s.targets.recover.context,{cost:0,seconds:2});
  s.actors.a.attribute=200;
- const initial=view(s,'a','player').combatOptions;assert.equal(initial.find(x=>x.targetId==='repeat').ready,true);assert.deepEqual(initial.find(x=>x.targetId==='repeat').expenditure,[{resource:'mana',amount:3,owner:'actor'}]);assert.equal(initial.some(x=>x.targetId==='brace'),false);
+ const initial=view(s,'a','player').combatOptions;assert.equal(initial.find(x=>x.targetId==='repeat').ready,true);assert.deepEqual(initial.find(x=>x.targetId==='repeat').expenditure,[{resource:'mana',amount:3,owner:'actor'}]);assert.deepEqual(initial.find(x=>x.targetId==='repeat').funding,{scope:'owned-reserves-only',uses:33,limitedBy:[{resource:'mana'}]});assert.equal(initial.some(x=>x.targetId==='brace'),false);
  const guard=act(s,'brace','b');s=commit(guard);assert.equal(s.targets.brace.context.uses,1);
  const request=req(s,'repeat'),first=resolve(s,request,'player');s=commit(first);assert.equal(s.targets.repeat.context.uses,1);assert.equal(first.result.combat.damage,7);assert.deepEqual(first.result.combat.execution.expenditure,[{resource:'mana',amount:3,owner:'actor'}]);assert.equal(view(s,'a','player').combatOptions.find(x=>x.targetId==='repeat').ready,false);assert.equal(s.actors.a.mana,97);assert.deepEqual(resolve(s,request,'player').result,first.result);
  assert.equal(act(s,'repeat').result.reason,'combat-recovering');
  s=commit(act(s,'recover'));assert.equal(s.targets.recover.context.uses,1);
  s=commit(act(s,'brace','b'));const second=act(s,'repeat');s=commit(second);assert.equal(second.result.combat.damage,7);assert.equal(s.targets.repeat.progress,2);assert.equal(s.actors.a.mana,94);assert.equal(s.actors.b.mana,94);assert.equal(s.actors.b.living.health.hp,86);
+});
+
+import {fundedInterception,applyIntrinsicDurability} from './native-durability.mjs';
+test('advanced funded defence and established spiritual anatomy stop weaker hits without creating health or spending twice',()=>{
+ const s=setup();s.souls={b:{law:'s',proofs:Array(12).fill('proof'),coherence:100,integrity:100,consciousness:100,open:[]}};s.soulLaws={s:{refinementLaw:{version:1},traits:{}}};
+ const plan={onSuccess:{damage:10,damageKind:'spiritual',injury:{site:'soul',description:'Fracture'},fatal:true}};
+ assert.equal(applyIntrinsicDurability(s,'b',{},plan,true).plan,plan);const r=applyIntrinsicDurability(s,'b',{combatImpact:true},plan,true);assert.equal(r.plan.onSuccess.damage,0);assert.equal(r.plan.onSuccess.injury,undefined);assert.equal(r.plan.onSuccess.fatal,false);assert.equal(s.actors.b.living.health.hp,100);assert.equal(s.souls.b.coherence,100);
+ assert.equal(fundedInterception(10,50,30,true),10);assert.equal(fundedInterception(100,50,30,true),30);assert.equal(fundedInterception(10,50,30,false),5);assert.equal(fundedInterception(Number.MAX_SAFE_INTEGER,50,10,true),10);
+});
+
+
+import {refinedNative,deliveryPrecision,scaleNativeBonus,nativeEvasion} from './native-combat-delivery.mjs';
+import {intrinsicDurability} from './native-durability.mjs';
+import {dimensionalHeritage} from './dimensional-identity.mjs';
+import {genesisHeritage} from './transmutation-identity.mjs';
+import {covenantHeritage} from './covenant-identity.mjs';
+import {mysticismHeritage} from './mysticism-identity.mjs';
+import {godhoodHeritage} from './godhood-identity.mjs';
+import {arcaneHeritage} from './arcane-identity.mjs';
+import {soulHeritage} from './soul-identity.mjs';
+// These isolated delivery calculations use real native identity definitions.
+// Native progression validation and permission/payment remain the engine's job.
+const deliveryActor=()=>({living:{health:{hp:100,maxHp:100},development:{potential:[],constitutions:[]}}});
+function deliveryFixture(stateKey,lawKey,identity){
+ const law={refinementLaw:{version:1},identity:{traits:identity.traits},positions:{}};
+ return {actors:{a:deliveryActor(),b:deliveryActor()},[stateKey]:{a:{law:'l',open:[],proofs:[]},b:{law:'l',open:[],proofs:[]}},[lawKey]:{l:law},inheritanceCatalog:identity.inheritanceCatalog};
+}
+const setGift=(s,a,id,expression='expressed')=>{s.actors[a].living.development.constitutions=[{id,nativeLaw:s.inheritanceCatalog[id].nativeLaw,origin:'inherited',expression}];};
+for(const v of [
+ {system:'dimensional',state:'dimensional',laws:'dimensionalLaws',catalog:dimensionalHeritage(),id:'infinite-lattice-body',lesser:'dimensional-lattice-divine',evolution:'architecture',target:{dimensionalUse:{application:'fold'}},unrelated:{dimensionalUse:{application:'fold',authority:true}}},
+ {system:'transmutation',state:'transmutation',laws:'transmutationLaws',catalog:genesisHeritage(),id:'primordial-adaptive-bloodline',lesser:'genesis-adaptation-divine',evolution:'evolutions',target:{transmutationUse:{application:'metamorphic'}}},
+ {system:'covenant',state:'covenant',laws:'covenantLaws',catalog:covenantHeritage(),id:'throne-of-ten-thousand-spirits',lesser:'covenant-network-divine',evolution:'evolutions',target:{covenantUse:{mode:'network'}},unrelated:{covenantUse:{mode:'projection'}}},
+ {system:'mysticism',state:'mysticism',laws:'mysticismLaws',catalog:mysticismHeritage(),id:'seraphic-incarnation-bloodline',lesser:'mysticism-manifestation-divine',evolution:'evolutions',target:{mysticismUse:{mode:'incarnation'}},unrelated:{mysticismUse:{mode:'sanctum'}},plans:{mysticism:{source:'b'}}},
+ {system:'godhood',state:'divineFirmaments',laws:'divineFirmamentLaws',catalog:godhoodHeritage(),id:'blood-of-celestial-dynasty',lesser:'godhood-legacy-divine',evolution:'evolutions',target:{godhoodUse:{mode:'delegated'}},unrelated:{godhoodUse:{mode:'authority'}},plans:{godhood:{source:'b'}}}
+]){
+ test(v.system+' supreme inheritance is distinct, matching, earned and owned by the actual source',()=>{
+  const s=deliveryFixture(v.state,v.laws,v.catalog),source=v.plans?'b':'a',m=s[v.state][source];
+  const profile=(target=v.target)=>refinedNative(s,'a',target,v.system,v.plans??{});
+  const ordinary=profile();assert.equal(ordinary.heritage,0);
+  setGift(s,source,v.lesser);assert.equal(profile().heritage,56);
+  setGift(s,source,v.id,'dormant');assert.equal(profile().heritage,0);
+  setGift(s,source,v.id);assert.equal(profile().heritage,96);
+  const innate=scaleNativeBonus(100n,profile());assert.ok(innate>scaleNativeBonus(100n,ordinary));
+  const trait=v.catalog.traits[v.id];m[v.evolution]={[v.id]:['mysticism','godhood'].includes(v.system)?1:[trait.stages[0].proof]};
+  assert.equal(profile().heritage,144);assert.ok(scaleNativeBonus(100n,profile())>innate);
+  if(v.unrelated)assert.equal(profile(v.unrelated).heritage,0);
+  if(v.plans){setGift(s,'a',v.id);s.actors[source].living.development.constitutions=[];assert.equal(profile().heritage,0);}
+ });
+}
+test('Arcane supreme control improves precision without inventing energy or granting unmatched affinity',()=>{
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a,l=s.arcaneLaws.l;
+ Object.assign(m,{circle:3,architecture:{}});l.principles={fire:{kind:'essence'},ice:{kind:'essence'}};s.arcaneSpells={fire:{components:['fire']},ice:{components:['ice']}};
+ const t={arcaneUse:{spell:'fire'}},plans={arcaneUse:{}},p=()=>refinedNative(s,'a',t,'arcane',plans),accuracy=()=>deliveryPrecision(s,'a',t,'arcane',plans);
+ const initial=accuracy(),raw=scaleNativeBonus(100n,p());setGift(s,'a','heavens-perfect-circuit','dormant');assert.equal(accuracy(),initial);
+ setGift(s,'a','heavens-perfect-circuit');assert.equal(accuracy(),initial+3);assert.equal(scaleNativeBonus(100n,p()),raw);
+ m.architecture['heavens-perfect-circuit']=2;assert.equal(accuracy(),initial+9);
+ setGift(s,'a','myriad-element-origin');m.attunedEssence='ice';assert.equal(p().heritage,0);
+ m.attunedEssence='fire';assert.equal(p().heritage,50);m.architecture['myriad-element-origin']=2;assert.equal(p().heritage,80);
+ assert.equal(refinedNative(s,'a',{arcaneUse:{spell:'ice'}},'arcane',plans).heritage,0);
+});
+test('high-grade Soul resistance uses its real correlated adaptation family and expressed trait',()=>{
+ const h=soulHeritage(),s=deliveryFixture('souls','soulLaws',h);
+ const m=s.souls.a;Object.assign(m,{proofs:Array(9).fill('proof'),coherence:100,integrity:100,consciousness:100});
+ s.soulLaws.l.traits=h.traits;
+ const dev=s.actors.a.living.development;
+ dev.potential=[{disciplines:['soul'],profile:'F'},{disciplines:['soul-spiritual-adaptation'],profile:'SS'}];
+ assert.equal(intrinsicDurability(s,'a').spiritual,6);
+ setGift(s,'a','soul-heritage-adaptation-rare','dormant');assert.equal(intrinsicDurability(s,'a').spiritual,6);
+ setGift(s,'a','soul-heritage-adaptation-rare');assert.equal(intrinsicDurability(s,'a').spiritual,15);
+ m.integrity=50;assert.equal(intrinsicDurability(s,'a').spiritual,7);
+ assert.equal(intrinsicDurability(s,'a').kinetic,0);
+});
+
+
+test('an exhausted tactical caster independently restores native mana then resumes paid combat; recovery is not an invented turn',()=>{
+ let s=setup();s.actors.a.attribute=200;s.actors.b.attribute=220;
+ const l=withArcaneRefinement(candidateArcaneLaw(3)),spell={law:'ac',name:'Flame lance',components:['flame','lance'],seconds:2};
+ registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:{flame:spell},arcaneEnroll:{b:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
+ function train(kind,extra={}){s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};s=commit(act(s,'train','b','cultivate-arcane'));}
+ train('ignite');
+ for(const subject of spell.components)train('study-principle',{subject,effort:100});
+ for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'flame',...(kind==='practice-spell'?{effort:100}:{})});
+ delete s.targets.train;
+ s.actors.b.agency={combatTactics:true,personality:{ambition:20,diligence:20,caution:80,compassion:20,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ s.actors.b.mana=0;
+ target(s,'retaliate','b',{kind:'strike',opponent:'a',damage:3,damageKind:'magical',scaling:'native',repeatable:true},{arcaneUse:{spell:'flame',application:'heat'}});
+ s.targets.retaliate.context.cost=0;
+ s.targets.circulate={location:'yard',progress:0,arcane:{law:'ac',kind:'circulate',effort:100,seconds:2,dc:1}};
+ s.targets.hidden={...structuredClone(s.targets.circulate),secret:'secret-circulation'};
+ s.targets.remote={...structuredClone(s.targets.circulate),location:'other'};
+ strike(s,'assault',{damage:5});
+ const options=view(s,'b','defender');
+ assert.deepEqual(options.combatRecoveryOptions,[{targetId:'circulate',system:'arcane',kind:'circulate',intent:'cultivate-arcane',resource:'mana',seconds:2,ready:true,manaCost:0}]);
+ assert.equal(options.combatOptions.find(x=>x.targetId==='retaliate').ready,false);
+ assert.equal(view(s,'a','player').combatRecoveryOptions,undefined);
+ assert.equal(act(s,'b','b','npc-turn').result.status,'rejected'); // no observed threat
+ s=commit(act(s,'assault'));const now=s.time,request=req(s,'b','b','npc-turn'),r=resolve(s,request,'defender');
+ s=commit(r);assert.equal(r.result.npcAction.targetId,'circulate');assert.equal(s.time,now+2);assert.ok(s.actors.b.mana>0);assert.equal(s.actors.a.mana,97);assert.equal(s.actors.a.living.health.hp,100);
+ assert.deepEqual(resolve(s,request,'defender').state,s);
+ assert.equal(view(s,'b','defender').combatOptions.find(x=>x.targetId==='retaliate').ready,true);
+ const attack=act(s,'b','b','npc-turn');s=commit(attack);assert.equal(attack.result.npcAction.targetId,'retaliate');assert.ok(attack.result.combat.damage>0);assert.ok(s.actors.b.mana<r.state.actors.b.mana);
+});
+
+
+import {recoveryDefinition,relevantRecovery,recoveryUrgency,recoveryCatalogue,fundingCeiling,ownedCostPressure} from './combat-endurance.mjs';
+test('native endurance recognises the existing nine recovery laws without authorising secret, foreign or irrelevant reserves',()=>{
+ const a={location:'yard',mana:0,knowledge:['source-known'],living:{health:{hp:100,maxHp:100}}};
+ const s={actors:{a},targets:{},divineEssenceSources:{known:{fact:'source-known'},unknown:{fact:'source-secret'}},runicArtifacts:{own:{owner:'a',charge:2},foreign:{owner:'b',charge:2}}};
+ const variants=[
+  ['martial','martial','circulate','vital','vital','gain','martialUse'],
+  ['arcane','arcane','circulate','mana','mana','gain','arcaneUse'],
+  ['soul','souls','meditate','SU','su','gain','soulAccess'],
+  ['runic','runic','charge-core','runic-charge','charge','amount','runicUse'],
+  ['dimensional','dimensional','recover','SRU','sru','gain','dimensionalUse'],
+  ['transmutation','transmutation','generate-charge','GCU','gcu','chargeGain','transmutationUse'],
+  ['covenant','covenant','resonate','CRU','cru','gain','covenantUse'],
+  ['mysticism','mysticism','prepare-rite','sacred-charge','charge','gain','mysticismUse'],
+  ['godhood','divineFirmaments','draw-essence','DEU','deu','gain','godhoodUse']
+ ];
+ for(const [system,state,kind,resource,field,gainField,use] of variants){
+  s[state]={a:{law:'l',[field]:0}};
+  const p={law:'l',kind,seconds:2,...(system==='runic'?{subject:'own',amount:10}:system==='godhood'?{subject:'known'}:{})};
+  const t={location:'yard',[system]:p};
+  s.targets={[system]:t,attack:{location:'yard',context:{actorId:'a',cost:1,requiresKnowledge:[]},combat:{kind:'strike',opponent:'b',repeatable:true},[use]:system==='runic'?{site:'own'}:{}}};
+  const d=recoveryDefinition(s,'a',t);
+  assert.equal(d.resource,resource);assert.equal(d.intent,'cultivate-'+system);
+  assert.equal(relevantRecovery(s,'a',d,new Map()),false);
+  assert.equal(relevantRecovery(s,'a',d,new Map([['b',{}]])),true);
+  assert.ok(recoveryUrgency(s,'a',d,{[system]:system==='runic'?{p}:{[gainField]:10}})>70);
+  assert.equal(recoveryDefinition(s,'a',{...t,secret:'hidden'}),null);
+  assert.equal(recoveryDefinition(s,'a',{...t,location:'elsewhere'}),null);
+  assert.equal(recoveryDefinition(s,'a',{...t,[system]:{...p,law:'foreign'}}),null);
+  const options=recoveryCatalogue(s,'a',()=>({action:{seconds:2,cost:1}}));
+  assert.equal(options.length,1);assert.equal(options[0].resource,resource);
+  s.targets.attack.context.requiresKnowledge=['unknown-combat'];
+  assert.equal(relevantRecovery(s,'a',d,new Map([['b',{}]])),false);
+ }
+ assert.equal(recoveryDefinition(s,'a',{location:'yard',godhood:{law:'l',kind:'draw-essence',subject:'unknown'}}),null);
+ assert.equal(recoveryDefinition(s,'a',{location:'yard',runic:{law:'l',kind:'charge-core',subject:'foreign'}}),null);
+});
+
+test('repeatable funding bounds aggregate actual owned debits and never read delegated or foreign reserves',()=>{
+ const s={actors:{a:{mana:90},b:{mana:1}},martial:{a:{vital:20}},souls:{a:{su:100,coherence:50}},transmutation:{a:{law:'g',gcu:100,metabolic:50,strain:4,form:{remaining:3}}},transmutationLaws:{g:{strain:10}},divineFirmaments:{a:{deu:200,network:{balance:80}},b:{deu:1,network:{balance:1},manifestation:{remaining:1}}},runicArtifacts:{r:{owner:'a',charge:100,integrity:20},foreign:{owner:'b',charge:1,integrity:1}}};
+ const p={action:{cost:3},technique:{cost:4},transmutation:{vital:6,gcu:5,metabolic:3,strain:2,metamorph:true},runicUse:{site:'r',charge:4,wear:1,donor:'foreign',donorCharge:1},godhood:{kind:'use-delegated',source:'b',sourceDeu:100}};
+ assert.deepEqual(fundingCeiling(s,'a',p),{scope:'owned-reserves-only',uses:2,limitedBy:[{resource:'vital'}]});
+ assert.equal(ownedCostPressure(s,'a',p),18);
+ s.divineFirmaments.b.deu=100000;s.runicArtifacts.foreign.charge=10000;
+ assert.equal(fundingCeiling(s,'a',p).uses,2);
+ assert.equal(ownedCostPressure(s,'a',p),18);
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-delegated',source:'b',sourceDeu:100}}),null);
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-personal-law',deu:10,reserveSpent:40}}),{scope:'owned-reserves-only',uses:2,limitedBy:[{resource:'divine-network-reserve'}]});
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},runicUse:{apex:true,costs:[{site:'r',charge:40,wear:2},{site:'r',charge:20,wear:2},{site:'foreign',charge:1000,wear:10}]}}),{scope:'owned-reserves-only',uses:1,limitedBy:[{resource:'runic-charge',site:'r'}]});
+});
+
+import {tacticalOutcome} from './npc-combat.mjs';
+test('Arcane intrinsic dispersal is typed, attained, condition-sensitive, and amplified by actual resilience inheritance',()=>{
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a,l=s.arcaneLaws.l;
+ Object.assign(m,{circle:8,stability:100,architecture:{},open:Array.from({length:8},(_,i)=>'formation-'+(i+1))});l.stability=100;
+ const dev=s.actors.a.living.development;
+ dev.potential=[{disciplines:['arcane'],profile:'F'},{disciplines:['arcane-resilience'],profile:'SS'}];
+ assert.equal(intrinsicDurability(s,'a').magical,12);
+ setGift(s,'a','arcane-heritage-resilience-rare','dormant');
+ assert.equal(intrinsicDurability(s,'a').magical,12);
+ setGift(s,'a','arcane-heritage-resilience-rare');
+ assert.equal(intrinsicDurability(s,'a').magical,21);
+ m.architecture['arcane-heritage-resilience-rare']=1;assert.equal(intrinsicDurability(s,'a').magical,30);
+ const hit={onSuccess:{damage:40,damageKind:'magical',injury:{site:'arm'},fatal:true}};
+ const report=applyIntrinsicDurability(s,'a',{combatImpact:true},hit,true);
+ assert.equal(report.plan.onSuccess.damage,10);assert.equal(report.report.system,'arcane');assert.equal(report.report.absorbed,30);
+ assert.equal(applyIntrinsicDurability(s,'a',{},hit,true).plan,hit);
+ for(const kind of ['kinetic','spiritual']){const p={onSuccess:{damage:40,damageKind:kind}};assert.equal(applyIntrinsicDurability(s,'a',{combatImpact:true},p,true).plan,p);}
+ m.stability=50;assert.equal(intrinsicDurability(s,'a').magical,15);
+ m.stability=0;assert.equal(intrinsicDurability(s,'a').magical,undefined);
+ m.stability=100;m.circle=7;assert.equal(intrinsicDurability(s,'a').magical,undefined);
+});
+test('Genesis intrinsic resilience follows integrated healthy organs, acquired refinement, earned inheritance, and strain',()=>{
+ const s=deliveryFixture('transmutation','transmutationLaws',genesisHeritage()),m=s.transmutation.a,l=s.transmutationLaws.l,h=s.actors.a.living.health;
+ h.injuries=[];l.strain=100;
+ Object.assign(m,{proofs:Array(13).fill('proof'),integrated:['bone','muscle'],refinement:'resilience',strain:0});
+ assert.equal(intrinsicDurability(s,'a').kinetic,2);
+ setGift(s,'a','primordial-adaptive-bloodline','dormant');assert.equal(intrinsicDurability(s,'a').kinetic,2);
+ setGift(s,'a','primordial-adaptive-bloodline');assert.equal(intrinsicDurability(s,'a').kinetic,6);
+ m.evolutions={'primordial-adaptive-bloodline':['proof']};assert.equal(intrinsicDurability(s,'a').kinetic,10);
+ m.strain=50;assert.equal(intrinsicDurability(s,'a').kinetic,5);
+ h.injuries=[{site:'bone'}];assert.equal(intrinsicDurability(s,'a').kinetic,0);
+ h.injuries=[];m.integrated=['brain','immune'];m.refinement='regulation';assert.equal(intrinsicDurability(s,'a').kinetic,0);assert.equal(intrinsicDurability(s,'a').magical,5);
+ const p={onSuccess:{damage:8,damageKind:'magical'}},r=applyIntrinsicDurability(s,'a',{combatImpact:true},p,true);
+ assert.equal(r.report.system,'transmutation');assert.equal(r.plan.onSuccess.damage,3);
+ m.strain=100;assert.equal(intrinsicDurability(s,'a').magical,undefined);
+});
+test('inherited Arcane sight and Soul perception sharpen only their own defensive channels',()=>{
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a;
+ Object.assign(m,{circle:8,stability:100,architecture:{}});s.arcaneLaws.l.stability=100;
+ const base=nativeEvasion(s,'a','magical');
+ setGift(s,'a','eyes-first-arcana','dormant');assert.equal(nativeEvasion(s,'a','magical'),base);
+ setGift(s,'a','eyes-first-arcana');assert.equal(nativeEvasion(s,'a','magical'),base+3);
+ m.architecture['eyes-first-arcana']=2;assert.equal(nativeEvasion(s,'a','magical'),base+9);
+ assert.equal(nativeEvasion(s,'a','kinetic'),0);assert.equal(nativeEvasion(s,'a','spiritual'),0);
+ m.stability=50;assert.equal(nativeEvasion(s,'a','magical'),Math.floor((base+9)/2));
+ const h=soulHeritage(),x=deliveryFixture('souls','soulLaws',h),v=x.souls.a;
+ x.soulLaws.l.traits=h.traits;Object.assign(v,{proofs:Array(10).fill('proof'),perception:0,coherence:100,integrity:100,consciousness:100});
+ const initial=nativeEvasion(x,'a','spiritual');
+ setGift(x,'a','soul-heritage-perception-exceptional');assert.ok(nativeEvasion(x,'a','spiritual')>initial);
+ v.coherence=50;assert.ok(nativeEvasion(x,'a','spiritual')<initial);
+});
+test('observed native mitigation is distinguished from small HP loss due to overkill',()=>{
+ const outcome=(nativeAbsorbed,delivered,damage)=>tacticalOutcome({combat:{kind:'strike',hit:true,damage,impact:{nativeAbsorbed,delivered}}});
+ assert.equal(outcome(10,90,2),'combat-hit');
+ assert.equal(outcome(60,40,40),'combat-countered');
+ assert.equal(outcome(100,0,0),'combat-countered');
+});
+
+import {authorityForm,authorityContest} from './combat-authority.mjs';
+test('authority contests use actual matching refined counter capacity and paid output rather than a common rank',()=>{
+ const attack={combat:{damageKind:'magical'},arcaneUse:{manifestation:'domain'}},power={system:'arcane'},defense={godhoodUse:{mode:'personal-law'}};
+ const guard={system:'godhood',against:'magical',capacity:100,reinforced:true};
+ assert.deepEqual(authorityContest(attack,power,true,25,guard,defense),{adjustment:12,report:{outcome:'suppressed',attacking:'arcane-domain',defending:'divine-personal-law'}});
+ assert.deepEqual(authorityContest(attack,power,true,200,guard,defense),{adjustment:-4,report:{outcome:'penetrated',attacking:'arcane-domain',defending:'divine-personal-law'}});
+ assert.equal(authorityContest(attack,power,true,100,guard,defense).adjustment,0);
+ assert.equal(authorityContest(attack,power,false,200,guard,defense).adjustment,0);
+ assert.equal(authorityContest(attack,power,true,200,{...guard,against:'kinetic'},defense),null);
+ assert.equal(authorityContest(attack,power,true,200,{...guard,reinforced:false},defense),null);
+ assert.equal(authorityContest(attack,power,true,200,null,defense),null);
+ assert.equal(authorityContest({combat:{damageKind:'magical'}},null,false,25,guard,defense).adjustment,12);
+ assert.equal(authorityContest(attack,power,true,Number.MAX_SAFE_INTEGER,{...guard,capacity:1},{}).adjustment,-12);
+ assert.equal(authorityContest(attack,power,true,20,{...guard,capacity:100},{}).adjustment,0);
+ assert.equal(authorityForm({covenantUse:{mode:'network'}},'covenant'),null);
+ assert.equal(authorityForm({godhoodUse:{mode:'delegated'}},'godhood'),null);
+ assert.equal(authorityForm({arcaneUse:{manifestation:'release'}},'arcane'),null);
+ assert.equal(authorityForm({martialIntentUse:{domain:'Sword Intent'}},'martial'),'martial-intent');
+ assert.equal(tacticalOutcome({combat:{kind:'strike',hit:false,authorityContest:{outcome:'suppressed'}}}),'combat-suppressed');
+});
+
+import {localAuthorities,domainContest,combinedAuthorityPressure} from './combat-domains.mjs';
+test('local native fields require living owners, actual location, duration, conditions and finite permission',()=>{
+ const s=setup(),law={refinementLaw:{version:1}},field={location:'yard',until:s.time+30};
+ s.arcaneLaws={ac:{...law,stability:100,advanced:{domainBonus:8},apex:{worldBonus:12}}};
+ s.arcane={b:{law:'ac',circle:15,stability:100,advanced:{domain:{...field}},apex:{world:{...field}}}};
+ s.soulLaws={sl:law};s.souls={b:{law:'sl',proofs:Array(12).fill('proof'),authority:8,integrity:100,coherence:100,consciousness:100,manifestations:{domain:{...field}}}};
+ s.dimensionalLaws={di:{...law,strain:100,integrity:100}};s.dimensionalAnchors={anchor:{law:'di',location:'yard'}};
+ s.dimensional={b:{law:'di',proofs:Array(13).fill('proof'),anchors:['anchor'],authority:{anchor:'anchor',until:field.until},integrity:100,strain:0}};
+ s.mysticismLaws={my:law};s.mysticismSites={site:{law:'my',location:'yard',patron:'a'}};
+ s.mysticism={b:{law:'my',patron:'a',proofs:Array(10).fill('proof'),domain:{site:'site',until:field.until,remaining:1}}};
+ s.divineFirmamentLaws={go:law};s.divineDomains={domain:{law:'go',location:'yard'}};
+ s.divineFirmaments={b:{law:'go',domain:'domain',proofs:Array(7).fill('proof'),manifestation:{until:field.until,remaining:1}}};
+ const fields=kind=>localAuthorities(s,'b','yard',5,kind);
+ assert.deepEqual(fields('magical').map(x=>[x.form,x.strength]),[['arcane-world',6],['spatial-authority',4],['sacred-domain',3],['divine-manifestation',5]]);
+ assert.deepEqual(fields('kinetic').map(x=>x.form),['spatial-authority']);
+ assert.deepEqual(fields('spiritual').map(x=>x.form),['soul-domain','sacred-domain','divine-manifestation']);
+ s.arcane.b.apex.world.until=s.time+4;assert.equal(fields('magical')[0].form,'arcane-domain');
+ s.arcane.b.stability=50;assert.equal(fields('magical')[0].strength,2);
+ s.souls.b.coherence=50;assert.equal(fields('spiritual')[0].strength,2);
+ s.dimensional.b.anchors=[];assert.deepEqual(fields('kinetic'),[]);
+ s.mysticism.b.domain.remaining=0;s.divineFirmaments.b.manifestation.remaining=0;assert.deepEqual(fields('spiritual').map(x=>x.form),['soul-domain']);
+ s.mysticism.b.domain.remaining=1;s.actors.a.living.health.hp=0;assert.deepEqual(fields('spiritual').map(x=>x.form),['soul-domain']);
+ s.actors.b.location='other';assert.deepEqual(fields('magical'),[]);
+ s.actors.b.location='yard';s.time=field.until;assert.deepEqual(fields('magical'),[]);
+});
+test('domain clashes compare strongest eligible field without universal ranks, extra rolls, free offensive authority or stacked bonuses',()=>{
+ const s=setup(),field={location:'yard',until:s.time+20};
+ s.arcaneLaws={ac:{refinementLaw:{version:1},stability:100,advanced:{domainBonus:8},apex:{worldBonus:12}}};
+ const ar=()=>({law:'ac',circle:15,stability:100,advanced:{domain:{...field}}});
+ s.arcane={b:ar()};const t={location:'yard',combat:{damageKind:'magical'}},offense={system:'arcane'};
+ const contest=(p=null,r=false)=>domainContest(s,'a','b',t,5,p,r);
+ assert.deepEqual(contest(),{adjustment:4,report:{outcome:'suppressed',defending:'arcane-domain'}});
+ s.arcane.a=ar();assert.equal(contest().adjustment,0);
+ s.arcane.a.apex={world:{...field}};assert.equal(contest().adjustment,0);
+ assert.equal(contest(offense,false).adjustment,0);
+ assert.equal(contest({system:'runic'},true).adjustment,0);
+ assert.deepEqual(contest(offense,true),{adjustment:-2,report:{outcome:'dominant',defending:'arcane-domain',attacking:'arcane-world'}});
+ assert.equal(domainContest(s,'a','b',{...t,combat:{damageKind:'kinetic'}},5,offense,true),null);
+ s.arcane.b.advanced.domain.until=s.time;assert.equal(contest(offense,true).adjustment,-6);
+ assert.equal(contest(),null);
+ assert.equal(combinedAuthorityPressure({adjustment:12},{adjustment:4}),12);
+ assert.equal(combinedAuthorityPressure({adjustment:-12},{adjustment:-6}),-12);
+ assert.equal(combinedAuthorityPressure({adjustment:4},{adjustment:-6}),-2);
+ assert.equal(tacticalOutcome({combat:{kind:'strike',hit:false,domainContest:{outcome:'suppressed'}}}),'combat-suppressed');
+ assert.equal(tacticalOutcome({combat:{kind:'strike',hit:false,domainContest:{outcome:'suppressed'},authorityContest:{outcome:'penetrated'},authorityPressure:'dominant'}}),'combat-miss');
+});
+
+import {tacticalBreach,breachResistance,supportedPressure} from './combat-survival.mjs';
+test('tactical penetration requires a funded refined strike and a real opening, remains bounded by residual output',()=>{
+ const t={combat:{kind:'strike',scaling:'native',investment:4}};
+ assert.equal(tacticalBreach(t,false,{opening:'ally'},0),null);
+ assert.equal(tacticalBreach(t,true,{},0),null);
+ assert.equal(tacticalBreach({combat:{...t.combat,kind:'area'}},true,{opening:'ally'},3),null);
+ assert.equal(tacticalBreach({combat:{...t.combat,investment:1}},true,{opening:'ally'},3),null);
+ const breach=tacticalBreach(t,true,{opening:'ally'},0);
+ assert.deepEqual(breach,{opportunity:'coordinated-opening',percent:35});
+ assert.equal(breachResistance(100,40,breach),10);
+ assert.equal(breachResistance(20,100,breach),7);
+ assert.equal(breachResistance(1000,3,breach),0);
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a;
+ Object.assign(m,{circle:12,stability:100,architecture:{},open:[]});s.arcaneLaws.l.stability=100;
+ const p={onSuccess:{damage:25,damageKind:'magical'}};
+ assert.equal(intrinsicDurability(s,'a').magical,30);
+ const plain=applyIntrinsicDurability(s,'a',{combatImpact:true},p,true);
+ assert.equal(plain.plan.onSuccess.damage,0);
+ const pierced=applyIntrinsicDurability(s,'a',{combatImpact:true,tacticalBreach:breach},p,true);
+ assert.equal(pierced.plan.onSuccess.damage,1);assert.equal(pierced.report.absorbed,24);assert.deepEqual(pierced.report.breach,{opportunity:'coordinated-opening',bypassed:1});
+ assert.equal(applyIntrinsicDurability(s,'a',{tacticalBreach:breach},p,true).plan,p);
+ assert.deepEqual(supportedPressure(6,{opening:'ally'}),{adjustment:4,support:'opening'});
+ assert.deepEqual(supportedPressure(-1,{cover:'ally'}),{adjustment:0,support:'cover'});
+ assert.deepEqual(supportedPressure(6,{cover:'ally'}),{adjustment:6});
+ assert.deepEqual(supportedPressure(0,{opening:'ally'}),{adjustment:0});
+});
+test('critically injured autonomous combatant retreats along an explicitly known route without an authored retreat goal',()=>{
+ let s=setup();s.actors.b.attribute=30;s.actors.b.agency={combatTactics:true,personality:{ambition:10,diligence:20,caution:90,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ s.targets.escape={location:'yard',progress:0,travel:{to:'shelter',cost:1,seconds:2,knowledge:'escape-route'}};
+ s.targets.unknown={location:'yard',progress:0,travel:{to:'unknown',cost:1,seconds:1,knowledge:'hidden-route'}};
+ s.actors.b.knowledge.push('escape-route');strike(s,'first',{damage:65});s=commit(act(s,'first'));
+ assert.equal(s.actors.b.living.health.hp,35);
+ const r=act(s,'b','b','npc-turn');s=commit(r);
+ assert.equal(r.result.npcAction.targetId,'escape');assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'yard');assert.equal(s.actors.b.mana,99);assert.deepEqual(s.actors.b.agency.goals,[]);
+});
+
+import {pursuitTrails} from './combat-pursuit.mjs';
+function pursuitSetup(concealed=false){
+ const s=setup();s.actors.b.attribute=200;s.actors.a.attribute=240;
+ s.actors.b.agency={combatTactics:true,personality:{ambition:90,diligence:60,caution:20,compassion:20,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ s.targets.path={location:'yard',progress:0,travel:{to:'shelter',cost:1,seconds:2,knowledge:'path-knowledge',concealed}};
+ s.targets.far={location:'shelter',progress:0,travel:{to:'distant',cost:1,seconds:2,knowledge:'far-knowledge'}};
+ for(const id of ['a','b'])s.actors[id].knowledge.push('path-knowledge');
+ s.actors.a.knowledge.push('far-knowledge');
+ strike(s,'first',{damage:5});s.actors.a.attribute=400;
+ target(s,'return','b',{kind:'strike',opponent:'a',damage:5,damageKind:'kinetic',repeatable:true});s.targets.return.location='shelter';
+ return s;
+}
+test('witnessed hostile movement permits independent pursuit and actual local re-engagement, with ordinary travel cost and replay',()=>{
+ let s=pursuitSetup();s=commit(act(s,'first'));s=commit(act(s,'path','a','move'));
+ assert.equal(pursuitTrails(s,'b')[0].targetId,'path');assert.equal(s.actors.b.location,'yard');
+ const q=req(s,'b','b','npc-turn'),r=resolve(s,q,'defender');s=commit(r);
+ assert.equal(r.result.npcAction.targetId,'path');assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.b.mana,99);
+ assert.ok(s.actors.b.agency.memory.some(e=>e.outcome==='pursuit-contact'&&e.actorId==='a'));
+ assert.equal(pursuitTrails(s,'b').length,0);
+ assert.deepEqual(resolve(s,q,'defender').result,r.result);
+ // A registered local response is available; no automatic attack or free move.
+ const follow=act(s,'b','b','npc-turn');s=commit(follow);assert.equal(follow.result.npcAction.targetId,'return');assert.equal(s.actors.b.mana,96);
+});
+test('a stale observed trail may lead to an empty location, but concealed, unknown and expired trails cannot drive pursuit',()=>{
+ let s=pursuitSetup();s=commit(act(s,'first'));s=commit(act(s,'path','a','move'));s=commit(act(s,'far','a','move'));
+ const r=act(s,'b','b','npc-turn');s=commit(r);assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'distant');
+ assert.equal(s.actors.b.agency.memory.some(e=>e.outcome==='pursuit-contact'),false);
+ for(const mode of ['concealed','unknown','expired']){
+  let n=pursuitSetup(mode==='concealed');
+  if(mode==='unknown')n.actors.b.knowledge=n.actors.b.knowledge.filter(k=>k!=='path-knowledge');
+  n=commit(act(n,'first'));n=commit(act(n,'path','a','move'));
+  if(mode==='expired')n.time+=61;
+  assert.deepEqual(pursuitTrails(n,'b'),[],mode);
+ }
+});
+test('independent route-specific paid withdrawal protects a departure and clears the helper state without inventing concealment elsewhere',()=>{
+ let s=pursuitSetup();s.actors.c={...structuredClone(s.actors.a),controller:'helper',living:ordinaryHuman('Helper')};
+ target(s,'screen','c',{kind:'team',mode:'withdrawal',ally:'a',mission:'path'});
+ s=commit(act(s,'first'));
+ assert.equal(act(s,'screen','c','attempt','player').result.reason,'unauthorized');
+ s=commit(act(s,'screen','c'));assert.equal(s.actors.c.mana,97);
+ assert.equal(view(s,'c','helper').combatTeam.mode,'withdrawal');
+ const r=act(s,'path','a','move');s=commit(r);
+ assert.deepEqual(r.result.withdrawal,{provider:'c'});assert.equal(s.actors.c.location,'yard');assert.equal(s.actors.c.combatTeam,undefined);
+ assert.deepEqual(pursuitTrails(s,'b'),[]);assert.equal(s.actors.b.location,'yard');
+});
+
+test('paid opposed interception delays only the specified route and can be countered by independent withdrawal support',()=>{
+ let s=setup();s.actors.a.attribute=200;
+ s.targets.path={location:'yard',progress:0,travel:{to:'shelter',cost:1,seconds:2,knowledge:'path-knowledge'}};
+ s.targets.other={location:'yard',progress:0,travel:{to:'elsewhere',cost:1,seconds:2}};
+ for(const id of ['a','b'])s.actors[id].knowledge.push('path-knowledge');
+ target(s,'intercept','a',{kind:'position',mode:'intercept',opponent:'b',mission:'path'});
+ const r=act(s,'intercept');s=commit(r);assert.equal(r.result.success,true);assert.equal(s.actors.a.mana,97);
+ assert.equal(view(s,'a','player').combatPosition.mode,'intercept');
+ const q=req(s,'path','b','move'),m=resolve(s,q,'defender'),n=commit(m);
+ assert.equal(m.result.elapsed,5);assert.deepEqual(m.result.interception,{provider:'a',delay:3});
+ assert.equal(n.actors.b.mana,99);assert.equal(n.actors.a.combatPosition,undefined);assert.equal(n.actors.b.location,'shelter');
+ assert.deepEqual(resolve(n,q,'defender').result,m.result);
+ const alternate=act(s,'other','b','move');assert.equal(alternate.result.elapsed,2);assert.equal(alternate.result.interception,undefined);commit(alternate);
+ s.actors.c={...structuredClone(s.actors.a),controller:'helper',living:ordinaryHuman('Helper')};delete s.actors.c.combatPosition;
+ target(s,'screen','c',{kind:'team',mode:'withdrawal',ally:'b',mission:'path'});
+ s=commit(act(s,'screen','c'));const covered=act(s,'path','b','move');commit(covered);
+ assert.equal(covered.result.elapsed,2);assert.equal(covered.result.interception,undefined);assert.equal(covered.result.withdrawal.provider,'c');
+});
+test('attained paid Arcane tracking recovers a concealed departure, not an unseen current position',()=>{
+ let s=pursuitSetup(true);const agency=s.actors.b.agency;delete s.actors.b.agency;
+ const l=withArcaneRefinement(candidateArcaneLaw(3)),spells={};
+ l.principles.flame.applications.push('track');
+ for(let i=1;i<=4;i++)spells['spell-'+i]={law:'ac',name:'Trace formula '+i,components:['flame','lance','focus','extend','shape'].slice(0,i+1),seconds:2};
+ registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:spells,arcaneEnroll:{b:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
+ function train(kind,extra={}){s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};s=commit(act(s,'train','b','cultivate-arcane'));}
+ function fill(){let n=0;while(s.actors.b.mana<arcaneView(s,'b').arcane.capacity){assert.ok(++n<1000);train('circulate',{effort:100});}}
+ train('ignite');for(let i=1;i<=4;i++){fill();for(const k of spells['spell-'+i].components)if(!s.arcane.b.study[k])train('study-principle',{subject:k,effort:100});for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'spell-'+i,...(kind==='practice-spell'?{effort:100}:{})});for(const family of ['channel','node','junction','affinity','formation'])train('open-structure',{subject:family+'-'+i});train('advance-circle',{subject:i});}
+ fill();s.actors.b.agency=agency;
+ target(s,'search','b',{kind:'track',opponent:'a',route:'path'},{arcaneUse:{spell:'spell-1',application:'track'}});s.targets.search.context.cost=0;s.targets.search.context.seconds=2;
+ s.actors.b.agency.goals.push({id:'search',targetId:'search',intent:'attempt',motive:'survival',priority:90,repeat:false,done:false});
+ s=commit(act(s,'first'));s=commit(act(s,'path','a','move'));s=commit(act(s,'far','a','move'));
+ assert.deepEqual(pursuitTrails(s,'b'),[]);const reserve=s.actors.b.mana;
+ const r=act(s,'b','b','npc-turn');s=commit(r);
+ assert.equal(r.result.npcAction.targetId,'search');assert.equal(r.result.combat.found,true);assert.equal(r.result.combat.route,'path');assert.ok(s.actors.b.mana<reserve);assert.equal(s.actors.b.location,'yard');
+ assert.equal(pursuitTrails(s,'b')[0].targetId,'path');
+ const follow=act(s,'b','b','npc-turn');s=commit(follow);assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'distant');assert.equal(s.actors.b.agency.memory.some(e=>e.outcome==='pursuit-contact'),false);
+});
+
+import {architectureCondition,architectureWoundView,applyArchitectureTrauma} from './native-trauma.mjs';
+test('native trauma is scoped to delivered typed wounds and preserves the original proof and resource owners',()=>{
+ const s=setup(),law={refinementLaw:{version:1}},w=s.actors.a.living.health.injuries;
+ s.martialLaws={l:law};s.martial={a:{law:'l',awake:true,proofs:['proof']}};
+ s.arcaneLaws={l:law};s.arcane={a:{law:'l',circle:8,stability:100}};
+ s.soulLaws={l:law};s.souls={a:{law:'l',proofs:['proof'],coherence:50,integrity:90}};
+ s.dimensionalLaws={l:{...law,integrity:30}};s.dimensional={a:{law:'l',proofs:['proof'],integrity:30}};
+ s.transmutationLaws={l:{...law,strain:30}};s.transmutation={a:{law:'l',proofs:['proof'],strain:29}};
+ const wound=(site,kind,id)=>{w.push({id,site,description:'Wound'});return {onSuccess:{damage:20,damageKind:kind,injury:{site}}};};
+ const apply=(p,id)=>applyArchitectureTrauma(s,'a',{combatImpact:true},p,true,{injuryId:id,hpDelta:-20});
+ const a=wound('mana-circuit','magical','a1');assert.equal(applyArchitectureTrauma(s,'a',{},a,true,{injuryId:'a1',hpDelta:-20}),null);
+ assert.equal(applyArchitectureTrauma(s,'a',{combatImpact:true},a,true,{hpDelta:0}),null);
+ assert.deepEqual(apply(a,'a1'),{system:'arcane',injuryId:'a1',stabilityDelta:-5});
+ assert.equal(s.arcane.a.stability,95);assert.equal(architectureCondition(s,'a','arcane'),80);
+ assert.equal(architectureCondition(s,'a','martial'),100);
+ assert.deepEqual(apply(wound('meridian','kinetic','m1'),'m1'),{system:'martial',injuryId:'m1'});
+ assert.deepEqual(apply(wound('soul-anchor','spiritual','s1'),'s1'),{system:'soul',injuryId:'s1'});
+ assert.equal(s.souls.a.coherence,50);assert.equal(s.souls.a.integrity,90);
+ assert.deepEqual(apply(wound('spatial-lattice','magical','d1'),'d1'),{system:'dimensional',injuryId:'d1',integrityDelta:-5});
+ assert.deepEqual(apply(wound('genesis-core','kinetic','g1'),'g1'),{system:'transmutation',injuryId:'g1',strainDelta:1});
+ assert.equal(s.dimensional.a.integrity,25);assert.equal(s.transmutation.a.strain,30);
+ assert.deepEqual(architectureWoundView(s,'a').map(x=>x.system),['martial','arcane','soul','dimensional','transmutation']);
+ for(let i=0;i<5;i++)wound('mana-core','magical','extra-'+i);
+ assert.equal(architectureCondition(s,'a','arcane'),40);
+ assert.equal(scaleNativeBonus(100n,{architecture:200,talent:100,heritage:0,condition:40}),80n);
+ assert.equal(s.arcane.a.circle,8);assert.equal(s.dimensional.a.proofs.length,1);
+ s.actors.a.living.health.injuries=w.filter(i=>!['mana-core','mana-circuit'].includes(i.site));
+ assert.equal(architectureCondition(s,'a','arcane'),100);assert.equal(s.arcane.a.stability,95);
+});
+
+test('medicinal care is a known local independently funded treatment, consumes owned stock once and permits autonomous rehabilitation',()=>{
+ let s=setup();const h=s.actors.b.living.health;h.hp=80;h.injuries.push({id:'wound-test',site:'arm',description:'Injury'});
+ s.actors.b.agency={combatTactics:true,personality:{ambition:10,diligence:40,caution:80,compassion:40,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ s.goods={items:{salve:{name:'Restorative salve',kind:'medicine'}},recipes:{},stocks:{a:{salve:5},b:{salve:2}}};
+ s.targets.remedy={location:'yard',progress:0,healthCare:{kind:'treat',hp:10,injuryId:'wound-test',cost:2,seconds:4,uses:2,knowledge:'salve-method',medicine:{item:'salve',amount:2}}};
+ const unknown=structuredClone(s);delete unknown.actors.b.agency;assert.equal(act(unknown,'remedy','b','treat').result.reason,'care-unknown');
+ s.actors.b.knowledge.push('salve-method');
+ const unfunded=structuredClone(s);delete unfunded.actors.b.agency;unfunded.goods.stocks.b={};
+ assert.equal(act(unfunded,'remedy','b','treat').result.reason,'medicine-stock');
+ const request=req(s,'b','b','npc-turn'),r=resolve(s,request,'defender');s=commit(r);
+ assert.equal(r.result.npcAction.targetId,'remedy');assert.deepEqual(r.result.health.medicineConsumed,{item:'salve',amount:2});
+ assert.equal(s.actors.b.living.health.hp,90);assert.equal(s.actors.b.living.health.injuries.length,0);
+ assert.deepEqual(s.goods.stocks.b,{});assert.equal(s.goods.stocks.a.salve,5);assert.equal(s.actors.b.mana,98);
+ assert.equal(s.targets.remedy.healthCare.uses,1);assert.deepEqual(resolve(s,request,'defender').result,r.result);
+ assert.deepEqual(s.actors.b.agency.goals,[]);
+});
+
+test('medicinal treatment does not authorize another patient or spend their supplies',()=>{
+ let s=setup();s.actors.b.living.health.hp=60;s.goods={items:{salve:{name:'Salve',kind:'medicine'},fruit:{name:'Fruit',kind:'food'}},recipes:{},stocks:{a:{salve:2},b:{salve:2}}};
+ s.targets.remedy={location:'yard',progress:0,healthCare:{kind:'treat',patient:'b',hp:15,cost:2,seconds:5,uses:1,medicine:{item:'salve',amount:1}}};
+ assert.equal(act(s,'remedy','a','treat').result.reason,'patient-unauthorized');
+ assert.equal(s.goods.stocks.a.salve,2);assert.equal(s.goods.stocks.b.salve,2);
+ const invalid=structuredClone(s);invalid.targets.remedy.healthCare.medicine.item='fruit';assert.throws(()=>validate(invalid),/invalid medicinal treatment/);
+ // Same-controller treatment follows the already established patient permission.
+ s.actors.b.controller='player';const r=act(s,'remedy','a','treat');s=commit(r);
+ assert.equal(s.actors.a.living.health.hp,100);assert.equal(s.actors.b.living.health.hp,75);
+ assert.equal(s.goods.stocks.a.salve,1);assert.equal(s.goods.stocks.b.salve,2);
+ assert.equal(s.targets.remedy.healthCare.uses,0);
+});
+
+test('a qualified independent healer offers known local care, respects refusal and treats only with actual consent and medicine',()=>{
+ let s=setup();const agency=(compassion,carePolicy)=>({personality:{ambition:10,diligence:40,caution:20,compassion,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy});
+ s.actors.a.agency=agency(90,'open');s.actors.b.agency=agency(20,'open');s.actors.b.living.health.hp=60;
+ s.economy={balances:{a:0,b:0},professions:{medicine:{skills:['diagnosis'],qualifications:['healer'],levels:[{cp:0,title:'Student'}]}}};
+ s.actors.a.career={medicine:{cp:0,skills:['diagnosis'],qualifications:['healer'],reputation:0}};
+ s.actors.a.knowledge.push('clinical-method');
+ s.goods={items:{salve:{name:'Restorative salve',kind:'medicine'}},recipes:{},stocks:{a:{salve:2},b:{salve:1}}};
+ s.targets.clinic={location:'yard',progress:0,healthCare:{kind:'treat',patient:'b',hp:20,cost:2,seconds:5,uses:2,consentWindow:12,consentSeconds:2,knowledge:'clinical-method',credential:{profession:'medicine',qualification:'healer'},medicine:{item:'salve',amount:1}}};
+ const refuse=structuredClone(s);refuse.actors.b.agency.carePolicy='never';
+ const declined=act(refuse,'a','a','npc-turn');const refused=commit(declined);
+ assert.equal(declined.result.social.outcome,'declined');assert.equal(refused.actors.b.living.health.hp,60);assert.equal(refused.goods.stocks.a.salve,2);
+ assert.notEqual(act(refused,'a','a','npc-turn').result.status,'committed');
+ const offer=act(s,'a','a','npc-turn');s=commit(offer);
+ assert.equal(offer.result.social.outcome,'accepted');assert.equal(s.actors.b.living.health.hp,60);assert.equal(s.goods.stocks.a.salve,2);
+ const care=act(s,'a','a','npc-turn');s=commit(care);
+ assert.equal(care.result.health.patientId,'b');assert.equal(s.actors.b.living.health.hp,80);assert.equal(s.goods.stocks.a.salve,1);assert.equal(s.goods.stocks.b.salve,1);
+ assert.equal(s.actors.b.agency.consents.length,0);assert.notEqual(act(s,'a','a','npc-turn').result.status,'committed');
+});
+
+test('calibrated Arcane control follows actual stability and earned origin casting, with independent wound impairment',()=>{
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a,l=s.arcaneLaws.l;
+ Object.assign(m,{circle:8,stability:100,architecture:{}});
+ l.stability=100;l.principles={fire:{kind:'essence'}};s.arcaneSpells={fire:{components:['fire']}};
+ const t={arcaneUse:{spell:'fire'}},p=(plans={arcaneUse:{}})=>refinedNative(s,'a',t,'arcane',plans);
+ const power=scaleNativeBonus(100n,p()),precision=deliveryPrecision(s,'a',t,'arcane',{arcaneUse:{}});
+ m.stability=50;assert.equal(p().condition,50);assert.equal(scaleNativeBonus(100n,p()),power/2n);assert.equal(deliveryPrecision(s,'a',t,'arcane',{arcaneUse:{}}),Math.floor(precision/2));
+ s.actors.a.living.health.injuries=[{id:'w',site:'mana-circuit'}];assert.equal(p().condition,40);
+ m.stability=0;assert.equal(scaleNativeBonus(100n,p()),0n);
+ // Only a prepared, validated native origin cast bypasses the stability factor.
+ assert.equal(p({arcaneUse:{origin:true}}).condition,80);
+});
+test('funding estimate excludes the final functional unit of spiritual coherence',()=>{
+ const s={actors:{a:{mana:100}},souls:{a:{su:100,coherence:12}}},p={action:{cost:0},soulAccess:{su:3,coherence:4}};
+ assert.deepEqual(fundingCeiling(s,'a',p),{scope:'owned-reserves-only',uses:2,limitedBy:[{resource:'soul-coherence'}]});
+ s.souls.a.coherence=13;assert.equal(fundingCeiling(s,'a',p).uses,3);
+ s.souls.a.coherence=4;assert.equal(fundingCeiling(s,'a',p).uses,0);
+});
+
+test('refined native delivery precision follows actual channel condition, not the wielder of an artifact or an unrelated rank',()=>{
+ const soul=deliveryFixture('souls','soulLaws',soulHeritage()),sm=soul.souls.a;
+ Object.assign(sm,{proofs:Array(12).fill('proof'),coherence:100,integrity:100,consciousness:100});
+ const sp=()=>deliveryPrecision(soul,'a',{soulAccess:{form:'domain'}},'soul',{});
+ const sound=sp();assert.ok(sound>0);sm.integrity=50;assert.equal(sp(),Math.floor(sound/2));
+ const space=deliveryFixture('dimensional','dimensionalLaws',dimensionalHeritage()),dm=space.dimensional.a,dl=space.dimensionalLaws.l;
+ Object.assign(dm,{integrity:100,strain:0});Object.assign(dl,{integrity:100,strain:100,positions:{j:{group:'junction'}}});
+ dm.open=Array(30).fill('j');
+ const dp=()=>deliveryPrecision(space,'a',{dimensionalUse:{application:'fold'}},'dimensional',{});
+ const stable=dp();assert.equal(stable,3);dm.integrity=50;dm.strain=50;assert.equal(dp(),Math.floor(stable/4));
+ const runic={actors:{a:deliveryActor()},runicSites:{r:{pattern:'p'}},runicPatterns:{p:{law:'l',material:'metal'}},runicLaws:{l:{refinementLaw:{version:1},materials:{metal:{durability:100}}}},runicArtifacts:{r:{integrity:100,calibration:{level:4}}}};
+ const rp=()=>deliveryPrecision(runic,'a',{runicUse:{site:'r',authority:true}},'runic',{});
+ const pristine=rp();assert.ok(pristine>0);runic.actors.a.living.health.hp=1;assert.equal(rp(),pristine);runic.runicArtifacts.r.integrity=50;assert.equal(rp(),Math.floor(pristine/2));
+ const genesis=deliveryFixture('transmutation','transmutationLaws',genesisHeritage()),gm=genesis.transmutation.a;
+ gm.proofs=Array(15).fill('proof');gm.strain=0;genesis.transmutationLaws.l.strain=100;
+ const gp=()=>deliveryPrecision(genesis,'a',{transmutationUse:{application:'metamorphic'}},'transmutation',{});
+ const healthy=gp();assert.ok(healthy>0);genesis.actors.a.living.health.hp=50;gm.strain=50;assert.equal(gp(),Math.floor(healthy/4));
+ const covenant=deliveryFixture('covenant','covenantLaws',covenantHeritage()),cm=covenant.covenant.a;
+ cm.proofs=Array(12).fill('proof');cm.strain=0;covenant.covenantLaws.l.maxStrain=100;
+ const cp=()=>deliveryPrecision(covenant,'a',{covenantUse:{mode:'network'}},'covenant',{});
+ const coordinated=cp();assert.ok(coordinated>0);cm.strain=50;assert.equal(cp(),Math.floor(coordinated/2));
+});
+
+import {combatRenewal,combatCatalogue} from './combat-options.mjs';
+test('recurring combat distinguishes owned endurance from renewed independent supernatural consent',()=>{
+ const cases=[
+  [{covenantUse:{law:'co',pact:'pact'}},['unspent-pact-harmony']],
+  [{covenantUse:{mode:'projection'}},['pact-permission']],
+  [{covenantUse:{mode:'network'}},['network-permissions']],
+  [{mysticismUse:{mode:'theophany'}},['sacred-request','concord-consent']],
+  [{mysticismUse:{mode:'domain'}},[]],
+  [{godhoodUse:{mode:'delegated'}},['divine-grant']],
+  [{godhoodUse:{mode:'kingdom'}},['divine-grant']],
+  [{godhoodUse:{mode:'personal-law'}},[]],
+  [{combat:{scaling:'patronage'}},['patronage-blessing']]
+ ];
+ for(const [t,r] of cases)assert.deepEqual(combatRenewal(t),r);
+ const s=setup();
+ s.covenant={a:{law:'co',cru:100,strain:0}};s.covenantLaws={co:{maxStrain:20}};
+ s.mysticism={a:{domain:{remaining:5},incarnation:{remaining:2},charge:50}};
+ s.divineFirmaments={a:{deu:100000,manifestation:{remaining:2},network:{balance:100000}},b:{deu:1000000}};
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},covenant:{cru:10,strain:4,consumePermission:true}}),{scope:'owned-reserves-only',uses:5,limitedBy:[{resource:'covenant-strain'}]});
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},mysticism:{kind:'use-incarnation',charge:0,combatUses:2}}),{scope:'owned-reserves-only',uses:1,limitedBy:[{resource:'sacred-incarnation-uses'}]});
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},mysticism:{kind:'use-theophany',charge:16,domainUses:2}}),{scope:'owned-reserves-only',uses:2,limitedBy:[{resource:'sacred-domain-uses'}]});
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-manifestation',deu:10000,combatUses:2}}),{scope:'owned-reserves-only',uses:1,limitedBy:[{resource:'divine-manifestation-uses'}]});
+ assert.equal(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-delegated',source:'b',sourceDeu:5000}}),null);
+ target(s,'pledged','a',{kind:'strike',opponent:'b',damage:10,damageKind:'spiritual',scaling:'native',repeatable:true},{covenantUse:{mode:'projection'}});
+ const [option]=combatCatalogue(s,'a',()=>({reason:'covenant-capability'}));
+ assert.equal(option.ready,false);assert.deepEqual(option.renewalRequired,['pact-permission']);assert.equal(option.funding,undefined);
+});
+
+import {combatExpenditure} from './combat-options.mjs';
+test('combat expenditure accounts for donor wear and one-use sacred and divine authority without charging them again',()=>{
+ const rune= combatExpenditure({action:{cost:0},runicUse:{site:'main',charge:4,wear:2,donor:'donor',donorCharge:3}});
+ assert.deepEqual(rune,[{resource:'runic-charge',amount:4,owner:'main'},{resource:'runic-integrity',amount:2,owner:'main'},{resource:'runic-charge',amount:3,owner:'donor'},{resource:'runic-integrity',amount:1,owner:'donor'}]);
+ const sacred=combatExpenditure({action:{cost:2},mysticism:{kind:'use-theophany',charge:18,domainUses:2}});
+ assert.deepEqual(sacred.map(x=>[x.resource,x.amount]),[['mana',2],['sacred-charge',18],['sacred-domain-uses',2],['sacred-request',1],['concord-consent',1]]);
+ const delegated=combatExpenditure({action:{cost:2},godhood:{kind:'use-delegated',source:'patron',sourceDeu:5000}});
+ assert.deepEqual(delegated,[{resource:'mana',amount:2,owner:'actor'},{resource:'DEU',amount:5000,owner:'patron'},{resource:'divine-manifestation-uses',amount:1,owner:'patron'},{resource:'divine-grant',amount:1,owner:'patron'}]);
 });

@@ -93,3 +93,45 @@ test('Myriad Weapon Memory transfers practice on first study of a compatible tec
 test('Ever-Adapting Body preserves actual learned adaptation beyond expiry at a force cost',()=>{let s=evolve(evolvedReady('adaptive'),'adaptive');s=step(s,'activate');s=step(s,'hazard','practice');s.time=s.martial.a.gifts.adaptive.until+1;const v=s.martial.a.vital,r=act(s,'hazard','practice');assert.equal(r.result.health.supremeProtection[0].absorbed,6);assert.equal(r.state.martial.a.vital,v-6);s=step(r.state,'activate');assert.equal(s.martial.a.gifts.adaptive.adapted,'environment');const n=act(s,'spirit','practice');assert.equal(n.result.health.supremeProtection,undefined);});
 test('Law of Unbroken Form automatically pays force to preserve structure, not health',()=>{let s=evolve(evolvedReady('unbroken'),'unbroken');const v=s.martial.a.vital,h=s.actors.a.living.health.hp,r=act(s,'hit','practice');assert.equal(r.result.health.injuryPreventedBy,'unbroken');assert.equal(r.result.health.integrityVitalDelta,-3);assert.equal(r.state.martial.a.vital,v-3);assert.equal(r.result.health.hp,h-8);const n=structuredClone(r.state);n.martial.a.vital=0;assert.equal(act(n,'hit','practice').result.health.injuryPreventedBy,undefined);});
 test('final Supreme architecture is persisted and cannot be bound to an incompatible gift',()=>{let s=evolvedReady('war');s=step(step(s,'war-1'),'fill');const request=q(s,'war-2'),p=prepare({revision:'one',text:JSON.stringify(s)},request,'player');assert.equal(p.kind,'write');const n=decode(p.after,'disposable');assert.equal(view(n,'a','player').martial.constitutionArchitecture[0].law,'endless-furnace');assert.deepEqual(reconcile({text:p.after},request,'player'),resolve(s,request,'player').result);const l=structuredClone(s.martialLaws.mc);l.traits.war.architecture.law='void-assimilation';assert.equal(gm(s,{martialLaws:{bad:l}}).result.reason,'world-definition');});
+
+import {withMartialRefinement} from './martial-refinement.mjs';
+test('attained Vital Core practitioner repairs one meridian injury through a paid native action',()=>{
+ let s=coreReady(2);s.martialLaws.mc=withMartialRefinement(s.martialLaws.mc);
+ s.actors.a.living.health.injuries.push({id:'fracture',site:'meridian',description:'Damaged meridian'});
+ s.targets.repairMeridian=t('restore-meridian',{subject:'fracture',cost:4,vitalCost:12,seconds:8});
+ s=step(s,'fill');const before=s.martial.a.vital,hp=s.actors.a.living.health.hp,rankBefore=rank(s);
+ s=step(s,'repairMeridian');assert.equal(s.martial.a.vital,before-12);assert.equal(s.actors.a.living.health.hp,hp);assert.equal(s.actors.a.living.health.injuries.length,0);assert.equal(rank(s),rankBefore);
+ assert.equal(act(s,'repairMeridian').result.reason,'martial-capability');
+});
+
+import {candidateRunicLaw} from './runic.mjs';
+import {withRunicIdentity} from './runic-identity.mjs';
+import {withRunicRefinement} from './runic-refinement.mjs';
+test('attained Martial anatomy resists kinetic harm without absorbing an independently mastered Runic magical discharge',()=>{
+ let s=anatomy(coreReady(2),216,360);s=step(step(s,'physique'),'golden');s=advance(s,'external');
+ s.martialLaws.mc=withMartialRefinement(s.martialLaws.mc);s.actors.a.attribute=10;
+ s.actors.b={controller:'defender',location:'yard',mana:1000,attribute:200,proficiency:0,knowledge:[],living:ordinaryHuman('Artificer')};
+ const l=candidateRunicLaw(2);l.materials={plate:{tolerance:20,durability:20,families:['thermal']}};l.cores={};
+ const refined=withRunicRefinement(withRunicIdentity(l));
+ const ctx={actorId:'b',description:'Native application',dc:1,cost:0,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]};
+ const use={location:'yard',progress:0,context:{...ctx},runicUse:{site:'inscription',application:'warm'}};
+ const r=gm(s,{items:{plate:{name:'Metal plate',kind:'material'}},stocks:{b:{},supplier:{plate:2}},entities:{supplier:{kind:'object',name:'Supply depot',summary:'Training materials',links:[]},inscription:{kind:'object',name:'Inscription',summary:'Training rune',links:[]}},runicLaws:{ra:refined},runicPatterns:{pattern:{law:'ra',name:'Thermal pattern',glyphs:['thermal-warm'],material:'plate'}},runicSites:{inscription:{location:'yard',pattern:'pattern'}},runicEnroll:{b:{law:'ra',talent:'F',focus:'glyph-comprehension'}},targets:{proveRune:use,gatherPlate:{location:'yard',progress:0,goods:{kind:'gather',item:'plate',vendor:'supplier',quantity:2,price:0,cost:0,seconds:1,dc:0,uses:1}}}});
+ assert.equal(r.result.status,'committed',r.result.detail);s=r.state;
+ const b=(id,intent='attempt')=>resolve(s,{...q(s,id,intent),actorId:'b'},'defender');
+ function train(kind,subject){s.targets.runeTrain={location:'yard',progress:0,runic:{law:'ra',kind,subject,seconds:2,dc:1}};const out=b('runeTrain','cultivate-runic');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);}
+ const gather=b('gatherPlate','gather');assert.equal(gather.result.status,'committed',JSON.stringify(gather.result));s=gather.state;validate(s);
+ while((s.runic.b.study['thermal-warm']??0)<refined.glyphs['thermal-warm'].study)train('study-glyph','thermal-warm');
+ train('draft-pattern','pattern');while(s.runic.b.patterns.pattern<refined.mastery)train('practice-pattern','pattern');train('inscribe','inscription');
+ const proof=b('proveRune');assert.equal(proof.result.success,true);s=proof.state;validate(s);
+ train('advance-order',1);
+ const strike={...structuredClone(use),combat:{kind:'strike',opponent:'a',damage:10,damageKind:'magical',scaling:'native'}};
+ s.targets.runeStrike=strike;
+ s.targets.kinetic={location:'yard',progress:0,context:{...ctx,cost:1},combat:{kind:'strike',opponent:'a',damage:10,damageKind:'kinetic'}};
+ const hp=s.actors.a.living.health.hp,vital=s.martial.a.vital;
+ const physical=b('kinetic');assert.equal(physical.result.status,'committed',JSON.stringify(physical.result));assert.equal(physical.result.combat.damage,0);assert.equal(physical.state.actors.a.living.health.hp,hp);
+ const artifact=s.runicArtifacts.inscription;
+ const magical=b('runeStrike');assert.equal(magical.result.status,'committed',JSON.stringify(magical.result));assert.equal(magical.result.success,true);validate(magical.state);
+ assert.ok(magical.result.combat.damage>0);assert.equal(magical.result.combat.offense.system,'runic');assert.equal(magical.result.combat.impact.nativeAbsorbed,0);
+ assert.equal(magical.state.martial.a.vital,vital);assert.equal(magical.state.actors.a.living.health.hp,hp-magical.result.combat.damage);
+ assert.ok(magical.state.runicArtifacts.inscription.integrity<artifact.integrity);assert.ok(magical.state.actors.b.mana<s.actors.b.mana);
+});

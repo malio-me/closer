@@ -3,6 +3,7 @@
 // opponent DC, predicted rolls, hidden strengths, or another owner's balance.
 import {offensiveSystem} from './combat-offense.mjs';
 import {counterDefinition} from './combat-defense.mjs';
+import {fundingCeiling} from './combat-endurance.mjs';
 const positive=x=>Number.isSafeInteger(x)&&x>0;
 export function combatExpenditure(p){
  const entries=[],add=(resource,amount,owner='actor')=>{if(positive(amount))entries.push({resource,amount,owner});};
@@ -10,7 +11,7 @@ export function combatExpenditure(p){
  add('vital',p.technique?.cost);add('SU',p.soulAccess?.su);add('soul-coherence',p.soulAccess?.coherence);
  const rune=p.runicUse;
  if(rune?.apex){for(const x of rune.costs){add('runic-charge',x.charge,x.site);add('runic-integrity',x.wear,x.site);}}
- else if(rune){add('runic-charge',rune.charge,rune.site);add('runic-integrity',rune.wear,rune.site);add('runic-charge',rune.donorCharge,rune.donor);}
+ else if(rune){add('runic-charge',rune.charge,rune.site);add('runic-integrity',rune.wear,rune.site);add('runic-charge',rune.donorCharge,rune.donor);if(rune.donor)add('runic-integrity',1,rune.donor);}
  add('SRU',p.dimensional?.sru);add('spatial-strain',p.dimensional?.strain);
  add('GCU',p.transmutation?.gcu);add('metabolic',p.transmutation?.metabolic);add('regulatory-strain',p.transmutation?.strain);add('vital',p.transmutation?.vital);
  if(p.transmutation?.metamorph)add('metamorphic-uses',1);
@@ -23,15 +24,33 @@ export function combatExpenditure(p){
   const fields={'use-manifestation':['manifestation'],'use-legate':['manifestation'],'use-sanctified':['sanctification'],'use-domain':['domain'],'use-mandate':['domain'],'use-incarnation':['incarnation','domain'],'use-sovereign':['incarnation','domain'],'use-sanctum':['domain'],'use-blessing':['blessing']};
   for(const field of fields[sacred.kind]??[])add('sacred-'+field+'-uses',sacred.combatUses??1,sacred.source??'actor');
   if(sacred.domainUses)add('sacred-domain-uses',sacred.domainUses);
+  if(['use-mandate','use-sovereign','use-concord','use-theophany'].includes(sacred.kind))add('sacred-request',1);
+  if(['use-concord','use-theophany'].includes(sacred.kind))add('concord-consent',1);
  }
  const div=p.godhood;
  if(div){
   add('DEU',div.deu);add('DEU',div.sourceDeu,div.source);
   add('divine-network-reserve',div.reserveSpent,div.source??'actor');
   if(['use-manifestation','use-delegated'].includes(div.kind))add('divine-manifestation-uses',div.combatUses??1,div.source??'actor');
+  if(['use-delegated','use-kingdom'].includes(div.kind))add('divine-grant',1,div.source??'actor');
  }
  if(p.patronageEffect)add('accepted-patronage-blessing',1);
  return entries;
+}
+// The reserve ceiling never promises future consent. Even a fully funded
+// recurring application may require a fresh independent permission per use.
+export function combatRenewal(t){
+ const requirements=[];
+ if(t.covenantUse?.mode==='network')requirements.push('network-permissions');
+ else if(t.covenantUse?.mode)requirements.push('pact-permission');
+ else if(t.covenantUse)requirements.push('unspent-pact-harmony');
+ const mode=t.mysticismUse?.mode;
+ if(t.mysticismUse&&(!mode||mode==='blessing'))requirements.push('sacred-blessing');
+ if(['mandate','sovereign','concord','theophany'].includes(mode))requirements.push('sacred-request');
+ if(['concord','theophany'].includes(mode))requirements.push('concord-consent');
+ if(['delegated','kingdom'].includes(t.godhoodUse?.mode))requirements.push('divine-grant');
+ if(t.combat?.scaling==='patronage')requirements.push('patronage-blessing');
+ return requirements;
 }
 export function combatCatalogue(s,a,prepare){
  const actor=s.actors[a],options=[];
@@ -40,9 +59,10 @@ export function combatCatalogue(s,a,prepare){
   const c=t.combat,x=t.context;
   if(!c||!x||t.secret||x.actorId!==a||t.location!==actor.location||x.requiresKnowledge.some(k=>!actor.knowledge.includes(k)))continue;
   if(!x.uses&&!c.repeatable)continue;
-  const system=c.kind==='guard'&&c.mode==='counter'?counterDefinition(t)?.system:offensiveSystem(t)??(c.scaling==='native'&&c.kind==='battlefield'&&c.mode==='protect'?counterDefinition({...t,combat:{kind:'guard',mode:'counter',against:c.damageKind,scaling:c.scaling}})?.system:null);
+  const system=c.kind==='track'?(t.arcaneUse?'arcane':'soul'):c.kind==='guard'&&c.mode==='counter'?counterDefinition(t)?.system:offensiveSystem(t)??(c.scaling==='native'&&c.kind==='battlefield'&&c.mode==='protect'?counterDefinition({...t,combat:{kind:'guard',mode:'counter',against:c.damageKind,scaling:c.scaling}})?.system:null);
   const plan=prepare(targetId),ready=!plan.reason;
-  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{})});
+  const funding=ready&&c.repeatable?fundingCeiling(s,a,plan):null,renewal=c.repeatable?combatRenewal(t):[];
+  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{}),...(funding?{funding}: {}),...(renewal.length?{renewalRequired:renewal}:{})});
  }
  return options.sort((x,y)=>x.targetId<y.targetId?-1:x.targetId>y.targetId?1:0);
 }

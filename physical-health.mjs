@@ -19,12 +19,14 @@ export function validatePhysical(t){
   if(effect.injury!==undefined){const i=effect.injury;if(!record(i)||!label(i.site)||!label(i.description))throw Error('invalid physical injury');validateInjuryEffects(i);}
  }
 }
-export function validateCare(t){
+export function validateCare(t,s){
  const c=t.healthCare;
  if(!record(c)||!['rest','treat'].includes(c.kind)||!uint(c.hp)||!uint(c.cost)||!uint(c.seconds)||!c.seconds||!uint(c.uses)||!optionalTags(c.requires))throw Error('invalid health care');
  if(c.kind==='rest'&&(Object.hasOwn(c,'patient')||Object.hasOwn(c,'injuryId')))throw Error('rest is self-only HP recovery');
  if(c.patient!==undefined&&!label(c.patient)||c.injuryId!==undefined&&!label(c.injuryId)||!c.hp&&!c.injuryId)throw Error('invalid treatment');
  if(Object.hasOwn(c,'consentWindow')||Object.hasOwn(c,'consentSeconds'))if(c.kind!=='treat'||!label(c.patient)||!uint(c.consentWindow)||!c.consentWindow||!uint(c.consentSeconds)||!c.consentSeconds)throw Error('invalid consent conditions');
+ if(c.knowledge!==undefined&&!label(c.knowledge))throw Error('invalid care knowledge');
+ if(c.medicine!==undefined){const m=c.medicine;if(!record(m)||Object.keys(m).some(k=>!['item','amount'].includes(k))||!label(m.item)||!uint(m.amount)||!m.amount||c.kind!=='treat'||s&&(!Object.hasOwn(s.goods?.items??{},m.item)||s.goods.items[m.item].kind!=='medicine'))throw Error('invalid medicinal treatment');}
  if(t.physical||t.nativePractice||t.nativeChallenge)throw Error('care target cannot be a training target');
 }
 function blocked(l,requires=[]){return l.health.injuries.some(i=>i.blocks?.some(k=>requires.includes(k)));}
@@ -50,17 +52,20 @@ export function prepareCare(s,a,t,q,principal){
  if(patientId!==q.actorId&&(patient.agency?!hasCareConsent(s,patientId,q.actorId,q.targetId):patient.controller!==principal))return {reason:patient.agency?'patient-consent-required':'patient-unauthorized'};
  if(patient.location!==a.location)return {reason:'access'};
  if(!a.living||!patient.living||blocked(a.living,c.requires))return {reason:'physical-capability'};
+ if(c.knowledge&&!a.knowledge.includes(c.knowledge))return {reason:'care-unknown'};
  if(c.credential&&!hasCredential(a,c.credential))return {reason:'professional-capability'};
  if(!c.uses)return {reason:'supplies'};
+ if(c.medicine&&(!Object.hasOwn(s.goods?.stocks?.[q.actorId]??{},c.medicine.item)||s.goods.stocks[q.actorId][c.medicine.item]<c.medicine.amount||s.goods?.items[c.medicine.item]?.kind!=='medicine'))return {reason:'medicine-stock'};
  const h=patient.living.health;
  if(c.injuryId&&!h.injuries.some(i=>i.id===c.injuryId))return {reason:'injury-absent'};
  const hp=Math.min(c.hp,h.maxHp-h.hp);if(!hp&&!c.injuryId)return {reason:'no-recovery-needed'};
- return {patientId,actorId:q.actorId,hp,injuryId:c.injuryId,action:{cost:c.cost,seconds:c.seconds,dc:0}};
+ return {patientId,actorId:q.actorId,hp,injuryId:c.injuryId,...(c.medicine?{medicine:{...c.medicine}}:{}),action:{cost:c.cost,seconds:c.seconds,dc:0}};
 }
 export function applyCare(s,targetId,p){
  const h=s.actors[p.patientId].living.health;h.hp+=p.hp;
  if(p.injuryId)h.injuries=h.injuries.filter(i=>i.id!==p.injuryId);
+ if(p.medicine){const stock=s.goods.stocks[p.actorId],{item,amount}=p.medicine;stock[item]-=amount;if(!stock[item])delete stock[item];}
  s.targets[targetId].healthCare.uses--;
  completeCare(s,p.patientId,p.actorId,targetId);
- return {patientId:p.patientId,hpDelta:p.hp,hp:h.hp,...(p.injuryId?{treatedInjury:p.injuryId}:{}),incapacitated:h.hp===0};
+ return {patientId:p.patientId,hpDelta:p.hp,hp:h.hp,...(p.injuryId?{treatedInjury:p.injuryId}:{}),...(p.medicine?{medicineConsumed:{...p.medicine}}:{}),incapacitated:h.hp===0};
 }

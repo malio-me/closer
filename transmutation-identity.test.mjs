@@ -49,10 +49,10 @@ function extended(){
 }
 const im=t('imprint-heredity',{subject:'endurance'}),offer=t('offer-symbiosis',{subject:'b'}),accept=t('accept-symbiosis',{subject:'a'}),share=t('share-genesis',{subject:'b',amount:4}),form=t('activate-metamorphosis',{subject:'endurance'}),grow=t('grow-architecture',{subject:'grove'}),cultivate=t('cultivate-architecture',{subject:'grove'}),harvest=t('harvest-architecture',{subject:'grove',amount:5});
 function other(s,x){validateTransmutationTarget(s,x);const q={actorId:'b'},p=prepareTransmutation(s,q,x);assert.equal(p.reason,undefined,JSON.stringify(p));s.actors.b.mana-=p.action.cost;s.time+=p.action.seconds;applyTransmutation(s,q,p,true);validateTransmutation(s);return p;}
-function prepareX(s){prepareIX(s);act(s,refine('endurance'));deepen(s,'hereditary',20);deepen(s,'endocrine',20);learn(s,'heredity');refill(s);return s;}
-function prepareXI(s){prepareX(s);act(s,im);deepen(s,'immune',24);deepen(s,'integrative',24);learn(s,'symbiosis');refill(s);return s;}
-function prepareXII(s){prepareXI(s);act(s,offer);other(s,accept);act(s,share);deepen(s,'cellular',28);deepen(s,'regenerative',28);learn(s,'metamorphosis');refill(s);return s;}
-function prepareXIII(s){prepareXII(s);act(s,form);act(s,use('metamorphic'));deepen(s,'hereditary',32);deepen(s,'integrative',32);deepen(s,'cellular',32);deepen(s,'regenerative',32);open(s,'cellular-integration');open(s,'regenerative-integration');learn(s,'architecture');refill(s);return s;}
+function prepareX(s,mode='environment'){prepareIX(s,mode);act(s,refine(forms[mode]));deepen(s,'hereditary',20);deepen(s,'endocrine',20);learn(s,'heredity');refill(s);return s;}
+function prepareXI(s,mode='environment'){prepareX(s,mode);act(s,t('imprint-heredity',{subject:forms[mode]}));deepen(s,'immune',24);deepen(s,'integrative',24);learn(s,'symbiosis');refill(s);return s;}
+function prepareXII(s,mode='environment'){prepareXI(s,mode);act(s,offer);other(s,accept);act(s,share);deepen(s,'cellular',28);deepen(s,'regenerative',28);learn(s,'metamorphosis');refill(s);return s;}
+function prepareXIII(s,mode='environment'){prepareXII(s,mode);act(s,t('activate-metamorphosis',{subject:forms[mode]}));act(s,use('metamorphic'));deepen(s,'hereditary',32);deepen(s,'integrative',32);deepen(s,'cellular',32);deepen(s,'regenerative',32);open(s,'cellular-integration');open(s,'regenerative-integration');learn(s,'architecture');refill(s);return s;}
 
 import {withApexTransmutation} from './transmutation-apex.mjs';
 import {scopeTotals,registerWorldScopes,validateWorldScopes,scopeView} from './world-scope.mjs';
@@ -91,3 +91,45 @@ test('fully evolved Renewal Heart unlocks special paid healing without resurrect
 test('upper grade authority constitution evolves in order and contributes territorial resistance',()=>{const k='genesis-authority-divine',s=heritage(cosmic(),k);prepareXI(s);awaken(s,k);assert.equal(plan(s,evolution(k,2)).reason,'genesis-capability');evolve(s,k,1);evolve(s,k,2);assert.equal(genesisAuthorityResistance(s,'a'),6);m(s).evolutions[k][1]='primordial';assert.throws(()=>validateTransmutation(s),/invalid Genesis actor/);});
 test('Origin Genesis Body fully evolved unlocks world and realm species reconstruction, preserving total and skipping absent populations',()=>{const k='origin-genesis-body',s=heritage(cosmic(),k);prepareXVII(s);const world=t('reconstruct-species',{subject:'world-one',from:'ancient',to:'ascendant',seconds:12});assert.equal(plan(s,world).reason,'genesis-capability');fully(s,k);const realm=t('reconstruct-species',{subject:'realm',from:'ancient',to:'ascendant',seconds:12});assert.equal(plan(s,realm).reason,'genesis-capability');const before=scopeTotals(s,'world-one').population;act(s,world);assert.equal(scopeTotals(s,'world-one').population,before);assert.equal(s.biospheres.r1.populations.ascendant,500000000000);assert.equal(s.biospheres.r2.populations.ascendant,100000000000);refill(s);act(s,unify);refill(s);act(s,realm);assert.equal(scopeTotals(s,'realm').population,3000000000000);assert.equal(s.biospheres.r3.populations.ascendant,200000000000);assert.equal(v(s).stage.number,17);assert.equal(m(s).open.length,602);});
 test('identity-enabled complete native trajectory and acquired imprint coexist with inherited architecture',()=>{const k='origin-genesis-body',s=heritage(cosmic(),k);prepareXVII(s);act(s,unify);fully(s,k);assert.equal(v(s).stage.number,17);assert.equal(v(s).inheritedArchitectures[0].stage,2);assert.equal(v(s).hereditaryImprint.transmissible,false);assert.equal(s.actors.a.living.development.constitutions.length,2);validateInheritance(s);validateTransmutation(s);});
+
+import {withGenesisRefinement} from './transmutation-refinement.mjs';
+test('earned Renewal Heart restores its own Genesis core with real charge, substrate and metabolic expenditure',()=>{
+ const k='heart-of-unending-renewal',s=heritage(cosmic(),k);
+ prepareIX(s); // Eight stages attained through the established native proof.
+ assert.equal(v(s).stage.number,8);
+ s.transmutationLaws.lt=withGenesisRefinement(l(s));
+ const h=s.actors.a.living.health,x=t('restore-genesis-core',{subject:'wound-core'});
+ h.injuries.push({id:'wound-core',site:'genesis-core',description:'Fractured core'});
+ assert.equal(plan(s,x).reason,'genesis-capability');
+ awaken(s,k);assert.equal(plan(s,x).reason,'genesis-capability');
+ evolve(s,k,1);refill(s);
+ const p=plan(s,x);assert.equal(p.reason,undefined,JSON.stringify(p));assert.equal(p.gcu,16);assert.equal(p.metabolic,4);assert.equal(p.consume.amount,3);
+ const initial=s.goods.stocks.a.biomass;
+ act(s,x,false);assert.ok(h.injuries.some(i=>i.id==='wound-core'));assert.equal(s.goods.stocks.a.biomass,initial-3);
+ refill(s);const stage=v(s).stage.number,oldHp=h.hp;
+ const r=act(s,x);assert.equal(r.restoredInjury,'wound-core');assert.equal(h.hp,oldHp);assert.equal(v(s).stage.number,stage);
+ assert.equal(plan(s,x).reason,'genesis-capability');
+});
+
+import {nativeOffense} from './combat-offense.mjs';
+import {deliveryPrecision} from './native-combat-delivery.mjs';
+import {fundingCeiling} from './combat-endurance.mjs';
+import {intrinsicDurability} from './native-durability.mjs';
+test('attained Genesis architecture delivers a finite paid metamorphic attack and loses control under regulatory strain',()=>{
+ const s=prepareXIII(cosmic(),'kinetic');act(s,grow);refill(s);s.transmutationLaws.lt=withGenesisRefinement(l(s));
+ // Renew through its real native action if the earlier form is no longer active.
+ if(m(s).form.until-s.time<4||!m(s).form.remaining)act(s,t('activate-metamorphosis',{subject:'resilience'}));
+ const strike={...use('metamorphic'),combat:{kind:'strike',opponent:'b',damage:10,damageKind:'kinetic',scaling:'native'}};
+ const measure=()=>{const p=plan(s,strike);assert.equal(p.reason,undefined,JSON.stringify(p));const plans={transmutation:p};return {p,offense:nativeOffense(s,'a',strike,plans),precision:deliveryPrecision(s,'a',strike,'transmutation',plans)};};
+ const resistance=intrinsicDurability(s,'a');assert.ok(resistance.kinetic>0);assert.equal(resistance.magical,undefined);
+ const healthy=measure();assert.ok(healthy.offense.bonus>0);assert.ok(healthy.precision>0);
+ const before=m(s).strain;m(s).strain=Math.floor(l(s).strain/2);
+ assert.ok(intrinsicDurability(s,'a').kinetic<resistance.kinetic);
+ const strained=measure();assert.ok(strained.offense.bonus<healthy.offense.bonus);assert.ok(strained.precision<healthy.precision);
+ const n=m(s),charge=n.gcu,metabolic=n.metabolic,uses=n.form.remaining;
+ const funding=fundingCeiling(s,'a',{action:strained.p.action,transmutation:strained.p});assert.ok(funding.uses<=uses);
+ act(s,strike,false);assert.equal(n.gcu,charge-strained.p.gcu);assert.equal(n.metabolic,metabolic-strained.p.metabolic);assert.equal(n.form.remaining,uses-1);
+ assert.equal(n.proofs.length,13);assert.equal(s.actors.b.living.health.hp,100);
+ refill(s);if(n.form.until-s.time<4||!n.form.remaining)act(s,t('activate-metamorphosis',{subject:'resilience'}));
+ assert.ok(measure().precision>=strained.precision);assert.equal(n.proofs.length,13);
+});
