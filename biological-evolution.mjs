@@ -6,7 +6,17 @@ const forms={
  'prismatic-glasswing':{species:'species-glasswing',name:'Prismatic Glasswing',proofs:['wing-load','scale-resonance'],hp:24,attack:5,minimumHp:50,cost:12,seconds:900,ability:{name:'Prism Discharge',damage:26,channel:'magical',cost:8,recovery:45,part:'scales'}},
  'rimefang':{species:'species-frostmaw',name:'Rimefang Wolf',proofs:['cold-endurance','predatory-control'],hp:18,attack:4,minimumHp:45,cost:10,seconds:600,ability:{name:'Rime Pulse',damage:22,channel:'magical',cost:7,recovery:30,part:'jaws'}},
  'basalt-glasswing':{species:'species-glasswing',name:'Basalt Glasswing',proofs:['impact-bracing','scale-density'],hp:40,attack:2,minimumHp:55,cost:14,seconds:1200,resistance:20,ability:{name:'Basalt Ram',damage:24,channel:'kinetic',cost:5,recovery:20,part:'scales'}},
- 'shadowfang':{species:'species-frostmaw',name:'Shadowfang Wolf',proofs:['silent-pursuit','precision-bite'],hp:8,attack:9,minimumHp:40,cost:11,seconds:720,ability:{name:'Shadowfang Pounce',damage:30,channel:'kinetic',cost:6,recovery:25,part:'legs'}}
+ 'shadowfang':{species:'species-frostmaw',name:'Shadowfang Wolf',proofs:['silent-pursuit','precision-bite'],hp:8,attack:9,minimumHp:40,cost:11,seconds:720,ability:{name:'Shadowfang Pounce',damage:30,channel:'kinetic',cost:6,recovery:25,part:'legs'}},
+ 'mist-reedhart':{species:'species-reedhart',name:'Mistveil Reedhart',proofs:['marsh-balance','mist-resonance'],hp:12,attack:2,minimumHp:32,cost:9,seconds:600,environment:25,ability:{name:'Mist Antler Pulse',damage:16,channel:'magical',cost:5,recovery:35,part:'antlers'}},
+ 'iron-reedhart':{species:'species-reedhart',name:'Ironhorn Reedhart',proofs:['horn-bracing','charge-control'],hp:24,attack:5,minimumHp:36,cost:11,seconds:900,resistance:15,ability:{name:'Ironhorn Charge',damage:22,channel:'kinetic',cost:4,recovery:25,part:'antlers'}},
+ 'salt-tideclaw':{species:'species-tideclaw',name:'Saltglass Tideclaw',proofs:['salt-endurance','shell-resonance'],hp:15,attack:2,minimumHp:38,cost:10,seconds:720,environment:30,ability:{name:'Brine Resonance',damage:20,channel:'magical',cost:6,recovery:35,part:'carapace'}},
+ 'iron-tideclaw':{species:'species-tideclaw',name:'Ironplate Tideclaw',proofs:['shell-bracing','claw-control'],hp:32,attack:4,minimumHp:42,cost:13,seconds:1000,resistance:30,ability:{name:'Ironplate Crush',damage:25,channel:'kinetic',cost:5,recovery:30,part:'claws'}},
+ 'moon-thornstag':{species:'species-thornstag',name:'Moonbloom Thornstag',proofs:['forest-balance','moon-resonance'],hp:20,attack:2,minimumHp:50,cost:12,seconds:900,environment:20,ability:{name:'Moonthorn Arc',damage:24,channel:'magical',cost:8,recovery:40,part:'antlers'}},
+ 'briar-thornstag':{species:'species-thornstag',name:'Briarcrest Thornstag',proofs:['antler-density','defensive-charge'],hp:32,attack:6,minimumHp:55,cost:14,seconds:1200,resistance:15,ability:{name:'Briarcrest Impact',damage:28,channel:'kinetic',cost:6,recovery:30,part:'antlers'}},
+ 'aurora-glasswing':{species:'species-glasswing',parent:'prismatic-glasswing',name:'Aurora Glasswing',proofs:['sustained-prism','aerial-resonance'],hp:30,attack:8,minimumHp:80,cost:20,seconds:1800,ability:{name:'Aurora Cascade',damage:38,channel:'magical',cost:14,recovery:60,part:'scales'}},
+ 'obsidian-glasswing':{species:'species-glasswing',parent:'basalt-glasswing',name:'Obsidian Glasswing',proofs:['layered-bracing','flight-load'],hp:45,attack:5,minimumHp:90,cost:22,seconds:2100,resistance:30,ability:{name:'Obsidian Impact',damage:36,channel:'kinetic',cost:10,recovery:35,part:'scales'}},
+ 'winterheart-wolf':{species:'species-frostmaw',parent:'rimefang',name:'Winterheart Wolf',proofs:['sustained-rime','winter-resonance'],hp:26,attack:7,minimumHp:65,cost:18,seconds:1500,environment:35,ability:{name:'Winterheart Surge',damage:34,channel:'magical',cost:12,recovery:50,part:'jaws'}},
+ 'nightfang-wolf':{species:'species-frostmaw',parent:'shadowfang',name:'Nightfang Wolf',proofs:['sustained-pursuit','pounce-control'],hp:16,attack:14,minimumHp:55,cost:17,seconds:1500,ability:{name:'Nightfang Rend',damage:42,channel:'kinetic',cost:11,recovery:40,part:'legs'}}
 };
 const potential={
  'glasswing-versatile':{species:'species-glasswing',forms:['prismatic-glasswing','basalt-glasswing']},
@@ -14,10 +24,21 @@ const potential={
  'glasswing-dense':{species:'species-glasswing',forms:['basalt-glasswing']},
  'frostmaw-versatile':{species:'species-frostmaw',forms:['rimefang','shadowfang']},
  'frostmaw-rime':{species:'species-frostmaw',forms:['rimefang']},
- 'frostmaw-stalker':{species:'species-frostmaw',forms:['shadowfang']}
+ 'frostmaw-stalker':{species:'species-frostmaw',forms:['shadowfang']},
+ 'reedhart-versatile':{species:'species-reedhart',forms:['mist-reedhart','iron-reedhart']},
+ 'reedhart-mist':{species:'species-reedhart',forms:['mist-reedhart']},
+ 'reedhart-iron':{species:'species-reedhart',forms:['iron-reedhart']},
+ 'tideclaw-versatile':{species:'species-tideclaw',forms:['salt-tideclaw','iron-tideclaw']},
+ 'tideclaw-salt':{species:'species-tideclaw',forms:['salt-tideclaw']},
+ 'tideclaw-iron':{species:'species-tideclaw',forms:['iron-tideclaw']},
+ 'thornstag-versatile':{species:'species-thornstag',forms:['moon-thornstag','briar-thornstag']},
+ 'thornstag-moon':{species:'species-thornstag',forms:['moon-thornstag']},
+ 'thornstag-briar':{species:'species-thornstag',forms:['briar-thornstag']}
 };
 export function validBiologicalPotential(w){return own(potential,w.potential)&&potential[w.potential].species===w.species;}
-const eligible=(a,form)=>!a.wildlife.potential||potential[a.wildlife.potential]?.forms.includes(form);
+const eligible=(a,form)=>!a.wildlife.potential||potential[a.wildlife.potential]?.forms.includes(forms[form].parent??form);
+export const speciesBiologicalForms=species=>Object.keys(forms).filter(k=>forms[k].species===species);
+const currentParent=(s,a,f)=>(s.biologicalForms?.[a]?.form??null)===(f.parent??null);
 export const biologicalForm=id=>own(forms,id)?structuredClone(forms[id]):undefined;
 const matches=(s,a,f)=>s.actors[a]?.wildlife?.species===f.species&&s.actors[a]?.living?.origin==='wildlife';
 const proved=(s,a,key,cap)=>s.actors[a].living.evidence?.some(x=>x.kind==='demonstrate'&&x.law==='guided-practice-v1'&&x.discipline==='biology-'+key&&x.capability===cap&&s.targets[x.targetId]?.biologicalTrial?.actor===a&&s.targets[x.targetId]?.biologicalTrial?.form===key);
@@ -31,32 +52,38 @@ export function validateEvolution(s){
   else if(t.nativeChallenge||t.context?.actorId!==z.actor||t.context.cost!==f.cost||t.context.seconds!==f.seconds||t.context.uses>1||t.context.successFacts.length||!t.physical?.onFailure?.damage)throw Error('invalid biological evolution');
  }
  if(own(s,'biologicalForms')&&!rec(s.biologicalForms))throw Error('invalid biological forms');
- for(const [a,x] of Object.entries(s.biologicalForms??{})){
+ function validateRecord(a,x){
   const f=forms[x?.form],receipt=s.history?.[x?.receipt]?.result,t=s.targets[x?.targetId];
-  if(!only(x,['form','receipt','targetId','revision'])||!own(forms,x.form)||!matches(s,a,f)||!id(x.receipt)||!Number.isSafeInteger(x.revision)||x.revision<1||x.revision>s.revision||t?.biologicalEvolution?.actor!==a||t.biologicalEvolution.form!==x.form||t.context.uses!==0||!receipt?.success||receipt.revision!==x.revision||receipt.evolution?.actor!==a||receipt.evolution?.form!==x.form||!eligible(s.actors[a],x.form)||!f.proofs.every(k=>proved(s,a,x.form,k)))throw Error('invalid biological evolution receipt');
+  if(!only(x,['form','receipt','targetId','revision','prior'])||!own(forms,x.form)||!matches(s,a,f)||!id(x.receipt)||!Number.isSafeInteger(x.revision)||x.revision<1||x.revision>s.revision||t?.biologicalEvolution?.actor!==a||t.biologicalEvolution.form!==x.form||t.context.uses!==0||!receipt?.success||receipt.revision!==x.revision||receipt.evolution?.actor!==a||receipt.evolution?.form!==x.form||!eligible(s.actors[a],x.form)||!f.proofs.every(k=>proved(s,a,x.form,k)))throw Error('invalid biological evolution receipt');
+  if(f.parent){if(!rec(x.prior)||x.prior.form!==f.parent||!Number.isSafeInteger(x.prior.revision)||x.prior.revision>=x.revision)throw Error('invalid biological lineage');validateRecord(a,x.prior);}
+  else if(own(x,'prior'))throw Error('invalid biological lineage');
  }
+ for(const [a,x] of Object.entries(s.biologicalForms??{}))validateRecord(a,x);
  if(own(s,'evolvedAbilities')&&!rec(s.evolvedAbilities))throw Error('invalid evolved abilities');
  for(const [a,x] of Object.entries(s.evolvedAbilities??{})){const f=forms[s.biologicalForms?.[a]?.form],receipt=s.history?.[x?.receipt]?.result;if(!f||!only(x,['receipt','at','readyAt'])||!id(x.receipt)||!Number.isSafeInteger(x.at)||x.at<0||x.at>s.time||x.readyAt!==x.at+f.ability.recovery||!Number.isSafeInteger(x.readyAt)||receipt?.evolvedAbility?.actor!==a||receipt.evolvedAbility.readyAt!==x.readyAt||receipt.evolvedAbility.form!==s.biologicalForms[a].form||receipt.combat?.kind!=='strike')throw Error('invalid evolved ability receipt');}
 }
 export function prepareEvolution(s,q,t){
  if(own(t.combat,'naturalForm')){const key=t.combat.naturalForm,f=forms[key],a=s.actors[q.actorId];if(t.context.actorId!==q.actorId||s.biologicalForms?.[q.actorId]?.form!==key||!matches(s,q.actorId,f))return {reason:'biological-capability'};if((s.evolvedAbilities?.[q.actorId]?.readyAt??0)>s.time)return {reason:'natural-recovery'};if(s.time>Number.MAX_SAFE_INTEGER-t.context.seconds-f.ability.recovery)return {reason:'overflow'};}
  const z=t.biologicalTrial??t.biologicalEvolution;if(!z)return null;const f=forms[z.form],a=s.actors[q.actorId];
- if(z.actor!==q.actorId||!matches(s,q.actorId,f)||!eligible(a,z.form)||own(s.biologicalForms,q.actorId)||s.lifecycles?.[q.actorId]?.death||a.living.health.hp<f.minimumHp)return {reason:'biological-capability'};
+ if(z.actor!==q.actorId||!matches(s,q.actorId,f)||!eligible(a,z.form)||!currentParent(s,q.actorId,f)||s.lifecycles?.[q.actorId]?.death||a.living.health.hp<f.minimumHp)return {reason:'biological-capability'};
  if(t.biologicalTrial)return q.intent==='demonstrate'?null:{reason:'biological-capability'};
- if(q.intent!=='attempt'||!f.proofs.every(k=>proved(s,q.actorId,z.form,k))||a.living.health.maxHp>Number.MAX_SAFE_INTEGER-f.hp)return {reason:'biological-capability'};
+ if(q.intent!=='attempt'||(s.evolvedAbilities?.[q.actorId]?.readyAt??0)>s.time||!f.proofs.every(k=>proved(s,q.actorId,z.form,k))||a.living.health.maxHp>Number.MAX_SAFE_INTEGER-f.hp)return {reason:'biological-capability'};
  return null;
 }
 export function applyEvolution(s,q,t,success){
  if(!t.biologicalEvolution||!success||s.actors[q.actorId].living.health.hp===0||s.lifecycles?.[q.actorId]?.death)return null;
  const form=t.biologicalEvolution.form,f=forms[form],a=s.actors[q.actorId],before=a.living.health.maxHp;
  a.living=advanceHealth(a.living,before+f.hp);
- (s.biologicalForms??={})[q.actorId]={form,receipt:q.requestId,targetId:q.targetId,revision:s.revision};
- return {actor:q.actorId,form,name:f.name,maxHpDelta:f.hp,naturalAttackBonus:f.attack};
+ const prior=s.biologicalForms?.[q.actorId];
+ (s.biologicalForms??={})[q.actorId]={form,receipt:q.requestId,targetId:q.targetId,revision:s.revision,...(prior?{prior}: {})};
+ // Recovery cannot be evaded by transformation; prepareEvolution requires it to have elapsed.
+ if(s.evolvedAbilities)delete s.evolvedAbilities[q.actorId];
+ return {actor:q.actorId,form,name:f.name,maxHpDelta:f.hp,naturalAttackBonus:f.attack,...(prior?{previousForm:prior.form}:{})};
 }
 export function evolvedAttack(s,a,t){
  const form=s.biologicalForms?.[a]?.form,f=forms[form];
  return f&&s.actors[a].wildlife&&t.combat?.kind==='strike'&&!t.combat.naturalForm&&t.combat.damageKind==='kinetic'&&!t.combat.scaling&&!t.combat.weapon&&t.context?.actorId===a?f.attack:0;
 }
 export function applyEvolvedAbility(s,q,t,result){const key=t.combat?.naturalForm;if(!key||result.combat?.kind!=='strike')return;const f=forms[key],x={receipt:q.requestId,at:s.time,readyAt:s.time+f.ability.recovery};(s.evolvedAbilities??={})[q.actorId]=x;result.evolvedAbility={actor:q.actorId,form:key,name:f.ability.name,readyAt:x.readyAt};}
-export function evolvedProtection(s,a,plan,success){const f=forms[s.biologicalForms?.[a]?.form],key=success?'onSuccess':'onFailure',x=plan?.[key];if(!f?.resistance||x?.damageKind!=='kinetic'||x.damage<=1)return {plan};const absorbed=Math.min(x.damage-1,Number(BigInt(x.damage)*BigInt(f.resistance)/100n));return absorbed?{plan:{...plan,[key]:{...x,damage:x.damage-absorbed}},report:{form:s.biologicalForms[a].form,absorbed}}:{plan};}
-export function evolutionView(s,a){const x=s.biologicalForms?.[a],p=s.actors[a]?.wildlife?.potential;const aptitude=p?{biologicalPotential:{profile:p,possibleForms:[...potential[p].forms]}}:{};if(!x)return aptitude;const f=forms[x.form];return {...aptitude,biologicalForm:{id:x.form,name:f.name,naturalAttackBonus:f.attack,...(f.resistance?{kineticResistance:f.resistance}:{}),ability:{...f.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}};}
+export function evolvedProtection(s,a,plan,success){const f=forms[s.biologicalForms?.[a]?.form],key=success?'onSuccess':'onFailure',x=plan?.[key];const rate=x?.damageKind==='kinetic'?f?.resistance:x?.damageKind==='environment'?f?.environment:0;if(!rate||!Number.isSafeInteger(x.damage)||x.damage<=1)return {plan};const absorbed=Math.min(x.damage-1,Number(BigInt(x.damage)*BigInt(rate)/100n));return absorbed?{plan:{...plan,[key]:{...x,damage:x.damage-absorbed}},report:{form:s.biologicalForms[a].form,absorbed}}:{plan};}
+export function evolutionView(s,a){const x=s.biologicalForms?.[a],p=s.actors[a]?.wildlife?.potential;const aptitude=p?{biologicalPotential:{profile:p,possibleForms:[...potential[p].forms]}}:{};if(!x)return aptitude;const f=forms[x.form];return {...aptitude,biologicalForm:{id:x.form,name:f.name,naturalAttackBonus:f.attack,...(f.resistance?{kineticResistance:f.resistance}:{}),...(f.environment?{environmentResistance:f.environment}:{}),...(x.prior?{previousForm:forms[x.prior.form].name}:{}),nextForms:speciesBiologicalForms(f.species).filter(k=>forms[k].parent===x.form),ability:{...f.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}};}

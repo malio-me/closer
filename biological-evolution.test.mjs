@@ -4,7 +4,7 @@ import {mortalBody,naturalCapabilities} from './species.mjs';
 import {validateLiving} from './living-actor.mjs';
 import {createStartingWorld} from './starting-world.mjs';
 import {resolve,validate,view} from './engine.mjs';
-import {evolvedAttack} from './biological-evolution.mjs';
+import {evolvedAttack,evolvedProtection,biologicalForm,speciesBiologicalForms} from './biological-evolution.mjs';
 test('racial subtypes are specific anatomy, not universal racial gifts',()=>{
  assert.deepEqual(naturalCapabilities(mortalBody('Rill','beastfolk','river-beastfolk')),['swim-current']);assert.deepEqual(naturalCapabilities(mortalBody('Rill','beastfolk','cliff-beastfolk')),['climb-rock']);assert.deepEqual(naturalCapabilities(mortalBody('Rill','beastfolk')),[]);assert.throws(()=>mortalBody('Rill','elf','cliff-beastfolk'),/subtype/);assert.throws(()=>validateLiving({...mortalBody('Rill','elf'),subtype:'cave-dragonkin'}),/subtype/);
 });
@@ -54,4 +54,43 @@ test('Shadowfang evolves through distinct predatory proofs and uses a paid pounc
  assert.equal(turn(scope+'-evolve-shadowfang','attempt').evolution.form,'shadowfang');assert.equal(s.actors[a].living.health.maxHp,68);assert.equal(evolvedAttack(s,a,s.targets[scope+'-retaliate-a']),9);
  const move={requestId:'enter-wolf',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent:'move',targetId:'road-'+scope};s=resolve(s,move,'player').state;
  assert.equal(turn(scope+'-ability-rimefang-a','attempt').status,'rejected');const before=s.actors[a].mana,r=turn(scope+'-ability-shadowfang-a','attempt');assert.equal(r.evolvedAbility.name,'Shadowfang Pounce');assert.equal(s.actors[a].mana,before-6);assert.equal(r.evolvedAbility.readyAt,s.time+25);
+});
+
+test('five opening wildlife species have coherent, non-interchangeable branches with real environmental and kinetic adaptations',()=>{
+ let s=createStartingWorld({campaignId:'tideclaw-adapt',playerName:'Mira',region:'lythria'}),a='wildlife-lythria',scope='wild-lythria',sp='species-tideclaw';
+ for(const species of ['reedhart','glasswing','frostmaw','tideclaw','thornstag'])assert.ok(speciesBiologicalForms('species-'+species).length>=2);
+ const population=s.biospheres[scope].populations[sp];
+ function turn(targetId,intent){s.actors[a].agency.goals=[{id:'test',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];s.actors[a].agency.routine.nextAt=s.time;const q={requestId:'coast-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:a,intent:'npc-turn',targetId:a};const r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);}return r.result;}
+ s.actors[a].wildlife.potential='tideclaw-salt';
+ assert.equal(turn(scope+'-biology-shell-bracing','demonstrate').status,'rejected');
+ assert.equal(turn(scope+'-biology-salt-endurance','demonstrate').success,true);
+ assert.equal(turn(scope+'-biology-shell-resonance','demonstrate').success,true);
+ assert.equal(turn(scope+'-evolve','attempt').evolution.form,'salt-tideclaw');
+ assert.equal(s.actors[a].living.health.maxHp,65);assert.equal(s.biospheres[scope].populations[sp],population);
+ assert.equal(view(s,a,'world').biologicalForm.environmentResistance,30);
+ const hazard={onSuccess:{damage:20,damageKind:'environment'}};
+ assert.equal(evolvedProtection(s,a,hazard,true).plan.onSuccess.damage,14);
+ assert.equal(evolvedProtection(s,a,{onSuccess:{damage:20,damageKind:'kinetic'}},true).report,undefined);
+ assert.equal(turn(scope+'-evolve-iron-tideclaw','attempt').status,'rejected');
+});
+
+test('advanced morph needs its actual parent and new evidence, retains the parent receipt and replaces ordinary attack and ability',()=>{
+ let s=createStartingWorld({campaignId:'advanced-glasswing',playerName:'Mira',region:'asteria'}),a='wildlife-asteria',scope='wild-asteria';
+ function turn(targetId,intent){s.actors[a].agency.goals=[{id:'test',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];s.actors[a].agency.routine.nextAt=s.time;const q={requestId:'ascend-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:a,intent:'npc-turn',targetId:a};const r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;}
+ assert.equal(turn(scope+'-biology-sustained-prism','demonstrate').status,'rejected');
+ assert.equal(turn(scope+'-biology-wing-load','demonstrate').success,true);assert.equal(turn(scope+'-biology-scale-resonance','demonstrate').success,true);
+ assert.equal(turn(scope+'-evolve','attempt').evolution.form,'prismatic-glasswing');
+ const prior=structuredClone(s.biologicalForms[a]),pop=s.biospheres[scope].populations['species-glasswing'];
+ assert.deepEqual(view(s,a,'world').biologicalForm.nextForms,['aurora-glasswing']);
+ assert.equal(turn(scope+'-biology-layered-bracing','demonstrate').status,'rejected');
+ assert.equal(turn(scope+'-evolve-aurora-glasswing','attempt').status,'rejected');
+ assert.equal(turn(scope+'-biology-sustained-prism','demonstrate').success,true);assert.equal(turn(scope+'-biology-aerial-resonance','demonstrate').success,true);
+ const r=turn(scope+'-evolve-aurora-glasswing','attempt');
+ assert.equal(r.evolution.form,'aurora-glasswing');assert.equal(r.evolution.previousForm,'prismatic-glasswing');assert.deepEqual(s.biologicalForms[a].prior,prior);
+ assert.equal(s.actors[a].living.health.maxHp,126);assert.equal(s.biospheres[scope].populations['species-glasswing'],pop);assert.equal(evolvedAttack(s,a,s.targets[scope+'-retaliate-a']),8);
+ const bad=structuredClone(s);delete bad.biologicalForms[a].prior;assert.throws(()=>validate(bad),/biological lineage/);
+ const move={requestId:'advanced-visitor',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent:'move',targetId:'road-'+scope};s=resolve(s,move,'player').state;
+ assert.equal(turn(scope+'-ability-prismatic-glasswing-a','attempt').status,'rejected');
+ const before=s.actors[a].mana,ability=turn(scope+'-ability-aurora-glasswing-a','attempt');
+ assert.equal(ability.evolvedAbility.name,'Aurora Cascade');assert.equal(s.actors[a].mana,before-14);assert.equal(ability.evolvedAbility.readyAt,s.time+60);
 });
