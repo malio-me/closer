@@ -33,3 +33,29 @@ test('native focus design requires a proven real spell, and generic equipment do
  assert.equal(s.targets['cinderwake-flame-focus'].arcaneUse.spell,'academy-flame-lance');assert.equal(s.targets['cinderwake-flame-focus'].combat.scaling,'native');assert.equal(s.targets['cinderwake-prismatic-release'].combat.weaponPower,true);
  assert.equal(s.goods.recipes['mirrorweave-ward'].creation.equipment.channel,'magical');assert.equal(s.goods.recipes['heartwood-vestment'].creation.equipment.channel,'spiritual');
 });
+
+test('a real Academy spell proof enables native-focus manufacture and paid combat release',()=>{
+ const s=createStartingWorld({campaignId:'native-relic-proof',playerName:'Mira',region:'asteria',creation:{origin:'commoner',discipline:'arcane'}});
+ // Fixture inputs are ordinary tools and ingredients and prior professional
+ // mastery, not a pre-granted spell or created equipment.
+ s.actors.a.attribute=100;
+ s.actors.a.career={scholarship:{cp:20,skills:['research'],qualifications:[],mastery:{research:45},reputation:0},smithing:{cp:12,skills:['forging','enchantment'],qualifications:['beast-forging','resonant-forging'],mastery:{forging:50,enchantment:50},reputation:0}};
+ Object.assign(s.goods.stocks.a,{'glasswing-scale':1,'forge-backing':1,'hunt-smith-tools':1});
+ const h=harness(s),step=(id)=>{const r=h.act('cultivate-arcane','asteria-arcane-'+id);assert.equal(r.success,true,JSON.stringify(r));return r;};
+ assert.equal(h.act('move','road-asteria-academy').status,'committed');assert.equal(h.act('join','join-asteria-academy').status,'committed');
+ step('ignite');
+ for(let i=0;i<4&&(h.state.arcane.a.study.flame??0)<4;i++)step('essence');
+ for(let i=0;i<4&&(h.state.arcane.a.study.lance??0)<4;i++)step('form');
+ step('weave');
+ for(let i=0;i<6&&h.state.arcane.a.spells['academy-flame-lance'].practice<6;i++)step('practice');
+ step('prove');assert.equal(h.state.arcane.a.spells['academy-flame-lance'].proven,true);
+ assert.equal(h.act('move','road-asteria-academy-return').status,'committed');
+ const r=h.act('craft','craft-glasswing-flame-focus');assert.equal(r.success,true,JSON.stringify(r));const item=r.inventory.creation.item;
+ assert.equal(h.act('study','study-glasswing-flame-focus').status,'rejected');
+ assert.equal(h.act('attempt','study-glasswing-flame-focus').success,true);
+ assert.equal(h.act('equip','equip-'+item).status,'committed');
+ assert.equal(h.act('move','road-asteria-valedorn').status,'committed');assert.equal(h.act('move','road-valedorn-dravaryn').status,'committed');assert.equal(h.act('attempt','notice-cinderwake').success,true);assert.equal(h.act('move','road-cinderwake').status,'committed');
+ const before=h.state.actors.a.mana,hit=h.act('attempt','cinderwake-prismatic-release');
+ assert.equal(hit.success,true,JSON.stringify(hit));assert.equal(hit.spellUse.spell,'academy-flame-lance');assert.equal(hit.combat.weapon.item,item);assert.equal(hit.combat.weapon.activation.name,'Prismatic Convergence');assert.equal(h.state.actors.a.mana,before+hit.spellUse.manaDelta-3);
+ assert.equal(h.act('attempt','cinderwake-prismatic-release').reason,'equipment-cooldown');
+});

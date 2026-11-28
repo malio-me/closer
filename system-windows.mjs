@@ -37,6 +37,7 @@ export function statusWindows(v){
  if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
  if(v.career?.length)out.push(panel('career','Professions',v.career.map(x=>row(x.title,x.cp,'CP'))));
  if(v.inventory?.length)out.push(panel('inventory','Inventory',v.inventory.map(x=>row(x.name,x.quantity))));
+ if(v.portableItems?.length)out.push(panel('portable-items','Carried item actions',v.portableItems.map(x=>row(x.name,label(x.intent)+(x.injury?' · '+x.injury:x.hp?' · '+x.hp+' HP':'')))));
  if(v.worldEvents?.length)out.push(panel('events','Known world events',v.worldEvents.map(x=>row(x.name,x.status))));
  if(v.justiceCases?.length)out.push(panel('justice','Known judicial cases',v.justiceCases.map(x=>row(label(x.law),x.status))));
  return {revision:v.revision,time:v.time,...(v.date?{date:structuredClone(v.date)}:{}),windows:out};
