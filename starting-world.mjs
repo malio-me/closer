@@ -2,6 +2,7 @@ import {fixture,resolve,validate} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {regions,guilds,registerDefinitions,YEAR,WORLD_EDITION} from './starting-world-data.mjs';
+import {ARENA_FACT,addFoundationArena} from './starting-world-arenas.mjs';
 import {academyPolicies} from './starting-world-academy-prestige.mjs';
 import {academyPaths,academyNativeFoundation,addAcademyPaths} from './starting-world-academy-paths.mjs';
 import {academyExpansion,EXAM_EDITION,EXAM_FACT,EXAM_CLOSE} from './starting-world-academics.mjs';
@@ -78,7 +79,7 @@ function academyBatch(r){
  const b=batch(),id=r.id,capital=id+'-capital',academy=id+'-academy',professor=id+'-professor';
  b.entities[academy]=entity('academy',r.academy,academyPaths[id].summary+' Admissions and inter-academy assessment are institutionally administered.',[link('entity',id),link('entity',capital),link('actor',professor),...r.students.map((_,i)=>link('actor',id+'-student-'+(i+1)))]);
  b.facts['fact-'+academy]=fact(academy,r.academy+': '+academyPaths[id].summary+' '+r.professor+' leads the initial faculty.');
- const schoolFact='fact-'+academy,regFacts=[...registerDefinitions.map(x=>x.fact),EXAM_FACT];
+ const schoolFact='fact-'+academy,regFacts=[...registerDefinitions.map(x=>x.fact),EXAM_FACT,ARENA_FACT];
  person(b,{id:professor,name:r.professor,location:academy,age:46,story:r.professor+' leads instruction in '+r.subject+' and serves on the regional examination board.',traits:[71,92,77,72,46],job:career('scholarship',['research','instruction'],30,35),org:academy,goal:id+'-lecture-duty',share:[schoolFact,...regFacts]});
  for(const topic of regFacts)b.targets['read-'+id+'-'+topic]={location:academy,progress:0,social:{npc:professor,kind:'request-knowledge',topic,seconds:300}};
  const students=r.students.map((name,i)=>{const sid=id+'-student-'+(i+1);person(b,{id:sid,name,location:academy,age:18+i,story:name+' is a scholarship student of '+r.academy+'; prior public examination mark '+r.scores[i]+'/100.',traits:[88-i*8,86-i*9,47+i*14,62-i*6,58+i*15],job:career('scholarship',['research'],4,2),org:academy,group:'academic',profile:i===0?'A':'B',goal:id+'-study-duty',share:[schoolFact]});return sid;});
@@ -92,6 +93,7 @@ function academyBatch(r){
  b.organisations[academy]=institution({member:role('Student',0),leader:role('Faculty chair',2,['appoint','treasury']),assistant:role('Faculty member',1)},[[professor,'leader'],[assistant,'assistant'],...students.map(s=>[s,'member'])]);
  b.organisations[academy].open=true;b.organisations[academy].academy=structuredClone(academyPolicies[id]);
  addAcademyPaths(b,id,academy,students);
+ addFoundationArena(b,id,academy,students,professor);
  work(b,id+'-lecture-duty',academy,academy,'scholarship','instruction',['leader','assistant']);
  work(b,id+'-study-duty',academy,academy,'scholarship','research',['member']);
  b.targets[id+'-research-apprentice']={location:academy,progress:0,profession:{kind:'apprentice',profession:'scholarship',minimumCP:0,cost:1,seconds:3600,dc:8,cp:1,uses:100,requiresSkills:[],requiresQualifications:[],skill:'research',wage:0,fee:1,employer:academy,reputation:0,development:{skills:['research'],challenge:40}},affiliation:{id:academy,roles:['member'],standing:1}};
@@ -127,11 +129,12 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  base.professions.scholarship.qualifications.push('concord-742-research');base.professions.scholarship.talent={research:'academic'};
  base.entities['continental-registers']=entity('archive','Continental Register Office','Published historical assessment records from participating scholarly institutions.');
  for(const r of registerDefinitions)base.facts[r.fact]=fact('continental-registers',r.title+'. '+r.basis+' '+r.entries.map((e,i)=>(i+1)+'. '+e.name+(e.score!==undefined?' ('+e.score+'/100)':'')).join('; '));
+ base.facts[ARENA_FACT]=fact('continental-registers','The opening season offers supervised two-exchange point bouts. Both students choose to enter; each executes one controlled strike against the other. Delivered damage decides the winner; equal damage is a draw. Participants may withdraw before completion; no points for a cancelled bout.');
  base.facts[EXAM_FACT]=fact('continental-registers','The Concord 742 research examination accepts enrolled students under 21 with at least 25 research mastery. One attempt per candidate across all participating academies; successful marks record demonstrated pre-examination mastery. The examination window opens tomorrow and closes after sixty days. Results are available on participating academy boards.');
  base.calendars={common:{name:'Common calendar',era:'Concord Era',year:742,day:120,second:28800,weekday:1,weekdays:['Firstday','Secondday','Thirdday','Fourthday','Fifthday','Sixthday','Seventhday'],months:['Frostwane','Thaw','Seedrise','Bloom','Sunreach','Highsun','Goldleaf','Harvest','Mistfall','Duskwane','Longnight','Yearsend'].map((name,i)=>({name,days:i===11?35:30,season:['winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter','winter'][i]}))}};
  Object.assign(base,heritageFoundation(),academyNativeFoundation());
  s=register(s,base,'base');
- for(const r of regions){const politics=politicalBatch(r),roads={targets:{}};for(const [id,t] of Object.entries(politics.targets))if(t.travel){roads.targets[id]=t;delete politics.targets[id];}s=register(s,politics,r.id+'-politics');s=register(s,roads,r.id+'-local-roads');s=register(s,academyBatch(r),r.id+'-academy');}
+ for(const r of regions){const politics=politicalBatch(r),roads={targets:{}};for(const [id,t] of Object.entries(politics.targets))if(t.travel){roads.targets[id]=t;delete politics.targets[id];}s=register(s,politics,r.id+'-politics');s=register(s,roads,r.id+'-local-roads');const academy=academyBatch(r),extra={targets:{}};for(const [key,t] of Object.entries(academy.targets))if(t.travel||t.social?.kind==='request-knowledge'||key.includes('-arcane-alternate-')||key.endsWith('-public-preparation')||key.endsWith('-research-apprentice')){extra.targets[key]=t;delete academy.targets[key];}s=register(s,academy,r.id+'-academy');s=register(s,extra,r.id+'-academy-facilities');}
  for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
  const roads={targets:{}};
  for(const [a,b,seconds] of [['valedorn','asteria',172800],['valedorn','dravaryn',259200],['valedorn','lythria',172800],['asteria','elaris',172800],['lythria','elaris',259200]]){

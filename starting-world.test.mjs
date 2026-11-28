@@ -24,7 +24,7 @@ test('a new campaign can travel through real routes, enrol locally, and learn a 
  assert.deepEqual(resolve(s,learn,'gm').result,r.result);
 });
 test('world inhabitants execute independent paid duties using their existing roles and professional accounts',()=>{
- let s=start();s.time=3600;const q=nextNpcTurn(s,'world');assert.ok(q);const before=s.actors[q.actorId].mana,r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.ok(r.result.npcAction);if(r.result.npcAction.intent!=='work'){assert.ok(r.result.arcaneCultivation||r.result.runicCultivation);validate(r.state);return;}assert.equal(r.state.actors[q.actorId].mana,before-1);assert.equal(r.result.occupation.coinDelta,1);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+ let s=start();s.time=3600;const q=nextNpcTurn(s,'world');assert.ok(q);const before=s.actors[q.actorId].mana,r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.ok(r.result.npcAction);if(r.result.npcAction.intent!=='work'){assert.ok(r.result.arcaneCultivation||r.result.runicCultivation||r.result.arena);validate(r.state);return;}assert.equal(r.state.actors[q.actorId].mana,before-1);assert.equal(r.result.occupation.coinDelta,1);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
 });
 
 import {houseHeritages} from './starting-world-heritage.mjs';
@@ -128,4 +128,26 @@ test('elite native entry requires both independently studied glyphs; a lower-ran
  while((s.runic[actorId].study['light-illuminate']??0)<law.glyphs['light-illuminate'].study)study('lythria-runic-light');
  s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);s.actors[actorId].agency.goals=[{id:'test-depart',intent:'leave',targetId:'leave-lythria-academy',motive:'growth',priority:100,repeat:false,done:false}];
  const final=resolve(s,{...req(s,'npc-turn',actorId),actorId},'world');assert.equal(final.result.success,true);validate(final.state);assert.equal(prepareAcademyAdmission(final.state,actorId,'asteria-academy').path,'runic');
+});
+
+import {ARENA_FACT} from './starting-world-arenas.mjs';
+test('supervised academy bouts need independent entry by both students, then use real combat damage and journal each exchange once',()=>{
+ let s=start('valedorn');const id='valedorn-opening-bout',m=s.arenaMatches[id],[a,b]=m.participants;
+ function turn(actor,kind){s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-arena',intent:'attempt',targetId:m.actions[actor][kind],motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actor),actorId:actor};const r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;}
+ assert.equal(turn(a,'strike').reason,'no-feasible-goal');
+ assert.equal(turn(a,'accept').arena.status,'offered');assert.equal(turn(a,'strike').reason,'no-feasible-goal');
+ assert.equal(turn(b,'accept').arena.status,'ready');
+ const hp=s.actors[b].living.health.hp,mana=s.actors[a].mana,hit=turn(a,'strike');
+ assert.equal(hit.status,'committed');assert.equal(hit.arena.damage,hit.combat.damage);assert.equal(s.actors[b].living.health.hp,hp-hit.combat.damage);assert.equal(s.actors[a].mana,mana-1);
+ assert.equal(turn(a,'strike').reason,'no-feasible-goal');const second=turn(b,'strike');assert.equal(second.arena.status,'complete');assert.equal(second.arena.winner,hit.combat.damage===second.combat.damage?'draw':hit.combat.damage>second.combat.damage?a:b);
+ const board=view(s,a,'world').arenaRanking;assert.equal(board.length,2);assert.equal(board.reduce((sum,r)=>sum+r.damage,0),hit.combat.damage+second.combat.damage);assert.equal(board.reduce((sum,r)=>sum+r.points,0),second.arena.winner==='draw'?2:3);assert.equal(view(s,'a','player').arenaRanking,undefined);
+ const bad=structuredClone(s);bad.arenaMatches[id].exchanges[a].damage=9;assert.throws(()=>validate(bad),/invalid arena match/);
+});
+test('academy bout cancellation and absent faculty prevent combat, while an autonomous participant may withdraw',()=>{
+ let s=start('lythria'),m=s.arenaMatches['lythria-opening-bout'],[a,b]=m.participants;s.time=3600;
+ const turn=(actor,kind)=>{s.time=Math.max(s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-arena',intent:'attempt',targetId:m.actions[actor][kind],motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actor),actorId:actor},'world');s=r.state;validate(s);return r.result;};
+ s.actors[m.supervisor].location='lythria-capital';assert.equal(turn(a,'accept').reason,'no-feasible-goal');s.actors[m.supervisor].location=m.academy;
+ assert.equal(turn(a,'accept').arena.status,'offered');assert.equal(turn(b,'accept').arena.status,'ready');
+ s.actors[b].living.health.hp=12;assert.equal(turn(a,'strike').reason,'no-feasible-goal');
+ assert.equal(turn(b,'withdraw').arena.status,'cancelled');assert.equal(turn(a,'strike').reason,'no-feasible-goal');assert.deepEqual(view(s,a,'world').arenaRanking,[]);
 });
