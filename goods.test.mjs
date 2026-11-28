@@ -75,12 +75,12 @@ test('creation failure consumes actual components but creates no weapon or maste
 function processFixture(mastery=95){
  let s=creationFixture(mastery);
  const m=(name,purity,grade,properties,traits,origin)=>({name,kind:'material',material:{grade,rarity:'rare',purity,condition:100,origin,form:'ore',unit:'gram',properties,traits}});
- const r=author(s,{entities:{seam:{kind:'site',name:'Rift ore seam',summary:'Finite ore',links:[]}},facts:{'refining-insight':{entityId:'seam',text:'Controlled refining retains intrinsic spatial resonance.',kind:'fact',discovery:'resolved'}},items:{raw:m('Raw void ore',73,7,{hardness:160,spatial:140},['spatial-resonance'],'Rift seam'),binder:m('Binder metal',100,3,{hardness:40,mana:80},[],'Native mine'),refined:{...m('Refined metal',99,7,{hardness:1},[],'Template'),material:{...m('Refined metal',99,7,{},[],'Template').material,form:'ingot'}},alloy:{...m('Mixed alloy',99,4,{},[],'Template'),material:{...m('Mixed alloy',99,4,{},[],'Template').material,form:'alloy'}}},stocks:{seam:{raw:200,binder:50}},recipes:{refine:{inputs:{raw:100},outputs:{refined:100},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['metallurgy'],challenge:80,process:{purity:99,recovery:100},insight:'refining-insight'}},blend:{inputs:{raw:100,binder:50},outputs:{alloy:150},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['metallurgy'],challenge:80,process:{purity:82,recovery:100}}}},targets:{rawOre:target('gather',{vendor:'seam',item:'raw',quantity:100,price:0}),binderOre:target('gather',{vendor:'seam',item:'binder',quantity:50,price:0}),refineOre:target('craft',{recipe:'refine',dc:10}),blendOre:target('craft',{recipe:'blend',dc:10})}});
+ const r=author(s,{entities:{seam:{kind:'site',name:'Rift ore seam',summary:'Finite ore',links:[]}},facts:{'fact-refining-insight':{entityId:'seam',text:'Controlled refining retains intrinsic spatial resonance.',kind:'fact',discovery:'resolved'}},items:{raw:m('Raw void ore',73,7,{hardness:160,spatial:140},['spatial-resonance'],'Rift seam'),binder:m('Binder metal',100,3,{hardness:40,mana:80},[],'Native mine'),refined:{...m('Refined metal',99,7,{hardness:1},[],'Template'),material:{...m('Refined metal',99,7,{},[],'Template').material,form:'ingot'}},alloy:{...m('Mixed alloy',99,4,{},[],'Template'),material:{...m('Mixed alloy',99,4,{},[],'Template').material,form:'alloy'}}},stocks:{seam:{raw:200,binder:50}},recipes:{refine:{inputs:{raw:100},outputs:{refined:100},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['metallurgy'],challenge:80,process:{purity:99,recovery:100},insight:'fact-refining-insight'}},blend:{inputs:{raw:100,binder:50},outputs:{alloy:150},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['metallurgy'],challenge:80,process:{purity:82,recovery:100}}}},targets:{rawOre:target('gather',{vendor:'seam',item:'raw',quantity:100,price:0}),binderOre:target('gather',{vendor:'seam',item:'binder',quantity:50,price:0}),refineOre:target('craft',{recipe:'refine',dc:10}),blendOre:target('craft',{recipe:'blend',dc:10})}});
  assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;s.actors.a.attribute=100;
  return step(s,'gather','rawOre');
 }
 test('refinement creates a finite measured lot, conserves recoverable content and enables knowledge-gated creation',()=>{
- let s=processFixture();validate(s);assert.ok(!s.actors.a.knowledge.includes('refining-insight'));
+ let s=processFixture();validate(s);assert.ok(!s.actors.a.knowledge.includes('fact-refining-insight'));
  const q=req(s,'craft','refineOre'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);
  s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);
  const record=r.result.inventory.creation,k=record.item,m=s.goods.items[k].material;
@@ -88,10 +88,10 @@ test('refinement creates a finite measured lot, conserves recoverable content an
  assert.ok(record.quantity*m.purity<=7300);assert.equal(record.quantity,Math.floor(Math.floor(7300*(100+record.quality)/200)/m.purity));
  assert.equal(s.goods.stocks.a[k],record.quantity);assert.equal(s.goods.stocks.a.raw,undefined);assert.equal(s.goods.stocks.a.refined,undefined);
  assert.equal(m.properties.hardness,160);assert.equal(m.properties.spatial,140);assert.deepEqual(m.traits,['spatial-resonance']);assert.equal(m.origin,'Rift seam');assert.equal(m.unit,'gram');
- assert.deepEqual(r.result.inventory.learned,['refining-insight']);assert.ok(s.actors.a.knowledge.includes('refining-insight'));
- const o=author(s,{recipes:{refinedBlade:{inputs:{[k]:20},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:80,knowledge:['refining-insight'],properties:{hardness:[k],spatial:[k]}}}},targets:{makeRefinedBlade:target('craft',{recipe:'refinedBlade',dc:10}),sellRefined:target('sell',{item:k,vendor:'shop',quantity:10,price:2})}});
+ assert.deepEqual(r.result.inventory.learned,['fact-refining-insight']);assert.ok(s.actors.a.knowledge.includes('fact-refining-insight'));
+ const o=author(s,{recipes:{refinedBlade:{inputs:{[k]:20},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:80,knowledge:['fact-refining-insight'],properties:{hardness:[k],spatial:[k]}}}},targets:{makeRefinedBlade:target('craft',{recipe:'refinedBlade',dc:10}),sellRefined:target('sell',{item:k,vendor:'shop',quantity:10,price:2})}});
  assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
- const unknown=structuredClone(s);unknown.actors.a.knowledge=unknown.actors.a.knowledge.filter(x=>x!=='refining-insight');reject(unknown,'craft','makeRefinedBlade','professional-capability');
+ const unknown=structuredClone(s);unknown.actors.a.knowledge=unknown.actors.a.knowledge.filter(x=>x!=='fact-refining-insight');reject(unknown,'craft','makeRefinedBlade','professional-capability');
  const blade=act(s,'craft','makeRefinedBlade');assert.equal(blade.result.success,true);s=blade.state;validate(s);
  assert.equal(blade.result.inventory.creation.properties.hardness,Math.floor(Math.floor(160*m.purity/100)*blade.result.inventory.creation.quality/100));
  s=step(s,'sell','sellRefined');validate(s);assert.equal(s.goods.stocks.a[k],record.quantity-30);assert.equal(s.goods.stocks.shop[k],10);
@@ -108,7 +108,7 @@ test('alloy composition reflects all actual inputs, including dilution of absent
 test('unsuccessful processing does not create recovered stock or reveal experimental knowledge',()=>{
  const s=processFixture(10);s.actors.a.attribute=10;s.actors.a.proficiency=0;s.targets.refineOre.goods.dc=100;
  const r=act(s,'craft','refineOre');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,false);validate(r.state);
- assert.equal(r.state.goods.stocks.a.raw,undefined);assert.equal(r.state.goods.stocks.a.scrap,1);assert.ok(!r.state.actors.a.knowledge.includes('refining-insight'));assert.equal(r.result.inventory.creation,undefined);assert.equal(r.state.actors.a.career.smith.mastery.metallurgy,10);
+ assert.equal(r.state.goods.stocks.a.raw,undefined);assert.equal(r.state.goods.stocks.a.scrap,1);assert.ok(!r.state.actors.a.knowledge.includes('fact-refining-insight'));assert.equal(r.result.inventory.creation,undefined);assert.equal(r.state.actors.a.career.smith.mastery.metallurgy,10);
 });
 
 test('a measured workshop capability accepts alternative tools and rejects inadequate condition',()=>{
