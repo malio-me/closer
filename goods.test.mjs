@@ -275,3 +275,24 @@ test('crafted armor reduces matching direct impact without duplicating native he
  const hit=act(s,'attempt','kinetic','b','attacker');assert.equal(hit.result.success,true);assert.equal(hit.result.combat.damage,30-capacity);assert.deepEqual(hit.result.combat.armor,{item:plate,absorbed:capacity});validate(hit.state);
  const magic=act(hit.state,'attempt','magical','b','attacker');assert.equal(magic.result.success,true);assert.equal(magic.result.combat.damage,30);assert.equal(magic.result.combat.armor,undefined);validate(magic.state);
 });
+
+import {candidateArcaneLaw,registerArcane,arcaneView} from './arcane.mjs';
+import {withArcaneRefinement} from './arcane-refinement.mjs';
+test('native compatible crafted focus augments an earned spell but cannot replace spell knowledge or mana',()=>{
+ let {s,blade}=equipmentFixture();s.actors.a.attribute=220;
+ s.goods.recipes.design.creation.equipment.channel='magical';s.goods.recipes.design.creation.equipment.system='arcane';
+ s=step(s,'equip','readyBlade');reject(s,'attempt','strike','equipment-capability');
+ const spell={law:'ac',name:'Flame lance',components:['flame','lance'],seconds:2};
+ registerArcane(s,{arcaneLaws:{ac:withArcaneRefinement(candidateArcaneLaw(3))},arcaneSpells:{flame:spell},arcaneEnroll:{a:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
+ const train=(kind,extra={})=>{s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};s=step(s,'cultivate-arcane','train');};
+ train('ignite');for(const subject of spell.components)train('study-principle',{subject,effort:100});
+ for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'flame',...(kind==='practice-spell'?{effort:100}:{})});
+ for(let i=0;s.actors.a.mana<arcaneView(s,'a').arcane.capacity&&i<100;i++)train('circulate',{effort:100});
+ delete s.targets.train;
+ Object.assign(s.targets.strike.combat,{damage:3,damageKind:'magical',scaling:'native'});s.targets.strike.context.cost=0;s.targets.strike.arcaneUse={spell:'flame',application:'heat'};validate(s);
+ const dry=structuredClone(s);dry.actors.a.mana=0;const failed=act(dry,'attempt','strike');assert.equal(failed.result.status,'rejected');assert.equal(failed.state,dry);
+ const plain=structuredClone(s);delete plain.targets.strike.combat.weapon;
+ const a=act(plain,'attempt','strike'),b=act(s,'attempt','strike');assert.equal(a.result.success,true);assert.equal(b.result.success,true);validate(b.state);
+ const base=a.result.combat.offense.potentialDamage;assert.equal(b.result.combat.offense.potentialDamage,base);assert.equal(b.result.combat.weapon.bonus,Math.min(base,Math.floor(s.goods.items[blade].creationRecord.properties.hardness/10)));assert.equal(b.result.manaDelta,a.result.manaDelta);assert.ok(b.result.combat.damage>=a.result.combat.damage);
+ const forged=structuredClone(s);forged.goods.items[blade].creationRecord.properties.hardness++;assert.throws(()=>validate(forged),/crafted item provenance/);
+});

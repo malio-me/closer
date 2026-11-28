@@ -84,7 +84,7 @@ export function validateCreatedItem(s,k,item){
  if(d.process){
   const expected=processedProfile(s,r,x.quality);
   if(!expected.quantity||x.quantity!==expected.quantity||JSON.stringify(item.material)!==JSON.stringify(expected.material)||JSON.stringify(x.properties)!==JSON.stringify(expected.material.properties)||x.grade!==expected.material.grade)throw Error('invalid processed material provenance');
- }else if(x.quantity!==undefined||item.material!==undefined||Object.keys(x.properties).length!==Object.keys(d.properties).length||Object.keys(x.properties).some(p=>!own(d.properties,p))||x.selection!==undefined&&JSON.stringify(x.properties)!==JSON.stringify(derivedProperties(s,r,x.quality)))throw Error('invalid crafted item provenance');
+ }else if(x.quantity!==undefined||item.material!==undefined||Object.keys(x.properties).length!==Object.keys(d.properties).length||Object.keys(x.properties).some(p=>!own(d.properties,p))||(x.selection!==undefined||d.equipment!==undefined)&&JSON.stringify(x.properties)!==JSON.stringify(derivedProperties(s,r,x.quality))||d.equipment!==undefined&&x.grade!==Math.max(1,Number(BigInt(Math.max(1,...Object.keys(r.inputs).map(k=>s.goods.items[k].material?.grade??1)))*BigInt(x.quality)/100n)))throw Error('invalid crafted item provenance');
  let count=0n;for(const stock of Object.values(s.goods.stocks)){count+=BigInt(stock[k]??0);if(count>BigInt(x.quantity??1))throw Error('duplicate crafted item');}
 }
 export function prepareCreation(s,a,recipe,stockOwner=a,selected=resolveCreationMaterials(s,s.goods.recipes[recipe])){
