@@ -27,3 +27,13 @@ test('capability output scales with earned architecture and condition, while typ
  }
  assert.deepEqual(combatExpenditure({action:{cost:0},covenant:{cru:8,strain:3,pactId:'p',channel:true}}).filter(x=>x.resource==='pact-harmony'),[{resource:'pact-harmony',amount:1,owner:'p'}]);
 });
+
+import {validCombatRoutine} from './combat-routine.mjs';
+test('only renewable local Arcane and Primordial Soul combat applications may recur',()=>{
+ const s={arcaneSpells:{plain:{},sustained:{sustained:true}}},base={context:{uses:1,successFacts:[]},combat:{kind:'strike',repeatable:true}};
+ for(const arcaneUse of [{spell:'plain'},{spell:'sustained'},{spell:'plain',field:true},{spell:'plain',manifestation:'release',field:true},{spell:'plain',manifestation:'domain'}])assert.equal(validCombatRoutine(s,{...base,arcaneUse}),true);
+ for(const arcaneUse of [{spell:'missing'},{spell:'plain',manifestation:'astral'},{spell:'plain',manifestation:'world'},{spell:'plain',manifestation:'personal'},{spell:'plain',origin:true}])assert.equal(validCombatRoutine(s,{...base,arcaneUse}),false);
+ for(const form of ['projection','incarnation','split','domain','world','primordial'])assert.equal(validCombatRoutine(s,{...base,soulAccess:{form}}),true);
+ for(const soulAccess of [{form:'astral'},{form:'disembodied'},{form:'primordial',trait:'one-use'}])assert.equal(validCombatRoutine(s,{...base,soulAccess}),false);
+ assert.equal(validCombatRoutine(s,{...base,context:{uses:1,successFacts:['fact-secret']},soulAccess:{form:'primordial'}}),false);
+});
