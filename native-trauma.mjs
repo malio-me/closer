@@ -38,3 +38,14 @@ export function applyArchitectureTrauma(s,a,t,plan,success,health){
  }
  return report;
 }
+
+// Native reconstruction is exact-wound self-care, never advancement or
+// generic HP recovery. Native planners own eligibility and resource costs.
+export function nativeWound(s,a,system,id){
+ return !!native(s,a,system)&&!!s.actors[a]?.living?.health.hp&&
+  s.actors[a].living.health.injuries.some(i=>i.id===id&&sites[system]?.includes(i.site));
+}
+export function restoreNativeWound(s,a,system,id){
+ if(!nativeWound(s,a,system,id))return false;
+ const h=s.actors[a].living.health;h.injuries=h.injuries.filter(i=>i.id!==id);return true;
+}
