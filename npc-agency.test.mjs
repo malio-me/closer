@@ -99,3 +99,18 @@ test('livelihood never invents market knowledge, spends protected savings, or se
  const shortage=structuredClone(s);shortage.economy.balances.b=0;shortage.targets.wage.profession.uses=0;
  assert.equal(turn(shortage).result.status,'rejected');assert.equal(shortage.goods.stocks.b.cloth,1);
 });
+
+test('competing livelihoods share finite market stock and the same world clock, with no manufactured supply',()=>{
+ let s=livelihoodFixture(),b=s.actors.b;
+ b.agency.livelihood={coinReserve:0,stock:{fiber:2},opportunities:{fiber:'fiber-source'}};
+ b.agency.routine={interval:1,nextAt:s.time};
+ s.actors.c={...structuredClone(b),controller:'second-worker',living:ordinaryHuman('Second worker')};
+ s.economy.balances.c=0;s.goods.stocks.c={};s.goods.stocks.mill.fiber=2;
+ validate(s);
+ const first=turn(s);assert.equal(first.result.status,'committed',JSON.stringify(first.result));assert.equal(first.result.npcAction.targetId,'fiber');s=first.state;validate(s);
+ assert.equal(s.goods.stocks.b.fiber,2);assert.equal(s.goods.stocks.mill.fiber,undefined);
+ const next=resolve(s,q(s,'npc-turn','c','c'),'second-worker');assert.equal(next.result.status,'rejected');assert.equal(next.state,s);
+ assert.equal(s.goods.stocks.c.fiber,undefined);assert.equal(s.targets.fiber.goods.uses,1);
+ assert.equal(s.actors.c.agency.memory.length,0);
+ assert.equal(s.actors.b.agency.routine.nextAt,s.time+1);
+});
