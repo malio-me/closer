@@ -391,3 +391,32 @@ test('cross-discipline manufacture consumes a real independently refined compone
  const x=r.result.inventory.creation;assert.deepEqual(x.contributors,{[ownLot]:{item:lot,maker:'b'}});assert.equal(r.state.goods.stocks.a[lot],undefined);assert.equal(r.state.goods.stocks.a[ownLot],s.goods.stocks.a[ownLot]);assert.equal(r.state.actors.b.career.metallurgist.mastery.refining,s.actors.b.career.metallurgist.mastery.refining);
  assert.deepEqual(resolve(r.state,q,'player').result,r.result);const bad=structuredClone(r.state);bad.goods.items[x.item].creationRecord.contributors[ownLot].maker='a';assert.throws(()=>validate(bad),/crafted item provenance/);
 });
+
+function distinctionFixture(){
+ let s=creationFixture(95);
+ s.goods.recipes.design.creation.distinction={title:'Spatial Masterwork',minimumQuality:80,minimumGrade:5,reputation:25};
+ s.economy.professions.smith.levels.push({cp:0,title:'Recognised master',recognition:{mastery:{forging:90},distinctions:1,reputation:25}});
+ const r=act(s,'craft','createSword');assert.equal(r.result.success,true);s=r.state;const item=r.result.inventory.creation.item;
+ s.actors.b={...structuredClone(s.actors.a),controller:'examiner',living:ordinaryHuman('Examiner'),knowledge:[],career:{smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:70}}}};
+ s.goods.stocks.b={};s.economy.balances.b=10;s.economy.balances.shop=20;
+ const o=author(s,{targets:{certify:target('certify',{item,dc:10,cost:2,certification:{profession:'smith',skill:'forging',minimumMastery:60,challenge:80}}),sellMasterwork:target('sell',{item,vendor:'shop',quantity:1,price:5}),buyMasterwork:target('buy',{item,vendor:'shop',quantity:1,price:5})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));return {s:o.state,item};
+}
+test('independent examination of a real masterwork grants career reputation and recognition once without transferring the item',()=>{
+ let {s,item}=distinctionFixture();assert.equal(view(s,'a','player').career[0].title,'Smith');reject(s,'certify','certify','certification-access');
+ const examiner=(state,intent,target)=>act(state,intent,target,'b','examiner');
+ assert.equal(examiner(s,'certify','certify').result.reason,'certification-access');
+ s=step(s,'sell','sellMasterwork');const bought=examiner(s,'buy','buyMasterwork');assert.equal(bought.result.success,true);s=bought.state;
+ const unskilled=structuredClone(s);unskilled.actors.b.career.smith.mastery.forging=59;assert.equal(examiner(unskilled,'certify','certify').result.reason,'professional-capability');
+ const q=req(s,'certify','certify','b'),r=resolve(s,q,'examiner');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);
+ assert.equal(r.state.goods.stocks.b[item],1);assert.equal(r.state.actors.a.career.smith.reputation,25);assert.equal(r.state.actors.b.career.smith.reputation,0);assert.equal(r.state.actors.b.career.smith.mastery.forging,73);assert.equal(r.state.actors.b.mana,s.actors.b.mana-2);
+ assert.equal(view(r.state,'a','player').career[0].title,'Recognised master');assert.equal(view(r.state,'a','player').career[0].distinctions[0].item,item);assert.equal(view(r.state,'b','examiner').inventory.find(i=>i.item===item).distinction.title,'Spatial Masterwork');
+ assert.deepEqual(resolve(r.state,q,'examiner').result,r.result);assert.equal(examiner(r.state,'certify','certify').result.reason,'already-distinguished');
+ const bad=structuredClone(r.state);bad.goods.distinctions[item].assessor='a';assert.throws(()=>validate(bad),/invalid artisan distinction/);
+});
+test('failed independent examination spends the examiner action but awards no reputation, mastery or distinction',()=>{
+ let {s,item}=distinctionFixture();s=step(s,'sell','sellMasterwork');s=act(s,'buy','buyMasterwork','b','examiner').state;
+ s.actors.b.attribute=10;s.actors.b.proficiency=0;s.targets.certify.goods.dc=15;
+ let failed;for(let seed=1;seed<=50&&!failed;seed++){const x=structuredClone(s);x.rng=seed;const r=act(x,'certify','certify','b','examiner');if(r.result.status==='committed'&&!r.result.success)failed=r;}
+ assert.ok(failed);validate(failed.state);assert.equal(failed.state.goods.distinctions,undefined);assert.equal(failed.state.actors.a.career.smith.reputation,0);assert.equal(failed.state.actors.b.career.smith.mastery.forging,70);assert.equal(failed.state.actors.b.mana,s.actors.b.mana-2);assert.equal(failed.state.goods.stocks.b[item],1);
+});

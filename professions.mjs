@@ -1,3 +1,4 @@
+import {artisanAwards} from './artisan-distinction.mjs';
 // Trusted profession definitions and finite employer funds. No universal trade rank.
 const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
@@ -28,7 +29,7 @@ export function eligibleSpecialisation(a,d,c,key){
 }
 export function validCreationSpecialisation(d,key,skills){const x=own(d?.specialisations,key)?d.specialisations[key]:null;return !!x&&Object.keys(x.mastery).every(k=>skills.includes(k));}
 function validRecognition(d,r){
- return only(r,['mastery','qualifications'])&&(r.mastery===undefined||masteryRequirements(d,r.mastery))&&(r.qualifications===undefined||list(r.qualifications)&&r.qualifications.length>0&&r.qualifications.every(k=>d.qualifications.includes(k)))&&(r.mastery!==undefined||r.qualifications!==undefined);
+ return only(r,['mastery','qualifications','distinctions','reputation'])&&(r.distinctions===undefined||uint(r.distinctions)&&r.distinctions>0)&&(r.reputation===undefined||Number.isSafeInteger(r.reputation)&&r.reputation>=-100&&r.reputation<=100)&&(r.mastery===undefined||masteryRequirements(d,r.mastery))&&(r.qualifications===undefined||list(r.qualifications)&&r.qualifications.length>0&&r.qualifications.every(k=>d.qualifications.includes(k)))&&(r.mastery!==undefined||r.qualifications!==undefined||r.distinctions!==undefined||r.reputation!==undefined);
 }
 function validLevels(d){
  return Array.isArray(d.levels)&&d.levels.length>0&&d.levels[0]?.cp===0&&d.levels.every((l,i)=>rec(l)&&uint(l.cp)&&typeof l.title==='string'&&l.title.trim()&&(i===0?l.recognition===undefined:l.cp>=d.levels[i-1].cp&&(l.cp>d.levels[i-1].cp||l.recognition!==undefined))&&(l.recognition===undefined||validRecognition(d,l.recognition)));
@@ -99,6 +100,6 @@ export function validateCredential(s,r){
 export function hasCredential(a,r){return own(a.career,r.profession)&&a.career[r.profession].qualifications.includes(r.qualification);}
 export function careerView(s,actorId){
  if(!own(s.economy?.balances,actorId))return {};
- const career=Object.entries(s.actors[actorId].career??{}).map(([profession,c])=>{const d=s.economy.professions[profession],levels=d.levels,a=s.actors[actorId];let index=0;for(let i=1;i<levels.length;i++){const l=levels[i],r=l.recognition;if(l.cp>c.cp||!meetsMastery(c,r?.mastery)||r?.qualifications?.some(k=>!c.qualifications.includes(k)))break;index=i;}return {profession,cp:c.cp,level:index+1,title:levels[index].title,nextCP:levels[index+1]?.cp??null,...(levels[index+1]?.recognition?{nextRecognition:structuredClone(levels[index+1].recognition)}:{}),skills:[...c.skills],qualifications:[...c.qualifications],reputation:c.reputation,...(c.mastery?{mastery:{...c.mastery}}:{}),...(d.specialisations?{specialisations:Object.keys(d.specialisations).filter(k=>eligibleSpecialisation(a,d,c,k))}: {})};});
+ const career=Object.entries(s.actors[actorId].career??{}).map(([profession,c])=>{const d=s.economy.professions[profession],levels=d.levels,a=s.actors[actorId],awards=artisanAwards(s,actorId,profession);let index=0;for(let i=1;i<levels.length;i++){const l=levels[i],r=l.recognition;if(l.cp>c.cp||awards.length<(r?.distinctions??0)||c.reputation<(r?.reputation??-100)||!meetsMastery(c,r?.mastery)||r?.qualifications?.some(k=>!c.qualifications.includes(k)))break;index=i;}return {profession,cp:c.cp,level:index+1,title:levels[index].title,nextCP:levels[index+1]?.cp??null,...(levels[index+1]?.recognition?{nextRecognition:structuredClone(levels[index+1].recognition)}:{}),skills:[...c.skills],qualifications:[...c.qualifications],reputation:c.reputation,...(awards.length?{distinctions:awards}:{}),...(c.mastery?{mastery:{...c.mastery}}:{}),...(d.specialisations?{specialisations:Object.keys(d.specialisations).filter(k=>eligibleSpecialisation(a,d,c,k))}: {})};});
  return {coins:s.economy.balances[actorId],career};
 }
