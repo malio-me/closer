@@ -13,14 +13,14 @@ export function localAuthorities(s,a,loc,seconds,kind){
  if(kind==='magical'){
   const m=s.arcane?.[a],l=s.arcaneLaws?.[m?.law],w=m?.apex?.world,d=m?.advanced?.domain;
   if(l?.refinementLaw&&m.stability>0){
-   if(m.circle>=15&&timed(s,w,seconds)&&w.location===loc)add('arcane','arcane-world',scale(l.apex?.worldBonus,m.stability,l.stability));
-   else if(m.circle>=14&&timed(s,d,seconds)&&d.location===loc)add('arcane','arcane-domain',scale(l.advanced?.domainBonus,m.stability,l.stability));
+   if(m.circle>=15&&timed(s,w,seconds)&&w.location===loc)add('arcane','arcane-world',scale(l.apex?.worldBonus,m.stability,l.stability)/2);
+   else if(m.circle>=14&&timed(s,d,seconds)&&d.location===loc)add('arcane','arcane-domain',scale(l.advanced?.domainBonus,m.stability,l.stability)/2);
   }
  }
  if(kind==='spiritual'){
   const m=s.souls?.[a],l=s.soulLaws?.[m?.law],d=m?.manifestations?.domain;
   if(l?.refinementLaw&&m.proofs.length>=12&&timed(s,d,seconds)&&d.location===loc)
-   add('soul','soul-domain',scale(m.authority,Math.min(m.integrity,m.coherence,m.consciousness),100));
+   add('soul','soul-domain',scale(m.authority,Math.min(m.integrity,m.coherence,m.consciousness),100)/2);
  }
  if(kind==='magical'||kind==='kinetic'){
   const m=s.dimensional?.[a],l=s.dimensionalLaws?.[m?.law],d=m?.authority,anchor=s.dimensionalAnchors?.[d?.anchor];
@@ -30,10 +30,10 @@ export function localAuthorities(s,a,loc,seconds,kind){
  if(kind==='magical'||kind==='spiritual'){
   const m=s.mysticism?.[a],l=s.mysticismLaws?.[m?.law],d=m?.domain,site=s.mysticismSites?.[d?.site];
   if(l?.refinementLaw&&m.proofs.length>=10&&live(s,m.patron)&&timed(s,d,seconds)&&d.remaining>0&&site?.law===m.law&&site.patron===m.patron&&site.location===loc)
-   add('mysticism','sacred-domain',6);
+   add('mysticism','sacred-domain',3);
   const g=s.divineFirmaments?.[a],law=s.divineFirmamentLaws?.[g?.law],v=g?.manifestation,domain=s.divineDomains?.[g?.domain];
   if(law?.refinementLaw&&g.proofs.length>=7&&timed(s,v,seconds)&&v.remaining>0&&domain?.law===g.law&&domain.location===loc)
-   add('godhood','divine-manifestation',10);
+   add('godhood','divine-manifestation',5);
  }
  return fields.filter(x=>x.strength>0);
 }
