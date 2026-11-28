@@ -1,4 +1,5 @@
 import {installWildlifeInstinct} from './wildlife-instinct-authoring.mjs';
+import {installBeastUtility} from './beast-utility.mjs';
 import {installBeastPowers} from './beast-power-authoring.mjs';
 import {fieldProfile} from './wildlife-field-guide.mjs';
 // Opening wilderness geography and living populations. No Beastbound canon.
@@ -62,6 +63,10 @@ export function wildernessBatches(h){
    beast.agency.goals.push({id:'defend-'+hunter,intent:'attempt',targetId:scope+'-retaliate-'+hunter,motive:'survival',priority:95,repeat:true,done:false,cooldown:5});
   }
   installBeastPowers(b,{actor:creature,species:sp,scope,place,opponents:['a',guideId],attack,potential:animal+'-versatile',heritage:h.beastHeritages?.[creature],innatePriority:h.detailedWildlife?94:96});
+  if(!h.detailedWildlife){
+   if(animal==='frostmaw')b.facts['fact-frostmaw-scent-trail']={...fact(scope,'A hidden animal trail runs beneath the wind-scoured ledge; scent reveals the passage.'),discovery:'resolved'};
+   installBeastUtility(b,creature,scope,place);
+  }
   if(h.detailedWildlife&&survival[animal]){
    const refuge=scope+'-refuge';b.entities[refuge]=entity('wilderness',animalName+' refuge','A sheltered native wildlife refuge.',[link('entity',scope)]);
    b.worldScopes[scope].locations.push(refuge);
