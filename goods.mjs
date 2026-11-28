@@ -10,12 +10,17 @@ const count=(m,k)=>own(m,k)?m[k]:0;
 const empty=()=>({items:{},recipes:{},stocks:{}});
 function quantities(g,m){return rec(m)&&Object.entries(m).every(([k,v])=>own(g.items,k)&&positive(v));}
 // Prices are total lot prices. Only registered trade targets can opt in.
- // Exact integer arithmetic prevents price overflow; stock is read before trade.
+ // Exact integer arithmetic prevents price overflow. A sale values the stock
+ // after delivery, so immediately reversing a purchase cannot mint profit.
 export function marketPrice(s,p,estimate='local'){
  if(!p.market)return p.price;
  const {stockTarget,minPercent,maxPercent}=p.market;
- let pct=estimate==='upper'?maxPercent:estimate==='lower'?minPercent:
- Number(200n-100n*BigInt(Math.min(s.goods.stocks[p.vendor][p.item]??0,stockTarget*2))/BigInt(stockTarget));
+ let pct;
+ if(estimate==='upper'||estimate==='lower')pct=estimate==='upper'?maxPercent:minPercent;
+ else{
+  const stock=BigInt(s.goods.stocks[p.vendor][p.item]??0)+(p.kind==='sell'?BigInt(p.quantity):0n),limit=2n*BigInt(stockTarget);
+  pct=Number(200n-100n*(stock>limit?limit:stock)/BigInt(stockTarget));
+ }
  pct=Math.max(minPercent,Math.min(maxPercent,pct));
  return Number((BigInt(p.price)*BigInt(pct)+99n)/100n);
 }
