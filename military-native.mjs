@@ -39,7 +39,7 @@ export function prepareBattlefield(s,q,t,seconds,plans){
  if(!validBattlefield(s,t)||!own(s.organisations[c.org]?.members,a)||!hostilities(s,s.militaryCampaigns[c.campaign]))return {reason:'battlefield-authority'};
  if(!Number.isSafeInteger(s.time+seconds+WINDOW))return {reason:'overflow'};
  const projected=projectedMilitary(s,seconds),u=projected.militaryUnits[c.unit],f=projected.militaryFronts[c.front];
- if(u.location!==t.location||!u.active||c.mode==='breach'&&(f.owner===c.org||!(f.fortification>0)))return {reason:'battlefield-unavailable'};
+ if(u.location!==t.location||!u.active||u.custody||c.mode==='breach'&&(f.owner===c.org||!(f.fortification>0)))return {reason:'battlefield-unavailable'};
  if(['protect','empower'].includes(c.mode)&&fieldEffect(projected,u,c.mode,c.front))return {reason:'battlefield-effect-active'};
  const power=c.mode==='protect'?prepareCounter(s,a,synthetic(t),plans):nativeOffense(s,a,t,plans);
  if(power.reason)return power;
@@ -66,7 +66,7 @@ export function applyBattlefield(s,q,p,success){
  // soldier. Native output provides bounded pressure on a conserved roster.
  const disrupted=Math.min(u.active,Math.floor(net/4));u.active-=disrupted;u.wounded+=disrupted;
  const shock=Math.min(40,Math.floor(100*disrupted/Math.max(1,u.active+disrupted)));
- u.morale=Math.max(0,u.morale-shock);u.revision=s.revision;
+ u.morale=Math.max(0,u.morale-shock);u.revision=s.revision;delete u.surrenderOffer;
  if(u.active===0||u.morale<20)delete u.assembly;
  return {...r,power:p.power,absorbed,disrupted,moraleLoss:shock};
 }

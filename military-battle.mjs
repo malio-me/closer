@@ -49,7 +49,7 @@ export function prepareFormationBattle(s,p,seconds){
 function impact(s,k,rate,morale,front){
  const u=s.militaryUnits[k],spent=Math.min(u.supplies,ration(u));u.supplies-=spent;
  const total=Math.min(u.active,Math.max(1,Math.ceil(u.active*rate/100))),dead=Math.floor(total/4),wounded=total-dead;
- u.active-=total;u.dead+=dead;u.wounded+=wounded;u.morale=clamp(u.morale+morale,0,100);u.revision=s.revision;delete u.assembly;consumeNativeSupport(s,u,front);
+ u.active-=total;u.dead+=dead;u.wounded+=wounded;u.morale=clamp(u.morale+morale,0,100);u.revision=s.revision;delete u.assembly;delete u.surrenderOffer;consumeNativeSupport(s,u,front);
  return {unit:k,dead,wounded,suppliesSpent:spent,routed:!ready(u)};
 }
 export function applyFormationBattle(s,z,success){
