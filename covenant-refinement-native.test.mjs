@@ -2,18 +2,18 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {candidateCovenantLaw,covenantGrades,nexusCounts,registerCovenant,validateCovenant,validateCovenantTarget,prepareCovenant,applyCovenant,covenantView} from './covenant.mjs';
 const a='a',b='spirit';
-function setup(profile='F',refined=true){
+function setup(profile='F',refined=true,duration=240){
  const actor=(knowledge)=>({location:'grove',mana:100000,knowledge,living:{health:{hp:100,maxHp:100,injuries:[]}}});
  const s={time:0,rng:1234,actors:{a:actor(['fact-pact','fact-pact2']),spirit:actor(['fact-spirit','fact-song','fact-private','fact-pact','fact-pact2'])},targets:{},world:{entities:{spirit:{kind:'spirit',links:[{kind:'actor',id:b}]},pact:{kind:'covenant'},pact2:{kind:'covenant'}},facts:{'fact-spirit':{entityId:'spirit',kind:'fact'},'fact-song':{entityId:'spirit',kind:'fact'},'fact-private':{entityId:'spirit',kind:'fact'},'fact-pact':{entityId:'pact',kind:'fact'},'fact-pact2':{entityId:'pact2',kind:'fact'}}}};
  s.actors.spirit.agency={shareable:['fact-song','fact-spirit']};
- const pact={law:'cv',initiator:a,spirit:b,fact:'fact-pact',duration:240,terms:{initiator:3,spirit:4}};
+ const pact={law:'cv',initiator:a,spirit:b,fact:'fact-pact',duration,terms:{initiator:3,spirit:4}};
  registerCovenant(s,{covenantLaws:{cv:refined?withCovenantRefinement(withCovenantIdentity(withApexCovenant(withAdvancedCovenant(withIntermediateCovenant(candidateCovenantLaw()))))):candidateCovenantLaw()},covenantEnroll:{a:{law:'cv',talent:{group:'cv',disciplines:['covenant'],profile},...(refined?{focus:'architecture'}:{})},spirit:{law:'cv',talent:{group:'spiritual',disciplines:['covenant'],profile:'F'},...(refined?{focus:'communication'}:{})}},spirits:{spirit:{fact:'fact-spirit',axis:1,nature:'wind'}},covenantPacts:{pact,pact2:{...pact,fact:'fact-pact2'}}});validateCovenant(s);return s;
 }
 const t=(kind,extra={})=>({location:'grove',progress:0,covenant:{law:'cv',kind,seconds:8,dc:1,...extra}});
 const p=(kind,subject='pact')=>t(kind,{subject});
 const use={location:'grove',progress:0,context:{actorId:a,seconds:4,cost:2,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},covenantUse:{law:'cv',pact:'pact'}};
 const m=(s,x=a)=>s.covenant[x],v=(s,x=a)=>covenantView(s,x).covenant,plan=(s,x,who=a)=>prepareCovenant(s,{actorId:who},x);
-function act(s,x,who=a,success=true){validateCovenantTarget(s,x);const q={actorId:who},p=plan(s,x,who);assert.equal(p.reason,undefined,JSON.stringify({target:x,who,p}));assert.ok(s.actors[who].mana>=p.action.cost);s.actors[who].mana-=p.action.cost;s.time+=p.action.seconds;const r=applyCovenant(s,q,p,success);validateCovenant(s);return r;}
+function act(s,x,who=a,success=true){validateCovenantTarget(s,x);const q={actorId:who,targetId:Object.keys(s.targets).find(k=>s.targets[k]===x)},p=prepareCovenant(s,q,x);assert.equal(p.reason,undefined,JSON.stringify({target:x,who,p}));assert.ok(s.actors[who].mana>=p.action.cost);s.actors[who].mana-=p.action.cost;s.time+=p.action.seconds;const r=applyCovenant(s,q,p,success);validateCovenant(s);return r;}
 function refill(s,who=a){while(m(s,who).strain)act(s,t('regulate',{amount:Math.min(4,Math.ceil(m(s,who).strain/3))}),who);while(m(s,who).cru<v(s,who).resonance.capacity)act(s,t('resonate',{amount:4}),who);while(m(s,who).strain)act(s,t('regulate',{amount:Math.min(4,Math.ceil(m(s,who).strain/3))}),who);}
 function open(s,k){refill(s);act(s,t('open-position',{subject:k}));}
 function learn(s,k){refill(s);act(s,t('study',{subject:k,effort:6}));}
@@ -47,4 +47,16 @@ test('high talent batch spends real CRU and strain on failure and opens only on 
 });
 test('large reserves cannot bypass spirit consent or alter the native promised amount',()=>{
  const s=bindingReady(setup('SS'));assert.equal(plan(s,p('seal-pact')).reason,'covenant-capability');act(s,p('offer-pact'));assert.equal(plan(s,p('accept-pact')).reason,'covenant-capability');assert.equal(plan(s,p('seal-pact')).reason,'covenant-capability');act(s,p('accept-pact'),b);act(s,p('seal-pact'));act(s,t('open-position',{subject:'facet-1'}),b);act(s,t('open-position',{subject:'facet-2'}),b);const before=m(s).cru;const spiritBefore=m(s,b).cru;const z=act(s,p('contribute-resonance'),a,false);assert.equal(z.cruDelta,-4);assert.equal(m(s,b).cru,spiritBefore);assert.equal(s.covenantPacts.pact.state.paid.initiator,0);assert.equal(m(s).cru,before-4);act(s,p('contribute-resonance'));assert.equal(m(s,b).cru,spiritBefore+3);assert.equal(s.covenantPacts.pact.state.paid.initiator,3);
+});
+
+test('native VII cooperative proof retains price; repetition still requires separately paid one-use consent',()=>{
+ const s=setup('SS',true,3600);harmonyReady(s);
+ function openOnce(k){if(!m(s).open.includes(k))open(s,k);}
+ for(let j=1;j<=36;j++){openOnce('channel-'+j);openOnce('node-'+j);openOnce('link-'+j);}for(let j=9;j<=12;j++)openOnce('facet-'+j);
+ refill(s);refill(s,b);act(s,p('offer-pact','pact2'));act(s,p('accept-pact','pact2'),b);act(s,p('seal-pact','pact2'));act(s,p('contribute-resonance','pact2'),b);act(s,p('contribute-resonance','pact2'));act(s,use2);for(let j=2;j<=5;j++)openOnce('chamber-'+j);learn(s,'specificity');refill(s);refill(s,b);
+ act(s,p('propose-amendment','pact2'));act(s,p('accept-amendment','pact2'),b);act(s,p('seal-amendment','pact2'));learn(s,'coordination');refill(s);refill(s,b);
+ const first={...use2,covenantUse:{...use2.covenantUse,mode:'cooperative'}},retry={...first,context:{...first.context}};s.targets={first,retry};
+ const auth=key=>t('authorize-technique',{subject:'pact2',target:key}),get=key=>prepareCovenant(s,{actorId:a,targetId:key},s.targets[key]),c=s.covenantPacts.pact2.state;
+ assert.equal(get('first').reason,'covenant-capability');const before=m(s,b).cru;act(s,auth('first'),b);assert.equal(m(s,b).cru,before-6);assert.equal(get('first').cru,10);act(s,first);assert.equal(v(s).grade.number,7);assert.equal(c.permission,undefined);assert.equal(get('retry').reason,'covenant-capability');
+ refill(s);refill(s,b);act(s,auth('retry'),b);assert.equal(get('retry').cru,8);const prior=m(s).cru;act(s,retry,a,false);assert.equal(m(s).cru,prior-8);assert.equal(c.permission,undefined);assert.equal(get('retry').reason,'covenant-capability');
 });
