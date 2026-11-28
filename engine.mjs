@@ -1,3 +1,4 @@
+import {spatialTravelAllowed} from './dimensional-apex.mjs';
 import {prepareDimensionalWard,applyDimensionalWard} from './dimensional-middle.mjs';
 import {dimensionalIntent,validateDimensional,prepareDimensional,applyDimensional,dimensionalView} from './dimensional.mjs';
 import {prepareNativeSupport,supportReport} from './runic-cross-support.mjs';
@@ -217,6 +218,7 @@ function planAction(s,q,principal){
  if(t.opportunity&&(!opportunityAvailable(s,a,t)||!opportunityIntent(t,q.intent)))return fail('opportunity-unavailable');
  const travel=moveIntent?prepareTravel(a,t):dimensional?.travel??runic?.travel??null;
  if(travel?.reason)return fail(travel.reason);
+ if(travel&&!spatialTravelAllowed(s,q.actorId,a.location,travel.to,dimensional))return fail('dimensional-access');
  if(!socialIntent&&t.social||!careIntent&&!socialIntent&&(t.healthCare||!challengeIntent&&t.nativeChallenge&&!t.nativePractice))return fail('unsupported');
  const care=careIntent?prepareCare(s,a,t,q,principal):null;
  if(care?.reason)return fail(care.reason);
