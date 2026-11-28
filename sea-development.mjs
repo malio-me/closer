@@ -1,0 +1,54 @@
+// Independent Sea candidates and finite sponsored preservation. No second soul balance.
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k)),MAX=Number.MAX_SAFE_INTEGER,int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b,id=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
+const actor=(s,a)=>s.actors[a],soul=(s,a)=>s.souls?.[a],rank=(s,a)=>soul(s,a)?.proofs?.length??0,entry=(s,k)=>s.seaEntries?.[k],region=(s,k)=>s.seaRegions?.[entry(s,k)?.region],candidate=(s,k)=>s.seaCandidates?.[k],offer=(s,k)=>s.targets[k]?.patronage;
+const live=(s,a)=>!!actor(s,a)?.living&&actor(s,a).living.health.hp>0&&!s.lifecycles?.[a]?.death,known=(s,a,f)=>actor(s,a)?.knowledge.includes(f),active=(s,g)=>live(s,g)&&s.patronages?.[g]?.status==='recognised',divineRank=(s,g)=>s.divineFirmaments?.[g]?.proofs.length??0;
+const linked=(s,a)=>!!s.reincarnations?.[a]||Object.entries(s.divinities??{}).some(([k,d])=>k===a||d.mortal===a);
+const departed=(s,a)=>!!s.lifecycles?.[a]?.death&&actor(s,a)?.living?.origin==='mortal'&&actor(s,a).living.health.hp===0&&!linked(s,a)&&rank(s,a)>=1&&soul(s,a).coherence>=50&&soul(s,a).integrity>=50&&soul(s,a).consciousness>=50;
+const located=(s,a,k)=>actor(s,a)?.location===region(s,k)?.location&&known(s,a,region(s,k)?.fact);
+const discovered=(s,g,k)=>Object.values(s.seaSearches??{}).some(z=>z.patron===g&&z.found.includes(k));
+const grade=(s,a)=>actor(s,a)?.living?.development?.potential?.find(x=>x.disciplines.includes('soul'))?.profile;
+const waiting=(s,k,n=0)=>{const v=s.seaPreservationOffers?.[k];return v?.status==='offered'&&v.until>s.time&&v.until-s.time>=n;};
+export const developmentKinds=['awaken-sea-candidate','stabilize-sea-candidate','offer-sea-mentorship','receive-sea-mentorship','decline-sea-mentorship','offer-preservation','accept-preservation','decline-preservation','revoke-preservation','renew-preservation','release-preservation'];
+export function registerSeaDevelopment(s,inputs){for(const [k,v] of Object.entries(inputs.seaCandidates??{})){const d=s.seaCandidates??={};if(!id(k)||own(d,k)||!only(v,['actor']))throw Error('invalid Sea candidate registration');d[k]={actor:v.actor,stage:entry(s,k)?.kind};}}
+export function preservedBySea(s,a,n=0){const v=s.seaPreservations?.[a];return departed(s,a)&&!!v&&!v.released&&v.until>s.time&&v.until-s.time>=n&&actor(s,a).location===v.location;}
+export const effectiveSeaKind=(s,z)=>z?.kind==='departed'&&preservedBySea(s,z.actor)?'preserved':z?.kind;
+export function validateSeaDevelopment(s){for(const k of ['seaCandidates','seaMentorships','seaPreservationOffers','seaPreservations'])if(own(s,k)&&!rec(s[k]))throw Error('invalid Sea development registry');
+ const actors=new Set();for(const [k,v] of Object.entries(s.seaCandidates??{})){const z=entry(s,k),a=v?.actor;if(!only(v,['actor','stage'])||!['nascent','dormant'].includes(z?.kind)||!actor(s,a)?.living||!s.spirits?.[a]||!soul(s,a)||actors.has(a)||grade(s,a)!==z.grade||!['nascent','dormant','aware','stable'].includes(v.stage)||['nascent','dormant'].includes(v.stage)&&v.stage!==z.kind||v.stage==='aware'&&rank(s,a)<1||v.stage==='stable'&&rank(s,a)<3)throw Error('invalid Sea candidate');actors.add(a);}
+ for(const z of Object.values(s.seaEntries??{}))if(z.actor&&actors.has(z.actor))throw Error('duplicate Sea actor');
+ for(const [k,v] of Object.entries(s.seaMentorships??{})){const p=offer(s,k);if(p?.kind!=='offer-sea-mentorship'||!candidate(s,p.subject)||!discovered(s,p.patron,p.subject)||!only(v,['status','until'])||!['offered','received','declined'].includes(v.status)||!int(v.until,1,MAX)||v.until-s.time>300)throw Error('invalid Sea mentorship');}
+ for(const [k,v] of Object.entries(s.seaPreservationOffers??{})){const p=offer(s,k),z=entry(s,p?.subject);if(p?.kind!=='offer-preservation'||z?.kind!=='departed'||!discovered(s,p.patron,p.subject)||!only(v,['status','until','revision'])||!['offered','accepted','declined','revoked'].includes(v.status)||!int(v.until,1,MAX)||v.until-s.time>300||!int(v.revision,s.lifecycles[z.actor].death.revision+1,s.revision))throw Error('invalid preservation offer');}
+ for(const [a,v] of Object.entries(s.seaPreservations??{})){const p=offer(s,v?.offer),z=entry(s,p?.subject),d=s.lifecycles?.[a]?.death;if(!only(v,['offer','location','until','released','renewals'])||z?.actor!==a||s.seaPreservationOffers?.[v.offer]?.status!=='accepted'||!d||!soul(s,a)||!id(v.location)||typeof v.released!=='boolean'||!int(v.until,1,MAX)||v.until-s.time>86400||!int(v.renewals,0,1000000))throw Error('invalid Sea preservation');}}
+export function validDevelopmentTarget(s,t,p,fields){const z=entry(s,p.subject),v=candidate(s,p.subject),r=region(s,p.subject);
+ if(['awaken-sea-candidate','stabilize-sea-candidate'].includes(p.kind))return fields(['subject'])&&!!v&&r.location===t.location;
+ if(p.kind==='offer-sea-mentorship')return fields(['subject','fact'])&&!!v&&r.location===t.location&&s.world.facts[p.fact]?.kind==='fact';
+ if(['receive-sea-mentorship','decline-sea-mentorship'].includes(p.kind)){const x=offer(s,p.offer);return fields(['offer'])&&x?.kind==='offer-sea-mentorship'&&x.patron===p.patron&&region(s,x.subject).location===t.location;}
+ if(p.kind==='offer-preservation')return fields(['subject'])&&z?.kind==='departed'&&r.location===t.location;
+ if(['renew-preservation','release-preservation'].includes(p.kind))return fields(['subject'])&&z?.kind==='departed'&&!!z.actor;
+ const x=offer(s,p.offer);return fields(['offer'])&&x?.kind==='offer-preservation'&&x.patron===p.patron;}
+export function independentSeaAction(s,q,t){const p=t?.patronage,a=q.actorId,x=offer(s,p?.offer),k=p?.kind;if(q.intent!=='patronage'||!developmentKinds.includes(k))return false;
+ if(['awaken-sea-candidate','stabilize-sea-candidate'].includes(k))return candidate(s,p.subject)?.actor===a&&live(s,a);
+ if(['receive-sea-mentorship','decline-sea-mentorship'].includes(k))return candidate(s,x?.subject)?.actor===a&&live(s,a);
+ if(['accept-preservation','decline-preservation'].includes(k))return entry(s,x?.subject)?.actor===a&&departed(s,a)&&waiting(s,p.offer)&&active(s,x.patron);
+ if(['renew-preservation','release-preservation'].includes(k))return entry(s,p.subject)?.actor===a&&preservedBySea(s,a);
+ return false;}
+export function prepareDevelopment(s,q,t,plan,pay){const p=plan.p,k=p.kind,a=q.actorId,g=p.patron,n=p.seconds,bad={reason:'sea-capability'},v=candidate(s,p.subject),z=entry(s,p.subject),m=soul(s,a);
+ if(independentSeaAction(s,q,t)){
+  if(k==='awaken-sea-candidate'||k==='stabilize-sea-candidate'){const awaken=k==='awaken-sea-candidate',cost=awaken?5:10;return located(s,a,p.subject)&&m.integrity>=50&&m.coherence>=50&&m.consciousness>=50&&m.su>=cost&&(awaken?['dormant','nascent'].includes(v.stage)&&rank(s,a)>=1:v.stage==='aware'&&rank(s,a)>=3)?{...plan,su:cost}:bad;}
+  if(k==='receive-sea-mentorship'||k==='decline-sea-mentorship'){const x=offer(s,p.offer),w=s.seaMentorships?.[p.offer];return w?.status==='offered'&&w.until>s.time&&w.until-s.time>=n&&active(s,g)&&located(s,a,x.subject)&&(k==='decline-sea-mentorship'||!known(s,a,x.fact))?plan:bad;}
+  if(k==='accept-preservation'||k==='decline-preservation'){const x=offer(s,p.offer);return waiting(s,p.offer,n)&&!preservedBySea(s,a)&&m.su>=5&&actor(s,a).location===t.location&&s.time<=MAX-n-86400&&(k==='decline-preservation'||!s.seaPreservations?.[a])?{...plan,su:k==='accept-preservation'?5:0}:bad;}
+  if(k==='release-preservation')return plan;
+  return preservedBySea(s,a,n)&&m.su>=5&&s.time<=MAX-n-86400&&s.seaPreservations[a].renewals<1000000?{...plan,su:5}:bad;
+ }
+ if(a!==g||!active(s,g)||divineRank(s,g)<3)return bad;
+ if(k==='offer-sea-mentorship')return !!v&&located(s,g,p.subject)&&discovered(s,g,p.subject)&&live(s,v.actor)&&located(s,v.actor,p.subject)&&known(s,g,p.fact)&&!known(s,v.actor,p.fact)&&!own(s.seaMentorships,q.targetId)&&s.time<=MAX-n-300?pay(0,250):bad;
+ if(k==='offer-preservation'){const other=z?.actor;return divineRank(s,g)>=5&&z?.kind==='departed'&&located(s,g,p.subject)&&discovered(s,g,p.subject)&&departed(s,other)&&!s.seaPreservations?.[other]&&!own(s.seaPreservationOffers,q.targetId)&&!Object.keys(s.seaPreservationOffers??{}).some(key=>entry(s,offer(s,key).subject).actor===other&&waiting(s,key))&&s.time<=MAX-n-300?pay(0,5000):bad;}
+ return k==='revoke-preservation'&&waiting(s,p.offer,n)?plan:bad;}
+export function applyDevelopment(s,q,plan){const p=plan.p,k=p.kind,a=q.actorId;if(plan.su)soul(s,a).su-=plan.su;
+ if(k==='awaken-sea-candidate'||k==='stabilize-sea-candidate'){const v=candidate(s,p.subject);v.stage=k==='awaken-sea-candidate'?'aware':'stable';return {candidate:p.subject,stage:v.stage,suSpent:plan.su};}
+ if(k==='offer-sea-mentorship'){(s.seaMentorships??={})[q.targetId]={status:'offered',until:s.time+300};return {mentorship:q.targetId};}
+ if(k==='receive-sea-mentorship'||k==='decline-sea-mentorship'){const v=s.seaMentorships[p.offer],x=offer(s,p.offer);v.status=k==='receive-sea-mentorship'?'received':'declined';if(v.status==='received')actor(s,a).knowledge.push(x.fact);return {mentorship:p.offer,status:v.status,...(v.status==='received'?{learned:x.fact}:{})};}
+ if(k==='offer-preservation'){(s.seaPreservationOffers??={})[q.targetId]={status:'offered',until:s.time+300,revision:s.revision};return {preservation:q.targetId};}
+ if(['accept-preservation','decline-preservation','revoke-preservation'].includes(k)){const v=s.seaPreservationOffers[p.offer];v.status=k==='accept-preservation'?'accepted':k==='decline-preservation'?'declined':'revoked';if(v.status==='accepted')(s.seaPreservations??={})[a]={offer:p.offer,location:actor(s,a).location,until:s.time+86400,released:false,renewals:0};return {preservation:p.offer,status:v.status,suSpent:plan.su??0};}
+ const v=s.seaPreservations[a];if(k==='release-preservation')v.released=true;else{v.until=s.time+86400;v.renewals++;}return {until:v.until,released:v.released,suSpent:plan.su??0};}
+export function endDevelopmentOffers(s,g){for(const [k,v] of Object.entries(s.seaPreservationOffers??{}))if(offer(s,k).patron===g&&v.status==='offered')v.status='revoked';}
+export function developmentView(s,a){const ownCandidates=Object.entries(s.seaCandidates??{}).filter(([,v])=>v.actor===a).map(([id,v])=>({id,stage:v.stage})),offers=Object.entries(s.seaPreservationOffers??{}).filter(([k])=>entry(s,offer(s,k).subject).actor===a||offer(s,k).patron===a).map(([id,v])=>({id,...v})),mentorship=Object.entries(s.seaMentorships??{}).filter(([k])=>candidate(s,offer(s,k).subject).actor===a||offer(s,k).patron===a).map(([id,v])=>({id,...v})),p=s.seaPreservations?.[a];return {...(ownCandidates.length?{seaCandidates:ownCandidates}:{}),...(offers.length?{seaPreservationOffers:offers}:{}),...(mentorship.length?{seaMentorships:mentorship}:{}),...(p?{seaPreservation:{...p,active:preservedBySea(s,a)}}:{})};}
