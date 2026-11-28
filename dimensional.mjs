@@ -76,7 +76,7 @@ export function validateDimensional(s){
  for(const t of Object.values(s.targets))validateDimensionalTarget(s,t);
 }
 export function registerDimensional(s,inputs){
- for(const k of ['dimensionalLaws','dimensionalAnchors','dimensionalPockets','dimensionalRifts','dimensionalWorldSeeds','dimensionalGates'])if(own(inputs,k)){const dest=s[k]??={};for(const [key,v] of Object.entries(inputs[k])){if(!id(key)||own(dest,key))throw Error('duplicate dimensional identity');dest[key]=structuredClone(v);}}
+ for(const k of ['dimensionalLaws','dimensionalAnchors','dimensionalPockets','dimensionalRifts','dimensionalWorldSeeds','dimensionalGates'])if(own(inputs,k)){const dest=s[k]??={};for(const [key,v] of Object.entries(inputs[k])){if(!id(key)||own(dest,key))throw Error('duplicate dimensional identity');if(k==='dimensionalGates'&&own(v,'supply'))throw Error('gate supply must be earned');dest[key]=structuredClone(v);}}
  if(own(inputs,'dimensionalEnroll')){const dest=s.dimensional??={};for(const [a,p] of Object.entries(inputs.dimensionalEnroll)){
   const actor=s.actors[a],l=s.dimensionalLaws?.[p?.law];if(!actor?.living||!l||own(dest,a)||!only(p,['law','talent','focus']))throw Error('invalid dimensional enrollment');
   const old=grade(s,a);if(old!==undefined){if(own(p,'talent')||!own(profiles,old))throw Error('existing dimensional potential');}
