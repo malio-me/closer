@@ -1,0 +1,126 @@
+import {fixture,resolve,validate} from './engine.mjs';
+import {ordinaryHuman} from './living-actor.mjs';
+import {emptyWorld} from './world-registry.mjs';
+import {regions,guilds,registerDefinitions,YEAR,WORLD_EDITION} from './starting-world-data.mjs';
+export {WORLD_EDITION};
+const link=(kind,id)=>({kind,id});
+const entity=(kind,name,summary,links=[])=>({kind,name,summary,links});
+const fact=(entityId,text)=>({entityId,text,kind:'fact',discovery:'narrative'});
+const role=(title,rank,permissions=[])=>({title,rank,permissions});
+const leaderRoles=(title,member='Associate')=>({member:role(member,0),leader:role(title,2,['appoint','treasury','command'])});
+const institution=(roles,members,entryRole='member')=>({roles,members:Object.fromEntries(members.map(([id,role])=>[id,{role}])),entryRole,open:false,objectives:{}});
+const route=(from,to,seconds)=>({location:from,progress:0,travel:{to,cost:0,seconds,requires:['walk']}});
+const career=(profession,skills,reputation,cp)=>({profession,skills,reputation,cp});
+const prof=(skills,first,next)=>({skills,qualifications:[],levels:[{cp:0,title:first},{cp:20,title:next,recognition:{mastery:{[skills[0]]:65}}}]});
+function batch(){return {entities:{},facts:{},actors:{},targets:{},accounts:[],stocks:{},organisations:{},families:{},kinship:{},lifecycles:{},backgrounds:{}};}
+function person(b,{id,name,location,age,story,traits,job,org,group,profile,goal,share=[]}){
+ const bio='fact-'+id+'-biography',personId='person-'+id;
+ b.entities[personId]=entity('person',name,story,[link('actor',id),link('entity',location),...(org?[link('entity',org)]:[])]);
+ b.facts[bio]=fact(personId,story);
+ const living=ordinaryHuman(name);
+ if(group)living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group,disciplines:[group],profile}]};
+ b.actors[id]={controller:'world',location,mana:100,attribute:job?26:18,proficiency:job?3:1,knowledge:[bio,...share],living,agency:{personality:Object.fromEntries(['ambition','diligence','caution','compassion','sociability'].map((k,i)=>[k,traits[i]])),relationships:{},goals:goal?[{id:'daily-duty',intent:'work',targetId:goal,motive:'duty',priority:65,repeat:true,done:false,cooldown:86400}]:[],memory:[],consents:[],shareable:[bio,...share],carePolicy:'trusted',routine:{interval:3600,nextAt:3600}}};
+ b.accounts.push(id);b.stocks[id]={};b.lifecycles[id]={ageSeconds:age*YEAR};
+ if(job)b.backgrounds[id]={events:[{fact:bio,ageSeconds:Math.max(1,age-2)*YEAR}],careers:{[job.profession]:{fact:bio,record:{cp:job.cp,skills:job.skills,qualifications:[],reputation:job.reputation}}},proofs:[]};
+ b.targets['greet-'+id]={location,progress:0,social:{npc:id,kind:'greet',seconds:60}};
+ return bio;
+}
+function work(b,id,location,org,profession,skill,roles){
+ b.targets[id]={location,progress:0,profession:{kind:'work',profession,minimumCP:0,cost:1,seconds:3600,dc:10,cp:1,uses:365,requiresSkills:[skill],requiresQualifications:[],wage:1,fee:0,employer:org,reputation:1,development:{skills:[skill],challenge:55}},affiliation:{id:org,roles,standing:1}};
+}
+function relation(b,a,c,loyalty,respect){
+ const r=(trust)=>({trust,respect,affection:loyalty,fear:0,resentment:0,loyalty,dependence:0,compatibility:20});
+ b.actors[a].agency.relationships[c]=r(loyalty);b.actors[c].agency.relationships[a]=r(loyalty);
+}
+function politicalBatch(r){
+ const b=batch(),id=r.id,capital=id+'-capital',court=id+'-royal-house',king=id+'-ruler',heir=id+'-heir',ruin=id+'-ruin';
+ b.entities[id]=entity('kingdom',r.name,r.summary,[link('entity',capital),link('entity',court)]);
+ b.entities[capital]=entity('city',r.capital,'Royal capital of '+r.name+'; '+r.terrain+'.',[link('entity',id)]);
+ b.entities[court]=entity('royal-house',r.court,'Ruling dynasty of '+r.name+'. The court recognises '+r.heir+' as the current heir.',[link('entity',id),link('actor',king),link('actor',heir)]);
+ b.entities[ruin]=entity('ruin',r.ruin,r.ruinStory,[link('entity',id)]);
+ b.facts['fact-'+id+'-public']=fact(id,r.summary+' The capital is '+r.capital+'; the ruling dynasty is '+r.court+'.');
+ b.facts['fact-'+id+'-issue']=fact(id,r.issue);
+ b.facts['fact-'+id+'-ruin']=fact(ruin,r.ruinStory);
+ b.targets['road-'+id+'-ruin']=route(capital,ruin,10800);b.targets['road-'+id+'-ruin-return']=route(ruin,capital,10800);
+ const kingBio=person(b,{id:king,name:r.ruler,location:capital,age:51,story:r.ruler+' presides over the royal court. '+r.issue,traits:r.traits,job:career('governance',['administration','diplomacy'],35,32),org:id,goal:id+'-court-duty',share:['fact-'+id+'-public','fact-'+id+'-issue']});
+ const heirBio=person(b,{id:heir,name:r.heir,location:capital,age:23,story:r.heir+' is the publicly recognised adult heir, trained in administration rather than entitled to offensive licences.',traits:[r.traits[0]+5,64,55,57,68],job:career('governance',['administration'],10,8),org:id,goal:id+'-heir-duty',share:['fact-'+id+'-public']});
+ b.accounts.push(id);b.stocks[id]={};b.organisations[id]=institution({...leaderRoles('Sovereign','Court retainer'),heir:role('Recognised heir',1)},[[king,'leader'],[heir,'heir']]);
+ b.families[court]={law:[],organisation:id,succession:{legitimacy:['recognised'],descendantOf:king}};
+ b.kinship[king]={houses:[court],parents:[],birthOrder:1,legitimacy:'recognised',fact:kingBio};
+ b.kinship[heir]={houses:[court],parents:[king],birthOrder:1,legitimacy:'recognised',fact:heirBio};
+ relation(b,king,heir,55,60);
+ work(b,id+'-court-duty',capital,id,'governance','administration',['leader']);
+ work(b,id+'-heir-duty',capital,id,'governance','administration',['heir']);
+ for(const h of r.houses){
+  const [slug,name,title,head,child,estate,story]=h,house='house-'+slug,place=slug+'-estate',leader=slug+'-head',descendant=slug+'-heir';
+  b.entities[house]=entity('noble-house',name,title+' house in '+r.name+'. '+story,[link('entity',id),link('entity',place),link('actor',leader),link('actor',descendant)]);
+  b.entities[place]=entity('estate',estate,story,[link('entity',house),link('entity',id)]);
+  b.facts['fact-'+house]=fact(house,title+' house; '+story);
+  const hb=person(b,{id:leader,name:head,location:place,age:45,story:head+' administers '+estate+'. '+story,traits:[78,75,68,48,51],job:career('governance',['administration','diplomacy'],22,25),org:house,goal:slug+'-estate-duty',share:['fact-'+house]});
+  const cb=person(b,{id:descendant,name:child,location:place,age:19,story:child+' is a recognised heir of '+name+' and studies lawful estate management.',traits:[82,69,49,60,72],job:career('governance',['administration'],6,3),org:house,goal:slug+'-heir-duty',share:['fact-'+house]});
+  b.accounts.push(house);b.stocks[house]={};b.organisations[house]=institution({...leaderRoles(title,'House retainer'),heir:role('Heir',1)},[[leader,'leader'],[descendant,'heir']]);
+  b.families[house]={law:[],organisation:house,succession:{legitimacy:['recognised'],descendantOf:leader}};
+  b.kinship[leader]={houses:[house],parents:[],birthOrder:1,legitimacy:'recognised',fact:hb};
+  b.kinship[descendant]={houses:[house],parents:[leader],birthOrder:1,legitimacy:'recognised',fact:cb};
+  relation(b,leader,descendant,48,45);
+  work(b,slug+'-estate-duty',place,house,'governance','administration',['leader']);
+  work(b,slug+'-heir-duty',place,house,'governance','administration',['heir']);
+  b.targets['road-'+slug]=route(capital,place,7200);b.targets['road-'+slug+'-return']=route(place,capital,7200);
+ }
+ return b;
+}
+function academyBatch(r){
+ const b=batch(),id=r.id,capital=id+'-capital',academy=id+'-academy',professor=id+'-professor';
+ b.entities[academy]=entity('academy',r.academy,'An established academy specialising in '+r.subject+'. Admissions and inter-academy assessment are institutionally administered.',[link('entity',id),link('entity',capital),link('actor',professor),...r.students.map((_,i)=>link('actor',id+'-student-'+(i+1)))]);
+ b.facts['fact-'+academy]=fact(academy,r.academy+' specialises in '+r.subject+'. '+r.professor+' leads the initial faculty.');
+ const schoolFact='fact-'+academy,regFacts=registerDefinitions.map(x=>x.fact);
+ person(b,{id:professor,name:r.professor,location:academy,age:46,story:r.professor+' leads instruction in '+r.subject+' and serves on the regional examination board.',traits:[71,92,77,72,46],job:career('scholarship',['research','instruction'],30,35),org:academy,goal:id+'-lecture-duty',share:[schoolFact,...regFacts]});
+ const students=r.students.map((name,i)=>{const sid=id+'-student-'+(i+1);person(b,{id:sid,name,location:academy,age:18+i,story:name+' is a scholarship student of '+r.academy+'; prior public examination mark '+r.scores[i]+'/100.',traits:[88-i*8,86-i*9,47+i*14,62-i*6,58+i*15],job:career('scholarship',['research'],4,2),org:academy,group:'academic',profile:i===0?'A':'B',goal:id+'-study-duty',share:[schoolFact]});return sid;});
+ relation(b,students[0],students[1],12,35);
+ b.accounts.push(academy);b.stocks[academy]={};
+ b.organisations[academy]=institution({member:role('Student',0),leader:role('Faculty chair',2,['appoint','treasury']),assistant:role('Faculty member',1)},[[professor,'leader'],...students.map(s=>[s,'member'])]);
+ b.organisations[academy].open=true;
+ work(b,id+'-lecture-duty',academy,academy,'scholarship','instruction',['leader','assistant']);
+ work(b,id+'-study-duty',academy,academy,'scholarship','research',['member']);
+ b.targets['join-'+academy]={location:academy,progress:0,organisation:{id:academy,kind:'join',seconds:1800,cost:0,uses:50}};
+ b.targets['road-'+id+'-academy']=route(capital,academy,900);b.targets['road-'+id+'-academy-return']=route(academy,capital,900);
+ return b;
+}
+function guildBatch(g){
+ const [slug,name,region,leader,summary,duty]=g,b=batch(),id='guild-'+slug,actor=id+'-leader',loc=region+'-capital';
+ b.entities[id]=entity('guild',name,summary,[link('entity',region),link('entity',loc),link('actor',actor)]);
+ const info='fact-'+id;b.facts[info]=fact(id,summary);
+ person(b,{id:actor,name:leader,location:loc,age:39,story:leader+' administers the '+name+' headquarters and oversees '+duty+'.',traits:[72,83,60,67,73],job:career('guild-service',['administration','assessment'],26,24),org:id,goal:id+'-duty',share:[info]});
+ b.accounts.push(id);b.stocks[id]={};
+ b.organisations[id]=institution(leaderRoles('Guild master'),[[actor,'leader']]);b.organisations[id].open=true;
+ work(b,id+'-duty',loc,id,'guild-service','administration',['leader']);
+ b.targets['join-'+id]={location:loc,progress:0,organisation:{id,kind:'join',seconds:1200,cost:0,uses:100}};
+ return b;
+}
+function register(s,inputs,tag){
+ const q={requestId:'foundation-'+tag,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs};
+ const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error('Foundation '+tag+': '+JSON.stringify(r.result));return r.state;
+}
+// Fresh campaign only. Opening treasury balances are genesis assets, not GM
+// patches to existing saves; subsequent finances are governed by the engine.
+export function createStartingWorld({campaignId,playerName,region='valedorn',playerAge=18,seed=123456789}={}){
+ if(typeof campaignId!=='string'||typeof playerName!=='string'||!regions.some(r=>r.id===region)||!Number.isSafeInteger(playerAge)||playerAge<1||playerAge>150||!Number.isSafeInteger(seed)||seed<0||seed>4294967295)throw Error('invalid starting identity');
+ let s=fixture(campaignId);s.rng=seed;s.actors.a.location=region+'-capital';s.actors.a.living=ordinaryHuman(playerName);s.targets={};s.world=emptyWorld('gm');
+ const base=batch();base.accounts.push('a');base.stocks.a={};base.lifecycles.a={ageSeconds:playerAge*YEAR};
+ base.professions={governance:prof(['administration','diplomacy'],'Court assistant','Senior administrator'),scholarship:prof(['research','instruction'],'Scholar','Senior scholar'),'guild-service':prof(['administration','assessment'],'Guild assistant','Senior guild officer')};
+ base.entities['continental-registers']=entity('archive','Continental Register Office','Published historical assessment records from participating scholarly institutions.');
+ for(const r of registerDefinitions)base.facts[r.fact]=fact('continental-registers',r.title+'. '+r.basis+' '+r.entries.map((e,i)=>(i+1)+'. '+e.name+(e.score!==undefined?' ('+e.score+'/100)':'')).join('; '));
+ base.calendars={common:{name:'Common calendar',era:'Concord Era',year:742,day:120,second:28800,weekday:1,weekdays:['Firstday','Secondday','Thirdday','Fourthday','Fifthday','Sixthday','Seventhday'],months:['Frostwane','Thaw','Seedrise','Bloom','Sunreach','Highsun','Goldleaf','Harvest','Mistfall','Duskwane','Longnight','Yearsend'].map((name,i)=>({name,days:i===11?35:30,season:['winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter','winter'][i]}))}};
+ s=register(s,base,'base');
+ for(const r of regions){s=register(s,politicalBatch(r),r.id+'-politics');s=register(s,academyBatch(r),r.id+'-academy');}
+ for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
+ const roads={targets:{}};
+ for(const [a,b,seconds] of [['valedorn','asteria',172800],['valedorn','dravaryn',259200],['valedorn','lythria',172800],['asteria','elaris',172800],['lythria','elaris',259200]]){
+  roads.targets['road-'+a+'-'+b]=route(a+'-capital',b+'-capital',seconds);roads.targets['road-'+b+'-'+a]=route(b+'-capital',a+'-capital',seconds);
+ }
+ s=register(s,roads,'roads');
+ for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:10;
+ // Ordinary local knowledge only; no automatic access to the GM's facts.
+ const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy']}};
+ const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;validate(s);return s;
+}

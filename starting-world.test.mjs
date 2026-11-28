@@ -1,0 +1,28 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createStartingWorld} from './starting-world.mjs';
+import {regions,guilds,YEAR} from './starting-world-data.mjs';
+import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
+const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
+const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
+test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,54);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,28);
+ assert.equal(Object.keys(s.lifecycles).length,54);assert.equal(Object.keys(s.backgrounds).length,53);
+ for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
+ for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
+ assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
+ assert.deepEqual(start(),s);const other=start('asteria');assert.equal(other.actors.a.location,'asteria-capital');assert.notEqual(other.actors, s.actors);
+ assert.equal(s.time,0);assert.equal(s.targets.stone,undefined);
+});
+test('a new campaign can travel through real routes, enrol locally, and learn a published historical register without exposing hidden profiles',()=>{
+ let s=start();let q=req(s,'move','road-valedorn-asteria'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;assert.equal(s.time,172800);assert.equal(s.actors.a.location,'asteria-capital');
+ r=resolve(s,req(s,'move','road-asteria-academy'),'player');assert.equal(r.result.status,'committed');s=r.state;r=resolve(s,req(s,'join','join-asteria-academy'),'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
+ assert.equal(s.organisations['asteria-academy'].members.a.role,'member');assert.equal(view(s,'a','player').publishedRegisters,undefined);
+ const learn={requestId:'learn-register',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-foundation-youth-register']}};
+ r=resolve(s,learn,'gm');assert.equal(r.result.status,'committed');s=r.state;const v=view(s,'a','player').publishedRegisters;assert.equal(v.length,1);assert.equal(v[0].entries.length,10);assert.equal(v[0].entries[0].name,'Neris Quill');assert.equal(v[0].entries[0].rank,1);assert.ok(v[0].entries.every(e=>e.eligible&&!Object.hasOwn(e,'profile')));
+ const older=structuredClone(s);older.time+=3*YEAR;assert.ok(view(older,'a','player').publishedRegisters[0].entries.every(e=>!e.eligible));validate(s);
+ assert.deepEqual(resolve(s,learn,'gm').result,r.result);
+});
+test('world inhabitants execute independent paid duties using their existing roles and professional accounts',()=>{
+ let s=start();s.time=3600;const q=nextNpcTurn(s,'world');assert.ok(q);const before=s.actors[q.actorId].mana,r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.equal(r.result.npcAction.intent,'work');assert.equal(r.state.actors[q.actorId].mana,before-1);assert.equal(r.result.occupation.coinDelta,1);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+});
