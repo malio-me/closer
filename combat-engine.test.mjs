@@ -539,3 +539,22 @@ test('medicinal treatment does not authorize another patient or spend their supp
  assert.equal(s.goods.stocks.a.salve,1);assert.equal(s.goods.stocks.b.salve,2);
  assert.equal(s.targets.remedy.healthCare.uses,0);
 });
+
+test('a qualified independent healer offers known local care, respects refusal and treats only with actual consent and medicine',()=>{
+ let s=setup();const agency=(compassion,carePolicy)=>({personality:{ambition:10,diligence:40,caution:20,compassion,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy});
+ s.actors.a.agency=agency(90,'open');s.actors.b.agency=agency(20,'open');s.actors.b.living.health.hp=60;
+ s.economy={balances:{a:0,b:0},professions:{medicine:{skills:['diagnosis'],qualifications:['healer'],levels:[{cp:0,title:'Student'}]}}};
+ s.actors.a.career={medicine:{cp:0,skills:['diagnosis'],qualifications:['healer'],reputation:0}};
+ s.actors.a.knowledge.push('clinical-method');
+ s.goods={items:{salve:{name:'Restorative salve',kind:'medicine'}},recipes:{},stocks:{a:{salve:2},b:{salve:1}}};
+ s.targets.clinic={location:'yard',progress:0,healthCare:{kind:'treat',patient:'b',hp:20,cost:2,seconds:5,uses:2,consentWindow:12,consentSeconds:2,knowledge:'clinical-method',credential:{profession:'medicine',qualification:'healer'},medicine:{item:'salve',amount:1}}};
+ const refuse=structuredClone(s);refuse.actors.b.agency.carePolicy='never';
+ const declined=act(refuse,'a','a','npc-turn');const refused=commit(declined);
+ assert.equal(declined.result.social.outcome,'declined');assert.equal(refused.actors.b.living.health.hp,60);assert.equal(refused.goods.stocks.a.salve,2);
+ assert.notEqual(act(refused,'a','a','npc-turn').result.status,'committed');
+ const offer=act(s,'a','a','npc-turn');s=commit(offer);
+ assert.equal(offer.result.social.outcome,'accepted');assert.equal(s.actors.b.living.health.hp,60);assert.equal(s.goods.stocks.a.salve,2);
+ const care=act(s,'a','a','npc-turn');s=commit(care);
+ assert.equal(care.result.health.patientId,'b');assert.equal(s.actors.b.living.health.hp,80);assert.equal(s.goods.stocks.a.salve,1);assert.equal(s.goods.stocks.b.salve,1);
+ assert.equal(s.actors.b.agency.consents.length,0);assert.notEqual(act(s,'a','a','npc-turn').result.status,'committed');
+});
