@@ -59,6 +59,7 @@ import {politicalIntents,validatePolitics,preparePolitics,applyPolitics,prepareT
 import {validateOrganisations,prepareOrganisation,applyOrganisation,prepareAffiliation,applyAffiliation,organisationView} from './organisations.mjs';
 import {validateGoods,prepareGoods,applyGoods,goodsView} from './goods.mjs';
 import {reconcileEquipment,spendEquipmentWear,spendEquipmentActivation} from './crafted-equipment.mjs';
+import {reconcileRunicHosts} from './runic-host.mjs';
 import {validateRegistry,gmAuthorized,applyRegistration,applyReveal,registryView,prepareContext,applyContext} from './world-registry.mjs';
 import {validateProfessions,prepareProfession,applyProfession,careerView,validateCredential} from './professions.mjs';
 import {validateWorldTarget,targetLocation,opportunityIntent,opportunityAvailable,prepareTravel,routeToward,achieved,due,routineFits} from './world-routines.mjs';
@@ -202,7 +203,7 @@ export function resolve(s,q,principal) {
  if(goal)finishGoal(n,q.actorId,goal,q.targetId,q.intent,result,traveling);
  awardPatronage(n,q,result);
  const machinery=advanceRunicMachinery(n,s.time,q.actorId);if(machinery.length)result.machinery=machinery;
- reconcileEquipment(n);
+ reconcileEquipment(n);reconcileRunicHosts(n);
  n.history[q.requestId]={fingerprint,result};
  return {state:n,result};
 }

@@ -85,6 +85,6 @@ export function applyIndustry(s,q,plan,success){
  return result;
 }
 // Portable property only. Historical maker, inscriptions, stored energy and proof are retained.
-export function inheritableRunes(s,owner){return Object.entries(s.runicArtifacts??{}).filter(([k,v])=>{const z=local(s,k);return v.owner===owner&&z?.site.portable&&s.runicLaws?.[z.p.law]?.industry;}).map(([k])=>k);}
+export function inheritableRunes(s,owner){return Object.entries(s.runicArtifacts??{}).filter(([k,v])=>{const z=local(s,k);return v.owner===owner&&z?.site.portable&&!z.site.host&&s.runicLaws?.[z.p.law]?.industry;}).map(([k])=>k);}
 export function inheritRunes(s,beneficiary,sites){for(const k of sites){const v=s.runicArtifacts[k];v.owner=beneficiary;delete v.offer;delete v.salePrice;}}
 export function industryView(s,a){const facilities=Object.entries(s.runicArtifacts??{}).filter(([k,v])=>{const z=local(s,k);return v.production&&v.apex?.operator===a&&s.runicLaws?.[z?.p.law]?.industry;}).map(([site,v])=>({site,location:s.runicSites[site].location,owner:v.owner,...v.production,charge:v.charge,integrity:v.integrity}));return facilities.length?{runicFacilities:facilities}:{};}
