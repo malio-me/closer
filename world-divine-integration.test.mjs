@@ -35,4 +35,10 @@ test('mortal sacred enrollment starts uninitiated and requires actual independen
  step('hearth-consecrate');assert.equal(s.mysticism.a.proofs.length,2);assert.equal(s.mysticism.a.charge,0);
  const mana=s.actors.a.mana;step('hearth-prepare-rite');assert.ok(s.mysticism.a.charge>0);assert.equal(s.actors.a.mana,mana-2);
  assert.equal(act('cultivate-mysticism','hearth-benediction').status,'rejected');
+ for(let i=0;i<4&&s.mysticism.a.charge<4;i++)step('hearth-prepare-rite');
+ step('hearth-petition-benediction');assert.equal(s.mysticismRequests.a.status,'pending');
+ const second=act('npc-turn',deity,deity);assert.equal(second.status,'committed',JSON.stringify(second));assert.equal(s.mysticismRequests.a.status,'approved');
+ const charge=s.mysticism.a.charge,request=q(s,'cultivate-mysticism','hearth-benediction');
+ const blessing=resolve(s,request,'player');assert.equal(blessing.result.success,true,JSON.stringify(blessing.result));s=blessing.state;validate(s);
+ assert.equal(s.mysticism.a.proofs.length,3);assert.equal(s.mysticism.a.charge,charge-4);assert.equal(s.mysticismBlessings.a.status,'ready');assert.deepEqual(resolve(s,request,'player').result,blessing.result);
 });

@@ -443,6 +443,9 @@ test('recognised ancestral legacy derives income from its actual living descenda
  const dp=s.divinities[g].dp,deu=s.divineFirmaments[g].deu,site=slug+'-ancestor-sanctuary',material=slug+'-sanctuary-stone',house='house-'+slug;
  turn(g,slug+'-legacy-fund','patronage');assert.equal(s.divinities[g].dp,dp-500);assert.equal(s.divineFirmaments[g].deu,deu-1000);assert.equal(s.patronageShrines[site].status,'funded');assert.equal(s.goods.stocks[house][material],10);
  turn(head,slug+'-legacy-build','patronage');assert.equal(s.patronageShrines[site].status,'built');assert.equal(s.goods.stocks[house][material],6);assert.equal(incomeRate(s,g).investments.shrine,1);validate(s);
+ // The new Rank IV path must also pay for all five actual dependent positions.
+ native('draw');for(const id of ['axis-anchoring','channel-4','node-4','interface-1','anchor-1'])native('open-'+id);
+ native('anchor');assert.equal(s.divineFirmaments[g].proofs.length,4);assert.equal(s.divineFirmaments[g].anchor.domain,slug+'-legacy-domain');validate(s);
 });
 
 test('a clandestine sale moves real stock and funds, then independent officials investigate, adjudicate and settle once',()=>{

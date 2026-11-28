@@ -49,9 +49,9 @@ export function attachDivineTradition(b,spec,h){
  goal(god,'offer','patronage',100);goal(leader,'recognise','patronage',100);goal(worker,'faith','patronage',100);goal(god,'council-offer','patronage',99);goal(custodian,'council-ratify','patronage',99);
  const divine=(id,kind,extra={})=>b.targets[slug+'-'+id]={location:realm,progress:0,godhood:{law,kind,seconds:30,dc:1,...extra}};
  divine('draw','draw-essence',{subject:source,amount:100000});goal(god,'draw','cultivate-godhood',50,true);
- divine('assess','assess');divine('anchor','anchor-existence',{subject:domain});goal(god,'anchor','cultivate-godhood',98);
+ divine('assess','assess');goal(god,'assess','cultivate-godhood',49);divine('anchor','anchor-existence',{subject:domain});goal(god,'anchor','cultivate-godhood',98);
  divine('ignite','ignite-spark');goal(god,'ignite','cultivate-godhood',98);
- const positions=['axis-identity','axis-essence','channel-1','channel-2','node-1','node-2','essence-1','axis-domain','facet-1','channel-3','node-3'];
+ const positions=['axis-identity','axis-essence','channel-1','channel-2','node-1','node-2','essence-1','axis-domain','facet-1','channel-3','node-3','axis-anchoring','channel-4','node-4','interface-1','anchor-1'];
  for(const [j,subject] of positions.entries()){divine('open-'+subject,'open-position',{subject});goal(god,'open-'+subject,'cultivate-godhood',90-j);}
  divine('stabilise','stabilize-circulation');goal(god,'stabilise','cultivate-godhood',95);
  divine('petition-domain','petition-domain',{subject:domain});goal(god,'petition-domain','cultivate-godhood',97,true);
