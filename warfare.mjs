@@ -4,7 +4,8 @@ import {prepareTravel} from './travel-law.mjs';
 import {registerLogistics,validateLogistics,projectedMilitary,prepareDepot,applyDepot,depotView,validConvoy,prepareConvoy,applyConvoy} from './military-logistics.mjs';
 import {validateFormationSupport,prepareFormationBattle,applyFormationBattle,prepareSiege,applySiege} from './military-battle.mjs';
 import {recurringOrders,validateMilitaryIntel,prepareRecon,applyRecon} from './military-strategy.mjs';
-import {validateNativeField,nativeFormationBonus,consumeNativeSupport,clearNativeField} from './military-native.mjs';
+import {oppositionDC,impactBudget,moraleImpact,formationChannel} from './military-balance.mjs';
+import {validateNativeField,nativeFormationBonus,consumeNativeSupport,clearNativeField,protectFormationImpact} from './military-native.mjs';
 import {settlementKinds,captiveCount,validSettlement,validateSettlement,activeSurrender,prepareSettlement,applySettlement,recordOccupation,validateOccupation,prisonerView} from './military-settlement.mjs';
 import {registerCivilians,allocateRecruits,validateCivilians,civilianKinds,validCivilianOrder,prepareCivilian,applyCivilian,civilianPressure,civilianView} from './civilian-economy.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x));
@@ -136,7 +137,7 @@ export function prepareWarfare(s,q,t){
    const combined=v=>Number((x=>x>BigInt(Number.MAX_SAFE_INTEGER)?BigInt(Number.MAX_SAFE_INTEGER):x)(BigInt(strength(v))+BigInt(nativeFormationBonus(s,v,p.front))));
    const attack=combined(u),defend=combined(v),terrain=f.owner===v.org?({fortified:5,highland:3,woodland:2,urban:3,plain:0})[f.terrain]:0;
    const readiness=v.supplies>=ration(v)?0:3;
-   const dc=clamp(12+Number(8n*(BigInt(defend)-BigInt(attack))/BigInt(Math.max(attack,defend)))+terrain-readiness,3,30);
+   const dc=oppositionDC(attack,defend,terrain-readiness);
    return {p,certain:false,dc,modifier:Math.floor((u.training-50)/10)+Math.floor((u.morale-50)/20),attack,defend};
   }
  }
@@ -169,9 +170,10 @@ export function applyWarfare(s,q,z,success){
   const v=s.militaryUnits[p.opponent],a=u.active,b=v.active;
   r.suppliesSpent=spend(u,ration(u));r.defenderSuppliesSpent=spend(v,ration(v));
   // Abstract fantasy formation losses. No individually simulated soldiers.
-  const attackLoss=clamp(Math.ceil(a*(success?4:12)/100),1,a),defendLoss=clamp(Math.ceil(b*(success?14:3)/100),1,b);
+  const pa=protectFormationImpact(s,u,p.front,impactBudget(z.defend,a,success?4:12),formationChannel([v])),pb=protectFormationImpact(s,v,p.front,impactBudget(z.attack,b,success?14:3),formationChannel([u]));
+  const attackLoss=pa.count,defendLoss=pb.count;if(pa.prevented)r.ownWardPrevented=pa.prevented;if(pb.prevented)r.opponentWardPrevented=pb.prevented;
   r.ownLoss=loss(u,attackLoss);r.opponentLoss=loss(v,defendLoss);
-  u.morale=clamp(u.morale+(success?5:-18),0,100);v.morale=clamp(v.morale+(success?-20:4),0,100);
+  u.morale=clamp(u.morale+moraleImpact(success?5:-18,attackLoss,a),0,100);v.morale=clamp(v.morale+moraleImpact(success?-20:4,defendLoss,b),0,100);
   delete u.assembly;delete v.assembly;delete u.surrenderOffer;delete v.surrenderOffer;consumeNativeSupport(s,u,p.front);consumeNativeSupport(s,v,p.front);v.revision=s.revision;r.opponent=p.opponent;r.front=p.front;r.victory=success;r.opponentRouted=!available(v);const civilian=civilianPressure(s,p.front,1);if(civilian)r.civilian=civilian;
  }
  u.revision=s.revision;return {...r,active:u.active,morale:u.morale,supplies:u.supplies,routed:!available(u)};

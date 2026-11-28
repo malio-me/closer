@@ -47,7 +47,8 @@ export function advanceMilitary(s,n){
  }
 }
 export function projectedMilitary(s,seconds){
- if(!s.militaryUnits&&!s.civilianSettlements||!Number.isSafeInteger(s.time+seconds)||Math.floor((s.time+seconds)/DAY)===Math.floor(s.time/DAY))return s;
+ if(!s.militaryUnits&&!s.civilianSettlements||!Number.isSafeInteger(s.time+seconds))return s;
+ if(Math.floor((s.time+seconds)/DAY)===Math.floor(s.time/DAY))return {...s,time:s.time+seconds};
  const n={...s,time:s.time+seconds,revision:s.revision+1,militaryUnits:structuredClone(s.militaryUnits),civilianSettlements:structuredClone(s.civilianSettlements),...(s.civilianSettlements?{goods:{...s.goods,stocks:{...s.goods.stocks,...Object.fromEntries(Object.keys(s.civilianSettlements).map(k=>[k,{...s.goods.stocks[k]}]))}}}:{})};
  advanceMilitary(s,n);return n;
 }
