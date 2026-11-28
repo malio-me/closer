@@ -479,3 +479,33 @@ test('attained paid Arcane tracking recovers a concealed departure, not an unsee
  assert.equal(pursuitTrails(s,'b')[0].targetId,'path');
  const follow=act(s,'b','b','npc-turn');s=commit(follow);assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'distant');assert.equal(s.actors.b.agency.memory.some(e=>e.outcome==='pursuit-contact'),false);
 });
+
+import {architectureCondition,architectureWoundView,applyArchitectureTrauma} from './native-trauma.mjs';
+test('native trauma is scoped to delivered typed wounds and preserves the original proof and resource owners',()=>{
+ const s=setup(),law={refinementLaw:{version:1}},w=s.actors.a.living.health.injuries;
+ s.martialLaws={l:law};s.martial={a:{law:'l',awake:true,proofs:['proof']}};
+ s.arcaneLaws={l:law};s.arcane={a:{law:'l',circle:8,stability:100}};
+ s.soulLaws={l:law};s.souls={a:{law:'l',proofs:['proof'],coherence:50,integrity:90}};
+ s.dimensionalLaws={l:{...law,integrity:30}};s.dimensional={a:{law:'l',proofs:['proof'],integrity:30}};
+ s.transmutationLaws={l:{...law,strain:30}};s.transmutation={a:{law:'l',proofs:['proof'],strain:29}};
+ const wound=(site,kind,id)=>{w.push({id,site,description:'Wound'});return {onSuccess:{damage:20,damageKind:kind,injury:{site}}};};
+ const apply=(p,id)=>applyArchitectureTrauma(s,'a',{combatImpact:true},p,true,{injuryId:id,hpDelta:-20});
+ const a=wound('mana-circuit','magical','a1');assert.equal(applyArchitectureTrauma(s,'a',{},a,true,{injuryId:'a1',hpDelta:-20}),null);
+ assert.equal(applyArchitectureTrauma(s,'a',{combatImpact:true},a,true,{hpDelta:0}),null);
+ assert.deepEqual(apply(a,'a1'),{system:'arcane',injuryId:'a1',stabilityDelta:-5});
+ assert.equal(s.arcane.a.stability,95);assert.equal(architectureCondition(s,'a','arcane'),80);
+ assert.equal(architectureCondition(s,'a','martial'),100);
+ assert.deepEqual(apply(wound('meridian','kinetic','m1'),'m1'),{system:'martial',injuryId:'m1'});
+ assert.deepEqual(apply(wound('soul-anchor','spiritual','s1'),'s1'),{system:'soul',injuryId:'s1'});
+ assert.equal(s.souls.a.coherence,50);assert.equal(s.souls.a.integrity,90);
+ assert.deepEqual(apply(wound('spatial-lattice','magical','d1'),'d1'),{system:'dimensional',injuryId:'d1',integrityDelta:-5});
+ assert.deepEqual(apply(wound('genesis-core','kinetic','g1'),'g1'),{system:'transmutation',injuryId:'g1',strainDelta:1});
+ assert.equal(s.dimensional.a.integrity,25);assert.equal(s.transmutation.a.strain,30);
+ assert.deepEqual(architectureWoundView(s,'a').map(x=>x.system),['martial','arcane','soul','dimensional','transmutation']);
+ for(let i=0;i<5;i++)wound('mana-core','magical','extra-'+i);
+ assert.equal(architectureCondition(s,'a','arcane'),40);
+ assert.equal(scaleNativeBonus(100n,{architecture:200,talent:100,heritage:0,condition:40}),80n);
+ assert.equal(s.arcane.a.circle,8);assert.equal(s.dimensional.a.proofs.length,1);
+ s.actors.a.living.health.injuries=w.filter(i=>!['mana-core','mana-circuit'].includes(i.site));
+ assert.equal(architectureCondition(s,'a','arcane'),100);assert.equal(s.arcane.a.stability,95);
+});
