@@ -27,7 +27,7 @@ function reach(s,n){if(n===1){act(s,use('perceive'));return s;}ready2(s);if(n===
 
 import {withGenesisRefinement} from './transmutation-refinement.mjs';
 import {withGenesisIdentity} from './transmutation-identity.mjs';
-import {withIntermediateTransmutation} from './transmutation-middle.mjs';
+import {withIntermediateTransmutation,prepareBiologicalProtection,applyBiologicalProtection} from './transmutation-middle.mjs';
 import {withAdvancedTransmutation} from './transmutation-advanced.mjs';
 import {withApexTransmutation} from './transmutation-apex.mjs';
 test('actual native stages I-V retain evidence and anatomy without automatic refill',()=>{
@@ -46,4 +46,15 @@ test('native batch costs and failure are resolved once; healing consumes biomass
  refill(s);const h=s.actors.a.living.health,heal=t('reconstruct-tissue',{amount:2}),hp=h.hp,stock=s.goods.stocks.a.biomass;
  act(s,heal,false);assert.equal(h.hp,hp);assert.equal(s.goods.stocks.a.biomass,stock-2);refill(s);act(s,heal);
  assert.equal(h.hp,100);assert.equal(h.injuries.length,2);
+});
+
+test('native stage VIII proof retains its cost; subsequent active adaptation spends actual scaled resources',()=>{
+ const s=setup('SS');s.actors.a.mana=100000;s.goods.stocks.a.fruit=10000;s.goods.stocks.a.biomass=1000;reach(s,5);
+ function deepen(a,n){axis(s,a,4);for(let j=1;j<=Math.min(n,12);j++)open(s,a+'-node-'+j);for(let j=1;j<=n;j++)open(s,a+'-locus-'+j);}
+ for(const k of ['circulatory','respiratory'])deepen(k,8);learn(s,'modification');refill(s);act(s,t('modify-organ',{subject:'heart'}));refill(s);act(s,t('modify-organ',{subject:'lung'}));
+ deepen('cellular',12);deepen('metabolic',12);learn(s,'integration');refill(s);act(s,t('integrate-systems',{subject:'heart',other:'lung'}));deepen('regenerative',12);deepen('immune',12);learn(s,'adaptation');refill(s);act(s,t('activate-adaptation',{subject:'environment'}));
+ const hazard={location:'garden',physical:{onSuccess:{damage:100,damageKind:'environment',injury:{site:'arm'}}}};
+ function hit(){const p=prepareBiologicalProtection(s,'a',hazard,2);s.time+=2;const before={gcu:m(s).gcu,metabolic:m(s).metabolic,strain:m(s).strain,uses:m(s).adaptation.uses};const result=applyBiologicalProtection(s,'a',p,hazard.physical,true);validateTransmutation(s);assert.equal(m(s).gcu,before.gcu+result.report.gcuDelta);assert.equal(m(s).metabolic,before.metabolic+result.report.metabolicDelta);assert.equal(m(s).strain,before.strain+result.report.strainDelta);assert.equal(m(s).adaptation.uses,before.uses-1);assert.equal(result.plan.onSuccess.injury.site,'arm');return result;}
+ const first=hit();assert.equal(first.report.absorbed,8);assert.equal(first.report.gcuDelta,-2);assert.equal(m(s).proofs.length,8);
+ const second=hit();assert.equal(second.report.absorbed,48);assert.equal(second.report.gcuDelta,-12);assert.equal(second.report.metabolicDelta,-6);assert.equal(second.report.strainDelta,6);assert.equal(second.plan.onSuccess.damage,52);
 });
