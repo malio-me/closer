@@ -75,3 +75,16 @@ test('real examinations require local enrolment, age, knowledge, mastery and tim
  const other=structuredClone(s);other.actors[actorId].location='valedorn-academy';assert.equal(view(other,actorId,'world').academicAssessments[0].score,28);
  const bad=structuredClone(s);Object.values(bad.academicAssessments)[0].score=99;assert.throws(()=>validate(bad),/invalid academic assessment record/);
 });
+
+import {academyPaths} from './starting-world-academy-paths.mjs';
+test('academy candidates pursue distinct native cultivation goals alongside optional research, without free proof or rank',()=>{
+ let s=start('asteria');validate(s);
+ for(const [id,path] of Object.entries(academyPaths)){
+  const aa=id+'-student-'+(path.arcane[0]+1),ra=id+'-student-'+(path.runic[0]+1);
+  assert.equal(s.arcane[aa].circle,-1);assert.equal(s.runic[ra].order,0);
+  assert.equal(s.actors[aa].living.development.potential.find(x=>x.disciplines.includes('arcane')).profile,path.arcane[1]);
+  assert.ok(s.actors[aa].agency.goals.some(x=>x.intent==='cultivate-arcane'));
+  assert.ok(s.actors[ra].agency.goals.some(x=>x.intent==='cultivate-runic'));
+ }
+ s.time=3600;const actorId='asteria-student-3',q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'asteria-arcane-ignite');assert.equal(r.state.arcane[actorId].circle,0);assert.equal(r.state.arcane[actorId].spells['academy-flame-lance'],undefined);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+});
