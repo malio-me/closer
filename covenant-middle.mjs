@@ -76,7 +76,7 @@ export function prepareMiddleCovenant(s,q,t,l,m,plan,spend,certain,ready){
  if(k==='channel-harmony'&&p.mode){
  const mode=p.mode,n=mode==='cooperative'?7:mode==='projection'?8:9,x=c.permission,remote=mode==='projection';
  if(a!==initiator||!gate(n)||!x||x.mode!==mode||x.target!==q.targetId||x.until<s.time+plan.action.seconds||!live(s,spirit)||s.actors[spirit].location!==x.source||remote===local(s,a,spirit)||!c.extended||remote&&!c.coordinated||mode==='embodiment'&&!c.embodied)return bad;
- return spend(mode==='cooperative'?10:mode==='projection'?14:18,mode==='cooperative'?4:mode==='projection'?5:6,{pactId,consumePermission:true,manifestation:mode,modifier:plan.modifier+(mode==='cooperative'?6:mode==='projection'?8:10),proof:r===n-1?middleProofs[n-6]:null});}
+ return spend(mode==='cooperative'?10:mode==='projection'?14:18,mode==='cooperative'?4:mode==='projection'?5:6,{pactId,consumePermission:true,manifestation:mode,modifier:plan.modifier+(mode==='cooperative'?6:mode==='projection'?8:10)+(m.transformation===pactId&&mFor(s,spirit)?.aspect?.pact===pactId?3:0),proof:r===n-1?middleProofs[n-6]:null});}
  return bad;
 }
 export function consumeMiddlePermission(s,p){if(p.consumePermission)delete s.covenantPacts[p.pactId].state.permission;}
