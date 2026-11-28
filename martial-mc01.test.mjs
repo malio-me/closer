@@ -115,10 +115,11 @@ test('attained Martial anatomy resists kinetic harm without absorbing an indepen
  const refined=withRunicRefinement(withRunicIdentity(l));
  const ctx={actorId:'b',description:'Native application',dc:1,cost:0,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]};
  const use={location:'yard',progress:0,context:{...ctx},runicUse:{site:'inscription',application:'warm'}};
- const r=gm(s,{items:{plate:{name:'Metal plate',kind:'material'}},stocks:{b:{plate:2}},entities:{inscription:{kind:'object',name:'Inscription',summary:'Training rune',links:[]}},runicLaws:{ra:refined},runicPatterns:{pattern:{law:'ra',name:'Thermal pattern',glyphs:['thermal-warm'],material:'plate'}},runicSites:{inscription:{location:'yard',pattern:'pattern'}},runicEnroll:{b:{law:'ra',talent:'F',focus:'glyph-comprehension'}},targets:{proveRune:use}});
+ const r=gm(s,{items:{plate:{name:'Metal plate',kind:'material'}},stocks:{supplier:{plate:2}},entities:{supplier:{kind:'object',name:'Supply depot',summary:'Training materials',links:[]},inscription:{kind:'object',name:'Inscription',summary:'Training rune',links:[]}},runicLaws:{ra:refined},runicPatterns:{pattern:{law:'ra',name:'Thermal pattern',glyphs:['thermal-warm'],material:'plate'}},runicSites:{inscription:{location:'yard',pattern:'pattern'}},runicEnroll:{b:{law:'ra',talent:'F',focus:'glyph-comprehension'}},targets:{proveRune:use,gatherPlate:{location:'yard',progress:0,goods:{kind:'gather',item:'plate',vendor:'supplier',quantity:2,price:0,cost:0,seconds:1,dc:0,uses:1}}}});
  assert.equal(r.result.status,'committed',r.result.detail);s=r.state;
  const b=(id,intent='attempt')=>resolve(s,{...q(s,id,intent),actorId:'b'},'defender');
  function train(kind,subject){s.targets.runeTrain={location:'yard',progress:0,runic:{law:'ra',kind,subject,seconds:2,dc:1}};const out=b('runeTrain','cultivate-runic');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);}
+ const gather=b('gatherPlate','gather');assert.equal(gather.result.status,'committed',JSON.stringify(gather.result));s=gather.state;validate(s);
  while((s.runic.b.study['thermal-warm']??0)<refined.glyphs['thermal-warm'].study)train('study-glyph','thermal-warm');
  train('draft-pattern','pattern');while(s.runic.b.patterns.pattern<refined.mastery)train('practice-pattern','pattern');train('inscribe','inscription');
  const proof=b('proveRune');assert.equal(proof.result.success,true);s=proof.state;validate(s);
