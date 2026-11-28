@@ -129,9 +129,10 @@ export function prepareWarfare(s,q,t){
   }else{
    const v=s.militaryUnits[p.opponent];
    if(v.location!==u.location||!available(v))return {reason:'military-opponent-unavailable'};
-   const attack=Math.min(Number.MAX_SAFE_INTEGER,strength(u)+nativeFormationBonus(s,u,p.front)),defend=Math.min(Number.MAX_SAFE_INTEGER,strength(v)+nativeFormationBonus(s,v,p.front)),terrain=f.owner===v.org?({fortified:5,highland:3,woodland:2,urban:3,plain:0})[f.terrain]:0;
+   const combined=v=>Number((x=>x>BigInt(Number.MAX_SAFE_INTEGER)?BigInt(Number.MAX_SAFE_INTEGER):x)(BigInt(strength(v))+BigInt(nativeFormationBonus(s,v,p.front))));
+   const attack=combined(u),defend=combined(v),terrain=f.owner===v.org?({fortified:5,highland:3,woodland:2,urban:3,plain:0})[f.terrain]:0;
    const readiness=v.supplies>=ration(v)?0:3;
-   const dc=clamp(12+Math.trunc(8*(defend-attack)/Math.max(attack,defend))+terrain-readiness,3,30);
+   const dc=clamp(12+Number(8n*(BigInt(defend)-BigInt(attack))/BigInt(Math.max(attack,defend)))+terrain-readiness,3,30);
    return {p,certain:false,dc,modifier:Math.floor((u.training-50)/10)+Math.floor((u.morale-50)/20),attack,defend};
   }
  }

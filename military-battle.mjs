@@ -21,7 +21,7 @@ function composition(units){
 }
 function power(s,units,terrain,defending,front){
  const diversity=composition(units),bonus=100+Math.min(15,Math.max(0,diversity-1)*5);
- let sum=0;
+ let sum=0n;
  for(const u of units){
   // These fictional unit types express broad native roles, not real-world tactics.
   let terrainFactor=100;
@@ -29,9 +29,10 @@ function power(s,units,terrain,defending,front){
   if(u.kind==='arcane')terrainFactor=110;
   if(terrain==='highland'&&u.kind==='guardian')terrainFactor=110;
   if(u.supplies<ration(u))terrainFactor=Math.floor(terrainFactor*75/100);
-  sum=Math.min(Number.MAX_SAFE_INTEGER/2, sum+Math.max(1,Math.floor(base(u)*terrainFactor/100))+nativeFormationBonus(s,u,front));
+  sum+=BigInt(Math.max(1,Math.floor(base(u)*terrainFactor/100)))+BigInt(nativeFormationBonus(s,u,front));
  }
- return Math.floor(sum*bonus/100);
+ const power=sum*BigInt(bonus)/100n,max=BigInt(Number.MAX_SAFE_INTEGER);
+ return Number(power>max?max:power);
 }
 export function prepareFormationBattle(s,p,seconds){
  const u=s.militaryUnits[p.unit],f=s.militaryFronts[p.front],w=s.militaryCampaigns[p.campaign],other=w.sides.find(o=>o!==u.org);
@@ -42,7 +43,7 @@ export function prepareFormationBattle(s,p,seconds){
  if(attackers.length+defenders.length>10000)return {reason:'military-formation-limit'};
  const a=attackers.map(k=>s.militaryUnits[k]),b=defenders.map(k=>s.militaryUnits[k]),attack=power(s,a,f.terrain,false,p.front),defend=power(s,b,f.terrain,true,p.front);
  const ward=f.owner===other?Math.ceil((f.fortification??0)/25):0;
- const dc=clamp(12+Math.trunc(8*(defend-attack)/Math.max(attack,defend))+ward,3,30);
+ const dc=clamp(12+Number(8n*(BigInt(defend)-BigInt(attack))/BigInt(Math.max(attack,defend)))+ward,3,30);
  const weighted=key=>Math.floor(a.reduce((v,u)=>v+u.active*u[key],0)/a.reduce((v,u)=>v+u.active,0));
  return {p,certain:false,dc,modifier:Math.floor((weighted('training')-50)/10)+Math.floor((weighted('morale')-50)/20),attackers,defenders};
 }

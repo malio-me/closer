@@ -328,7 +328,7 @@ function selectNpc(s,q,principal){
  for(const goal of rankedGoals(s,q.actorId)){
   if(tactical&&!tacticalAllowed(s,q.actorId,goal,awareness))continue;
   const t=s.targets[goal.targetId],destination=targetLocation(s,t);
-  if(strategic&&t.warfare&&destination!==a.location)continue;
+  if(strategic&&(t.warfare||t.combat?.kind==='battlefield')&&destination!==a.location)continue;
   if(t.opportunity&&(!opportunityAvailable(s,a,t)||!opportunityIntent(t,goal.intent)))continue;
   const remote=destination!==a.location&&!remoteSoulAction(s,{...q,intent:goal.intent},t)&&!remoteArcaneAction(s,{...q,intent:goal.intent},t);
   const hypothetical=remote?{...s,actors:{...s.actors,[q.actorId]:{...a,location:destination}}}:s;

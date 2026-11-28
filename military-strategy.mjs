@@ -4,6 +4,7 @@ const own=(o,k)=>!!o&&Object.hasOwn(o,k),DAY=86400;
 const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const objectives=['defend','conquer','preserve'];
 export const recurringOrders=['muster','resupply','stock-depot','draw-depot','convoy','march','withdraw','rally','recover-wounded','recon','engage','battle','breach','repair-wall','demobilize','requisition','supply-prisoners'];
+const militaryOrder=t=>t.warfare??(t.combat?.kind==='battlefield'?t.combat:null);
 const known=(s,a,t)=>t.context?.actorId===a&&t.context.requiresKnowledge.every(k=>s.actors[a].knowledge.includes(k));
 export function validateMilitaryStrategy(s,a){
  const n=s.actors[a].agency,p=n.militaryStrategy;
@@ -31,11 +32,12 @@ export function applyRecon(s,q,z){
 }
 export function militaryGoals(s,a){
  const actor=s.actors[a],policy=actor.agency.militaryStrategy;if(!policy)return [];
- return Object.entries(s.targets).filter(([id,t])=>t.warfare&&t.context.uses===1&&known(s,a,t)&&t.location===actor.location&&policy.campaigns.includes(t.warfare.campaign)&&!actor.agency.goals.some(g=>g.targetId===id&&g.intent==='attempt'&&!g.done)).map(([targetId,t])=>({id:targetId,source:'military',targetId,intent:'attempt',motive:['withdraw','rally','recover-wounded','resupply','draw-depot','offer-surrender','release-prisoners','demobilize'].includes(t.warfare.kind)?'survival':'duty',priority:35,repeat:true,done:false}));
+ return Object.entries(s.targets).filter(([id,t])=>militaryOrder(t)&&t.context.uses===1&&known(s,a,t)&&t.location===actor.location&&policy.campaigns.includes(militaryOrder(t).campaign)&&!actor.agency.goals.some(g=>g.targetId===id&&g.intent==='attempt'&&!g.done)).map(([targetId,t])=>({id:targetId,source:'military',targetId,intent:'attempt',motive:['withdraw','rally','recover-wounded','resupply','draw-depot','offer-surrender','release-prisoners','demobilize'].includes(militaryOrder(t).kind)||t.combat?.mode==='protect'?'survival':'duty',priority:35,repeat:true,done:false}));
 }
 export function strategicAdjustment(s,a,g,planned){
- const actor=s.actors[a],policy=actor.agency.militaryStrategy,t=s.targets[g.targetId],p=t.warfare;
+ const actor=s.actors[a],policy=actor.agency.militaryStrategy,t=s.targets[g.targetId],p=militaryOrder(t);
  if(!policy||!p||!policy.campaigns.includes(p.campaign))return 0;
+ if(p.kind==='battlefield')return strategicNative(s,a,p,planned,policy);
  const u=s.militaryUnits?.[p.unit],traits=actor.agency.personality,mode=policy.objective;
  if(p.kind==='supply-prisoners'){
   const c=u?.custody;if(!c)return -100;
@@ -69,4 +71,35 @@ export function strategicAdjustment(s,a,g,planned){
  case 'march':score=attack+15-low-(u.morale<40?35:0);break;
  }
  return Math.max(-150,Math.min(180,score-Math.min(20,Math.floor(planned.action.seconds/3600))));
+}
+
+function strategicNative(s,a,p,planned,policy){
+ const actor=s.actors[a],traits=actor.agency.personality;
+ const ownUnits=Object.values(s.militaryUnits??{}).filter(u=>u.org===p.org&&u.location===actor.location);
+ const ownUnit=ownUnits.find(u=>u.commander===a),ally=['protect','empower'].includes(p.mode)?s.militaryUnits[p.unit]:null;
+ const report=ownUnit&&freshIntel(s,ownUnit,p.front);
+ const observed=report&&report.estimate!=='none';
+ const caution=traits.caution,compassion=traits.compassion,ambition=traits.ambition;
+ const ratios=[];
+ const cost=(c,b)=>{if(Number.isFinite(c)&&c>0&&Number.isFinite(b)&&b>0)ratios.push(Math.min(1,c/b));};
+ cost(planned.action.cost,actor.mana);
+ cost(planned.technique?.cost,s.martial?.[a]?.vital);
+ cost(planned.soulAccess?.su,s.souls?.[a]?.su);
+ cost(planned.dimensional?.sru,s.dimensional?.[a]?.sru);
+ cost(planned.transmutation?.gcu,s.transmutation?.[a]?.gcu);
+ cost(planned.covenant?.cru,s.covenant?.[a]?.cru);
+ cost(planned.mysticism?.charge,s.mysticism?.[a]?.charge);
+ cost(planned.godhood?.deu,s.divineFirmaments?.[a]?.deu);
+ const pressure=ratios.length?Math.floor(50*Math.max(...ratios)):0;
+ const injury=Math.floor(100*(actor.living.health.maxHp-actor.living.health.hp)/actor.living.health.maxHp);
+ let score;
+ if(ally){
+  const hurt=Math.floor(100*ally.wounded/ally.capacity);
+  score=p.mode==='protect'?20+Math.floor((compassion+caution)/4)+hurt:20+Math.floor((ambition+traits.diligence)/4)+(ally.assembly?15:0);
+ }else{
+  // A target definition grants an eligible known action, not knowledge of
+  // actual opposing troop counts, training, or secret wards.
+  score=(policy.objective==='conquer'?45:policy.objective==='defend'?20:5)+Math.floor(ambition/4)+(observed?20:-15);
+ }
+ return Math.max(-150,Math.min(180,score-pressure-Math.floor(injury*caution/100)));
 }

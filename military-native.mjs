@@ -30,7 +30,7 @@ export function validateNativeField(s,k,u){
  for(const [mode,key] of [['protect','nativeWard'],['empower','nativeSupport']]){
   if(!own(u,key))continue;
   const x=u[key],t=s.targets[x?.target],r=s.history?.[x?.receipt]?.result,c=r?.combat;
-  if(!only(x,['front','until','target','receipt','revision','power'])||!t||!validBattlefield(s,t)||t.combat.unit!==k||t.combat.mode!==mode||t.combat.front!==x.front||t.context.uses!==0||t.progress!==1||!int(x.revision,1,s.revision)||!int(x.until,1)||x.until-s.time>WINDOW||r?.revision!==x.revision||r?.success!==true||c?.kind!=='battlefield'||c.mode!==mode||c.unit!==k||c.until!==x.until||c.targetId!==x.target||JSON.stringify(c.power)!==JSON.stringify(x.power))throw Error('invalid native battlefield evidence');
+  if(!only(x,['front','until','target','receipt','revision','power'])||!t||!validBattlefield(s,t)||t.combat.unit!==k||t.combat.mode!==mode||t.combat.front!==x.front||t.context.uses!==0||t.progress!==1||!int(x.revision,1,s.revision)||!int(x.until,1)||x.until-s.time>WINDOW||r?.revision!==x.revision||r?.success!==true||c?.kind!=='battlefield'||c.mode!==mode||c.unit!==k||c.until!==x.until||c.targetId!==x.target||!x.power||!c.power||Object.keys(c.power).length!==Object.keys(x.power).length||Object.entries(x.power).some(([k,v])=>c.power[k]!==v))throw Error('invalid native battlefield evidence');
   if(mode==='protect'?!validCounter(synthetic(t),x.power):!only(x.power,['system','bonus','potentialDamage'])||x.power.system!==offensiveSystem(t)||!int(x.power.bonus,0)||!int(x.power.potentialDamage,1)||x.power.potentialDamage!==x.power.bonus+1)throw Error('invalid native battlefield power');
  }
 }
