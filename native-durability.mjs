@@ -25,10 +25,10 @@ function soulStructure(s,a){
  if(!l?.refinementLaw||rank<9||!m.coherence||!m.integrity||!m.consciousness)return 0;
  const extra=rank-8,anchors=(m.open??[]).filter(k=>k.startsWith('anchor-')).length;
  const heritage=Math.max(0,...expressed(s,a,'soul-v1').map(c=>{
-  const t=l.traits?.[c.id];return t?.specialties?.['adaptation']??t?.specialties?.['soul-adaptation']??0;
+  const t=l.traits?.[c.id];return t?.specialties?.['spiritual-adaptation']??t?.specialties?.['adaptation']??t?.specialties?.['soul-adaptation']??0;
  }));
  const stability=Math.min(100,m.coherence,m.integrity,m.consciousness);
- return Math.floor((extra*(extra+1)+Math.floor(anchors/6)+heritage)*potential(s,a,'soul-adaptation','soul')*stability/10000);
+ return Math.floor((extra*(extra+1)+Math.floor(anchors/6)+heritage)*potential(s,a,'soul-spiritual-adaptation','soul')*stability/10000);
 }
 export function intrinsicDurability(s,a){
  return {kinetic:martialStructure(s,a),spiritual:soulStructure(s,a)};
