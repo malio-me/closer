@@ -8,6 +8,7 @@ import {oppositionDC,impactBudget,moraleImpact,formationChannel} from './militar
 import {validateNativeField,nativeFormationBonus,consumeNativeSupport,clearNativeField,protectFormationImpact} from './military-native.mjs';
 import {settlementKinds,captiveCount,validSettlement,validateSettlement,activeSurrender,prepareSettlement,applySettlement,recordOccupation,validateOccupation,prisonerView} from './military-settlement.mjs';
 import {registerCivilians,allocateRecruits,validateCivilians,civilianKinds,validCivilianOrder,prepareCivilian,applyCivilian,civilianPressure,civilianView} from './civilian-economy.mjs';
+import {newFront,validateTerritorialContinuity,ownerAt,isCurrentFront} from './military-territory.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x));
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -32,10 +33,10 @@ export function registerWarfare(s,inputs){
   if(!own(inputs,key))continue;
   const dest=s[map]??={};
   for(const [k,v] of Object.entries(inputs[key])){
-   if(!id(k)||own(dest,k)||!only(v,key==='militaryUnits'?[...fields,'sourceSettlement']:fields)||fields.some(f=>!own(v,f)))throw Error('invalid military registration');
+   if(!id(k)||own(dest,k)||!only(v,key==='militaryUnits'?[...fields,'sourceSettlement']:key==='militaryFronts'?[...fields,'supersedes']:fields)||fields.some(f=>!own(v,f)))throw Error('invalid military registration');
    if(key==='militaryUnits'){allocateRecruits(s,v);dest[k]={...structuredClone(v),home:v.location,reserve:v.capacity,active:0,wounded:0,dead:0,deserted:0,morale:70,supplies:0,revision:s.revision};}
    else if(key==='militaryCampaigns')dest[k]={...structuredClone(v),status:'planned',revision:s.revision};
-   else dest[k]={...structuredClone(v),...(v.terrain==='fortified'?{fortification:100}:{}),revision:s.revision};
+   else dest[k]=newFront(s,k,v);
   }
  }
  registerLogistics(s,inputs);
@@ -54,8 +55,9 @@ export function validateWarfare(s){
   const pair=[...w.sides].sort().join(':');if(w.status!=='ended'&&pairs.has(pair))throw Error('duplicate military campaign');if(w.status!=='ended')pairs.add(pair);
  }
  for(const [k,f] of Object.entries(fronts)){
-  if(!id(k)||!only(f,['campaign','location','terrain','owner','revision','fortification','occupations'])||!own(wars,f.campaign)||!id(f.location)||places.has(f.location)||!terrains.includes(f.terrain)||f.fortification!==undefined&&(f.terrain!=='fortified'||!int(f.fortification,0,100))||!wars[f.campaign].sides.includes(f.owner)||!stamp(f.revision))throw Error('invalid military front');validateOccupation(s,f);places.add(f.location);
+  if(!id(k)||!only(f,['campaign','location','terrain','owner','revision','fortification','occupations','supersedes'])||!own(wars,f.campaign)||!id(f.location)||!terrains.includes(f.terrain)||f.fortification!==undefined&&(f.terrain!=='fortified'||!int(f.fortification,0,100))||!wars[f.campaign].sides.includes(f.owner)||!stamp(f.revision))throw Error('invalid military front');validateOccupation(s,f);
  }
+ validateTerritorialContinuity(s);
  for(const t of Object.values(s.targets)){
   if(!own(t,'warfare'))continue;
   const p=t.warfare,c=t.context;
@@ -112,7 +114,7 @@ export function prepareWarfare(s,q,t){
   const route=s.targets[p.route],travel=prepareTravel(s.actors[a],route);
   if(travel.reason)return travel;
   if(p.kind==='withdraw'){
-   const owner=Object.values(s.militaryFronts??{}).find(f=>f.location===travel.to)?.owner;
+   const owner=ownerAt(s,travel.to);
    if(!(u.active||u.wounded)||owner&&owner!==u.org)return {reason:'military-withdrawal'};
   }else if(!u.active||u.supplies<ration(u))return {reason:'military-supply'};
   return {p,certain:true,travel};
@@ -124,6 +126,7 @@ export function prepareWarfare(s,q,t){
   if(!hostile(s,w)&&!(w.status==='ended'&&p.kind==='repair-wall'))return {reason:'military-diplomacy'};
   if(!available(u)||u.supplies<ration(u))return {reason:'military-readiness'};
   const f=s.militaryFronts[p.front];
+  if(!isCurrentFront(s,p.front))return {reason:'military-historical-front'};
   if(p.kind==='recon')return prepareRecon(s,p);
   if(p.kind==='assemble'){if(s.time>Number.MAX_SAFE_INTEGER-86400||u.assembly?.until>s.time)return {reason:'military-assembly'};return {p,certain:true};}
   if(p.kind==='battle')return prepareFormationBattle(s,p,t.context.seconds);

@@ -52,7 +52,7 @@ export function projectedMilitary(s,seconds){
  const n={...s,time:s.time+seconds,revision:s.revision+1,militaryUnits:structuredClone(s.militaryUnits),civilianSettlements:structuredClone(s.civilianSettlements),...(s.civilianSettlements?{goods:{...s.goods,stocks:{...s.goods.stocks,...Object.fromEntries(Object.keys(s.civilianSettlements).map(k=>[k,{...s.goods.stocks[k]}]))}}}:{})};
  advanceMilitary(s,n);return n;
 }
-const ownerAt=(s,location)=>Object.values(s.militaryFronts??{}).find(f=>f.location===location)?.owner;
+import {ownerAt} from './military-territory.mjs';
 export function depotAccess(s,u,depot){
  return depot?.org===u.org&&depot.location===u.location&&(!ownerAt(s,depot.location)||ownerAt(s,depot.location)===u.org);
 }

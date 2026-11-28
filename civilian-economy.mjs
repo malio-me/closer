@@ -5,7 +5,8 @@ const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__',
 const DAY=86400,MAX=1000000,STOCK=1000000000;
 const fields=['name','location','founder','food','population','storage','productivity'];
 const permission=(s,org,a,p)=>s.organisations[org]?.roles[s.organisations[org]?.members[a]?.role]?.permissions.includes(p);
-const owner=(s,c)=>Object.values(s.militaryFronts??{}).find(f=>f.location===c.location)?.owner??c.founder;
+import {ownerAt} from './military-territory.mjs';
+const owner=(s,c)=>ownerAt(s,c.location)??c.founder;
 export function registerCivilians(s,inputs){
  if(!own(inputs,'civilianSettlements'))return;
  const dest=s.civilianSettlements??={};
