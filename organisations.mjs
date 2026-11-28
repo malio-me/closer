@@ -9,7 +9,7 @@ const uint=x=>Number.isSafeInteger(x)&&x>=0;
 const positive=x=>uint(x)&&x>0;
 const text=x=>typeof x==='string'&&x.trim().length>0;
 const kinds=['join','leave','appoint','contribute','withdraw'];
-const permissions=['appoint','treasury'];
+const permissions=['appoint','treasury','command'];
 const keys=(o,allowed)=>rec(o)&&Object.keys(o).every(k=>allowed.includes(k));
 const member=(o,a)=>own(o.members,a)?o.members[a]:null;
 const role=(o,a)=>o.roles[member(o,a)?.role];
