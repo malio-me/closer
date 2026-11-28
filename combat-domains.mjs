@@ -1,3 +1,4 @@
+import {architectureCondition} from './native-trauma.mjs';
 // Persistent native fields are owned by their existing manifestations and
 // clock. This module reads them; it neither creates fields nor spends uses.
 // Only participants in a hostile combat application are compared, never
@@ -9,7 +10,7 @@ const scale=(v,condition,max)=>Number.isSafeInteger(v)&&v>0&&condition>0&&max>0?
 const cap=x=>Math.min(6,Math.max(0,Math.floor(x)));
 export function localAuthorities(s,a,loc,seconds,kind){
  if(!local(s,a,loc))return [];
- const fields=[],add=(system,form,strength)=>{if(strength>0)fields.push({system,form,strength:cap(strength)});};
+ const fields=[],add=(system,form,strength)=>{if(strength>0)fields.push({system,form,strength:cap(strength*architectureCondition(s,a,system)/100)});};
  if(kind==='magical'){
   const m=s.arcane?.[a],l=s.arcaneLaws?.[m?.law],w=m?.apex?.world,d=m?.advanced?.domain;
   if(l?.refinementLaw&&m.stability>0){
