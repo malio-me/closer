@@ -1,5 +1,5 @@
 import {validateCreatureTerritories,prepareCreatureTerritory,applyCreatureTerritory,creatureTerritoryView} from './creature-territory.mjs';
-import {validateEvolution,prepareEvolution,applyEvolution,evolutionView} from './biological-evolution.mjs';
+import {validateEvolution,prepareEvolution,applyEvolution,evolutionView,applyEvolvedAbility,evolvedProtection} from './biological-evolution.mjs';
 import {racialProtection} from './species.mjs';
 import {validateAcademicAssessments,assessmentView} from './academy-assessments.mjs';
 import {validateCircleContests,prepareCirclePrize,applyCirclePrize,recordCircleFinish,circleContestView} from './academy-circle-contests.mjs';
@@ -220,7 +220,7 @@ export function resolve(s,q,principal) {
  const circleContest=applyCirclePrize(n,q,circlePrize,success)??recordCircleFinish(n,q,result);if(circleContest)result.circleContest=circleContest;
  if(t.opportunity&&q.intent===t.opportunity.intent&&achieved(result))n.targets[q.targetId].opportunity.uses--;
  if(goal)finishGoal(n,q.actorId,goal,q.targetId,q.intent,result,traveling);
- applyCreatureTerritory(n,q,result);
+ applyCreatureTerritory(n,q,result);applyEvolvedAbility(n,q,t,result);
  const evolved=applyEvolution(n,q,t,success);if(evolved)result.evolution=evolved;
  const justiceResult=applyJustice(n,q,result);if(justiceResult)result.justice=justiceResult;
  awardPatronage(n,q,result);
@@ -475,7 +475,8 @@ function resolveCombatImpact(n,q,t,p,success){
 // Shared incoming-damage resolution; actor-targeted strikes and ordinary hazards use identical health and native defense owners.
 function resolveIncomingDamage(n,actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId}={}){
  const racial=racialProtection(n.actors[actorId].living,physical,success);
- const body=physical?bodyProtection(n,actorId,t,racial.plan,success):null;
+ const evolved=evolvedProtection(n,actorId,racial.plan,success);
+ const body=physical?bodyProtection(n,actorId,t,evolved.plan,success):null;
  const apex=physical?apexProtection(n,actorId,t,body.plan,success):null;
  const heritage=physical?heritageProtection(n,actorId,t,apex.plan,success):null;
  const shielding=physical?shieldPhysical(n,actorId,t,heritage.plan,success):null;
@@ -496,6 +497,7 @@ function resolveIncomingDamage(n,actorId,t,physical,success,{grand,dimensionalWa
  const health=care?applyCare(n,targetId,care):physical?applyPhysical(n.actors[actorId],effectivePhysical,success):null;
  const soulDamage=soulAfter(n,actorId,t,effectivePhysical,success,health);if(soulDamage)health.soulDamage=soulDamage;
  const trauma=applyArchitectureTrauma(n,actorId,t,effectivePhysical,success,health);if(trauma)health.architectureTrauma=trauma;
+ if(health&&evolved.report)health.evolvedProtection=evolved.report;
  if(health&&racial.report)health.racialProtection=racial.report;
  if(health&&intrinsic.report)health.intrinsicProtection=intrinsic.report;
  if(health&&t.combatImpact){const incoming=physical?.[key]?.damage??0,delivered=effectivePhysical?.[key]?.damage??0;health.combatMitigation={absorbed:Math.max(0,incoming-delivered),delivered};}

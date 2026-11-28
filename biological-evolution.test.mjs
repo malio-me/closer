@@ -29,3 +29,20 @@ test('a river subtype can traverse a surveyed submerged passage but another subt
  assert.equal(resolve(alternate,q,'player').result.reason,'racial-capability');
  assert.equal(act('move',route).elapsed,300);assert.equal(s.actors.a.location,ruin+'-chamber');validate(s);
 });
+
+test('alternative Glasswing branch grants durable anatomy rather than the resonance branch, and the chosen form cannot be stacked',()=>{
+ let s=createStartingWorld({campaignId:'basalt-branch',playerName:'Mira',region:'asteria'}),a='wildlife-asteria',scope='wild-asteria';
+ function turn(targetId,intent){s.actors[a].agency.goals=[{id:'test',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];s.actors[a].agency.routine.nextAt=s.time;const q={requestId:'branch-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:a,intent:'npc-turn',targetId:a};const r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);}return r.result;}
+ assert.equal(turn(scope+'-biology-impact-bracing','demonstrate').success,true);assert.equal(turn(scope+'-biology-scale-density','demonstrate').success,true);
+ assert.equal(turn(scope+'-evolve-basalt-glasswing','attempt').evolution.form,'basalt-glasswing');assert.equal(s.actors[a].living.health.maxHp,112);assert.equal(view(s,a,'world').biologicalForm.kineticResistance,20);assert.equal(turn(scope+'-biology-wing-load','demonstrate').status,'rejected');
+ const move={requestId:'enter',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent:'move',targetId:'road-'+scope};s=resolve(s,move,'player').state;
+ const old=s.actors[a].mana,ability=scope+'-ability-basalt-glasswing-a';assert.equal(turn(scope+'-ability-prismatic-glasswing-a','attempt').status,'rejected');
+ const result=turn(ability,'attempt');assert.equal(result.evolvedAbility.name,'Basalt Ram');assert.equal(s.actors[a].mana,old-5);assert.equal(turn(ability,'attempt').status,'rejected');assert.equal(s.evolvedAbilities[a].readyAt,result.evolvedAbility.readyAt);
+ const damaged=structuredClone(s);delete damaged.history[damaged.evolvedAbilities[a].receipt];assert.throws(()=>validate(damaged),/evolved ability receipt/);
+});
+test('species aptitude limits coherent branch eligibility without assigning any attained form',()=>{
+ let s=createStartingWorld({campaignId:'dense-potential',playerName:'Mira'}),a='wildlife-asteria';s.actors[a].wildlife.potential='glasswing-dense';validate(s);assert.equal(view(s,a,'world').biologicalForm,undefined);assert.deepEqual(view(s,a,'world').biologicalPotential.possibleForms,['basalt-glasswing']);
+ s.actors[a].agency.goals=[{id:'test',intent:'demonstrate',targetId:'wild-asteria-biology-wing-load',motive:'growth',priority:100,repeat:false,done:false}];s.actors[a].agency.routine.nextAt=s.time;
+ const q={requestId:'ineligible-proof',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:a,intent:'npc-turn',targetId:a};assert.equal(resolve(s,q,'world').result.status,'rejected');assert.equal(s.actors[a].living.evidence,undefined);
+ const bad=structuredClone(s);bad.actors[a].wildlife.potential='frostmaw-stalker';assert.throws(()=>validate(bad),/individual wildlife/);
+});
