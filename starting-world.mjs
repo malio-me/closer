@@ -27,6 +27,7 @@ import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './star
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
 import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden} from './world-native-spatial-life.mjs';
 import {settlementManaRest} from './world-native-recovery.mjs';
+import {arcaneApexCurriculum,runicApexWorkshop} from './world-native-apex.mjs';
 import {advancedArcaneSpells,arcaneHigherCurriculum,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop,runicHigherWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {nativeFieldBatches} from './world-native-combat.mjs';
@@ -207,6 +208,8 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
  s=register(s,runicWorkshop({batch,entity,link}),'continental-runic-workshop');
  s=register(s,runicHigherWorkshop({entity,link,route}),'continental-runic-higher-workshop');
+ s=register(s,runicApexWorkshop({entity,link,route}),'continental-runic-apex-workshop');
+ s.actors['guild-artificers-leader'].agency.goals.push({id:'operate-commissioned-array',intent:'attempt',targetId:'runic-apex-operate',motive:'duty',priority:100,repeat:false,done:false});
  s.actors['guild-artificers-leader'].agency.goals.push({id:'accept-proven-portable',intent:'cultivate-runic',targetId:'continental-runic-accept-portable',motive:'duty',priority:100,repeat:false,done:false});
  s.actors['guild-artificers-leader'].agency.goals.push({id:'demonstrate-portable',intent:'attempt',targetId:'continental-runic-recipient-portable-use',motive:'duty',priority:99,repeat:false,done:false});
  const soulStudent='elaris-student-1';
@@ -221,6 +224,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
   roads.targets['road-'+a+'-'+b]=route(a+'-capital',b+'-capital',seconds);roads.targets['road-'+b+'-'+a]=route(b+'-capital',a+'-capital',seconds);
  }
  s=register(s,roads,'roads');
+ for(const [i,b] of arcaneApexCurriculum(s,{entity,link,route}).entries())s=register(s,b,'arcane-apex-curriculum-'+i);
  for(const [i,b] of soulApexCurriculum(s).entries())s=register(s,b,'soul-apex-curriculum-'+i);
  s=register(s,settlementManaRest(regions),'settlement-mana-rest');
  s=register(s,spatialTraining({batch,entity,link,fact}),'spatial-training');

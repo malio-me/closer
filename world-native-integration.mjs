@@ -78,9 +78,9 @@ export function soulTraining(region,lawDef){
 }
 export function runicWorkshop(h){
  const {batch,entity,link}=h,b=batch(),location='asteria-capital',store='continental-runic-supply',material='continental-inscription-plate',law='foundation-runic';
- b.entities[store]=entity('shop','Continental inscription supply','A finite stock of ordinary inscription plates for practical Runic instruction.',[link('entity',location),link('entity','guild-artificers')]);b.accounts.push(store);b.stocks[store]={[material]:12,'continental-inscription-core':6};
- b.targets['buy-continental-plate']={location,progress:0,goods:{kind:'buy',item:material,vendor:store,quantity:1,price:2,cost:0,seconds:60,dc:0,uses:12}};
- b.targets['buy-continental-core']={location,progress:0,goods:{kind:'buy',item:'continental-inscription-core',vendor:store,quantity:1,price:4,cost:0,seconds:60,dc:0,uses:6}};
+ b.entities[store]=entity('shop','Continental inscription supply','A finite stock of ordinary inscription plates for practical Runic instruction.',[link('entity',location),link('entity','guild-artificers')]);b.accounts.push(store);b.stocks[store]={[material]:24,'continental-inscription-core':12};
+ b.targets['buy-continental-plate']={location,progress:0,goods:{kind:'buy',item:material,vendor:store,quantity:1,price:2,cost:0,seconds:60,dc:0,uses:24}};
+ b.targets['buy-continental-core']={location,progress:0,goods:{kind:'buy',item:'continental-inscription-core',vendor:store,quantity:1,price:4,cost:0,seconds:60,dc:0,uses:12}};
  b.runicPatterns={};b.runicSites={};
  function action(key,kind,subject,extra={}){b.targets['continental-runic-'+key]={location,progress:0,runic:{law,kind,subject,seconds:120,dc:8,...extra}};}
  action('warm','study-glyph','thermal-warm');action('precision','study-glyph','precision-1');action('light','study-glyph','light-illuminate');action('reinforcement','study-glyph','reinforcement-1');
@@ -162,7 +162,7 @@ export function runicHigherWorkshop(h){
   for(const g of glyphs)if(!['thermal-warm','light-illuminate'].includes(g))add('study-'+g,'study-glyph',g);
   add('draft-'+key,'draft-pattern',pattern);add('practice-'+key,'practice-pattern',pattern);add('build-'+key,'inscribe',id);
   add('repair-'+key,'repair-artifact',id);
-  if(powered){add('charge-expanded','charge-core',id,{amount:90});use('prove-expanded',id,'warm');add('link-expanded','link-core',id,{other:donor});use('prove-expanded-network',id,'cool',{network:true});}
+  if(powered){add('charge-expanded','charge-core',id,{amount:90});add('charge-expanded-increment','charge-core',id,{amount:10});use('prove-expanded',id,'warm');add('link-expanded','link-core',id,{other:donor});use('prove-expanded-network',id,'cool',{network:true});}
   else use('prove-extended',id,'illuminate',{},annex,4);
  }
  for(let i=6;i<=10;i++)add('order-'+i,'advance-order',i);
