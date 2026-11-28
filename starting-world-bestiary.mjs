@@ -9,9 +9,10 @@ export const bestiaryEncounters=[
  {key:'elderwood',kingdom:'elaris',region:'elderwood-sanctuary',place:'elderwood-clearing',species:'species-elderwood-treant',name:'Elderwood Treant',family:'treant',actor:'treant-ithral',individual:'Ithral, Keeper of the Grove',description:'An ancient intelligent tree-spirit with independent judgment, knowledge of the sanctuary, and power to mend its heartwood.',hp:138,attribute:28,proficiency:4,mana:130,age:280,anatomy:['trunk','branches','roots','heartwood'],aggressive:false,damage:22,parts:['branches'],potential:'treant-heartwood',hazards:[5,1,4,1,3],niche:'territorial',social:'solitary',travel:3600,intelligent:true},
  {key:'tidevault',kingdom:'lythria',region:'tidevault-abyss',place:'tidevault-shore',species:'species-tidevault-leviathan',name:'Tidevault Leviathan',family:'leviathan',actor:'leviathan-nhalor',individual:'Nhalor, the Tidevault Leviathan',description:'A legendary marine colossus whose surge reaches the shore. Its lair is accessible only after learning the coastal warning.',hp:240,attribute:38,proficiency:6,mana:220,age:410,anatomy:['head','torso','fins','scales','jaws','tail'],aggressive:true,damage:35,parts:['tail'],potential:'leviathan-tide',hazards:[7,5,7,5,6],niche:'territorial',social:'solitary',travel:10800,material:'tidevault-scale',reward:90,legendary:true}
 ];
-export function greatBestiary(h){
- const {batch,entity,link,fact,person,route}=h,b=batch();b.worldScopes={};b.wildSpecies={};b.biospheres={};b.items={};
- for(const x of bestiaryEncounters){
+export function greatBestiary(h,encounters=bestiaryEncounters){
+ const {batch,entity,link,fact,person,route}=h,batches=[];
+ for(const x of encounters){
+  const b=batch();b.worldScopes={};b.wildSpecies={};b.biospheres={};b.items={};batches.push(b);
   const {key,kingdom,region,place,species,actor}=x,capital=kingdom+'-capital',info='fact-'+region,spFact='fact-'+species,warning='fact-'+key+'-warning';
   b.entities[region]=entity('region',x.name+' territory',x.description,[link('entity',kingdom),link('entity',place)]);
   b.entities[place]=entity('wilderness',place.split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' '),x.description,[link('entity',region)]);
@@ -46,5 +47,5 @@ export function greatBestiary(h){
    b.targets[key+'-contract']={location:capital,progress:0,goods:{kind:'sell',cost:0,seconds:60,dc:0,uses:1,item:x.material,quantity:1,vendor:'guild-adventurers',price:x.reward,requiresKnowledge:[spFact]}};
   }
  }
- return b;
+ return batches;
 }
