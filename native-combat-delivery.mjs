@@ -1,5 +1,6 @@
 // Combat conversion for explicitly refined native laws. No additional resource
 // owner, generic cultivation rank or unearned inheritance is introduced here.
+import {mcRealm} from './martial-mc01.mjs';
 const grades={F:100,E:110,D:125,C:145,B:170,A:200,S:250,SS:300};
 const apt=(s,a,discipline,family)=>{const p=s.actors[a]?.living?.development?.potential??[];return grades[p.find(x=>x.disciplines.includes(family))?.profile??p.find(x=>x.disciplines.includes(discipline))?.profile]??100;};
 const expressed=(s,a,native)=> (s.actors[a]?.living?.development?.constitutions??[]).filter(x=>x.nativeLaw===native&&x.expression==='expressed');
@@ -32,6 +33,8 @@ export function refinedNative(s,a,t,system,plans={}){
  if(system==='martial'){
   // Proven tissues, connected gates and actual reservoir construction.
   architecture+=12*proofCount(m)+6*(m.mc01?.chambers?.length??0)+(m.mc01?.core?60:0)+(m.depth?.sea?25:0);
+  const realm=m.mc01?mcRealm(m):0,integrated=Math.max(0,realm-13);
+  architecture+=integrated*(integrated+3)*5;
   heritage=max(expressed(s,a,'martial-v1').map(c=>{const x=l.traits?.[c.id];return 5*(x?.specialties?.reinforce?.control??0)+4*(x?.specialties?.['study-technique']?.control??0);}));
  }else if(system==='arcane'){
   const circle=Math.max(0,m.circle);
@@ -73,7 +76,8 @@ export function refinedNative(s,a,t,system,plans={}){
   heritage=8*familyInheritance(s,source,l,m,'mysticism-v1',family);
  }else if(system==='godhood'){
   const mode=t.godhoodUse.mode,family=mode==='personal-law'?'sovereignty':mode==='manifestation'?'manifestation':mode==='delegated'||mode==='kingdom'?'legacy':mode==='anchor'?'construction':mode==='authority'?'authority':'affinity';
-  architecture+=15*proofCount(m)+Math.floor(m.open.length/4)+({jurisdiction:80,kingdom:110,'personal-law':250}[mode]??0);
+  const sovereign=Math.max(0,proofCount(m)-8);
+  architecture+=15*proofCount(m)+Math.floor(m.open.length/4)+sovereign*sovereign*5+({jurisdiction:80,kingdom:110,'personal-law':250}[mode]??0);
   talent=apt(s,source,'godhood','godhood-'+family);
   heritage=8*familyInheritance(s,source,l,m,'godhood-v1',family);
  }

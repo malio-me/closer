@@ -80,3 +80,11 @@ test('reusable combat actions remain paid, respect recovery, retain receipt owne
  s=commit(act(s,'recover'));assert.equal(s.targets.recover.context.uses,1);
  s=commit(act(s,'brace','b'));const second=act(s,'repeat');s=commit(second);assert.equal(second.result.combat.damage,7);assert.equal(s.targets.repeat.progress,2);assert.equal(s.actors.a.mana,94);assert.equal(s.actors.b.mana,94);assert.equal(s.actors.b.living.health.hp,86);
 });
+
+import {fundedInterception,applyIntrinsicDurability} from './native-durability.mjs';
+test('advanced funded defence and established spiritual anatomy stop weaker hits without creating health or spending twice',()=>{
+ const s=setup();s.souls={b:{law:'s',proofs:Array(12).fill('proof'),coherence:100,integrity:100,consciousness:100,open:[]}};s.soulLaws={s:{refinementLaw:{version:1},traits:{}}};
+ const plan={onSuccess:{damage:10,damageKind:'spiritual',injury:{site:'soul',description:'Fracture'},fatal:true}};
+ assert.equal(applyIntrinsicDurability(s,'b',{},plan,true).plan,plan);const r=applyIntrinsicDurability(s,'b',{combatImpact:true},plan,true);assert.equal(r.plan.onSuccess.damage,0);assert.equal(r.plan.onSuccess.injury,undefined);assert.equal(r.plan.onSuccess.fatal,false);assert.equal(s.actors.b.living.health.hp,100);assert.equal(s.souls.b.coherence,100);
+ assert.equal(fundedInterception(10,50,30,true),10);assert.equal(fundedInterception(100,50,30,true),30);assert.equal(fundedInterception(10,50,30,false),5);assert.equal(fundedInterception(Number.MAX_SAFE_INTEGER,50,10,true),10);
+});
