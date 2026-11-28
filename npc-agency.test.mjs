@@ -301,3 +301,51 @@ test('settlement surplus exports earn actual public revenue before requesting su
  blocked.targets.exportGrain={...structuredClone(s.targets.exportGrain),context:{...s.targets.exportGrain.context,uses:1}};
  validate(blocked);assert.equal(turn(blocked).result.status,'rejected');assert.equal(blocked.goods.stocks.farm.grain,45);
 });
+
+function civicFixture(){
+ const s=fiscalFixture(),c=s.civilianSettlements.farm,worker=s.actors.c;
+ c.governance={confidence:{guild:60},grievances:10,serviceDays:{}};
+ s.targets.levy.context.uses=0;delete s.targets.levy.militaryRoutine;s.targets.grant.context.uses=0;
+ s.goods.items.remedy={name:'Public health supplies',kind:'medicine'};s.goods.stocks.farm.remedy=4;
+ s.economy.professions.medicine={skills:['diagnosis'],qualifications:['physician'],levels:[{cp:0,title:'Physician'}]};
+ worker.career={medicine:{cp:0,skills:['diagnosis'],qualifications:['physician'],reputation:0}};
+ worker.agency.civilianStewardship=['farm'];worker.agency.personality.compassion=80;
+ s.targets.healthService={location:'yard',progress:0,context:{actorId:'c',description:'Provide a local public health service',dc:1,cost:2,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},militaryRoutine:true,warfare:{kind:'civic-service',org:'guild',settlement:'farm',service:'public-health',credential:{profession:'medicine',qualification:'physician'},item:'remedy',amount:2,wage:5}};
+ return s;
+}
+test('qualified public service worker earns a real wage and improves civic confidence without treasury authority',()=>{
+ let s=civicFixture();validate(s);
+ const req=q(s,'npc-turn','c','c'),r=resolve(s,req,'artisan');
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'healthService');s=r.state;validate(s);
+ assert.deepEqual(resolve(s,req,'artisan').result,r.result);
+ assert.equal(r.result.military.wage,5);assert.equal(s.economy.balances.farm,95);assert.equal(s.economy.balances.c,5);assert.equal(s.economy.balances.guild,20);
+ assert.equal(s.goods.stocks.farm.remedy,2);assert.equal(s.goods.stocks.c.remedy,undefined);
+ assert.equal(s.civilianSettlements.farm.governance.confidence.guild,63);assert.equal(s.civilianSettlements.farm.governance.grievances,7);
+ assert.equal(s.civilianSettlements.farm.governance.serviceDays['public-health'],0);assert.equal(s.actors.c.career.medicine.cp,0);
+ assert.equal(resolve(s,q(s,'npc-turn','c','c'),'artisan').result.status,'rejected');
+ for(const mutate of [
+  x=>{x.actors.c.career.medicine.qualifications=[];},
+  x=>{x.economy.balances.farm=4;},
+  x=>{delete x.goods.stocks.farm.remedy;},
+  x=>{delete x.organisations.guild.members.c;}
+ ]){
+  const x=civicFixture();mutate(x);validate(x);const denied=resolve(x,q(x,'npc-turn','c','c'),'artisan');assert.equal(denied.result.status,'rejected');assert.equal(denied.state,x);
+ }
+});
+test('daily civilian hardship persists as grievances and erodes governing confidence, with equivalent elapsed time',()=>{
+ const initial=civicFixture();initial.civilianSettlements.farm.productivity=1;initial.goods.stocks.farm.grain=10;
+ const wait=(s,seconds)=>{s.targets.waitCivic={location:'yard',progress:0,context:{actorId:'a',description:'Elapsed civilian time',dc:1,cost:0,seconds,uses:1,requiresKnowledge:[],successFacts:[]}};const r=act(s,'attempt','waitCivic');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);return r.state;};
+ let bulk=wait(structuredClone(initial),3*86400),daily=structuredClone(initial);
+ for(let i=0;i<3;i++)daily=wait(daily,86400);
+ const c=bulk.civilianSettlements.farm;assert.deepEqual(c.governance,daily.civilianSettlements.farm.governance);
+ assert.equal(c.shortageDays,2);assert.equal(c.stability,78);assert.equal(c.governance.confidence.guild,55);assert.equal(c.governance.grievances,15);
+ const report=view(bulk,'b','world').civilianSettlements.find(x=>x.id==='farm').governance;
+ assert.equal(report.authority,'guild');assert.equal(report.confidence,55);assert.equal(report.grievances,15);
+ // Isolated opening scenarios: sufficient material welfare does not remove
+ // political limits on collection under an opt-in governance law.
+ for(const change of [g=>{g.confidence.guild=39;},g=>{g.grievances=60;}]){
+  const x=civicFixture();x.targets.levy.context.uses=1;change(x.civilianSettlements.farm.governance);
+  assert.equal(turn(x).result.status,'rejected');assert.equal(x.economy.balances.farm,100);
+ }
+ const bad=civicFixture();bad.civilianSettlements.farm.governance.grievances=101;assert.throws(()=>validate(bad),/invalid civilian governance/);
+});
