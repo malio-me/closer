@@ -4,6 +4,7 @@ import {advanceMilitary} from './military-logistics.mjs';
 import {validateWarfare,prepareWarfare,applyWarfare,settleMilitaryTruces,warfareView} from './warfare.mjs';
 import {applyIntrinsicDurability,intrinsicDurability} from './native-durability.mjs';
 import {combatCatalogue,combatExpenditure} from './combat-options.mjs';
+import {recoveryCatalogue} from './combat-endurance.mjs';
 import {prepareInvestment} from './combat-investment.mjs';
 import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView} from './combat.mjs';
 import {commitTempo,activeRecovery} from './combat-timing.mjs';
@@ -397,8 +398,9 @@ export function view(s,actorId,principal) {
  if(!authorized(s,principal,actorId)) throw Error('unauthorized');
  const a=s.actors[actorId];
  const options=combatCatalogue(s,actorId,targetId=>planAction(s,{actorId,targetId,intent:'attempt'},principal));
+ const recoveryOptions=recoveryCatalogue(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal));
  const durability=intrinsicDurability(s,actorId);
- return {revision:s.revision,time:s.time,...(options.length?{combatOptions:options}:{}),...(durability.kinetic||durability.spiritual?{intrinsicDurability:durability}:{}),mana:a.mana,knowledge:[...a.knowledge],...(Object.hasOwn(a,"living")?{living:livingView(a.living),location:a.location,...careerView(s,actorId),...goodsView(s,actorId),...organisationView(s,actorId),...politicsView(s,actorId),...warfareView(s,actorId),...familyView(s,actorId),...lifecycleView(s,actorId),...divineView(s,actorId),...backgroundView(s,actorId),...immersionView(s,actorId),...martialView(s,actorId),...inheritanceView(s,actorId),...soulView(s,actorId),...arcaneView(s,actorId),...runicView(s,actorId),...dimensionalView(s,actorId),...gateView(s,actorId),...transmutationView(s,actorId),...covenantView(s,actorId),...mysticismView(s,actorId),...godhoodView(s,actorId),...patronageView(s,actorId),...combatView(s,actorId)}:{})};
+ return {revision:s.revision,time:s.time,...(options.length?{combatOptions:options}:{}),...(recoveryOptions.length?{combatRecoveryOptions:recoveryOptions}:{}),...(durability.kinetic||durability.spiritual?{intrinsicDurability:durability}:{}),mana:a.mana,knowledge:[...a.knowledge],...(Object.hasOwn(a,"living")?{living:livingView(a.living),location:a.location,...careerView(s,actorId),...goodsView(s,actorId),...organisationView(s,actorId),...politicsView(s,actorId),...warfareView(s,actorId),...familyView(s,actorId),...lifecycleView(s,actorId),...divineView(s,actorId),...backgroundView(s,actorId),...immersionView(s,actorId),...martialView(s,actorId),...inheritanceView(s,actorId),...soulView(s,actorId),...arcaneView(s,actorId),...runicView(s,actorId),...dimensionalView(s,actorId),...gateView(s,actorId),...transmutationView(s,actorId),...covenantView(s,actorId),...mysticismView(s,actorId),...godhoodView(s,actorId),...patronageView(s,actorId),...combatView(s,actorId)}:{})};
 }
 
 function resolveCombatImpact(n,q,t,p,success){
