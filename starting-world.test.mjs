@@ -338,8 +338,8 @@ test('successful actual harvest transfers living resources into inventory once; 
  s.biospheres[id].populations[sp]=1;validate(s);assert.equal(act('gather',target).reason,'wild-population');
 });
 test('natural ecology respects daily capacity and does not resurrect extinct species',()=>{
- let s=start(),b=s.biospheres['wild-valedorn'];b.capacity=120;b.populations['species-reedhart']=1;b.populations['species-fen-reed']=119;delete b.diet;validate(s);
- s.time=86400;advanceNaturalEcology(s,0);assert.equal(Object.values(b.populations).reduce((a,b)=>a+b,0),120);assert.equal(b.populations['species-reedhart'],1);validate(s);
+ let s=start(),b=s.biospheres['wild-valedorn'];b.capacity=120;b.populations['species-reedhart']=1;b.populations['species-fen-reed']=119;delete b.diet;delete s.biospheres['wild-dravaryn'].populations['species-snow-hare'];validate(s);
+ s.time=86400;advanceNaturalEcology(s,0);assert.equal(Object.values(b.populations).reduce((a,b)=>a+b,0),120);assert.equal(b.populations['species-reedhart'],1);assert.equal(s.biospheres['wild-dravaryn'].populations['species-snow-hare'],undefined);validate(s);
 });
 test('a wilderness guide independently travels, harvests a real population, and sells the recovered material',()=>{
  let s=start(),actorId='guide-valedorn',scope='wild-valedorn',species='species-reedhart',before=s.biospheres[scope].populations[species];
@@ -359,7 +359,7 @@ test('individual wildlife is reserved in its shared population and actual lethal
  act('move','road-'+scope+'-return');const budget=s.economy.balances['guild-adventurers'];assert.equal(act('sell',scope+'-contract').success,true);assert.equal(s.economy.balances['guild-adventurers'],budget-12);assert.equal(s.goods.stocks.a['trophy-reedhart'],undefined);assert.equal(act('sell',scope+'-contract').status,'rejected');
 });
 test('diet limits renewal and reserves embodied wildlife from abstract population predation',()=>{
- let s=start('dravaryn'),b=s.biospheres['wild-dravaryn'];b.populations['species-snow-hare']=1;b.reproduction={};s.time=86400;advanceNaturalEcology(s,0);assert.equal(b.populations['species-snow-hare'],undefined);assert.equal(b.populations['species-winter-moss'],79);assert.equal(b.populations['species-frostmaw'],24);validate(s);
+ let s=start('dravaryn'),b=s.biospheres['wild-dravaryn'];b.populations['species-snow-hare']=1;b.reproduction={};s.time=86400;advanceNaturalEcology(s,0);assert.equal(b.populations['species-snow-hare'],undefined);assert.equal(b.populations['species-winter-moss'],80);assert.equal(b.populations['species-frostmaw'],24);validate(s);
 });
 test('predatory wildlife chooses a local attack independently; passive wildlife does not attack an unprovoking visitor',()=>{
  for(const [region,aggressive] of [['dravaryn',true],['valedorn',false]]){

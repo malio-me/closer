@@ -14,13 +14,15 @@ const anatomy={
  tideclaw:[50,16,2,11,['carapace','claws','legs'],false],
  thornstag:[68,19,3,13,['head','torso','legs','antlers'],false]
 };
-export function wildernessBatch(h){
- const {batch,entity,link,fact,person,career,route}=h,b=batch();b.items={};b.worldScopes={};b.wildSpecies={};b.biospheres={};
+export function wildernessBatches(h){
+ const {batch,entity,link,fact,person,career,route}=h;
+ const empty=()=>({...batch(),items:{},worldScopes:{},wildSpecies:{},biospheres:{}});let b=empty();const batches=[b];
  for(const [id,name,kind,parent] of [['elyndra-realm','Mortal Realm','realm'],['elyndra-world','Elyndra','world','elyndra-realm']]){
   b.entities[id]=entity(kind,name,'Shared ecological scope of the mortal world.');const info='fact-'+id;b.facts[info]=fact(id,name+' contains distinct regional ecologies.');
   b.worldScopes[id]={kind,...(parent?{parent}:{}),fact:info,resistance:2};
  }
  for(const [region,name,guide,animal,animalName,family,plant,plantName,plantFamily,drop,dropName,n,m,cap] of wildRegions){
+  b=empty();batches.push(b);
   const scope='wild-'+region,place=scope+'-site',capital=region+'-capital',guideId='guide-'+region,info='fact-'+scope,market='market-'+region,animalFact='fact-species-'+animal,plantFact='fact-species-'+plant;
   b.entities[scope]=entity('region',name,'A wilderness district with independently tracked wildlife and plant populations.',[link('entity',region),link('entity',place),link('entity',region+'-ruin')]);
   b.entities[place]=entity('wilderness',name+' trail','A known access route into the wilderness district.',[link('entity',scope)]);
@@ -60,5 +62,5 @@ export function wildernessBatch(h){
   a.goals.push(...[['sell-hide','sell',99,animalFact],['hunt','gather',85,animalFact],['sell-plant','sell',75,plantFact],['forage','gather',70,plantFact]].map(([k,intent,priority,requiresKnowledge])=>({id:k,intent,targetId:scope+'-'+k,motive:'growth',priority,repeat:true,done:false,cooldown:3600,requiresKnowledge})));
   for(const topic of [info,animalFact,plantFact])b.targets['read-'+guideId+'-'+topic]={location:capital,progress:0,social:{npc:guideId,kind:'request-knowledge',topic,seconds:300}};
  }
- return b;
+ return batches;
 }
