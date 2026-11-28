@@ -1,6 +1,6 @@
 // Tactical deliberation only reads the actor's own capabilities, goals and observations.
 import {recurringCombat} from './combat-routine.mjs';
-import {recoveryDefinition,relevantRecovery,recoveryUrgency} from './combat-endurance.mjs';
+import {recoveryDefinition,relevantRecovery,recoveryUrgency,ownedCostPressure} from './combat-endurance.mjs';
 import {tempoProfile,activeRecovery} from './combat-timing.mjs';
 const observed=new Set(['attacked-hit','attacked-miss']);
 const outgoing=new Set(['combat-hit','combat-miss','combat-countered','combat-staggered','combat-defeated']);
@@ -28,31 +28,7 @@ export function tacticalAllowed(s,a,g,awareness){
  return true;
 }
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-function costPressure(s,a,p){
- const actor=s.actors[a],ratios=[];
- const add=(cost,balance)=>{if(cost>0&&Number.isFinite(balance)&&balance>0)ratios.push(Math.min(1,cost/balance));};
- add(p.action.cost,actor.mana);add(p.technique?.cost,s.martial?.[a]?.vital);
- add(p.soulAccess?.su,s.souls?.[a]?.su);add(p.dimensional?.sru,s.dimensional?.[a]?.sru);
- add(p.transmutation?.gcu,s.transmutation?.[a]?.gcu);add(p.transmutation?.metabolic,s.transmutation?.[a]?.metabolic);
- add(p.covenant?.cru,s.covenant?.[a]?.cru);add(p.mysticism?.charge,s.mysticism?.[a]?.charge);
- add(p.godhood?.deu,s.divineFirmaments?.[a]?.deu);
- if(p.godhood?.source===a){add(p.godhood.sourceDeu,s.divineFirmaments?.[a]?.deu);add(p.godhood.reserveSpent,s.divineFirmaments?.[a]?.network?.balance);}
- if(p.godhood?.source===undefined)add(p.godhood?.reserveSpent,s.divineFirmaments?.[a]?.network?.balance);
- if(p.godhood?.kind==='use-manifestation')add(p.godhood.combatUses??1,s.divineFirmaments?.[a]?.manifestation?.remaining);
- const sacred=p.mysticism;
- if(sacred&&(sacred.source===undefined||sacred.source===a)){
-  const m=s.mysticism?.[a],fields={'use-manifestation':['manifestation'],'use-legate':['manifestation'],'use-sanctified':['sanctification'],'use-domain':['domain'],'use-mandate':['domain'],'use-incarnation':['incarnation','domain'],'use-sovereign':['incarnation','domain'],'use-sanctum':['domain']};
-  for(const k of fields[sacred.kind]??[])add(sacred.combatUses??1,m?.[k]?.remaining);
-  if(sacred.domainUses)add(sacred.domainUses,m?.domain?.remaining);
- }
- add(p.soulAccess?.coherence,s.souls?.[a]?.coherence);
- if(p.dimensional?.strain)add(p.dimensional.strain,(s.dimensionalLaws?.[s.dimensional?.[a]?.law]?.strain??0)-(s.dimensional?.[a]?.strain??0));
- if(p.transmutation?.strain)add(p.transmutation.strain,(s.transmutationLaws?.[s.transmutation?.[a]?.law]?.strain??0)-(s.transmutation?.[a]?.strain??0));
- if(p.covenant?.strain)add(p.covenant.strain,(s.covenantLaws?.[s.covenant?.[a]?.law]?.maxStrain??0)-(s.covenant?.[a]?.strain??0));
- // Only inspect a directly owned inscription, never a delegated donor reserve.
- const r=p.runicUse&&s.runicArtifacts?.[p.runicUse.site];if(r?.owner===a){add(p.runicUse.charge,r.charge);add(p.runicUse.wear,r.integrity);}
- return ratios.length?Math.round(Math.max(...ratios)*35):0;
-}
+const costPressure=ownedCostPressure;
 export function tacticalAdjustment(s,a,g,p,awareness){
  const actor=s.actors[a],n=actor.agency,h=actor.living.health,c=s.targets[g.targetId].combat,traits=n.personality;
  const hurt=Math.floor(100*(h.maxHp-h.hp)/h.maxHp),threat=awareness.threats.size>0;
@@ -121,7 +97,7 @@ export function reactiveCombatGoals(s,a){
  const observed= combatAwareness(s,a),recovering=!!activeRecovery(s,a);
  if(!observed.threats.size&&!recovering)return [];
  const actions=Object.entries(s.targets).filter(([id,t])=>{
-  if(!recurringCombat(t)||t.context.actorId!==a||t.location!==actor.location||t.context.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||n.goals.some(g=>g.targetId===id&&g.intent==='attempt'))return false;
+  if(t.secret||!recurringCombat(t)||t.context.actorId!==a||t.location!==actor.location||t.context.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||n.goals.some(g=>g.targetId===id&&g.intent==='attempt'))return false;
   const c=t.combat;
   if(c.kind==='recover')return recovering;
   if(!observed.threats.size)return false;
