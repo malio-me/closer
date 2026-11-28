@@ -9,7 +9,7 @@ export const validOriginGift=g=>originKind(g)&&only(g,['kind','su','essence','am
 const realm=(s,k)=>s.world?.entities[k]?.kind==='realm';
 const knows=(s,a,f)=>own(s.world?.facts,f)&&s.actors[a].knowledge.includes(f);
 const alive=(s,a)=>!s.lifecycles?.[a]?.death&&s.actors[a].living.health.hp>0;
-const linked=(s,a)=>Object.values(s.divinities??{}).some(d=>d.mortal===a);
+const linked=(s,a)=>!!s.reincarnations?.[a]||Object.values(s.divinities??{}).some(d=>d.mortal===a);
 const eligible=(s,a,l,m,k,kind)=>own(l?.traits,k)&&l.traits[k].gift?.kind===kind&&m.proofs.length>=l.traits[k].minimum&&s.actors[a].living.development?.constitutions.some(c=>c.id===k&&c.nativeLaw==='soul-v1'&&c.expression==='expressed');
 const active=(s,a,v,seconds=0)=>v?.location===s.actors[a].location&&v.until>s.time&&v.until-s.time>=seconds;
 const pure=t=>only(t,['location','progress','context','soulAccess'])&&t.context?.cost===0&&t.context.requiresKnowledge?.length>0&&t.context.successFacts?.length>0;
