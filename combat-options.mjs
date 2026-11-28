@@ -1,0 +1,48 @@
+// Read-only presentation of registered, actor-owned local combat capabilities.
+// Preparation remains the authoritative transaction planner. Never expose
+// opponent DC, predicted rolls, hidden strengths, or another owner's balance.
+import {offensiveSystem} from './combat-offense.mjs';
+import {counterDefinition} from './combat-defense.mjs';
+const positive=x=>Number.isSafeInteger(x)&&x>0;
+export function combatExpenditure(p){
+ const entries=[],add=(resource,amount,owner='actor')=>{if(positive(amount))entries.push({resource,amount,owner});};
+ add('mana',p.action.cost);
+ add('vital',p.technique?.cost);add('SU',p.soulAccess?.su);add('soul-coherence',p.soulAccess?.coherence);
+ const rune=p.runicUse;
+ if(rune?.apex){for(const x of rune.costs){add('runic-charge',x.charge,x.site);add('runic-integrity',x.wear,x.site);}}
+ else if(rune){add('runic-charge',rune.charge,rune.site);add('runic-integrity',rune.wear,rune.site);add('runic-charge',rune.donorCharge,rune.donor);}
+ add('SRU',p.dimensional?.sru);add('spatial-strain',p.dimensional?.strain);
+ add('GCU',p.transmutation?.gcu);add('metabolic',p.transmutation?.metabolic);add('regulatory-strain',p.transmutation?.strain);add('vital',p.transmutation?.vital);
+ if(p.transmutation?.metamorph)add('metamorphic-uses',1);
+ add('CRU',p.covenant?.cru);add('covenant-strain',p.covenant?.strain);
+ if(p.covenant?.consumePermission)add('pact-permission',1,p.covenant.pactId);
+ if(p.covenant?.networkUse)add('network-permission-set',1,p.covenant.networkId);
+ const sacred=p.mysticism;
+ if(sacred){
+  add('sacred-charge',sacred.charge);
+  const fields={'use-manifestation':['manifestation'],'use-legate':['manifestation'],'use-sanctified':['sanctification'],'use-domain':['domain'],'use-mandate':['domain'],'use-incarnation':['incarnation','domain'],'use-sovereign':['incarnation','domain'],'use-sanctum':['domain'],'use-blessing':['blessing']};
+  for(const field of fields[sacred.kind]??[])add('sacred-'+field+'-uses',sacred.combatUses??1,sacred.source??'actor');
+  if(sacred.domainUses)add('sacred-domain-uses',sacred.domainUses);
+ }
+ const div=p.godhood;
+ if(div){
+  add('DEU',div.deu);add('DEU',div.sourceDeu,div.source);
+  add('divine-network-reserve',div.reserveSpent,div.source??'actor');
+  if(['use-manifestation','use-delegated'].includes(div.kind))add('divine-manifestation-uses',div.combatUses??1,div.source??'actor');
+ }
+ if(p.patronageEffect)add('accepted-patronage-blessing',1);
+ return entries;
+}
+export function combatCatalogue(s,a,prepare){
+ const actor=s.actors[a],options=[];
+ if(!actor.living||!actor.living.health.hp)return options;
+ for(const [targetId,t] of Object.entries(s.targets)){
+  const c=t.combat,x=t.context;
+  if(!c||!x||t.secret||x.actorId!==a||t.location!==actor.location||x.requiresKnowledge.some(k=>!actor.knowledge.includes(k)))continue;
+  if(!x.uses&&!c.repeatable)continue;
+  const system=c.kind==='guard'&&c.mode==='counter'?counterDefinition(t)?.system:offensiveSystem(t)??(c.scaling==='native'&&c.kind==='battlefield'&&c.mode==='protect'?counterDefinition({...t,combat:{kind:'guard',mode:'counter',against:c.damageKind,scaling:c.scaling}})?.system:null);
+  const plan=prepare(targetId),ready=!plan.reason;
+  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{})});
+ }
+ return options.sort((x,y)=>x.targetId<y.targetId?-1:x.targetId>y.targetId?1:0);
+}

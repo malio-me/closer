@@ -11,7 +11,7 @@ function familyInheritance(s,a,l,m,native,family){
 function specialty(s,a,l,m,native,family){
  return max(expressed(s,a,native).map(c=>{const t=(l.identity?.traits??l.traits??{})[c.id];return (t?.specialties?.[family]??0)+ (t?.specialties?.[family]?4*stage(m.architecture?.[c.id]):0);}));
 }
-const count=(m,p)=>m.open.filter(p).length;
+const count=(m,p)=>(m.open??[]).filter(p).length;
 const proofCount=m=>m.proofs?.length??0;
 function pair(s,system,a,t,plans){
  if(system==='martial')return [s.martial?.[a],s.martialLaws];
@@ -31,8 +31,8 @@ export function refinedNative(s,a,t,system,plans={}){
  let architecture=100,talent=100,heritage=0;
  if(system==='martial'){
   // Proven tissues, connected gates and actual reservoir construction.
-  architecture+=12*proofCount(m)+6*(m.mc01?.chambers.length??0)+(m.mc01?.core?60:0)+(m.depth?.sea?25:0);
-  heritage=max(expressed(s,a,'martial-v1').map(c=>{const x=l.traits[c.id];return 5*(x?.specialties?.reinforce?.control??0)+4*(x?.specialties?.['study-technique']?.control??0);}));
+  architecture+=12*proofCount(m)+6*(m.mc01?.chambers?.length??0)+(m.mc01?.core?60:0)+(m.depth?.sea?25:0);
+  heritage=max(expressed(s,a,'martial-v1').map(c=>{const x=l.traits?.[c.id];return 5*(x?.specialties?.reinforce?.control??0)+4*(x?.specialties?.['study-technique']?.control??0);}));
  }else if(system==='arcane'){
   const circle=Math.max(0,m.circle);
   architecture+=8*circle+Math.floor(circle*circle/2)+2*count(m,k=>k.startsWith('formation-'));
@@ -98,7 +98,7 @@ export function nativeEvasion(s,a,kind){
  if(kind==='kinetic'){
   const m=s.martial?.[a],l=s.martialLaws?.[m?.law];
   if(l?.refinementLaw&&m.awake){
-   const anatomy=proofCount(m)*2+Math.floor(m.open.length/24)+3*(m.mc01?.chambers.length??0)+(m.mc01?.core?6:0);
+   const anatomy=proofCount(m)*2+Math.floor((m.open?.length??0)/24)+3*(m.mc01?.chambers?.length??0)+(m.mc01?.core?6:0);
    const motor=apt(s,a,'martial','martial-motor-coordination');
    candidates.push(Math.floor(anatomy*motor/200));
   }
@@ -116,7 +116,7 @@ export function nativeEvasion(s,a,kind){
   const m=s.souls?.[a],l=s.soulLaws?.[m?.law];
   if(l?.refinementLaw&&m.coherence&&m.integrity&&m.consciousness){
    const control=apt(s,a,'soul','soul-spiritual-perception');
-   candidates.push(Math.floor((proofCount(m)+m.perception/2)*control*Math.min(100,m.integrity,m.consciousness)/20000));
+   candidates.push(Math.floor((proofCount(m)+(m.perception??0)/2)*control*Math.min(100,m.integrity,m.consciousness)/20000));
   }
  }
  // Do not stack several disciplines into a synthetic universal defence rank.

@@ -36,7 +36,7 @@ export function prepareInvestment(s,q,t,plans){
   if(!check(values))return {reason};Object.assign(p,values);return {factor:f,system:sys};
  };
  if(sys==='martial'){
-  const m=s.martial[a],limit=Math.min(4,1+Math.floor(Math.max(0,mcRealm(m)-6)/3));
+  const m=s.martial[a],limit=m.mc01?Math.min(4,1+Math.floor(Math.max(0,mcRealm(m)-6)/3)):1;
   return gate(plans.technique,['cost'],limit,x=>m.vital>=x.cost,'vital-force');
  }
  if(sys==='arcane'){
