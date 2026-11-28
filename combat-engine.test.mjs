@@ -22,3 +22,21 @@ test('actual arcane progression, barrier activation and opponent damage share ma
  function fill(){let n=0;while(s.actors.b.mana<arcaneView(s,'b').arcane.capacity){assert.ok(++n<1000);train('circulate',{effort:100});}}
  train('ignite');for(let i=1;i<=2;i++){fill();for(const k of spells['spell-'+i].components)if(!s.arcane.b.study[k])train('study-principle',{subject:k,effort:100});for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'spell-'+i,...(kind==='practice-spell'?{effort:100}:{})});for(const family of ['channel','node','junction','affinity','formation'])train('open-structure',{subject:family+'-'+i});train('advance-circle',{subject:i});}
  fill();train('form-mana-barrier');strike(s,'strike',{damageKind:'magical'});const mana=s.actors.b.mana,barrier=s.arcane.b.barrier.remaining,o=act(s,'strike');s=commit(o);assert.equal(o.result.combat.damage,16);assert.equal(s.actors.b.mana,mana-28);assert.equal(s.arcane.b.barrier.remaining,barrier-14);assert.equal(s.actors.a.mana,97);assert.equal(s.actors.b.living.health.hp,84);});
+
+test('timed combat creates real recovery openings, paid attacks, bounded stagger and certain recovery on the world clock',()=>{
+ let s=setup();s.actors.b.attribute=80;
+ strike(s,'heavy',{tempo:'heavy',damage:30});s.targets.heavy.context.seconds=8;
+ strike(s,'follow',{tempo:'quick',damage:15});s.targets.follow.context.seconds=2;
+ target(s,'riposte','b',{kind:'strike',opponent:'a',damage:10,damageKind:'kinetic',tempo:'quick'});s.targets.riposte.context.seconds=2;
+ target(s,'recover-a','a',{kind:'recover'});Object.assign(s.targets['recover-a'].context,{cost:0,seconds:6});
+ target(s,'recover-b','b',{kind:'recover'});Object.assign(s.targets['recover-b'].context,{cost:0,seconds:4});
+ // Force a certain hit while retaining independent defence.
+ s.actors.a.attribute=200;
+ const out=act(s,'heavy');s=commit(out);assert.equal(s.time,8);assert.equal(out.result.combat.staggered,true);assert.equal(view(s,'a','player').combatRecovery.remaining,10);assert.equal(view(s,'b','defender').combatRecovery.remaining,4);
+ const rejected=act(s,'follow');assert.equal(rejected.result.reason,'combat-recovering');assert.equal(rejected.state,s);assert.equal(act(s,'riposte','b').result.reason,'combat-recovering');
+ const saved=decode(JSON.stringify(s),s.campaignId);const forged=structuredClone(saved);forged.actors.a.combatRecovery.until++;assert.throws(()=>validate(forged),/recovery evidence/);
+ const b=act(saved,'recover-b','b');s=commit(b);assert.equal(b.result.resolution,'certain');assert.equal(s.time,12);assert.equal(s.actors.b.combatRecovery,undefined);
+ const r=act(s,'riposte','b');s=commit(r);assert.equal(r.result.combat.opening,true);assert.equal(s.time,14);assert.equal(s.actors.b.combatRecovery.until,16);assert.equal(s.actors.a.combatRecovery.until,18);
+ const a=act(s,'recover-a');s=commit(a);assert.equal(a.result.resolution,'certain');assert.equal(s.time,20);assert.equal(s.actors.a.combatRecovery,undefined);assert.equal(s.actors.a.mana,97);
+ const next=act(s,'follow');assert.equal(next.result.status,'committed',JSON.stringify(next.result));validate(next.state);
+});

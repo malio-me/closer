@@ -59,7 +59,7 @@ export function applyRegistration(s,inputs){
  if(own(inputs,'professions')||own(inputs,'accounts'))s.economy??={balances:{},professions:{}};
  if(inputs.professions)add(s.economy.professions,inputs.professions,copy);
  add(s.actors,inputs.actors,v=>{
-  if(!rec(v)||!v.agency||!v.living||own(v,'career')||own(v,'combatGuard')||v.living.evidence?.length||v.living.practiceRewards?.length||v.agency.memory?.length||v.agency.consents?.length||v.agency.goals?.some(g=>g.done)||v.knowledge?.some(k=>factId(k)&&!own(s.world.facts,k)))throw Error('invalid new NPC');
+  if(!rec(v)||!v.agency||!v.living||own(v,'career')||own(v,'combatGuard')||own(v,'combatRecovery')||v.living.evidence?.length||v.living.practiceRewards?.length||v.agency.memory?.length||v.agency.consents?.length||v.agency.goals?.some(g=>g.done)||v.knowledge?.some(k=>factId(k)&&!own(s.world.facts,k)))throw Error('invalid new NPC');
   return copy(v);
  });
  add(s.targets,inputs.targets,v=>{if(!rec(v)||v.progress!==0||v.context&&v.context.uses!==1||v.healthCare?.patient!==undefined&&!own(s.actors,v.healthCare.patient))throw Error('invalid new target');return copy(v);});
