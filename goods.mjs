@@ -9,6 +9,16 @@ const kinds=['craft','buy','sell','gather'];
 const count=(m,k)=>own(m,k)?m[k]:0;
 const empty=()=>({items:{},recipes:{},stocks:{}});
 function quantities(g,m){return rec(m)&&Object.entries(m).every(([k,v])=>own(g.items,k)&&positive(v));}
+// Prices are total lot prices. Only registered trade targets can opt in.
+ // Exact integer arithmetic prevents price overflow; stock is read before trade.
+export function marketPrice(s,p,estimate='local'){
+ if(!p.market)return p.price;
+ const {stockTarget,minPercent,maxPercent}=p.market;
+ let pct=estimate==='upper'?maxPercent:estimate==='lower'?minPercent:
+ Number(200n-100n*BigInt(Math.min(s.goods.stocks[p.vendor][p.item]??0,stockTarget*2))/BigInt(stockTarget));
+ pct=Math.max(minPercent,Math.min(maxPercent,pct));
+ return Number((BigInt(p.price)*BigInt(pct)+99n)/100n);
+}
 export function validateGoods(s){
  const g=s.goods;
  if(g!==undefined){
@@ -23,6 +33,7 @@ export function validateGoods(s){
  for(const t of Object.values(s.targets))if(own(t,'goods')){
   const p=t.goods;
   if(!rec(p)||!kinds.includes(p.kind)||!uint(p.cost)||!positive(p.seconds)||!uint(p.uses)||!uint(p.dc)||['travel','social','healthCare','nativePractice','nativeChallenge','profession','context'].some(k=>own(t,k)))throw Error('invalid goods target');
+  if(p.market!==undefined){const m=p.market;if(!['buy','sell'].includes(p.kind)||!rec(m)||Object.keys(m).some(k=>!['stockTarget','minPercent','maxPercent'].includes(k))||!positive(m.stockTarget)||m.stockTarget>Math.floor(Number.MAX_SAFE_INTEGER/2)||!positive(m.minPercent)||m.minPercent>100||!uint(m.maxPercent)||m.maxPercent<100||m.maxPercent>300||!positive(p.price)||BigInt(p.price)*BigInt(m.maxPercent)>BigInt(Number.MAX_SAFE_INTEGER)*100n)throw Error('invalid market pricing');}
   if(p.institution!==undefined){const i=p.institution;if(!rec(i)||Object.keys(i).some(k=>!['id','wage'].includes(k))||!own(s.organisations,i.id)||!own(g.stocks,i.id)||!own(s.economy?.balances,i.id)||t.affiliation?.id!==i.id||!uint(i.wage)||p.kind!=='craft'&&i.wage!==0||i.id===p.vendor||own(s.civilianSettlements,i.id)||own(s.militaryDepots,i.id)||own(s.genesisSites,i.id)||own(s.dimensionalPockets,i.id)||s.runicArtifacts?.[i.id]?.enterprise)throw Error('invalid institutional goods target');}
   if(p.kind==='craft'){if(!own(g?.recipes,p.recipe)||!positive(p.dc))throw Error('invalid craft target');}
   else if(!own(g?.items,p.item)||!positive(p.quantity)||!own(g?.stocks,p.vendor)||own(s.dimensionalPockets,p.vendor)||own(s.genesisSites,p.vendor)||own(s.actors,p.vendor)||p.dc!==0||!uint(p.price)||p.kind==='gather'&&p.price!==0||p.kind!=='gather'&&(!positive(p.price)||!own(s.economy?.balances,p.vendor)))throw Error('invalid trade target');
@@ -74,15 +85,15 @@ export function prepareGoods(s,a,t,q){
  if(own(s.militaryDepots,p.vendor))return {reason:'military-depot-access'};
  const v=g.stocks[p.vendor],d={[p.item]:p.kind==='sell'?-p.quantity:p.quantity},other={[p.item]:-d[p.item]};
  if(!fits(m,d)||!fits(v,other))return {reason:'stock'};
- const coin=p.kind==='sell'?p.price:-p.price;
+ const price=marketPrice(s,p),coin=p.kind==='sell'?price:-price;
  if(coin){const b=s.economy?.balances;if(!own(b,owner)||!fits(b,{[owner]:coin,[p.vendor]:-coin}))return {reason:'funds'};}
- return {action,success:d,failure:{},vendor:p.vendor,other,coin,...(institution?{owner}:{})};
+ return {action,success:d,failure:{},vendor:p.vendor,other,coin,...(p.market?{quotedPrice:price}:{}),...(institution?{owner}:{})};
 }
 export function applyGoods(s,q,plan,success){
  const p=s.targets[q.targetId].goods,owner=plan.owner??q.actorId,m=s.goods.stocks[owner],delta=success?plan.success:plan.failure;
  change(m,delta);p.uses--;
  if(success&&plan.vendor){change(s.goods.stocks[plan.vendor],plan.other);if(plan.coin){s.economy.balances[owner]+=plan.coin;s.economy.balances[plan.vendor]-=plan.coin;}}
  const wage=success?(plan.wage??0):0;if(wage){s.economy.balances[owner]-=wage;s.economy.balances[q.actorId]+=wage;}
- return {kind:p.kind,items:{...delta},coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
+ return {kind:p.kind,items:{...delta},...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
 }
 export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity}))}:{};}
