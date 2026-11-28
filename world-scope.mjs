@@ -25,4 +25,4 @@ export function registerWorldScopes(s,inputs){
  for(const k of ['worldScopes','wildSpecies','biospheres'])if(own(inputs,k)){const d=s[k]??={};for(const [i,v] of Object.entries(inputs[k])){if(!id(i)||own(d,i))throw Error('duplicate scope identity');if(k==='biospheres'&&!own(inputs.worldScopes,i))throw Error('biosphere requires new scope');if(k==='worldScopes'){let parent=v.parent;for(let depth=0;parent&&depth<3;depth++){if(own(s.lifeDominions,parent))throw Error('cannot extend claimed scope');parent=(d[parent]??inputs.worldScopes?.[parent])?.parent;}}d[i]=structuredClone(v);}}
  validateWorldScopes(s);
 }
-export function scopeView(s,a){const knowledge=s.actors[a]?.knowledge??[];return Object.entries(s.worldScopes??{}).filter(([k,x])=>knowledge.includes(x.fact)&&scopeContains(s,k,s.actors[a].location)).map(([id,x])=>({id,kind:x.kind,...scopeTotals(s,id)}));}
+export function scopeView(s,a){const knowledge=s.actors[a]?.knowledge??[];return Object.entries(s.worldScopes??{}).filter(([k,x])=>knowledge.includes(x.fact)&&scopeContains(s,k,s.actors[a].location)).map(([id,x])=>({id,kind:x.kind,...((s.transmutation?.[a]?.proofs.length??0)>=13?scopeTotals(s,id):{})}));}
