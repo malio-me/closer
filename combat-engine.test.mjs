@@ -290,3 +290,24 @@ test('observed native mitigation is distinguished from small HP loss due to over
  assert.equal(outcome(60,40,40),'combat-countered');
  assert.equal(outcome(100,0,0),'combat-countered');
 });
+
+import {authorityForm,authorityContest} from './combat-authority.mjs';
+test('authority contests use actual matching refined counter capacity and paid output rather than a common rank',()=>{
+ const attack={combat:{damageKind:'magical'},arcaneUse:{manifestation:'domain'}},power={system:'arcane'},defense={godhoodUse:{mode:'personal-law'}};
+ const guard={system:'godhood',against:'magical',capacity:100,reinforced:true};
+ assert.deepEqual(authorityContest(attack,power,true,25,guard,defense),{adjustment:12,report:{outcome:'suppressed',attacking:'arcane-domain',defending:'divine-personal-law'}});
+ assert.deepEqual(authorityContest(attack,power,true,200,guard,defense),{adjustment:-4,report:{outcome:'penetrated',attacking:'arcane-domain',defending:'divine-personal-law'}});
+ assert.equal(authorityContest(attack,power,true,100,guard,defense).adjustment,0);
+ assert.equal(authorityContest(attack,power,false,200,guard,defense).adjustment,0);
+ assert.equal(authorityContest(attack,power,true,200,{...guard,against:'kinetic'},defense),null);
+ assert.equal(authorityContest(attack,power,true,200,{...guard,reinforced:false},defense),null);
+ assert.equal(authorityContest(attack,power,true,200,null,defense),null);
+ assert.equal(authorityContest({combat:{damageKind:'magical'}},null,false,25,guard,defense).adjustment,12);
+ assert.equal(authorityContest(attack,power,true,Number.MAX_SAFE_INTEGER,{...guard,capacity:1},{}).adjustment,-12);
+ assert.equal(authorityContest(attack,power,true,20,{...guard,capacity:100},{}).adjustment,0);
+ assert.equal(authorityForm({covenantUse:{mode:'network'}},'covenant'),null);
+ assert.equal(authorityForm({godhoodUse:{mode:'delegated'}},'godhood'),null);
+ assert.equal(authorityForm({arcaneUse:{manifestation:'release'}},'arcane'),null);
+ assert.equal(authorityForm({martialIntentUse:{domain:'Sword Intent'}},'martial'),'martial-intent');
+ assert.equal(tacticalOutcome({combat:{kind:'strike',hit:false,authorityContest:{outcome:'suppressed'}}}),'combat-suppressed');
+});
