@@ -162,7 +162,7 @@ export function resolve(s,q,principal) {
  if(affiliation&&q.intent!=='request-care'&&achieved(result))result.affiliation=applyAffiliation(n,q.actorId,affiliation);
  if(t.opportunity&&q.intent===t.opportunity.intent&&achieved(result))n.targets[q.targetId].opportunity.uses--;
  if(goal)finishGoal(n,q.actorId,goal,q.targetId,q.intent,result,traveling);
- const divineAwards=awardPatronage(n,q,result);if(divineAwards&&Object.keys(divineAwards).length)result.patronageAwards=divineAwards;
+ awardPatronage(n,q,result);
  const machinery=advanceRunicMachinery(n,s.time,q.actorId);if(machinery.length)result.machinery=machinery;
  n.history[q.requestId]={fingerprint,result};
  return {state:n,result};
