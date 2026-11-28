@@ -23,7 +23,7 @@ export function validateGoods(s){
   const p=t.goods;
   if(!rec(p)||!kinds.includes(p.kind)||!uint(p.cost)||!positive(p.seconds)||!uint(p.uses)||!uint(p.dc)||['travel','social','healthCare','nativePractice','nativeChallenge','profession','context'].some(k=>own(t,k)))throw Error('invalid goods target');
   if(p.kind==='craft'){if(!own(g?.recipes,p.recipe)||!positive(p.dc))throw Error('invalid craft target');}
-  else if(!own(g?.items,p.item)||!positive(p.quantity)||!own(g?.stocks,p.vendor)||own(s.dimensionalPockets,p.vendor)||own(s.actors,p.vendor)||p.dc!==0||!uint(p.price)||p.kind==='gather'&&p.price!==0||p.kind!=='gather'&&(!positive(p.price)||!own(s.economy?.balances,p.vendor)))throw Error('invalid trade target');
+  else if(!own(g?.items,p.item)||!positive(p.quantity)||!own(g?.stocks,p.vendor)||own(s.dimensionalPockets,p.vendor)||own(s.genesisSites,p.vendor)||own(s.actors,p.vendor)||p.dc!==0||!uint(p.price)||p.kind==='gather'&&p.price!==0||p.kind!=='gather'&&(!positive(p.price)||!own(s.economy?.balances,p.vendor)))throw Error('invalid trade target');
  }
 }
 // Only new non-actor entities may introduce opening stock; existing stock changes by actions.
@@ -62,7 +62,7 @@ export function prepareGoods(s,a,t,q){
  if(p.kind==='craft'){
   const batch=prepareRecipeBatch(s,q.actorId,p.recipe);return batch.reason?batch:{action,...batch};
  }
- if(own(s.dimensionalPockets,p.vendor)||s.runicArtifacts?.[p.vendor]?.enterprise)return {reason:'enterprise-access'};
+ if(own(s.genesisSites,p.vendor)||own(s.dimensionalPockets,p.vendor)||s.runicArtifacts?.[p.vendor]?.enterprise)return {reason:'enterprise-access'};
  const v=g.stocks[p.vendor],d={[p.item]:p.kind==='sell'?-p.quantity:p.quantity},other={[p.item]:-d[p.item]};
  if(!fits(m,d)||!fits(v,other))return {reason:'stock'};
  const coin=p.kind==='sell'?p.price:-p.price;
