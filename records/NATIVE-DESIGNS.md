@@ -206,3 +206,7 @@ Optional Order 16 specialisation of actual institutional grand formations: Citad
 ## RA-01 Supreme constitutional masterworks
 
 Living Codex synthesis combines complementary proven designs while retaining existing study, manual and grammar gates. Origin Material Vessel conversion conserves real stock through lossy material exchange in an adapted Eternal Foundry. Primordial Construct Matrix retrofits a proven industrial installation using finite material/core inputs and existing foundry provenance; reduced wear integrates both personal and institutional production. All use actual evolved gifts, shared action ownership and native progression. No campaign migration.
+
+## RA-01 native interoperability
+
+Optional Runic support services extend the existing institutional utility law. Arcane focus and Martial balance reduce actual native resource expenditure only after ordinary eligibility and affordability; Soul clarity and professional precision improve the shared roll without owning knowledge, qualifications or progression. Explicit compatible local targets, prepaid utility units, existing shared clock and action journal. No alternate native resource ownership or campaign migration.
