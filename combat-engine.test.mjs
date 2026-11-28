@@ -53,3 +53,16 @@ test('autonomous tactical NPC selects an observed threat response then retreats 
  s=commit(act(s,'second'));assert.equal(s.actors.b.living.health.hp,40);
  const escaped=act(s,'b','b','npc-turn');s=commit(escaped);assert.equal(escaped.result.npcAction.targetId,'escape');assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'yard');assert.equal(s.actors.b.agency.goals.find(g=>g.id==='retreat').done,true);assert.equal(s.actors.b.agency.goals.find(g=>g.id==='retaliate').done,false);
 });
+
+test('independent group support and positions affect one real strike without transferring control or stacking cover',()=>{
+ let s=setup();s.actors.c={...structuredClone(s.actors.b),controller:'helper',attribute:80,living:ordinaryHuman('Ally')};s.actors.d={...structuredClone(s.actors.b),controller:'shield',attribute:80,living:ordinaryHuman('Protector')};
+ strike(s,'strike',{damage:40});strike(s,'second',{damage:20});
+ target(s,'flank','a',{kind:'position',mode:'flanking',opponent:'b'});target(s,'shelter','b',{kind:'position',mode:'sheltered'});target(s,'opening','c',{kind:'team',mode:'opening',mission:'strike'});target(s,'cover','d',{kind:'team',mode:'cover',ally:'b',against:'kinetic'});
+ const bad=act(s,'opening','c','attempt','player');assert.equal(bad.result.reason,'unauthorized');
+ s=commit(act(s,'flank'));s=commit(act(s,'shelter','b'));s=commit(act(s,'opening','c'));s=commit(act(s,'cover','d'));
+ assert.equal(s.time,20);assert.equal(s.actors.c.mana,97);assert.equal(s.actors.d.mana,97);assert.equal(view(s,'c','helper').combatTeam.mission,'strike');assert.equal(view(s,'a','player').combatPosition.mode,'flanking');
+ const forged=structuredClone(s);forged.actors.c.combatTeam.until++;assert.throws(()=>validate(forged),/group evidence/);
+ const saved=decode(JSON.stringify(s),s.campaignId),request=req(saved,'strike'),r=resolve(saved,request,'player');s=commit(r);
+ assert.equal(r.result.combat.coordination.opening,'c');assert.equal(r.result.combat.coordination.cover,'d');assert.equal(r.result.combat.coordination.adjustment,-3);assert.equal(r.result.combat.coordination.absorbed,10);assert.equal(r.result.combat.damage,30);assert.equal(s.actors.b.living.health.hp,70);assert.equal(s.actors.d.living.health.hp,100);assert.equal(s.actors.c.combatTeam,undefined);assert.equal(s.actors.d.combatTeam,undefined);assert.equal(s.actors.c.mana,97);assert.equal(s.actors.d.mana,97);assert.deepEqual(resolve(s,request,'player').result,r.result);
+ const follow=act(s,'second');s=commit(follow);assert.equal(follow.result.combat.damage,20);assert.equal(follow.result.combat.coordination.absorbed,0);
+});

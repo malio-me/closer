@@ -1,5 +1,6 @@
 import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView} from './combat.mjs';
 import {commitTempo,activeRecovery} from './combat-timing.mjs';
+import {applyGroup,clearGroupMovement} from './combat-team.mjs';
 import {observeCombat} from './npc-agency.mjs';
 import {godhoodIntent,validateGodhood,prepareGodhood,applyGodhood,godhoodView} from './godhood.mjs';
 import {retainCovenantSpirit,disembodiedCovenantAction} from './covenant-infrastructure.mjs';
@@ -135,6 +136,7 @@ export function resolve(s,q,principal) {
  const {health,formationEffect,divineProtection}=resolveIncomingDamage(n,q.actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId:q.targetId});
  let combatResult;
  if(combat?.kind==='guard')combatResult=applyCombatGuard(n,q,combat,success);
+ else if(combat&&['team','position'].includes(combat.kind))combatResult=applyGroup(n,q,combat,success);
  else if(combat?.kind==='recover'){const pending=activeRecovery(n,q.actorId);if(!pending)delete n.actors[q.actorId].combatRecovery;combatResult={kind:'recover',remaining:pending?pending.until-n.time:0};}
  else if(combat?.kind==='strike'){
   const b=combat.opponent,hit=incomingCombat(n,combat,success);
@@ -144,11 +146,11 @@ export function resolve(s,q,principal) {
   }
   observeCombat(n,b,q.actorId,q.targetId,success,harm);
   const timing=commitTempo(n,q,combat,harm);
-  combatResult={kind:'strike',opponent:b,hit:success,guard:combat.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(timing??{}),...(combat.opening?{opening:true}:{}),...(combat.counter?{counter:{system:combat.counter.system,absorbed:hit?combat.physical.onSuccess.damage-hit.onSuccess.damage:0}}:{}),...(combat.offense?{offense:combat.offense}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})};
+  combatResult={kind:'strike',opponent:b,hit:success,guard:combat.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(timing??{}),...(combat.opening?{opening:true}:{}),...(combat.counter?{counter:{system:combat.counter.system,absorbed:hit?combat.physical.onSuccess.damage-hit.onSuccess.damage-(hit.groupAbsorbed??0):0}}:{}),...(combat.group?{coordination:{...combat.group,absorbed:hit?.groupAbsorbed??0}}:{}),...(combat.offense?{offense:combat.offense}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})};
  }
  const interaction=social?applyInteraction(n,q,social):null;
  const movement=travel&&(!(dimensional?.travel||covenant?.travel)||success)?{from:a.location,to:travel.to}:null;
- if(movement){n.actors[q.actorId].location=movement.to;delete n.actors[q.actorId].combatGuard;}
+ if(movement){n.actors[q.actorId].location=movement.to;delete n.actors[q.actorId].combatGuard;clearGroupMovement(n,q.actorId);}
  const transit=movement&&gateTravel?applyGateTravel(n,q.actorId,gateTravel):null;
  const occupation=profession?applyProfession(n,q,profession,success):null;
  const discovery=context?applyContext(n,q,context,success):null;
