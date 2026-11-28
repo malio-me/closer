@@ -9,6 +9,7 @@ import {ARENA_FACT,addFoundationArena} from './starting-world-arenas.mjs';
 import {academyPolicies} from './starting-world-academy-prestige.mjs';
 import {academyPaths,academyNativeFoundation,addAcademyPaths} from './starting-world-academy-paths.mjs';
 import {academyExpansion,EXAM_EDITION,EXAM_FACT,EXAM_CLOSE} from './starting-world-academics.mjs';
+import {eventBatch} from './starting-world-events.mjs';
 import {justiceBatch} from './starting-world-justice.mjs';
 import {ancestralLegacies,addAncestralPrelude,legacyBatch} from './starting-world-ancestors.mjs';
 import {divineFoundation,attachDivineTradition} from './starting-world-divine.mjs';
@@ -48,8 +49,8 @@ function relation(b,a,c,loyalty,respect){
  const r=(trust)=>({trust,respect,affection:loyalty,fear:0,resentment:0,loyalty,dependence:0,compatibility:20});
  b.actors[a].agency.relationships[c]=r(loyalty);b.actors[c].agency.relationships[a]=r(loyalty);
 }
-function politicalBatch(r){
- const b=batch(),id=r.id,capital=id+'-capital',court=id+'-royal-house',king=id+'-ruler',heir=id+'-heir',ruin=id+'-ruin';
+function politicalBatches(r){
+ let b=batch();const batches=[b];const id=r.id,capital=id+'-capital',court=id+'-royal-house',king=id+'-ruler',heir=id+'-heir',ruin=id+'-ruin';
  b.entities[id]=entity('kingdom',r.name,r.summary,[link('entity',capital),link('entity',court)]);
  b.entities[capital]=entity('city',r.capital,'Royal capital of '+r.name+'; '+r.terrain+'.',[link('entity',id)]);
  b.entities[court]=entity('royal-house',r.court,'Ruling dynasty of '+r.name+'. The court recognises '+r.heir+' as the current heir.',[link('entity',id),link('actor',king),link('actor',heir)]);
@@ -68,6 +69,7 @@ function politicalBatch(r){
  work(b,id+'-court-duty',capital,id,'governance','administration',['leader']);
  work(b,id+'-heir-duty',capital,id,'governance','administration',['heir']);
  for(const h of r.houses){
+  b=batch();batches.push(b);
   const [slug,name,title,head,child,estate,story]=h,house='house-'+slug,place=slug+'-estate',leader=slug+'-head',descendant=slug+'-heir';
   b.entities[house]=entity('noble-house',name,title+' house in '+r.name+'. '+story,[link('entity',id),link('entity',place),link('actor',leader),link('actor',descendant)]);
   b.entities[place]=entity('estate',estate,story,[link('entity',house),link('entity',id)]);
@@ -85,7 +87,7 @@ function politicalBatch(r){
   work(b,slug+'-heir-duty',place,house,'governance','administration',['heir']);
   b.targets['road-'+slug]=route(capital,place,7200);b.targets['road-'+slug+'-return']=route(place,capital,7200);
  }
- return b;
+ return batches;
 }
 function academyBatch(r){
  const b=batch(),id=r.id,capital=id+'-capital',academy=id+'-academy',professor=id+'-professor';
@@ -170,7 +172,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  base.calendars={common:{name:'Common calendar',era:'Concord Era',year:742,day:120,second:28800,weekday:1,weekdays:['Firstday','Secondday','Thirdday','Fourthday','Fifthday','Sixthday','Seventhday'],months:['Frostwane','Thaw','Seedrise','Bloom','Sunreach','Highsun','Goldleaf','Harvest','Mistfall','Duskwane','Longnight','Yearsend'].map((name,i)=>({name,days:i===11?35:30,season:['winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter','winter'][i]}))}};
  Object.assign(base,heritageFoundation(),academyNativeFoundation(),faithFoundation());
  s=register(s,base,'base');
- for(const r of regions){const politics=politicalBatch(r),roads={targets:{}};for(const [id,t] of Object.entries(politics.targets))if(t.travel){roads.targets[id]=t;delete politics.targets[id];}s=register(s,politics,r.id+'-politics');s=register(s,roads,r.id+'-local-roads');const academy=academyBatch(r),extra={targets:{}};for(const [key,t] of Object.entries(academy.targets))if(t.travel||t.social||key.startsWith('join-')||key.startsWith('leave-')||key.includes('-arcane-alternate-')||key.includes('-honours-')||key.endsWith('-public-preparation')||key.endsWith('-research-apprentice')||key.endsWith('-research-exam')===false&&key.endsWith('-public-preparation')){extra.targets[key]=t;delete academy.targets[key];}s=register(s,academy,r.id+'-academy');s=register(s,extra,r.id+'-academy-facilities');}
+ for(const r of regions){for(const politics of politicalBatches(r))s=register(s,politics,r.id+'-politics-'+Object.keys(politics.families)[0]);const academy=academyBatch(r),extra={targets:{}};for(const [key,t] of Object.entries(academy.targets))if(t.travel||t.social||key.startsWith('join-')||key.startsWith('leave-')||key.includes('-arcane-alternate-')||key.includes('-honours-')||key.endsWith('-public-preparation')||key.endsWith('-research-apprentice')||key.endsWith('-research-exam')===false&&key.endsWith('-public-preparation')){extra.targets[key]=t;delete academy.targets[key];}s=register(s,academy,r.id+'-academy');s=register(s,extra,r.id+'-academy-facilities');}
  for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
  for(const p of regionalPowers)s=register(s,buildRegionalPower(p,{batch,entity,link,fact,person,career,institution,leaderRoles,work,relation}),'power-'+p[0]);
  for(const r of regions)s=register(s,regionalCircleContest(r),r.id+'-circle-contest');
@@ -215,6 +217,9 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  const justice=justiceBatch(helpers);s=register(s,justice.b,'justice-lythria');s.goods.stocks[justice.worker][justice.item]=1;
  {const q={requestId:'foundation-customs-law-worker',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:justice.worker,facts:[justice.info]}};const out=resolve(s,q,'gm');if(out.result.status!=='committed')throw Error(JSON.stringify(out.result));s=out.state;}
  s.actors[justice.worker].agency.goals.push(...justice.goals);
+ const event=eventBatch(helpers);s=register(s,event.b,'events-highmere');
+ {const q={requestId:'foundation-highmere-notice',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:event.npc,facts:[event.info]}};const out=resolve(s,q,'gm');if(out.result.status!=='committed')throw Error(JSON.stringify(out.result));s=out.state;}
+ s.actors[event.npc].agency.shareable.push(event.info);
  for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:id.startsWith('market-')?100:10;
  // Ordinary local knowledge only; no automatic access to the GM's facts.
  const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy']}};

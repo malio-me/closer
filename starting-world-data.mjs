@@ -3,7 +3,7 @@
 // houses and initial historical assessments below are newly authored setting data.
 // No public standing constitutes a native cultivation proof or private potential.
 export const YEAR=365*86400;
-export const WORLD_EDITION='foundation-18';
+export const WORLD_EDITION='foundation-19';
 export const regions=[
  {id:'valedorn',name:'Valedorn',summary:'Feudal courts, productive river valleys, knightly service and noble tournaments. The Noble Limitation Doctrine binds hereditary office; licensed commoner champions and contracted military orders provide offensive power.',capital:'Highmere',terrain:'River plains',court:'House Caerwyn',ruler:'Queen Maerith Caerwyn',heir:'Prince Edric Caerwyn',houses:[
  ['aurevane','House Aurevane','Grand Duke','Alaric Aurevane','Seraphina Aurevane','Sunward March','Old grain estates and knightly patronage; seeks a charter to manage the eastern bridges.'],

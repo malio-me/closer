@@ -456,3 +456,14 @@ test('a clandestine sale moves real stock and funds, then independent officials 
 test('ordinary lawful trade does not fabricate a criminal case and unrelated players cannot see private case files',()=>{
  let s=start();const q=req(s,'buy','grain-road-buy'),r=resolve(s,q,'player');assert.equal(r.result.success,true);assert.equal(r.state.justiceCases,undefined);assert.equal(view(r.state,'a','player').justiceCases,undefined);validate(r.state);
 });
+
+test('a real market shortage opens a timed delivery and the successful response transfers existing stock and funds once',()=>{
+ let s=start(),key='highmere-shortage',target='highmere-emergency-delivery',item='highmere-grain',market='market-valedorn';
+ const q={requestId:'learn-highmere-notice',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+key]}};
+ s=resolve(s,q,'gm').state;assert.equal(resolve(s,req(s,'sell',target),'player').result.reason,'event-unavailable');
+ // Fund a test buyer sufficiently to exercise actual finite trade, not a direct stock mutation.
+ s.economy.balances.a=100;
+ for(let i=0;i<8;i++){const r=resolve(s,req(s,'buy','grain-road-buy'),'player');assert.equal(r.result.success,true);s=r.state;validate(s);}
+ assert.equal(s.goods.stocks[market][item],8);assert.equal(s.worldEvents[key].status,'open');assert.equal(view(s,'a','player').worldEvents[0].response,target);
+ const before=s.economy.balances.a,r=resolve(s,req(s,'sell',target),'player');assert.equal(r.result.success,true);assert.equal(r.state.goods.stocks[market][item],10);assert.equal(r.state.economy.balances.a,before+8);assert.equal(r.state.worldEvents[key].status,'resolved');assert.equal(r.state.worldEvents[key].actor,'a');validate(r.state);assert.equal(resolve(r.state,req(r.state,'sell',target),'player').result.reason,'event-unavailable');
+});
