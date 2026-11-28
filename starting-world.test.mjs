@@ -325,7 +325,7 @@ test('a religious initiate actually perceives an independent spirit through the 
 import {wildRegions} from './starting-world-wilderness.mjs';
 import {scopeTotals,advanceNaturalEcology} from './world-scope.mjs';
 test('five wilderness districts share the authoritative regional ecology, and aggregate totals do not duplicate life',()=>{
- const s=start();assert.equal(Object.keys(s.biospheres).length,7);assert.equal(Object.keys(s.wildSpecies).length,18);assert.equal(scopeTotals(s,'elyndra-world').population,Object.values(s.biospheres).reduce((sum,b)=>sum+Object.values(b.populations).reduce((x,y)=>x+y,0),0));
+ const s=start();assert.equal(Object.keys(s.biospheres).length,8);assert.equal(Object.keys(s.wildSpecies).length,18);assert.equal(scopeTotals(s,'elyndra-world').population,Object.values(s.biospheres).reduce((sum,b)=>sum+Object.values(b.populations).reduce((x,y)=>x+y,0),0));
  for(const [region,,,,,,,,,,] of wildRegions){assert.ok(s.targets['road-wild-'+region]);assert.ok(s.targets['road-wild-'+region+'-ruin']);assert.ok(s.actors['guide-'+region]);}validate(s);
 });
 test('successful actual harvest transfers living resources into inventory once; exhausted species cannot be harvested',()=>{

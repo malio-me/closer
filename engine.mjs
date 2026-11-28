@@ -68,7 +68,7 @@ import {deceased,estateIntents,validateLifecycles,prepareEstate,applyEstate,reco
 import {validateFamilies,prepareKinship,familyView} from './families.mjs';
 import {politicalIntents,validatePolitics,preparePolitics,applyPolitics,prepareTreatyAccess,politicsView} from './politics.mjs';
 import {validateOrganisations,prepareOrganisation,applyOrganisation,prepareAffiliation,applyAffiliation,organisationView} from './organisations.mjs';
-import {advanceNaturalEcology,removeWildDeath,reconcileWildScope} from './world-scope.mjs';
+import {advanceNaturalEcology,removeWildDeath,reconcileWildScope,scopeContains} from './world-scope.mjs';
 import {expandSettlement,validateSettlements,settlementView} from './settlement-expansion.mjs';
 import {populationInputs,validatePopulation,populationAdult} from './population.mjs';
 import {validateEvents,prepareEvent,advanceEvents,eventView} from './world-events.mjs';
@@ -329,6 +329,7 @@ function planAction(s,q,principal){
  const gateTravel=moveIntent?prepareGateTravel(s,q.actorId,t):null;if(gateTravel?.reason)return fail(gateTravel.reason);
  let travel=moveIntent?prepareTravel(a,t):warfare?.travel??covenant?.travel??dimensional?.travel??runic?.travel??null;
  if(travel?.reason)return fail(travel.reason);
+ if(travel&&a.wildlife&&!scopeContains(s,a.wildlife.region,travel.to))return fail('wildlife-region');
  const screen=moveIntent?withdrawalSupport(s,q.actorId,q.targetId,travel.action.seconds):null;
  const interception=moveIntent&&!screen?interceptionSupport(s,q.actorId,q.targetId,travel.action.seconds):null;
  if(interception){if(travel.action.seconds>Number.MAX_SAFE_INTEGER-interception.delay)return fail('overflow');travel={...travel,action:{...travel.action,seconds:travel.action.seconds+interception.delay}};}

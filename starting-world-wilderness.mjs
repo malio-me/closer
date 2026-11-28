@@ -1,3 +1,4 @@
+import {installWildlifeInstinct} from './wildlife-instinct-authoring.mjs';
 import {biologicalForm,speciesBiologicalForms} from './biological-evolution.mjs';
 import {fieldProfile} from './wildlife-field-guide.mjs';
 // Opening wilderness geography and living populations. No Beastbound canon.
@@ -22,6 +23,12 @@ const fieldProfiles={
  frostmaw:fieldProfile('predator','pack',3,3,2,3,2),
  tideclaw:fieldProfile('omnivore','colony',2,1,1,0,1),
  thornstag:fieldProfile('grazer','herd',2,2,2,0,1)
+};
+// Distinct daily feeding schedules and retreat/return conditions.
+const survival={
+ reedhart:{mealInterval:43200,mealSize:1,feedCost:1,feedSeconds:300,retreatBelow:45,returnAbove:80,warningSeconds:0,restHp:12,restSeconds:1200,travelSeconds:90,feedDescription:'Browse available fen silverreed from the sheltered marsh.'},
+ frostmaw:{mealInterval:64800,mealSize:1,feedCost:3,feedSeconds:600,retreatBelow:30,returnAbove:65,warningSeconds:0,restHp:16,restSeconds:1800,travelSeconds:180,feedDescription:'Hunt an available snow hare in the sheltered pass.'},
+ tideclaw:{mealInterval:57600,mealSize:1,feedCost:1,feedSeconds:480,retreatBelow:25,returnAbove:60,warningSeconds:0,restHp:14,restSeconds:1500,travelSeconds:120,feedDescription:'Graze on available salt kelp at the coastal shelter.'}
 };
 export function wildernessBatches(h){
  const {batch,entity,link,fact,person,career,route}=h;
@@ -60,6 +67,11 @@ export function wildernessBatches(h){
    const targetId=scope+'-biology-'+capability;b.targets[targetId]={location:place,progress:0,biologicalTrial:tag,nativeChallenge:{kind:'demonstrate',law:'guided-practice-v1',discipline:'biology-'+form,capability,minimumCP:0,cost:3,seconds:120,dc:8,prerequisites:i?[f.proofs[0]]:[]},physical:{onFailure:{damage:5,damageKind:'environment'}}};beast.agency.goals.push({id:'biology-'+capability,intent:'demonstrate',targetId,motive:'growth',priority:f.parent?61:branch?58:60,repeat:false,done:false});}
    const targetId=scope+'-evolve'+(branch?'-'+form:'');b.targets[targetId]={location:place,progress:0,biologicalEvolution:tag,context:{actorId:creature,description:'Undergo a capability-earned biological transformation.',dc:8,cost:f.cost,seconds:f.seconds,uses:1,requiresKnowledge:[],successFacts:[]},physical:{onFailure:{damage:8,damageKind:'environment'}}};beast.agency.goals.push({id:'evolve-'+form,intent:'attempt',targetId,motive:'growth',priority:65,repeat:false,done:false});
    for(const hunter of ['a',guideId]){const key=scope+'-ability-'+form+'-'+hunter,ability=f.ability;b.targets[key]=attack(creature,hunter,ability.damage,[]);b.targets[key].context.cost=ability.cost;b.targets[key].combat={...b.targets[key].combat,damageKind:ability.channel,requires:[ability.part],naturalForm:form};beast.agency.goals.push({id:'ability-'+form+'-'+hunter,intent:'attempt',targetId:key,motive:'survival',priority:98,repeat:true,done:false,cooldown:ability.recovery});}
+  }
+  if(survival[animal]){
+   const refuge=scope+'-refuge';b.entities[refuge]=entity('wilderness',animalName+' refuge','A sheltered native wildlife refuge.',[link('entity',scope)]);
+   b.worldScopes[scope].locations.push(refuge);
+   installWildlifeInstinct(b,creature,scope,place,refuge,route,survival[animal]);
   }
   const trophy='trophy-'+animal;b.items[trophy]={name:'Verified '+animalName+' trophy',kind:'material'};
   b.targets[scope+'-recover-trophy']={location:place,progress:0,goods:{kind:'gather',cost:0,seconds:60,dc:0,uses:1,item:trophy,quantity:1,carcass:{actor:creature,species:sp},requiresKnowledge:[animalFact]}};

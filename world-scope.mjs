@@ -1,3 +1,4 @@
+import {validatePressure,advancePressure} from './ecological-pressure.mjs';
 import {validBiologicalPotential} from './biological-evolution.mjs';
 import {validFieldProfile,fieldGuideView} from './wildlife-field-guide.mjs';
 export {fieldGuideView};
@@ -22,8 +23,9 @@ export function validateWorldScopes(s){
  if(x.kind==='region'){if(!Array.isArray(x.locations)||!x.locations.length||x.locations.some(loc=>!id(loc)||locations.has(loc)||(locations.add(loc),false))||!own(bios,k))throw Error('invalid regional locations');}
  else if(own(x,'locations')||own(bios,k))throw Error('invalid parent ecology');
  }
- for(const [k,b] of Object.entries(bios)){if(scopes[k]?.kind!=='region'||!only(b,['capacity','populations','reproduction','diet'])||!int(b.capacity,1,1000000000000)||!rec(b.populations)||Object.entries(b.populations).some(([i,n])=>!own(species,i)||!int(n,1,b.capacity))||Object.values(b.populations).reduce((n,x)=>n+x,0)>b.capacity||b.reproduction!==undefined&&(!rec(b.reproduction)||Object.entries(b.reproduction).some(([i,n])=>!own(species,i)||!int(n,1,1000))))throw Error('invalid biosphere');
+ for(const [k,b] of Object.entries(bios)){if(scopes[k]?.kind!=='region'||!only(b,['capacity','populations','reproduction','diet','pressure','shortages'])||!int(b.capacity,1,1000000000000)||!rec(b.populations)||Object.entries(b.populations).some(([i,n])=>!own(species,i)||!int(n,1,b.capacity))||Object.values(b.populations).reduce((n,x)=>n+x,0)>b.capacity||b.reproduction!==undefined&&(!rec(b.reproduction)||Object.entries(b.reproduction).some(([i,n])=>!own(species,i)||!int(n,1,1000))))throw Error('invalid biosphere');
  if(b.diet!==undefined&&(!rec(b.diet)||Object.entries(b.diet).some(([predator,d])=>!own(species,predator)||!only(d,['prey','daily'])||!own(species,d.prey)||predator===d.prey||!int(d.daily,1,100))))throw Error('invalid ecological diet');}
+ validatePressure(s);
  const reserved={};for(const [a,x] of Object.entries(s.actors??{})){if(!own(x,'wildlife'))continue;const w=x.wildlife;if(!only(w,['species','region','anatomy','aggressive','potential','instinct','meal'])||own(w,'potential')&&!validBiologicalPotential(w)||!own(species,w.species)||!own(bios,w.region)||!scopeContains(s,w.region,x.location)||!Array.isArray(w.anatomy)||!w.anatomy.length||w.anatomy.some(k=>!id(k))||new Set(w.anatomy).size!==w.anatomy.length||typeof w.aggressive!=='boolean'||!x.living||!x.agency||!own(s.lifecycles,a))throw Error('invalid individual wildlife');if(!s.lifecycles[a].death){const k=w.region+'|'+w.species;reserved[k]=(reserved[k]??0)+1;if(reserved[k]>(bios[w.region].populations[w.species]??0))throw Error('wildlife exceeds population');}}
 }
 export function registerWorldScopes(s,inputs){
@@ -36,7 +38,9 @@ export function scopeView(s,a){const knowledge=s.actors[a]?.knowledge??[];return
 // before the action's own effects. Extinct populations never respawn.
 export function advanceNaturalEcology(s,from){
  const days=Math.floor(s.time/86400)-Math.floor(from/86400);if(days<=0)return;
+ advancePressure(s,days,untrackedPopulation);
  for(const [region,b] of Object.entries(s.biospheres??{})){
+  if(b.pressure)continue;
   const fed=new Set();for(const [predator,d] of Object.entries(b.diet??{}).sort(([a],[b])=>a.localeCompare(b))){if(!b.populations[predator])continue;const available=untrackedPopulation(s,region,d.prey),consumed=Math.min(available,days*d.daily);if(consumed){const left=b.populations[d.prey]-consumed;if(left)b.populations[d.prey]=left;else delete b.populations[d.prey];}if(consumed>=Math.min(days*d.daily,Number.MAX_SAFE_INTEGER))fed.add(predator);}
   let room=b.capacity-Object.values(b.populations).reduce((sum,n)=>sum+n,0);
   for(const [species,rate] of Object.entries(b.reproduction??{}).sort(([a],[b])=>a.localeCompare(b))){
