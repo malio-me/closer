@@ -162,3 +162,33 @@ test('institutional honours training requires earned standing without inventing 
  assert.equal(s.organisations[academy].members[actorId].standing,5);
  const learned=turn('lythria-honours-arcane');assert.equal(learned.success,true,JSON.stringify(learned));assert.equal(learned.npcAction.targetId,'lythria-honours-arcane');assert.equal(s.arcane[actorId].circle,0);
 });
+
+test('academy and noble sponsors issue independent competing offers, pay only on acceptance and honour a real earned milestone',()=>{
+ let s=start('valedorn');const house='valedorn-grant-house',school='valedorn-grant-independent',h=s.academySponsorships[house],c=s.academySponsorships[school],student=h.student;
+ const turn=(actor,targetId,intent='attempt')=>{s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-sponsor',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actor),actorId:actor},r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;};
+ assert.equal(view(s,student,'world').sponsorships,undefined);
+ assert.equal(turn(student,h.actions.accept).reason,'no-feasible-goal');
+ for(let i=0;i<2;i++)assert.equal(turn(student,'valedorn-study-duty','work').success,true);
+ // Sponsor must actually travel to the academy, then independently offer.
+ for(let i=0;i<3&&!s.academySponsorships[house].receipts.issue;i++){const r=turn(h.issuer,h.actions.issue);assert.equal(r.status,'committed',JSON.stringify(r));}
+ assert.ok(s.academySponsorships[house].receipts.issue);assert.equal(s.actors[h.issuer].location,h.academy);
+ assert.equal(turn(c.issuer,c.actions.issue).sponsorship.kind,'issue');
+ const before=s.economy.balances[student],treasury=s.economy.balances[h.sponsor];
+ assert.equal(view(s,student,'world').sponsorships.length,2);
+ const accepted=turn(student,h.actions.accept);assert.equal(accepted.sponsorship.amount,12);assert.equal(s.economy.balances[student],before+12);assert.equal(s.economy.balances[h.sponsor],treasury-12);
+ assert.equal(s.organisations[h.sponsor].members[student],undefined);
+ assert.equal(turn(student,c.actions.accept).reason,'no-feasible-goal');assert.equal(turn(student,c.actions.decline).sponsorship.status,'declined');
+ assert.equal(turn(student,h.actions.claim).reason,'no-feasible-goal');
+ for(let i=0;i<5;i++)assert.equal(turn(student,'valedorn-study-duty','work').success,true);
+ const payout=turn(student,h.actions.claim);assert.equal(payout.sponsorship.amount,18);assert.equal(payout.sponsorship.status,'fulfilled');assert.equal(s.economy.balances[h.sponsor],treasury-30);
+ assert.equal(turn(student,h.actions.claim).reason,'no-feasible-goal');assert.equal(view(s,'a','player').sponsorships,undefined);
+ const bad=structuredClone(s);bad.academySponsorships[house].receipts.claim='invented';assert.throws(()=>validate(bad),/invalid academy sponsorship/);
+});
+test('withdrawal does not fabricate allegiance or reclaim funds; unfunded offers cannot transfer coins',()=>{
+ let s=start('lythria'),x=s.academySponsorships['lythria-grant-independent'],student=x.student;
+ const turn=(actor,targetId,intent='attempt')=>{s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-grant',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actor),actorId:actor},'world');s=r.state;validate(s);return r.result;};
+ assert.equal(turn(student,'lythria-study-duty','work').success,true);assert.equal(turn(x.issuer,x.actions.issue).sponsorship.kind,'issue');
+ const cash=s.economy.balances[x.sponsor];s.economy.balances[x.sponsor]=0;assert.equal(turn(student,x.actions.accept).reason,'no-feasible-goal');s.economy.balances[x.sponsor]=cash;
+ assert.equal(turn(student,x.actions.accept).sponsorship.amount,7);const before=structuredClone(s.economy.balances);assert.equal(turn(student,x.actions.withdraw).sponsorship.status,'withdrawn');assert.deepEqual(s.economy.balances,before);
+ assert.equal(turn(student,x.actions.claim).reason,'no-feasible-goal');assert.equal(s.organisations[x.academy].members[student].role,'member');
+});

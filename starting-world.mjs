@@ -2,6 +2,7 @@ import {fixture,resolve,validate} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {regions,guilds,registerDefinitions,YEAR,WORLD_EDITION} from './starting-world-data.mjs';
+import {regionalSponsorships} from './starting-world-sponsorships.mjs';
 import {ARENA_FACT,addFoundationArena} from './starting-world-arenas.mjs';
 import {academyPolicies} from './starting-world-academy-prestige.mjs';
 import {academyPaths,academyNativeFoundation,addAcademyPaths} from './starting-world-academy-paths.mjs';
@@ -136,6 +137,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  s=register(s,base,'base');
  for(const r of regions){const politics=politicalBatch(r),roads={targets:{}};for(const [id,t] of Object.entries(politics.targets))if(t.travel){roads.targets[id]=t;delete politics.targets[id];}s=register(s,politics,r.id+'-politics');s=register(s,roads,r.id+'-local-roads');const academy=academyBatch(r),extra={targets:{}};for(const [key,t] of Object.entries(academy.targets))if(t.travel||t.social?.kind==='request-knowledge'||key.includes('-arcane-alternate-')||key.includes('-honours-')||key.endsWith('-public-preparation')||key.endsWith('-research-apprentice')){extra.targets[key]=t;delete academy.targets[key];}s=register(s,academy,r.id+'-academy');s=register(s,extra,r.id+'-academy-facilities');}
  for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
+ for(const r of regions)s=register(s,regionalSponsorships(r),r.id+'-sponsorships');
  const roads={targets:{}};
  for(const [a,b,seconds] of [['valedorn','asteria',172800],['valedorn','dravaryn',259200],['valedorn','lythria',172800],['asteria','elaris',172800],['lythria','elaris',259200]]){
   roads.targets['road-'+a+'-'+b]=route(a+'-capital',b+'-capital',seconds);roads.targets['road-'+b+'-'+a]=route(b+'-capital',a+'-capital',seconds);
