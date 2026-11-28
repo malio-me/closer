@@ -188,10 +188,19 @@ test('earned Arcane Domain authority opposes a local magical assault through a r
  s=step(s,'authorityGuard','attempt');
  const cap=s.actors.a.combatGuard.counter.capacity,paid=s.actors.a.mana;assert.ok(cap>=12);assert.ok(paid<reserve);
  const hit=id=>resolve(s,{...q(s,id,'attempt'),actorId:'b'},'defender');
- const physical=hit('physical');assert.equal(physical.result.status,'committed');assert.equal(physical.result.combat.authorityContest,undefined);s=physical.state;assert.equal(s.actors.a.combatGuard.counter.capacity,cap);
+ const physical=hit('physical');assert.equal(physical.result.status,'committed');assert.equal(physical.result.combat.authorityContest,undefined);assert.equal(physical.result.combat.domainContest,undefined);s=physical.state;assert.equal(s.actors.a.combatGuard.counter.capacity,cap);
  const request={...q(s,'weak','attempt'),actorId:'b'},r=resolve(s,request,'defender');
  assert.equal(r.result.status,'committed');assert.deepEqual(r.result.combat.authorityContest,{outcome:'suppressed',defending:'arcane-domain'});
  assert.equal(r.result.combat.counter.absorbed,3);s=r.state;validate(s);assert.equal(s.actors.a.combatGuard,undefined);assert.equal(s.actors.a.mana,paid);assert.equal(s.actors.b.mana,94);
  assert.deepEqual(resolve(s,request,'defender').result,r.result);
  const after=hit('after');assert.equal(after.result.status,'committed');assert.equal(after.result.combat.authorityContest,undefined);assert.equal(after.state.actors.b.mana,91);
+ assert.deepEqual(r.result.combat.domainContest,{outcome:'suppressed',defending:'arcane-domain'});
+ assert.deepEqual(after.result.combat.domainContest,{outcome:'suppressed',defending:'arcane-domain'});
+ assert.equal(after.state.actors.a.mana,paid);validate(after.state);
+ // Advance time through ordinary paid actions, not a forged clock or new domain.
+ s=after.state;
+ const expires=s.arcane.a.advanced.domain.until;
+ for(let i=0;s.time<expires;i++){assert.ok(i<100);s.targets['wait-'+i]=attack('kinetic',1);s.targets['wait-'+i].context.seconds=5;s.targets['wait-'+i].context.cost=1;
+ const tick=hit('wait-'+i);assert.equal(tick.result.status,'committed',JSON.stringify(tick.result));s=tick.state;}
+ s.targets.expired=attack('magical',3);const expired=hit('expired');assert.equal(expired.result.status,'committed');assert.equal(expired.result.combat.domainContest,undefined);validate(expired.state);
 });
