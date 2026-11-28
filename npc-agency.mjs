@@ -1,3 +1,4 @@
+import {dialogueDecision} from './dialogue.mjs';
 import {circleCompetitionGoals} from './academy-circle-contests.mjs';
 import {sponsorshipGoals} from './academy-sponsorship.mjs';
 import {divineIntents} from './divine-identity.mjs';
@@ -111,6 +112,7 @@ export function prepareInteraction(s,a,t,q){
  const seconds=consent?p.consentSeconds:p.seconds;
  if(consent&&(!p.uses||s.time>Number.MAX_SAFE_INTEGER-seconds-p.consentWindow))return {reason:!p.uses?'supplies':'overflow'};
  const n=npc.agency,r=relation(n,q.actorId),disposition=r.trust-r.resentment;
+ if(q.inputs){if(consent||p.kind!=='greet')return {reason:'unsupported'};const d=dialogueDecision(s,q,npcId,disposition);return {npcId,...d,window:0,action:{cost:0,seconds,dc:0}};}
  let outcome,topic;
  if(consent)outcome=willingCare(npc,q.actorId)?'accepted':'declined';
  else if(p.kind==='greet')outcome=disposition+n.personality.sociability>=25?'welcomed':'reserved';
@@ -124,8 +126,9 @@ export function applyInteraction(s,q,p){
   if(p.outcome==='accepted')n.consents.push({actorId:q.actorId,targetId:q.targetId,expiresAt:s.time+p.window,revision:s.revision});
  }else if(p.outcome==='welcomed'&&!n.memory.some(e=>e.actorId===q.actorId&&e.intent==='interact'&&e.outcome==='welcomed'))adjust(n,q.actorId,{trust:1});
  else if(p.outcome==='shared'&&!s.actors[q.actorId].knowledge.includes(p.topic))s.actors[q.actorId].knowledge.push(p.topic);
+ if(p.delta)adjust(n,q.actorId,p.delta);
  remember(s,n,q.actorId,q.targetId,q.intent,p.outcome);
- return {npcId:p.npcId,outcome:p.outcome,...(p.topic?{topic:p.topic}:{})};
+ return {npcId:p.npcId,outcome:p.outcome,...(p.topic?{topic:p.topic}:{}),...(p.dialogue?{dialogue:p.dialogue}:{})};
 }
 
 // An observed assault changes the defender's own disposition, not its decisions.

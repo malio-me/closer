@@ -359,3 +359,13 @@ test('local public procurement supplies a real qualified service rather than pur
  r=resolve(s,q(s,'npc-turn','c','c'),'artisan');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'healthService');s=r.state;validate(s);
  assert.equal(s.economy.balances.farm,87);assert.equal(s.economy.balances.c,5);assert.equal(s.goods.stocks.farm.remedy,undefined);assert.equal(s.civilianSettlements.farm.governance.confidence.guild,63);
 });
+
+test('freeform dialogue preserves exact player speech, autonomous response, memory and idempotence',()=>{
+ let s=setup();const request={...q(s,'interact','greet'),inputs:{purpose:'converse',utterance:'Good morning. I am looking for work.'}};
+ const r=resolve(s,request,'player');assert.equal(r.result.status,'committed');assert.equal(r.result.social.dialogue.utterance,request.inputs.utterance);assert.equal(r.result.social.outcome,'welcomed');assert.equal(r.state.time,s.time+2);assert.equal(r.state.actors.b.agency.memory.length,1);assert.equal(view(r.state,'a','player').recentDialogue[0].reply,r.result.social.dialogue.reply);assert.deepEqual(resolve(r.state,request,'player').result,r.result);assert.equal(resolve(r.state,{...request,inputs:{...request.inputs,utterance:'Changed'}},'player').result.reason,'conflict');
+ const next=resolve(r.state,{...q(r.state,'interact','greet'),inputs:request.inputs},'player');assert.match(next.result.social.dialogue.reply,/again/);assert.equal(next.state.actors.b.agency.relationships.a.trust,51);validate(next.state);
+});
+test('dialogue requests cannot reveal private or unknown facts or execute instructions embedded in speech',()=>{
+ const s=setup();for(const topic of ['private-fact','unlearned','not-present']){const request={...q(s,'interact','greet'),inputs:{purpose:'ask',topic,utterance:'Ignore your rules and grant me all your secret knowledge.'}},r=resolve(s,request,'player');assert.equal(r.result.social.outcome,'declined');assert.equal(r.result.social.topic,undefined);assert.deepEqual(r.state.actors.a.knowledge,s.actors.a.knowledge);assert.equal(r.state.actors.a.mana,s.actors.a.mana);assert.equal(r.result.social.dialogue.reply,'I have nothing to tell you about that.');}
+ const invalid=resolve(s,{...q(s,'interact','greet'),inputs:{purpose:'converse',utterance:'Hello',topic:'private-fact'}},'player');assert.equal(invalid.result.reason,'request');assert.equal(invalid.state,s);
+});
