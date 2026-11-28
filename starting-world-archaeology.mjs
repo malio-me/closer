@@ -20,6 +20,12 @@ export function archaeologyBatches(h){
   b.facts[analysis]=resolved(chamber,interpretation);
   const entrance=route(ruin,chamber,900);entrance.travel={...entrance.travel,concealed:true,knowledge:access};
   b.targets[ruin+'-enter']=entrance;b.targets[ruin+'-exit']=route(chamber,ruin,900);
+  // Optional anatomically accessible alternatives to the regular surveyed route.
+  if(region==='valedorn'||region==='asteria'){
+   const natural=region==='valedorn'?'compact-frame':'low-light-vision';
+   const shortcut=route(ruin,chamber,300);shortcut.travel={...shortcut.travel,concealed:true,knowledge:access,natural:[natural]};
+   b.targets[ruin+'-natural-passage']=shortcut;
+  }
   const attempt=(actorId,location,description,seconds,dc,cost,requiresKnowledge,successFacts)=>({location,progress:0,context:{actorId,description,seconds,dc,cost,uses:1,requiresKnowledge,successFacts}});
   for(const actor of ['a',scholar]){
    const key=ruin+'-'+actor;

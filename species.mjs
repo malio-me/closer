@@ -11,6 +11,10 @@ const profiles={
  goblin:{name:'Goblin',adultYears:14,typicalLifespan:65,startingAgeLimit:120,baseHP:80,kinetic:0,environment:10},
  dragonkin:{name:'Dragonkin',adultYears:35,typicalLifespan:400,startingAgeLimit:700,baseHP:125,kinetic:15,environment:15}
 };
+const anatomy={human:[],elf:['low-light-vision'],dwarf:['low-light-vision'],beastfolk:[],halfling:['compact-frame'],orc:[],goblin:['compact-frame','low-light-vision'],dragonkin:[]};
+export const naturalCapabilities=l=>[...(anatomy[raceOf(l)]??[])];
+export const validNaturalRequirement=k=>['low-light-vision','compact-frame'].includes(k);
+export const naturalAccess=(l,required)=>required.every(k=>naturalCapabilities(l).includes(k)&&!l.health.injuries.some(i=>i.blocks?.includes(k)));
 export const YEAR=31536000;
 export const racialProfile=id=>Object.hasOwn(profiles,id)?{...profiles[id]}:undefined;
 export const raceOf=l=>l?.race??(l?.origin==='mortal'?'human':undefined);
@@ -22,7 +26,7 @@ export function mortalBody(name,race){
 export function validateRace(l){if(Object.hasOwn(l,'race')&&(!racialProfile(l.race)||l.origin!=='mortal'))throw Error('invalid racial identity');}
 export function raceView(l){
  const id=raceOf(l),p=racialProfile(id);
- return p?{race:{id,name:p.name,adultYears:p.adultYears,typicalLifespan:p.typicalLifespan,baseHP:p.baseHP,kineticResistance:p.kinetic,environmentResistance:p.environment}}:{};
+ return p?{race:{id,name:p.name,adultYears:p.adultYears,typicalLifespan:p.typicalLifespan,baseHP:p.baseHP,kineticResistance:p.kinetic,environmentResistance:p.environment,naturalCapabilities:naturalCapabilities(l)}}:{};
 }
 // One bounded passive reduction on ordinary kinetic/environment damage only.
 // No mitigation of spiritual/magical harm or backlash, no free healing and

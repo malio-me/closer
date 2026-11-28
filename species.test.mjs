@@ -15,3 +15,13 @@ test('racial resistance changes actual shared health once and preserves positive
  for(const damageKind of ['magical','spiritual','backlash']){const plan={onSuccess:{damage:20,damageKind}};assert.equal(racialProtection(s.actors.a.living,plan,true).plan,plan);}
  const plan={onSuccess:{damage:1,damageKind:'kinetic'}};assert.equal(racialProtection(s.actors.a.living,plan,true).plan,plan);
 });
+
+test('natural traversal uses the same knowledge, injury and route planner requirements as ordinary movement',()=>{
+ const s=fixture('racial-route');s.actors.a.living=mortalBody('Ari','goblin');s.targets.passage={location:'yard',progress:0,travel:{to:'cellar',cost:0,seconds:20,knowledge:'passage-map',requires:['walk'],natural:['compact-frame','low-light-vision']}};
+ const q={requestId:'passage',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent:'move',targetId:'passage'};
+ assert.equal(resolve(s,q,'player').result.reason,'route-unknown');s.actors.a.knowledge.push('passage-map');
+ const human=structuredClone(s);human.actors.a.living=mortalBody('Ari','human');assert.equal(resolve(human,q,'player').result.reason,'racial-capability');
+ const injured=structuredClone(s);injured.actors.a.living.health.injuries.push({id:'eye-injury',site:'eye',description:'Obstructed vision',blocks:['low-light-vision']});assert.equal(resolve(injured,q,'player').result.reason,'racial-capability');
+ const r=resolve(s,q,'player');assert.equal(r.result.status,'committed');assert.equal(r.state.actors.a.location,'cellar');assert.equal(r.state.time,20);validate(r.state);
+ const bad=structuredClone(s);bad.targets.passage.travel.natural=['flight'];assert.throws(()=>validate(bad),/travel route/);
+});
