@@ -518,5 +518,15 @@ test('a generated resident independently learns paid work and supplies their new
   clock(s,Math.max(s.time,s.actors[a].agency.routine.nextAt));const q={...req(s,'npc-turn',a),actorId:a},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));actions.push(r.result.npcAction.targetId);s=r.state;validate(s);
  }
  for(const id of ['apprentice','work','return','supply','enter','deliver'])assert.ok(actions.includes(place+'-'+id),JSON.stringify(actions));
- assert.equal(s.goods.stocks[shop][item],6);assert.equal(s.goods.stocks[market][item],stock-6);assert.equal(s.goods.stocks[a][item],undefined);assert.equal(s.economy.balances[market]+s.economy.balances[shop]+s.economy.balances[a],money);assert.equal(s.economy.balances[a],2);
+ assert.equal(s.goods.stocks[shop][item],6);assert.equal(s.goods.stocks[market][item],stock-6);assert.equal(s.goods.stocks[a][item],undefined);assert.equal(s.economy.balances[market]+s.economy.balances[shop]+s.economy.balances[a],money);assert.equal(s.economy.balances[a],actions.filter(id=>id===place+'-apprentice'||id===place+'-work').length+2);
+});
+
+test('a trusted conversation discloses only an actual shareable fact and records gratitude once',()=>{
+ let s=start(),npc='valedorn-ruler',topic='fact-valedorn-issue',target='greet-'+npc;
+ s.actors[npc].agency.relationships.a={trust:50,respect:0,affection:0,fear:0,resentment:0,loyalty:0,dependence:0,compatibility:0};
+ const ask={...req(s,'interact',target),inputs:{purpose:'ask',topic,utterance:'What concerns the court at present?'}};
+ let r=resolve(s,ask,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.social.outcome,'shared');assert.equal(r.result.social.topic,topic);assert.ok(r.result.social.dialogue.reply.includes(s.world.facts[topic].text));s=r.state;validate(s);
+ assert.ok(s.actors.a.knowledge.includes(topic));assert.equal(view(s,'a','player').recentDialogue.length,1);
+ const thanks=()=>{const q={...req(s,'interact',target),inputs:{purpose:'thank',utterance:'Thank you for explaining.'}},r=resolve(s,q,'player');assert.equal(r.result.social.outcome,'acknowledged');s=r.state;validate(s);};
+ thanks();assert.equal(s.actors[npc].agency.relationships.a.trust,51);thanks();assert.equal(s.actors[npc].agency.relationships.a.trust,51);
 });
