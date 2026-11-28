@@ -1,5 +1,6 @@
 // Tactical deliberation only reads the actor's own capabilities, goals and observations.
 import {recurringCombat} from './combat-routine.mjs';
+import {recoveryDefinition,relevantRecovery,recoveryUrgency} from './combat-endurance.mjs';
 import {tempoProfile,activeRecovery} from './combat-timing.mjs';
 const observed=new Set(['attacked-hit','attacked-miss']);
 const outgoing=new Set(['combat-hit','combat-miss','combat-countered','combat-staggered','combat-defeated']);
@@ -59,7 +60,16 @@ export function tacticalAdjustment(s,a,g,p,awareness){
  const caution=traits.caution,stress=Math.floor((hurt+caution+fear)/3);
  let score=0;
  if(g.tactic==='retreat')return 2*hurt+caution+fear-70-Math.min(20,p.action.seconds)-costPressure(s,a,p);
- if(!c){if(threat)score+=g.intent==='rest'||g.intent==='treat'?hurt-25:-35;return score-costPressure(s,a,p);}
+ if(!c){
+  const d=recoveryDefinition(s,a,s.targets[g.targetId]);
+  if(threat&&d&&relevantRecovery(s,a,d,awareness.threats)){
+   const urgency=recoveryUrgency(s,a,d,p);
+   // Restore scarce native resources, but expose oneself to the time and
+   // actual cost of the chosen action. High balances favour combat instead.
+   return urgency+Math.floor(caution/5)-35-Math.min(20,p.action.seconds)-costPressure(s,a,p);
+  }
+  if(threat)score+=g.intent==='rest'||g.intent==='treat'?hurt-25:-35;return score-costPressure(s,a,p);
+ }
  if(c.kind==='recover')return activeRecovery(s,a)?70+Math.min(30,activeRecovery(s,a).until-s.time)*2-costPressure(s,a,p):-100;
  if(c.kind==='team'){
   // Explicit ally-support goals express cooperation; never infer a private alliance.
@@ -110,7 +120,7 @@ export function reactiveCombatGoals(s,a){
  if(!n.combatTactics)return [];
  const observed= combatAwareness(s,a),recovering=!!activeRecovery(s,a);
  if(!observed.threats.size&&!recovering)return [];
- return Object.entries(s.targets).filter(([id,t])=>{
+ const actions=Object.entries(s.targets).filter(([id,t])=>{
   if(!recurringCombat(t)||t.context.actorId!==a||t.location!==actor.location||t.context.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||n.goals.some(g=>g.targetId===id&&g.intent==='attempt'))return false;
   const c=t.combat;
   if(c.kind==='recover')return recovering;
@@ -120,4 +130,10 @@ export function reactiveCombatGoals(s,a){
   // Never generate a reactive area attack that also includes unobserved actors.
   return c.kind==='area'&&c.opponents.every(b=>observed.threats.has(b));
  }).map(([targetId,t])=>({id:targetId,source:'combat',targetId,intent:'attempt',motive:'survival',priority:20,repeat:true,done:false}));
+ if(observed.threats.size)for(const [targetId,t] of Object.entries(s.targets)){
+  const d=recoveryDefinition(s,a,t);
+  if(!d||!relevantRecovery(s,a,d,observed.threats)||n.goals.some(g=>g.targetId===targetId&&g.intent===d.intent))continue;
+  actions.push({id:targetId,source:'combat',targetId,intent:d.intent,motive:'survival',priority:20,repeat:true,done:false});
+ }
+ return actions;
 }
