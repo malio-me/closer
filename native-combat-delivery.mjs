@@ -21,7 +21,7 @@ function pair(s,system,a,t,plans){
  if(system==='dimensional')return [s.dimensional?.[a],s.dimensionalLaws];
  if(system==='transmutation')return [s.transmutation?.[a],s.transmutationLaws];
  if(system==='covenant')return [s.covenant?.[a],s.covenantLaws];
- if(system==='mysticism'){const source=plans.mysticism?.source??(t.mysticismUse.mode===undefined?s.mysticismBlessings?.[a]?.source:a);return [s.mysticism?.[source],s.mysticismLaws,source];}
+ if(system==='mysticism'){const source=plans.mysticism?.source??((t.mysticismUse.mode??'blessing')==='blessing'?s.mysticismBlessings?.[a]?.source:a);return [s.mysticism?.[source],s.mysticismLaws,source];}
  if(system==='godhood'){const source=plans.godhood?.source??a;return [s.divineFirmaments?.[source],s.divineFirmamentLaws,source];}
  return [];
 }
@@ -83,4 +83,42 @@ export function refinedNative(s,a,t,system,plans={}){
 }
 export function scaleNativeBonus(bonus,profile){
  return profile?bonus*BigInt(profile.architecture+profile.heritage)*BigInt(profile.talent)/10000n:bonus;
+}
+
+export function deliveryPrecision(s,a,t,system,plans){
+ const p=refinedNative(s,a,t,system,plans);
+ if(!p)return 0;
+ // Accuracy and energy are separate: additional investment does not grant
+ // automatic accuracy. Control, manifested structure and lineage do.
+ return Math.min(30,Math.floor((p.architecture-100)/30)+Math.floor((p.talent-100)/40)+Math.floor(p.heritage/40));
+}
+export function nativeEvasion(s,a,kind){
+ const hp=s.actors[a]?.living?.health;if(!hp?.hp)return 0;
+ const candidates=[0];
+ if(kind==='kinetic'){
+  const m=s.martial?.[a],l=s.martialLaws?.[m?.law];
+  if(l?.refinementLaw&&m.awake){
+   const anatomy=proofCount(m)*2+Math.floor(m.open.length/24)+3*(m.mc01?.chambers.length??0)+(m.mc01?.core?6:0);
+   const motor=apt(s,a,'martial','martial-motor-coordination');
+   candidates.push(Math.floor(anatomy*motor/200));
+  }
+  const g=s.transmutation?.[a],law=s.transmutationLaws?.[g?.law];
+  if(law?.refinementLaw&&g.form?.remaining>0&&g.form.kind==='resilience'&&g.form.until>s.time&&g.strain<law.strain){
+   candidates.push(Math.floor((proofCount(g)+count(g,k=>['skeletal','muscular'].includes(law.positions[k].axis))/10)*apt(s,a,'transmutation','genesis-adaptation')/200));
+  }
+ }else if(kind==='magical'){
+  const m=s.arcane?.[a],l=s.arcaneLaws?.[m?.law];
+  if(l?.refinementLaw&&m.circle>=0&&m.stability){
+   const formed=count(m,k=>k.startsWith('affinity-')||k.startsWith('formation-'));
+   candidates.push(Math.floor((m.circle+formed/3)*apt(s,a,'arcane','arcane-magical-control')/200));
+  }
+ }else if(kind==='spiritual'){
+  const m=s.souls?.[a],l=s.soulLaws?.[m?.law];
+  if(l?.refinementLaw&&m.coherence&&m.integrity&&m.consciousness){
+   const control=apt(s,a,'soul','soul-spiritual-perception');
+   candidates.push(Math.floor((proofCount(m)+m.perception/2)*control*Math.min(100,m.integrity,m.consciousness)/20000));
+  }
+ }
+ // Do not stack several disciplines into a synthetic universal defence rank.
+ return Math.min(30,Math.floor(Math.max(...candidates)*Math.max(50,Math.floor(100*hp.hp/hp.maxHp))/100));
 }

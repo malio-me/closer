@@ -6,6 +6,7 @@ import {tempoProfile,activeRecovery,validateRecovery,prepareTempo,exposedDefence
 import {groupDefinition,validateGroupState,prepareGroup,prepareGroupStrike,consumeGroup,coverAbsorption,groupView} from './combat-team.mjs';
 import {validBattlefield,prepareBattlefield} from './military-native.mjs';
 import {recurringCombat,validCombatRoutine,completedCombat} from './combat-routine.mjs';
+import {deliveryPrecision,nativeEvasion} from './native-combat-delivery.mjs';
 import {validInvestment} from './combat-investment.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x));
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -61,7 +62,7 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  if(q.intent!=='attempt'||t.context.actorId!==a||!live(s,a)||s.actors[a].location!==t.location||s.actors[a].living.health.injuries.some(i=>i.blocks?.some(k=>c.requires?.includes(k))))return bad;
  if(c.kind==='recover')return activeRecovery(s,a)?{kind:'recover'}:{reason:'combat-recovery-unneeded'};
  if(activeRecovery(s,a))return {reason:'combat-recovering'};
- if(c.kind==='battlefield')return prepareBattlefield(s,q,t,seconds,plans);
+ if(c.kind==='battlefield'){const field=prepareBattlefield(s,q,t,seconds,plans);return field.reason?field:{...field,precision:deliveryPrecision(s,a,t,field.power.system,plans)};}
  if(['team','position'].includes(c.kind))return prepareGroup(s,q,t,seconds);
  if(c.kind==='guard'){
   if(activeCombatGuard(s,a)||s.time>Number.MAX_SAFE_INTEGER-seconds-WINDOW)return bad;
@@ -81,17 +82,17 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
    if(p.reason)return p;impacts.push(p);
   }
   if(!impacts.length)return {reason:'combat-opponent-unavailable'};
-  return {kind:'area',dc:Math.min(...impacts.map(x=>x.dc)),offense,tempo,impacts};
+  return {kind:'area',dc:Math.min(...impacts.map(x=>x.dc)),offense,tempo,impacts,precision:deliveryPrecision(s,a,t,offense.system,plans)};
  }
  const b=c.opponent;if(!live(s,b)||s.actors[b].location!==t.location)return {reason:'combat-opponent-unavailable'};
  const offense=c.scaling?nativeOffense(s,a,t,plans):null;if(offense?.reason)return offense;
  const p=prepareImpact(s,q,t,seconds,offense?.potentialDamage??c.damage);if(p.reason)return p;
- return {...p,...(tempo?{tempo}:{}),...(offense?{offense}:{})};
+ return {...p,...(tempo?{tempo}:{}),...(offense?{offense,precision:deliveryPrecision(s,a,t,offense.system,plans)}:{})};
 }
 function prepareImpact(s,q,t,seconds,damage){
  const c=t.combat,b=c.opponent,x=s.actors[b];
  const opening=exposedDefence(s,b,seconds),group=prepareGroupStrike(s,q,t,seconds);
- const current=activeCombatGuard(s,b,seconds),guard=current?.mode==='counter'&&current.counter.against!==c.damageKind?null:current,dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0));if(!int(dc,1))return {reason:'overflow'};
+ const current=activeCombatGuard(s,b,seconds),guard=current?.mode==='counter'&&current.counter.against!==c.damageKind?null:current,dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0)+nativeEvasion(s,b,c.damageKind));if(!int(dc,1))return {reason:'overflow'};
  const physical=preparePhysical(x,{physical:{onSuccess:effect({...c,damage})}},s.revision,q.targetId);if(physical.reason)return physical;
  return {kind:'strike',opponent:b,dc,physical,guard:guard?.mode??null,...(group?{group}:{}),...(opening?{opening}:{}),...(guard?.counter?{counter:guard.counter}:{})};
 }

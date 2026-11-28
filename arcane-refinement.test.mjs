@@ -1,3 +1,4 @@
+import {prepareInvestment} from './combat-investment.mjs';
 import {nativeOffense} from './combat-offense.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,4 +29,7 @@ test('refined native delivery follows proven circles and correlated talent witho
  const attack=cast({combat:{kind:'strike',scaling:'native',damage:1,damageKind:'magical'}});
  const power=s=>{const t=s.targets.cast=structuredClone(attack),p=prepareArcaneUse(s,request,t),before=s.actors[a].mana;assert.equal(p.reason,undefined);const result=nativeOffense(s,a,t,{arcaneUse:p});assert.equal(s.actors[a].mana,before);assert.equal(result.reason,undefined);return result.bonus;};
  assert.ok(power(higher)>power(low));assert.ok(power(gifted)>power(higher));
+ const t=structuredClone(attack);t.combat.investment=2;const p=prepareArcaneUse(higher,request,t),base=p.cost,before=higher.actors[a].mana,normal=nativeOffense(higher,a,t,{arcaneUse:p});
+ const plan={arcaneUse:p};const result=prepareInvestment(higher,request,t,plan);assert.equal(result.reason,undefined);assert.equal(p.cost,base*2);assert.equal(higher.actors[a].mana,before);assert.ok(nativeOffense(higher,a,t,{...plan,investment:2}).bonus>normal.bonus);
+ higher.actors[a].mana=base;const short={arcaneUse:prepareArcaneUse(higher,request,t)};assert.equal(prepareInvestment(higher,request,t,short).reason,'resource');assert.equal(short.arcaneUse.cost,base);
 });
