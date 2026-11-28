@@ -100,7 +100,7 @@ export function prepareContext(a,t,q){
  return {action:{cost:c.cost,seconds:c.seconds,dc:c.dc},successFacts:c.successFacts};
 }
 export function applyContext(s,q,plan,success){
- if(!(s.targets[q.targetId].warfare&&s.targets[q.targetId].militaryRoutine===true)&&s.targets[q.targetId].combat?.repeatable!==true)s.targets[q.targetId].context.uses--;
+ if(!(s.targets[q.targetId].warfare&&s.targets[q.targetId].militaryRoutine===true)&&s.targets[q.targetId].combat?.repeatable!==true&&s.targets[q.targetId].wildlifeInstinct?.kind!=='feed')s.targets[q.targetId].context.uses--;
  const a=s.actors[q.actorId],learned=success?plan.successFacts.filter(k=>!a.knowledge.includes(k)):[];
  a.knowledge.push(...learned);return {learned};
 }

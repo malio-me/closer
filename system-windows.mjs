@@ -27,6 +27,7 @@ export function statusWindows(v){
  }
  if(v.martial)out.push(panel('martial','Martial',[row('Awakening',typeof v.martial.awake==='boolean'?(v.martial.awake?'Awakened':'Unawakened'):undefined),row('Opened pathways',v.martial.open?.length),row('Assessed potential',typeof v.martial.potential==='string'?v.martial.potential:undefined)],[]));
  if(v.biologicalForm)out.push(panel('biological-form',v.biologicalForm.name,[row('Natural attack bonus',v.biologicalForm.naturalAttackBonus),row('Kinetic resistance',v.biologicalForm.kineticResistance,'%'),row('Environmental resistance',v.biologicalForm.environmentResistance,'%'),row('Previous form',v.biologicalForm.previousForm),row('Natural ability',v.biologicalForm.ability?.name),row('Ability ready at',v.biologicalForm.ability?.readyAt)]));
+ if(v.wildlifeSurvival)out.push(panel('wildlife-survival','Wildlife survival',[row('Hunger',v.wildlifeSurvival.hungry?'Hungry':'Fed'),row('Location',v.wildlifeSurvival.inRefuge?'Refuge':'Range'),row('Last meal at',v.wildlifeSurvival.lastMealAt)]));
  if(v.fieldGuide?.length)out.push(panel('field-guide','Known creature assessments',v.fieldGuide.map(x=>row(x.name,x.rank+' · '+x.niche))));
  if(v.divine)out.push(panel('divinity','Divine legacy',[row('Origin',label(v.divine.origin)),row('Divinity points',v.divine.dp,'DP'),row('Daily income',v.patronage?.rate?.total,'DP/day'),row('Recognition',v.patronage?.status)]));
  if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
@@ -58,6 +59,7 @@ export function actionWindows(r){
   if(typeof x.kind==='string')changes.unshift(row('Action',label(x.kind)));
   if(changes.length)out.push(panel(key,title,changes));
  }
+ if(r.wildlifeMeal)out.push(panel('wildlife-meal','Foraging resolved',[row('Prey',label(r.wildlifeMeal.prey)),row('Consumed',r.wildlifeMeal.consumed)]));
  if(r.evolvedAbility)out.push(panel('natural-ability',r.evolvedAbility.name,[row('Recovery until',r.evolvedAbility.readyAt)]));
  if(r.evolution)out.push(panel('evolution',r.evolution.name,[row('Previous form',r.evolution.previousForm),row('Maximum health',signed(r.evolution.maxHpDelta),'HP'),row('Natural attack bonus',r.evolution.naturalAttackBonus)]));
  if(r.justice)out.push(panel('justice','Judicial update',[row('Status',r.justice.status),row('Fine',r.justice.fine,'coins')]));
