@@ -44,3 +44,21 @@ test('military campaign uses authorised recruitment, real treasury and supply st
  assert.equal(s.actors.b.living.health.hp,before);assert.equal(view(s,'a','player').military,undefined);assert.equal(view(s,'b','world').military.units.length,1);
  s=npcStep(s,'b','propose-treaty','peace');s=npcStep(s,'c','ratify-treaty','ratifyPeace');assert.equal(s.militaryCampaigns.war.status,'ended');assert.equal(turn(s,'b','attempt','again').result.reason,'no-feasible-goal');validate(s);
 });
+
+test('campaign upkeep follows actual elapsed days, conserves troop counts and spends depot stock without teleporting replenishment',()=>{
+ let s=setup();s.economy.balances.east=1000;s.goods={items:{rations:{name:'Rations',kind:'food'}},recipes:{},stocks:{east:{rations:200}}};
+ const order=(warfare,seconds=5)=>({location:'yard',progress:0,context:{actorId:'b',description:'Logistics order',dc:1,cost:0,seconds,uses:1,requiresKnowledge:[],successFacts:[]},warfare:{campaign:'war',unit:'unit',...warfare}});
+ const r=author(s,{entities:{depot:entity('Depot')},stocks:{depot:{}},militaryCampaigns:{war:{name:'Border campaign',sides:['east','west']}},militaryUnits:{unit:{org:'east',commander:'b',name:'East Guard',kind:'infantry',location:'yard',capacity:100,training:50,supplyItem:'rations'}},militaryDepots:{depot:{org:'east',location:'yard',capacity:200}},targets:{muster:order({kind:'muster',count:100,coins:100}),stock:order({kind:'stock-depot',depot:'depot',amount:30}),draw:order({kind:'draw-depot',depot:'depot',amount:20}),long:{location:'yard',progress:0,context:{actorId:'a',description:'Observe the passage of days',dc:1,cost:0,seconds:86400*3,uses:1,requiresKnowledge:[],successFacts:[]}}}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
+ s=npcStep(s,'b','attempt','muster');s=npcStep(s,'b','attempt','stock');s=npcStep(s,'b','attempt','draw');assert.equal(s.goods.stocks.east.rations,170);assert.equal(s.goods.stocks.depot.rations,10);assert.equal(s.militaryUnits.unit.supplies,20);
+ const q=req(s,'attempt','long'),out=resolve(s,q,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));s=out.state;
+ const u=s.militaryUnits.unit;assert.equal(u.supplies,0);assert.equal(u.active,99);assert.equal(u.deserted,1);assert.equal(u.morale,60);assert.equal(u.active+u.reserve+u.wounded+u.dead+u.deserted,u.capacity);assert.equal(s.goods.stocks.depot.rations,10);assert.equal(s.actors.b.living.health.hp,100);validate(s);assert.deepEqual(resolve(s,q,'player').result,out.result);
+});
+
+test('a military convoy spends actual travel time and moves food stock and its independently acting carrier exactly once',()=>{
+ let s=setup();s.goods={items:{rations:{name:'Rations',kind:'food'}},recipes:{},stocks:{}};
+ const r=author(s,{entities:{homeDepot:entity('Home depot'),fieldDepot:entity('Field depot')},stocks:{homeDepot:{rations:100},fieldDepot:{}},militaryCampaigns:{war:{name:'Supply campaign',sides:['east','west']}},militaryDepots:{homeDepot:{org:'east',location:'yard',capacity:200},fieldDepot:{org:'east',location:'field',capacity:80}},targets:{route:{location:'yard',progress:0,travel:{to:'field',cost:2,seconds:30,knowledge:'notice'}},convoy:{location:'yard',progress:0,context:{actorId:'b',description:'Carry supplies to field depot',dc:1,cost:2,seconds:30,uses:1,requiresKnowledge:[],successFacts:[]},warfare:{kind:'convoy',campaign:'war',source:'homeDepot',destination:'fieldDepot',route:'route',item:'rations',amount:60}}}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;const before=s.time,mana=s.actors.b.mana;
+ const o=turn(s,'b','attempt','convoy');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ assert.equal(s.time,before+30);assert.equal(s.actors.b.location,'field');assert.equal(s.actors.b.mana,mana-2);assert.equal(s.goods.stocks.homeDepot.rations,40);assert.equal(s.goods.stocks.fieldDepot.rations,60);assert.equal(o.result.military.transferred,60);assert.equal(s.targets.convoy.context.uses,0);validate(s);
+});
