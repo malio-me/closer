@@ -1,3 +1,4 @@
+import {sacredUses} from './mysticism-refinement.mjs';
 import {mysticCapacityBonus} from './mysticism-identity.mjs';
 import {linkedSanctumAt} from './mysticism-apex.mjs';
 import {domainAt} from './mysticism-advanced.mjs';
@@ -20,9 +21,9 @@ export function validMiddleActor(s,a,m,l){
  const n=grade(m);if(!l.middle)return !['vessel','manifestation','legate','sanctification'].some(k=>own(m,k));
  if(n>=5?(!only(m.vessel,['site'])||!siteMatches(s,m,m.vessel.site)):own(m,'vessel'))return false;
  const finite=(x,duration,uses)=>only(x,['site','until','remaining'])&&siteMatches(s,m,x.site)&&int(x.until,1,MAX)&&x.until-s.time<=duration&&int(x.remaining,0,uses);
- if(n>=6?!finite(m.manifestation,l.middle.manifestSeconds,l.middle.manifestUses+mysticCapacityBonus(s,a,l,m,'manifestation')):own(m,'manifestation'))return false;
+ if(n>=6?!finite(m.manifestation,l.middle.manifestSeconds,sacredUses(s,a,l,m,'manifestation',l.middle.manifestUses,mysticCapacityBonus(s,a,l,m,'manifestation'))):own(m,'manifestation'))return false;
  if(n>=7?(!only(m.legate,['site','mission'])||!siteMatches(s,m,m.legate.site)||!missionMatches(s,a,m.legate.site,m.legate.mission)):own(m,'legate'))return false;
- if(n>=8?!finite(m.sanctification,l.middle.sanctifySeconds,l.middle.sanctifyUses+mysticCapacityBonus(s,a,l,m,'sanctuary')):own(m,'sanctification'))return false;
+ if(n>=8?!finite(m.sanctification,l.middle.sanctifySeconds,sacredUses(s,a,l,m,'sanctification',l.middle.sanctifyUses,mysticCapacityBonus(s,a,l,m,'sanctuary'))):own(m,'sanctification'))return false;
  return true;
 }
 export function validateMiddleWorld(s){const sites=new Set();for(const m of Object.values(s.mysticism??{})){const x=m.sanctification;if(active(x,s)){if(sites.has(x.site))throw Error('overlapping Mysticism sanctification');sites.add(x.site);}}}
@@ -58,8 +59,8 @@ export function applyMiddle(s,q,plan,success,earn){const a=q.actorId,m=mFor(s,a)
  if(kind==='use-manifestation')return true;
  if(!success)return false;
  if(kind==='form-vessel'){m.vessel={site:p.site};earn(a,5);}
- else if(kind==='manifest'){m.manifestation={site:p.site,until:s.time+l.middle.manifestSeconds,remaining:l.middle.manifestUses+mysticCapacityBonus(s,a,l,m,'manifestation')};earn(a,6);}
- else if(kind==='sanctify'){m.sanctification={site:p.site,until:s.time+l.middle.sanctifySeconds,remaining:l.middle.sanctifyUses+mysticCapacityBonus(s,a,l,m,'sanctuary')};earn(a,8);}
+ else if(kind==='manifest'){m.manifestation={site:p.site,until:s.time+l.middle.manifestSeconds,remaining:sacredUses(s,a,l,m,'manifestation',l.middle.manifestUses,mysticCapacityBonus(s,a,l,m,'manifestation'))};earn(a,6);}
+ else if(kind==='sanctify'){m.sanctification={site:p.site,until:s.time+l.middle.sanctifySeconds,remaining:sacredUses(s,a,l,m,'sanctification',l.middle.sanctifyUses,mysticCapacityBonus(s,a,l,m,'sanctuary'))};earn(a,8);}
  else if(kind==='dismiss-manifestation'){m.manifestation.remaining=0;return true;}
  else if(kind==='revoke-authority'){const x=mFor(s,plan.subject);for(const v of [x.manifestation,x.sanctification])if(v?.site===p.site)v.remaining=0;return true;}
  else return false;

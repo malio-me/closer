@@ -1,3 +1,4 @@
+import {sacredUses} from './mysticism-refinement.mjs';
 import {mysticCapacityBonus} from './mysticism-identity.mjs';
 // Candidate apex Consecrations: targeted restoration, incarnation and shared sanctum links.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
@@ -33,7 +34,7 @@ export function validApexUse(s,p,t){return !!s.mysticismLaws?.[p.law]?.apex&&ape
 export function validApexActor(s,a,m,l){const n=grade(m);if(!l.apex)return !['restoration','restorationOffer','incarnation','sovereignty','sanctum'].some(k=>own(m,k));
  const proof=(k,check)=>only(m[k],['site','mission'])&&matches(s,m,m[k].site)&&check(s,a,m[k].site,m[k].mission);
  if(n>=13?!proof('restoration',restoration):own(m,'restoration'))return false;
- const i=m.incarnation;if(n>=14?(!only(i,['site','until','remaining','domainUntil'])||!matches(s,m,i.site)||!int(i.until,1,MAX)||!int(i.domainUntil,i.until,MAX)||i.until-s.time>l.apex.incarnationSeconds||!int(i.remaining,0,l.apex.incarnationUses+mysticCapacityBonus(s,a,l,m,'manifestation'))):own(m,'incarnation'))return false;
+ const i=m.incarnation;if(n>=14?(!only(i,['site','until','remaining','domainUntil'])||!matches(s,m,i.site)||!int(i.until,1,MAX)||!int(i.domainUntil,i.until,MAX)||i.until-s.time>l.apex.incarnationSeconds||!int(i.remaining,0,sacredUses(s,a,l,m,'incarnation',l.apex.incarnationUses,mysticCapacityBonus(s,a,l,m,'manifestation')))):own(m,'incarnation'))return false;
  if(n>=15?!proof('sovereignty',sovereignty):own(m,'sovereignty'))return false;
  const z=m.sanctum;if(n>=16?(!only(z,['site','mission','destination','domainUntil','revoked'])||!matches(s,m,z.site)||!matches(s,m,z.destination)||!sanctum(s,z.site,z.mission)||target(s,z.mission).mysticism.destination!==z.destination||!int(z.domainUntil,1,MAX)||typeof z.revoked!=='boolean'):own(m,'sanctum'))return false;
  const o=m.restorationOffer;if(own(m,'restorationOffer')&&(!only(o,['mission','status','until'])||n<12||!restoration(s,a,target(s,o.mission)?.mysticism?.site,o.mission)||!matches(s,m,target(s,o.mission).mysticism.site)||!['offered','accepted','refused','spent'].includes(o.status)||!int(o.until,1,MAX)||o.until-s.time>l.apex.consentSeconds))return false;
@@ -65,7 +66,7 @@ export function applyApex(s,q,plan,success,earn){const a=q.actorId,m=mFor(s,a),l
  if(['incarnate','link-sanctum'].includes(kind))m.domain.remaining--;if(!success)return;
  if(kind==='offer-restoration')m.restorationOffer={mission:p.mission,status:'offered',until:s.time+l.apex.consentSeconds};
  else if(['accept-restoration','refuse-restoration'].includes(kind))mFor(s,plan.subject).restorationOffer.status=kind==='accept-restoration'?'accepted':'refused';
- else if(kind==='incarnate'){m.incarnation={site:p.site,until:Math.min(s.time+l.apex.incarnationSeconds,m.domain.until),remaining:l.apex.incarnationUses+mysticCapacityBonus(s,a,l,m,'manifestation'),domainUntil:m.domain.until};s.mysticismRequests[a].status='spent';earn(a,14);}
+ else if(kind==='incarnate'){m.incarnation={site:p.site,until:Math.min(s.time+l.apex.incarnationSeconds,m.domain.until),remaining:sacredUses(s,a,l,m,'incarnation',l.apex.incarnationUses,mysticCapacityBonus(s,a,l,m,'manifestation')),domainUntil:m.domain.until};s.mysticismRequests[a].status='spent';earn(a,14);}
  else if(kind==='dismiss-incarnation')m.incarnation.remaining=0;
  else if(kind==='link-sanctum'){m.sanctum={site:p.site,mission:plan.mission,destination:p.destination,domainUntil:m.domain.until,revoked:false};s.mysticismRequests[a].status='spent';earn(a,16);}
  else if(kind==='revoke-sanctum')mFor(s,plan.subject).sanctum.revoked=true;

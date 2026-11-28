@@ -1,0 +1,37 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {candidateMysticismLaw,withMiddleMysticism,mysticismTotal,registerMysticism,validateMysticism,validateMysticismTarget,prepareMysticism,applyMysticism,mysticismView} from './mysticism.mjs';
+const a='a',g='god',b='b',site='shrine';
+function setup(profile='F',refined=true){const actor=(location,knowledge=[])=>({location,mana:1000,knowledge,living:{health:{hp:10,maxHp:10,injuries:[]}}});const s={time:0,rng:1234,actors:{a:actor('temple',['shrine-fact']),god:actor('heaven',['shrine-fact']),b:actor('temple'),other:actor('heaven')},targets:{},divinities:{god:{dp:7}},world:{facts:{'shrine-fact':{kind:'fact',entityId:site}}}};registerMysticism(s,{mysticismLaws:{my:refined?withMysticismRefinement(withMysticismIdentity(withTranscendentMysticism(withApexMysticism(withAdvancedMysticism(withMiddleMysticism(candidateMysticismLaw())))))):withMiddleMysticism(candidateMysticismLaw())},mysticismSites:{[site]:{law:'my',patron:g,location:'temple',fact:'shrine-fact'}},mysticismEnroll:{a:{law:'my',talent:{group:'faith',disciplines:['mysticism'],profile},...(refined?{focus:'mercy'}:{})}}});validateMysticism(s);return s;}
+const t=(kind,extra={},location='temple')=>({location,progress:0,mysticism:{law:'my',kind,seconds:3,dc:12,...(kind==='assess'?{}:{site}),...extra}});
+const petition=(purpose,beneficiary)=>t('petition',{purpose,...(beneficiary?{beneficiary}:{})});const answer=(kind='answer')=>t(kind,{subject:a},'heaven');
+const plan=(s,x,who=a)=>prepareMysticism(s,{actorId:who,targetId:Object.keys(s.targets).find(k=>s.targets[k]===x)},x);
+function act(s,x,who=a,success=true){validateMysticismTarget(s,x);const p=plan(s,x,who);assert.equal(p.reason,undefined,JSON.stringify({x,who,p}));assert.ok(s.actors[who].mana>=p.action.cost);s.actors[who].mana-=p.action.cost;s.time+=p.action.seconds;const r=applyMysticism(s,{actorId:who,targetId:Object.keys(s.targets).find(k=>s.targets[k]===x)},p,success);validateMysticism(s);return r;}
+const m=s=>s.mysticism.a,grade=s=>m(s).proofs.length,approve=(s,purpose,beneficiary)=>{act(s,petition(purpose,beneficiary));act(s,answer(),g);};
+function consecrate(s){approve(s,'communion');act(s,t('commune'));act(s,t('consecrate'));return s;}
+function charge(s){while(m(s).charge<12)act(s,t('prepare-rite',{amount:3}));}
+function bless(s){consecrate(s);charge(s);approve(s,'benediction');act(s,t('benediction'));return s;}
+const use={location:'temple',progress:0,context:{actorId:a,seconds:5,cost:2,dc:12,uses:1,requiresKnowledge:[],successFacts:[]},mysticismUse:{law:'my',site}};
+function rite(s,purpose,kind){charge(s);approve(s,purpose);act(s,t(kind));return s;}
+function fourth(s=setup('SS')){bless(s);charge(s);approve(s,'intercession',b);act(s,t('offer-intercession'));act(s,t('accept-intercession'),b);return s;}
+function vessel(s){return rite(fourth(s),'vessel','form-vessel');}
+function manifest(s){return rite(vessel(s),'manifestation','manifest');}
+function mission(s,id='mission',mode='legate',actorId=a,location='temple'){return s.targets[id]={...use,location,context:{...use.context,actorId},mysticismUse:{...use.mysticismUse,mode}};}
+function authorise(s,id='mission'){act(s,t('petition',{purpose:'legate',mission:id}));act(s,answer(),g);}
+function legate(state){const s=manifest(state),x=mission(s);authorise(s);act(s,x);return s;}
+function sanctified(s){return rite(legate(s),'sanctification','sanctify');}
+
+import {withMysticismRefinement,withMysticismIdentity,withAdvancedMysticism,withApexMysticism,withTranscendentMysticism} from './mysticism.mjs';
+test('actual I–IV authority and beneficiary consent stay independent while sacred capacity scales',()=>{
+ const legacy=fourth(setup('F',false)),low=fourth(setup()),high=fourth(setup('SS'));
+ for(const s of [legacy,low,high]){assert.equal(grade(s),4);assert.equal(s.mysticismBlessings.b.status,'ready');assert.equal(s.divinities.god.dp,7);}
+ assert.deepEqual(m(high).proofs,m(legacy).proofs);assert.equal(mysticismView(legacy,a).mysticism.charge.capacity,18);assert.equal(mysticismView(low,a).mysticism.charge.capacity,18);assert.equal(mysticismView(high,a).mysticism.charge.capacity,54);assert.ok(m(high).charge<54);validateMysticism(JSON.parse(JSON.stringify(high)));
+});
+test('first manifestation retains full cost, renewed manifestation requires new approval and retains finite uses',()=>{
+ const s=vessel();charge(s);approve(s,'manifestation');assert.equal(plan(s,t('manifest')).charge,8);act(s,t('manifest'));assert.equal(grade(s),6);assert.equal(m(s).manifestation.remaining,6);
+ const x=mission(s,'manifestation','manifestation');act(s,x,a,false);assert.equal(m(s).manifestation.remaining,5);act(s,t('dismiss-manifestation'));charge(s);assert.ok(plan(s,t('manifest')).reason);approve(s,'manifestation');assert.equal(plan(s,t('manifest')).charge,7);const before=m(s).charge;act(s,t('manifest'),a,false);assert.equal(m(s).charge,before-7);assert.equal(m(s).manifestation.remaining,0);charge(s);act(s,t('manifest'));assert.equal(m(s).manifestation.remaining,6);
+});
+test('actual VIII sanctuary keeps a single shared counter and patron revocation',()=>{
+ const s=sanctified();assert.equal(grade(s),8);assert.equal(m(s).sanctification.remaining,8);s.actors.b.knowledge.push('shrine-fact');registerMysticism(s,{mysticismEnroll:{b:{law:'my',talent:{group:'guest',disciplines:['mysticism'],profile:'F'},focus:'vessel'}}});
+ act(s,petition('communion'),b);act(s,t('answer',{subject:b},'heaven'),g);act(s,t('commune'),b);act(s,t('consecrate'),b);const x=mission(s,'guest','sanctified',b),before=m(s).sanctification.remaining;act(s,x,b,false);assert.equal(m(s).sanctification.remaining,before-1);assert.equal(s.mysticism.b.sanctification,undefined);act(s,t('revoke-authority',{subject:a},'heaven'),g);assert.equal(m(s).sanctification.remaining,0);assert.ok(plan(s,x,b).reason);assert.equal(grade(s),8);assert.equal(s.divinities.god.dp,7);
+});

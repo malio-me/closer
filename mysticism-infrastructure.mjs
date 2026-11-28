@@ -1,3 +1,4 @@
+import {mercyYield} from './mysticism-refinement.mjs';
 import {hasCredential} from './professions.mjs';
 import {mysticHealing} from './mysticism-identity.mjs';
 // Persistent temple charter, contributed sacred charge and independently funded patient services.
@@ -37,7 +38,7 @@ export function prepareInfrastructure(s,q,t,m,l,plan,spend,certain,approved){con
  if(!pending(s,z,seconds)||!ready()||!aware(a))return bad;
  if(k==='accept-temple-service')return a===patient&&st.status==='offered'?certain({}):bad;
  if(k==='fund-temple-service')return a!==provider&&!own(st,'funder')&&manager(s,a,d.organisation)&&local(s,a,p.site)&&balances[d.organisation]>=z.fee?certain({funder:a}):bad;
- if(k==='deliver-temple-service')return a===provider&&st.status==='accepted'&&manager(s,st.funder,d.organisation)&&approved('temple-service')&&req.mission===q.targetId&&c.reserve>=draw(z)&&balances[d.organisation]>=z.fee&&int(balances[a],0,MAX-z.fee)?spend(4,{reserve:draw(z),heal:z.kind==='heal'?Math.min(mysticHealing(s,a,l,m),actor(s,patient).living.health.maxHp-actor(s,patient).living.health.hp):0}):bad;
+ if(k==='deliver-temple-service')return a===provider&&st.status==='accepted'&&manager(s,st.funder,d.organisation)&&approved('temple-service')&&req.mission===q.targetId&&c.reserve>=draw(z)&&balances[d.organisation]>=z.fee&&int(balances[a],0,MAX-z.fee)?spend(4,{reserve:draw(z),heal:z.kind==='heal'?Math.min(mercyYield(s,a,l,m,mysticHealing(s,a,l,m),9),actor(s,patient).living.health.maxHp-actor(s,patient).living.health.hp):0}):bad;
  return bad;
 }
 export function applyInfrastructure(s,q,plan,success){const a=q.actorId,{p,kind}=plan,d=temple(s,p.site),z=service(s,p.subject);if(kind==='deliver-temple-service'){d.charter.reserve-=plan.reserve;z.state.status=success?'completed':'failed';s.mysticismRequests[a].status='spent';if(!success)return {service:p.subject,reserveSpent:plan.reserve};const h=actor(s,z.patient).living.health;if(z.kind==='heal')h.hp+=plan.heal;else h.injuries=h.injuries.filter(i=>i.id!==z.injury);s.economy.balances[d.organisation]-=z.fee;s.economy.balances[a]+=z.fee;return {service:p.subject,patient:z.patient,reserveSpent:plan.reserve,fee:z.fee,...(z.kind==='heal'?{hpRestored:plan.heal}:{treatedInjury:z.injury})};}
