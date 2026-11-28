@@ -250,3 +250,40 @@ test('peacetime reconstruction and resettlement consume collective resources and
  r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'resettle');s=r.state;validate(s);
  assert.equal(s.civilianSettlements.town.resident,100);assert.equal(s.civilianSettlements.town.displaced,0);assert.equal(s.goods.stocks.town.grain,38);
 });
+
+function fiscalFixture(){
+ const s=stewardFixture();delete s.targets.convoy;delete s.targets.relief;
+ s.actors.b.agency.civilianStewardship=['farm'];
+ s.economy.balances.farm=100;s.civilianSettlements.farm.fiscal={reserveCoins:40,levyPercent:20,dailyCap:10};
+ const ctx=()=>({actorId:'b',description:'Authorised civic fiscal service',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]});
+ s.targets.levy={location:'yard',progress:0,context:ctx(),militaryRoutine:true,warfare:{kind:'collect-levy',org:'guild',settlement:'farm',amount:10}};
+ s.targets.grant={location:'yard',progress:0,context:ctx(),warfare:{kind:'fund-settlement',org:'guild',settlement:'farm',amount:10}};
+ return s;
+}
+test('civilian fiscal levies transfer real surplus coins once per day and preserve the local reserve',()=>{
+ let s=fiscalFixture();validate(s);const req=q(s,'npc-turn','b','b'),r=resolve(s,req,'world');
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'levy');assert.equal(r.result.military.coinsTransferred,10);
+ s=r.state;validate(s);assert.deepEqual(resolve(s,req,'world').result,r.result);
+ assert.equal(s.economy.balances.farm,90);assert.equal(s.economy.balances.guild,30);assert.equal(s.civilianSettlements.farm.lastLevyDay,0);
+ assert.equal(turn(s).result.status,'rejected');
+ s.targets.waitDay={location:'yard',progress:0,context:{actorId:'a',description:'Pass one day',dc:1,cost:0,seconds:86400,uses:1,requiresKnowledge:[],successFacts:[]}};
+ const next=act(s,'attempt','waitDay');assert.equal(next.result.status,'committed',JSON.stringify(next.result));s=next.state;
+ const tax=turn(s);assert.equal(tax.result.status,'committed',JSON.stringify(tax.result));s=tax.state;validate(s);
+ assert.equal(s.economy.balances.farm,80);assert.equal(s.economy.balances.guild,40);assert.equal(s.civilianSettlements.farm.lastLevyDay,1);
+ assert.equal(view(s,'b','world').civilianSettlements.find(c=>c.id==='farm').fiscal.coins,80);
+ for(const mutate of [x=>{x.economy.balances.farm=49;},x=>{x.goods.stocks.farm.grain=29;},x=>{x.civilianSettlements.farm.stability=49;},x=>{x.targets.levy.warfare.amount=11;}]){
+  const x=fiscalFixture();mutate(x);validate(x);const denied=turn(x);assert.equal(denied.result.status,'rejected');assert.equal(denied.state,x);
+ }
+});
+test('a public grant funds a real local purchase of scarce food without duplicating money or goods',()=>{
+ let s=fiscalFixture();s.economy.balances.farm=0;s.goods.stocks.farm.grain=1;s.goods.stocks.mill.grain=20;
+ s.targets.foodShop={location:'yard',progress:0,goods:{kind:'buy',vendor:'mill',item:'grain',quantity:10,price:10,cost:1,seconds:2,dc:0,uses:1,market:{stockTarget:20,minPercent:50,maxPercent:200}}};
+ s.targets.provisions={location:'yard',progress:0,context:{...s.targets.grant.context},warfare:{kind:'purchase-provisions',org:'guild',settlement:'farm',purchase:'foodShop'}};
+ validate(s);const step=id=>{const r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,id);s=r.state;validate(s);return r.result.military;};
+ assert.equal(step('grant').coinsTransferred,10);assert.equal(s.economy.balances.farm,10);assert.equal(s.economy.balances.guild,10);
+ const supply=step('provisions');assert.equal(supply.coinsSpent,10);assert.equal(supply.transferred,10);
+ assert.equal(s.economy.balances.farm,0);assert.equal(s.economy.balances.mill,40);
+ assert.equal(s.goods.stocks.farm.grain,11);assert.equal(s.goods.stocks.mill.grain,10);assert.equal(s.goods.stocks.b.grain,undefined);
+ assert.equal(s.targets.foodShop.goods.uses,0);assert.equal(turn(s).result.status,'rejected');
+ const bad=fiscalFixture();bad.civilianSettlements.farm.fiscal.levyPercent=26;assert.throws(()=>validate(bad),/invalid civilian fiscal policy/);
+});
