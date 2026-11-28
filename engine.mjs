@@ -135,7 +135,7 @@ export function resolve(s,q,principal) {
  if(health&&body?.absorbed)health.bodyAbsorbed=body.absorbed;
  if(health&&shielding?.absorbed)health.qiAbsorbed=shielding.absorbed;
  const interaction=social?applyInteraction(n,q,social):null;
- const movement=travel&&(!dimensional?.travel||success)?{from:a.location,to:travel.to}:null;
+ const movement=travel&&(!(dimensional?.travel||covenant?.travel)||success)?{from:a.location,to:travel.to}:null;
  if(movement)n.actors[q.actorId].location=movement.to;
  const transit=movement&&gateTravel?applyGateTravel(n,q.actorId,gateTravel):null;
  const occupation=profession?applyProfession(n,q,profession,success):null;
@@ -230,7 +230,7 @@ function planAction(s,q,principal){
  if(t.travel&&!moveIntent||moveIntent&&!t.travel)return fail('unsupported');
  if(t.opportunity&&(!opportunityAvailable(s,a,t)||!opportunityIntent(t,q.intent)))return fail('opportunity-unavailable');
  const gateTravel=moveIntent?prepareGateTravel(s,q.actorId,t):null;if(gateTravel?.reason)return fail(gateTravel.reason);
- const travel=moveIntent?prepareTravel(a,t):dimensional?.travel??runic?.travel??null;
+ const travel=moveIntent?prepareTravel(a,t):covenant?.travel??dimensional?.travel??runic?.travel??null;
  if(travel?.reason)return fail(travel.reason);
  if(travel&&!spatialTravelAllowed(s,q.actorId,a.location,travel.to,dimensional))return fail('dimensional-access');
  if(!socialIntent&&t.social||!careIntent&&!socialIntent&&(t.healthCare||!challengeIntent&&t.nativeChallenge&&!t.nativePractice))return fail('unsupported');
