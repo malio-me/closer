@@ -252,3 +252,40 @@ test('attained Arcane architecture wounds survive rest and require wound treatme
  assert.equal(view(s,'a','player').intrinsicDurability.magical,initial);assert.equal(s.arcane.a.circle,attainment);
  assert.deepEqual(resolve(s,request,'player').result,r.result);
 });
+
+test('refined Arcane combat calibration: actual attainment, stability, investment and repeated expenditure remain distinct',()=>{
+ let advanced=midReady(8,middleSetup(3));advanced=step(midProof(advanced,8),'circle-8');
+ const early=ready(setup('F',3));
+ function prepared(s){
+  s=fill(s);s.arcaneLaws.ac=withArcaneRefinement(s.arcaneLaws.ac);
+  s.actors.a.attribute=200;s.actors.b=combatDummy();
+  // A high-HP training opponent isolates delivered power from overkill.
+  Object.assign(s.actors.b.living.health,{hp:10000,maxHp:10000});
+  s.targets.repeated={...structuredClone(s.targets.cast),progress:0,context:{...s.targets.cast.context,dc:1,cost:0,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:10,damageKind:'magical',scaling:'native',repeatable:true}};
+  validate(s);return s;
+ }
+ advanced=prepared(advanced);const novice=prepared(early);
+ const evaluate=s=>{const r=act(s,'repeated','attempt');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);return r;};
+ const e=evaluate(novice),a=evaluate(advanced);
+ assert.ok(a.result.combat.offense.bonus>e.result.combat.offense.bonus);
+ const unstable=structuredClone(advanced);unstable.arcane.a.stability=Math.floor(unstable.arcaneLaws.ac.stability/2);
+ const u=evaluate(unstable);
+ assert.ok(u.result.combat.offense.bonus<a.result.combat.offense.bonus);
+ assert.equal(u.result.manaDelta,a.result.manaDelta);
+ const invested=structuredClone(advanced);invested.targets.repeated.combat.investment=2;
+ const x=evaluate(invested);assert.equal(x.result.manaDelta,2*a.result.manaDelta);
+ assert.ok(x.result.combat.offense.bonus>a.result.combat.offense.bonus);
+ const cost=-a.result.manaDelta;assert.ok(cost>0);
+ let duel=structuredClone(advanced);duel.actors.a.mana=cost*2;
+ assert.equal(view(duel,'a','player').combatOptions.find(x=>x.targetId==='repeated').funding.uses,2);
+ for(let i=0;i<2;i++){
+  const r=evaluate(duel),impact=r.result.combat.impact;
+  assert.equal(impact.output,impact.guardAndCover+impact.nativeAbsorbed+impact.delivered);
+  assert.equal(r.state.actors.a.mana,duel.actors.a.mana-cost);
+  assert.equal(r.state.actors.b.living.health.hp,duel.actors.b.living.health.hp-r.result.combat.damage);
+  duel=r.state;
+ }
+ const empty=act(duel,'repeated','attempt');assert.equal(empty.result.reason,'resource');assert.equal(empty.state,duel);
+ duel=step(duel,'fill');assert.ok(duel.actors.a.mana>=cost);
+ const resumed=evaluate(duel);assert.equal(resumed.result.manaDelta,-cost);
+});
