@@ -9,6 +9,7 @@ import {ARENA_FACT,addFoundationArena} from './starting-world-arenas.mjs';
 import {academyPolicies} from './starting-world-academy-prestige.mjs';
 import {academyPaths,academyNativeFoundation,addAcademyPaths} from './starting-world-academy-paths.mjs';
 import {academyExpansion,EXAM_EDITION,EXAM_FACT,EXAM_CLOSE} from './starting-world-academics.mjs';
+import {ancestralLegacies,addAncestralPrelude,legacyBatch} from './starting-world-ancestors.mjs';
 import {divineFoundation,attachDivineTradition} from './starting-world-divine.mjs';
 import {archaeologyBatches} from './starting-world-archaeology.mjs';
 import {wildernessBatches} from './starting-world-wilderness.mjs';
@@ -78,6 +79,7 @@ function politicalBatch(r){
   b.kinship[descendant]={houses:[house],parents:[leader],birthOrder:1,legitimacy:'recognised',fact:cb};
   relation(b,leader,descendant,48,45);
   addHouseHeritage(b,slug,house,place,leader,descendant);
+  addAncestralPrelude(b,slug,house,place,leader,{person,link});
   work(b,slug+'-estate-duty',place,house,'governance','administration',['leader']);
   work(b,slug+'-heir-duty',place,house,'governance','administration',['heir']);
   b.targets['road-'+slug]=route(capital,place,7200);b.targets['road-'+slug+'-return']=route(place,capital,7200);
@@ -185,6 +187,30 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const b of clandestineBatches(helpers))s=register(s,b,Object.keys(b.organisations)[0]);
  for(const b of wildernessBatches({...helpers,route}))s=register(s,b,'wilderness-'+Object.keys(b.worldScopes)[0]);
  for(const b of archaeologyBatches({...helpers,route}))s=register(s,b,'archaeology-'+Object.keys(b.actors)[0]);
+ // Resolve the short pre-opening ancestral events using actual NPC requests.
+ for(const slug of Object.keys(ancestralLegacies)){
+  const actorId=slug+'-ancestor';
+  for(const phase of ['proof','death','ascend']){
+   const q={requestId:'foundation-ancestor-'+slug+'-'+phase,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId,intent:'npc-turn',targetId:actorId};
+   const out=resolve(s,q,'world');if(out.result.status!=='committed'||out.result.npcAction.targetId!==slug+'-prelude-'+phase||!out.result.success)throw Error('Ancestral prelude '+slug+' '+phase+': '+JSON.stringify(out.result));s=out.state;
+   // The next routine is due one second after completion. World time advances
+   // through the next actual event; no separate backdated receipts.
+   if(phase!=='ascend')s.time=s.actors[actorId].agency.routine.nextAt;
+  }
+  const v=legacyBatch(slug,s,helpers);
+  // Register evidence facts first so native source/domain/site validation can
+  // see independently authored opening knowledge before registering laws.
+  const knowledge={entities:v.b.entities,facts:v.b.facts,items:v.b.items};
+  s=register(s,knowledge,'legacy-records-'+slug);
+  delete v.b.entities;delete v.b.facts;delete v.b.items;
+  for(const [actorId,facts] of Object.entries(v.knowledge)){
+   const q={requestId:'foundation-legacy-knowledge-'+slug+'-'+actorId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId,facts}};
+   const out=resolve(s,q,'gm');if(out.result.status!=='committed')throw Error(JSON.stringify(out.result));s=out.state;
+  }
+  s=register(s,v.b,'legacy-native-'+slug);
+  s.goods.stocks[v.house][v.material]=10;
+  for(const [actorId,goals] of Object.entries(v.goals))for(const [id,intent,priority,repeat=false] of goals)s.actors[actorId].agency.goals.push({id:'legacy-'+slug+'-'+id,intent,targetId:slug+'-legacy-'+id,motive:'growth',priority:Math.min(priority,100),repeat,done:false,...(repeat?{cooldown:30}:{})});
+ }
  for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:id.startsWith('market-')?100:10;
  // Ordinary local knowledge only; no automatic access to the GM's facts.
  const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy']}};

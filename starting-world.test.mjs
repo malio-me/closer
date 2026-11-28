@@ -6,21 +6,21 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,142);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,60);
- assert.equal(Object.keys(s.lifecycles).length,142);assert.equal(Object.keys(s.backgrounds).length,129);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,146);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,60);
+ assert.equal(Object.keys(s.lifecycles).length,144);assert.equal(Object.keys(s.backgrounds).length,129);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
  assert.deepEqual(start(),s);const other=start('asteria');assert.equal(other.actors.a.location,'asteria-capital');assert.notEqual(other.actors, s.actors);
- assert.equal(s.time,0);assert.equal(s.targets.stone,undefined);
+ assert.ok(s.time>0&&s.time<60);assert.equal(s.targets.stone,undefined);
 });
 test('a new campaign can travel through real routes, enrol locally, and learn a published historical register without exposing hidden profiles',()=>{
- let s=start();let q=req(s,'move','road-valedorn-asteria'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;assert.equal(s.time,172800);assert.equal(s.actors.a.location,'asteria-capital');
+ let s=start();const opening=s.time;let q=req(s,'move','road-valedorn-asteria'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;assert.equal(s.time,opening+172800);assert.equal(s.actors.a.location,'asteria-capital');
  for(let i=0;i<12;i++){r=resolve(s,req(s,'apprentice','asteria-public-preparation'),'player');assert.equal(r.result.success,true,JSON.stringify(r.result));s=r.state;}r=resolve(s,req(s,'move','road-asteria-academy'),'player');assert.equal(r.result.status,'committed');s=r.state;r=resolve(s,req(s,'join','join-asteria-academy'),'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
  assert.equal(s.organisations['asteria-academy'].members.a.role,'member');assert.equal(view(s,'a','player').publishedRegisters,undefined);
  const learn={requestId:'learn-register',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-foundation-youth-register']}};
  r=resolve(s,learn,'gm');assert.equal(r.result.status,'committed');s=r.state;const v=view(s,'a','player').publishedRegisters;assert.equal(v.length,1);assert.equal(v[0].entries.length,10);assert.equal(v[0].entries[0].name,'Neris Quill');assert.equal(v[0].entries[0].rank,1);assert.ok(v[0].entries.every(e=>e.eligible&&!Object.hasOwn(e,'profile')));
- const older=structuredClone(s);older.time+=3*YEAR;assert.ok(view(older,'a','player').publishedRegisters[0].entries.every(e=>!e.eligible));validate(s);
+ const older=structuredClone(s);clock(older,older.time+3*YEAR);assert.ok(view(older,'a','player').publishedRegisters[0].entries.every(e=>!e.eligible));validate(s);
  assert.deepEqual(resolve(s,learn,'gm').result,r.result);
 });
 test('world inhabitants execute independent paid duties using their existing roles and professional accounts',()=>{
@@ -66,7 +66,7 @@ test('real examinations require local enrolment, age, knowledge, mastery and tim
  const goal=(intent,targetId)=>({id:'test-academic-goal',intent,targetId,motive:'growth',priority:100,repeat:false,done:false});
  const turn=state=>resolve(state,{...req(state,'npc-turn',actorId),actorId},'world');
  s.time=3600;s.actors[actorId].agency.goals=[goal('qualify','asteria-research-exam')];assert.equal(turn(s).result.reason,'no-feasible-goal');
- s.actors[actorId].agency.goals=[goal('apprentice','asteria-research-apprentice')];const learned=turn(s);assert.equal(learned.result.success,true);s=learned.state;s.time=86400;s.actors[actorId].agency.goals=[goal('qualify','asteria-research-exam')];
+ s.actors[actorId].agency.goals=[goal('apprentice','asteria-research-apprentice')];const learned=turn(s);assert.equal(learned.result.success,true);s=learned.state;clock(s,86400);s.actors[actorId].agency.goals=[goal('qualify','asteria-research-exam')];
  const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);s=r.state;
  assert.equal(r.result.occupation.assessment.score,28);assert.equal(r.result.occupation.assessment.edition,EXAM_EDITION);assert.equal(r.result.occupation.qualification,'concord-742-research');
  const repeat=structuredClone(s);repeat.time+=3600;repeat.actors[actorId].agency.goals=[goal('qualify','asteria-research-exam')];assert.equal(turn(repeat).result.reason,'no-feasible-goal');assert.deepEqual(resolve(s,q,'world').result,r.result);
@@ -339,7 +339,7 @@ test('successful actual harvest transfers living resources into inventory once; 
 });
 test('natural ecology respects daily capacity and does not resurrect extinct species',()=>{
  let s=start(),b=s.biospheres['wild-valedorn'];b.capacity=120;b.populations['species-reedhart']=1;b.populations['species-fen-reed']=119;delete b.diet;delete s.biospheres['wild-dravaryn'].populations['species-snow-hare'];validate(s);
- s.time=86400;advanceNaturalEcology(s,0);assert.equal(Object.values(b.populations).reduce((a,b)=>a+b,0),120);assert.equal(b.populations['species-reedhart'],1);assert.equal(s.biospheres['wild-dravaryn'].populations['species-snow-hare'],undefined);validate(s);
+ clock(s,86400);advanceNaturalEcology(s,0);assert.equal(Object.values(b.populations).reduce((a,b)=>a+b,0),120);assert.equal(b.populations['species-reedhart'],1);assert.equal(s.biospheres['wild-dravaryn'].populations['species-snow-hare'],undefined);validate(s);
 });
 test('a wilderness guide independently travels, harvests a real population, and sells the recovered material',()=>{
  let s=start(),actorId='guide-valedorn',scope='wild-valedorn',species='species-reedhart',before=s.biospheres[scope].populations[species];
@@ -359,7 +359,7 @@ test('individual wildlife is reserved in its shared population and actual lethal
  act('move','road-'+scope+'-return');const budget=s.economy.balances['guild-adventurers'];assert.equal(act('sell',scope+'-contract').success,true);assert.equal(s.economy.balances['guild-adventurers'],budget-12);assert.equal(s.goods.stocks.a['trophy-reedhart'],undefined);assert.equal(act('sell',scope+'-contract').status,'rejected');
 });
 test('diet limits renewal and reserves embodied wildlife from abstract population predation',()=>{
- let s=start('dravaryn'),b=s.biospheres['wild-dravaryn'];b.populations['species-snow-hare']=1;b.reproduction={};s.time=86400;advanceNaturalEcology(s,0);assert.equal(b.populations['species-snow-hare'],undefined);assert.equal(b.populations['species-winter-moss'],80);assert.equal(b.populations['species-frostmaw'],24);validate(s);
+ let s=start('dravaryn'),b=s.biospheres['wild-dravaryn'];b.populations['species-snow-hare']=1;b.reproduction={};clock(s,86400);advanceNaturalEcology(s,0);assert.equal(b.populations['species-snow-hare'],undefined);assert.equal(b.populations['species-winter-moss'],80);assert.equal(b.populations['species-frostmaw'],24);validate(s);
 });
 test('predatory wildlife chooses a local attack independently; passive wildlife does not attack an unprovoking visitor',()=>{
  for(const [region,aggressive] of [['dravaryn',true],['valedorn',false]]){
@@ -394,7 +394,8 @@ test('archaeologists independently acquire access, traverse the chamber and reco
 });
 
 import {divineTraditions} from './starting-world-divine.mjs';
-import {incomeRate} from './patronage.mjs';
+import {incomeRate,advancePatronage} from './patronage.mjs';
+const clock=(s,time)=>{const before=structuredClone(s);s.time=time;advancePatronage(before,s);};
 test('traditional divine identities have finite essence, no fabricated proofs or faith, and unratified councils',()=>{
  const s=start();for(const slug of Object.keys(divineTraditions)){const g='deity-'+slug;assert.equal(s.divinities[g].origin,'traditional');assert.equal(s.divinities[g].dp,0);assert.deepEqual(s.divineFirmaments[g].proofs,[]);assert.equal(s.divineEssenceSources['essence-'+slug].remaining,1000000);assert.equal(s.patronages[g].status,'unrecognised');assert.equal(incomeRate(s,g).total,0);assert.equal(s.divinePantheons['pantheon-'+slug].status,'unchartered');assert.equal(s.actors[g].location,'divine-heavens');}validate(s);
 });
@@ -420,4 +421,15 @@ test('a genuine postmortem family ascension opens its native zero-DP legacy acco
  const turn=(intent,targetId)=>{s.time=Math.max(s.time,s.actors[mortal].agency.routine.nextAt);s.actors[mortal].agency.goals=[{id:'test-legacy',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',mortal),actorId:mortal},r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;};
  assert.equal(turn('ascend',key).status,'rejected');assert.equal(turn('demonstrate','test-lineage-proof').success,true);assert.equal(turn('ascend',key).status,'rejected');assert.equal(turn('practice','test-lineage-fatal').success,true);assert.ok(s.lifecycles[mortal].death);assert.equal(s.divinities[g],undefined);
  const result=turn('ascend',key);assert.equal(result.status,'committed',JSON.stringify(result));assert.equal(result.divine.origin,'postmortem');assert.equal(s.divinities[g].mortal,mortal);assert.equal(s.divinities[g].dp,0);assert.equal(s.patronages[g].family,family);assert.equal(s.patronages[g].status,'unrecognised');assert.deepEqual(s.actors[g].knowledge,['fact-'+family]);assert.equal(incomeRate(s,g).total,0);assert.equal(turn('ascend',key).status,'rejected');
+});
+
+import {ancestralLegacies} from './starting-world-ancestors.mjs';
+test('opening ancestral patrons arise through actual resolved proof, death and distinct ascension history',()=>{
+ const s=start();for(const slug of Object.keys(ancestralLegacies)){const a=slug+'-ancestor',g=slug+'-patron',house='house-'+slug;assert.ok(s.lifecycles[a].death);assert.equal(s.divinities[g].origin,'postmortem');assert.equal(s.divinities[g].mortal,a);assert.equal(s.patronages[g].family,house);assert.equal(s.patronages[g].status,'unrecognised');assert.equal(s.divinities[g].dp,0);assert.equal(s.kinship[slug+'-head'].parents[0],a);assert.equal(s.actors[a].living.health.hp,0);assert.equal(s.divineFirmaments[g].proofs.length,0);assert.equal(s.patronageShrines[slug+'-ancestor-sanctuary'].status,'unfunded');assert.ok(s.history['foundation-ancestor-'+slug+'-ascend']);}validate(s);
+});
+test('recognised ancestral legacy derives income from its actual living descendants and verified achievements',()=>{
+ let s=start(),slug='thornefield',g=slug+'-patron',head=slug+'-head',heir=slug+'-heir';
+ const turn=(actorId,targetId,intent)=>{clock(s,Math.max(s.time,s.actors[actorId].agency.routine.nextAt));s.actors[actorId].agency.goals=[{id:'legacy-test',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);return r.result;};
+ turn(g,slug+'-legacy-offer','patronage');turn(head,slug+'-legacy-recognise','patronage');assert.equal(incomeRate(s,g).lineage,2);assert.equal(incomeRate(s,g).faith,0);turn(heir,slug+'-legacy-faith','patronage');assert.equal(incomeRate(s,g).total,3);
+ turn(heir,slug+'-legacy-service','attempt');assert.equal(s.divinities[g].dp,500);assert.equal(s.patronageAwards[slug+'-legacy-service'].credits[g],500);const before=s.divinities[g].dp;clock(s,86400);assert.equal(s.divinities[g].dp,before+3);validate(s);
 });
