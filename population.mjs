@@ -1,0 +1,44 @@
+// GM-authorised population generation uses existing registration and inheritance.
+import {ordinaryHuman} from './living-actor.mjs';
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x)),id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x),int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b;
+const YEAR=365*86400,adult=18*YEAR;
+const names=['Aren','Bryn','Celia','Daren','Eira','Fen','Hale','Iona','Joren','Kael','Liora','Maren','Neris','Orin','Rhea','Sera','Tavin','Vera','Wren','Ysra'];
+const surnames=['Ash','Briar','Cross','Dale','Fen','Hale','Linn','Marr','Pike','Reed','Rill','Rook','Shore','Vale','Voss','Ward'];
+function draw(s,n){const limit=Math.floor(4294967296/n)*n;let x;do{x=s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;}while(x>=limit);return x%n;}
+const age=(s,a)=>{const l=s.lifecycles?.[a];return l?BigInt(l.ageSeconds)+BigInt((l.death?.time??s.time)-l.registeredAt):null;};
+export function populationAdult(s,a){return !s.populationOrigins?.[a]||age(s,a)>=BigInt(adult);}
+export function populationInputs(s,p){
+ if(!only(p,['location','count','birth','discipline','pools'])||!id(p.location)||!['city','estate','settlement','village','town'].includes(s.world?.entities[p.location]?.kind)||!int(p.count,1,5)||p.discipline!==undefined&&!['arcane','runic'].includes(p.discipline)||p.pools!==undefined&&(!Array.isArray(p.pools)||!p.pools.length||p.pools.length>4||new Set(p.pools).size!==p.pools.length||p.pools.some(k=>!own(s.inheritancePools,k)))||s.time>Number.MAX_SAFE_INTEGER-3600)throw Error('invalid population introduction');
+ let parents=[],houses=[],birthOrder=0;
+ if(p.birth!==undefined){
+  if(p.count!==1||!only(p.birth,['parents','house'])||!Array.isArray(p.birth.parents)||p.birth.parents.length<1||p.birth.parents.length>2||new Set(p.birth.parents).size!==p.birth.parents.length||!id(p.birth.house)||!own(s.families,p.birth.house))throw Error('invalid recorded birth');
+  parents=p.birth.parents;
+  if(parents.some(a=>!id(a)||!s.actors[a]?.living||s.actors[a].living.origin!=='mortal'||s.actors[a].location!==p.location||s.actors[a].living.health.hp===0||s.lifecycles?.[a]?.death||age(s,a)===null||age(s,a)<BigInt(adult)||!own(s.kinship,a))||!parents.some(a=>s.kinship[a].houses.includes(p.birth.house)))throw Error('invalid birth parents');
+  houses=[p.birth.house];birthOrder=1+Math.max(0,...Object.values(s.kinship).filter(k=>k.parents.some(a=>parents.includes(a))).map(k=>k.birthOrder));
+ }
+ const b={entities:{},facts:{},actors:{},targets:{},accounts:[],stocks:{},lifecycles:{},kinship:{}},records={};
+ for(let i=0;i<p.count;i++){
+  const a='resident-'+s.revision+'-'+(i+1),entity='person-'+a,bio='fact-'+a+'-biography';
+  if(own(s.actors,a))throw Error('population identity collision');
+  const surname=p.birth?s.world.entities[p.birth.house].name.replace(/^House /,''):surnames[draw(s,surnames.length)];
+  const name=names[draw(s,names.length)]+' '+surname,years=p.birth?0:18+draw(s,53),story=p.birth?name+' has been recorded as a newborn member of '+s.world.entities[p.birth.house].name+'.':name+' is a resident of '+s.world.entities[p.location].name+'.';
+  b.entities[entity]={kind:'person',name,summary:story,links:[{kind:'actor',id:a},{kind:'entity',id:p.location}]};
+  b.facts[bio]={entityId:entity,text:story,kind:'fact',discovery:'narrative'};
+  b.actors[a]={controller:'world',location:p.location,mana:p.birth?0:30+draw(s,41),attribute:p.birth?10:10+draw(s,13),proficiency:0,knowledge:[bio],living:ordinaryHuman(name),agency:{personality:Object.fromEntries(['ambition','diligence','caution','compassion','sociability'].map(k=>[k,20+draw(s,61)])),relationships:{},goals:[],memory:[],consents:[],shareable:[bio],carePolicy:'trusted',routine:{interval:3600,nextAt:s.time+3600}}};
+  b.accounts.push(a);b.stocks[a]={};b.lifecycles[a]={ageSeconds:years*YEAR};
+  if(p.birth)b.kinship[a]={houses,parents,birthOrder,legitimacy:'recognised',fact:bio};
+  else b.targets['greet-'+a]={location:p.location,progress:0,social:{npc:a,kind:'greet',seconds:60}};
+  if(p.discipline==='arcane'){if(!own(s.arcaneLaws,'foundation-arcane'))throw Error('population Arcane law unavailable');(b.arcaneEnroll??={})[a]={law:'foundation-arcane',talent:{group:'arcane',disciplines:['arcane']}};}
+  if(p.discipline==='runic'){if(!own(s.runicLaws,'foundation-runic'))throw Error('population Runic law unavailable');const x=draw(s,10000),grades=['F','E','D','C','B','A','S','SS'],ends=[3500,6000,7800,9000,9700,9950,9999,10000];(b.runicEnroll??={})[a]={law:'foundation-runic',talent:grades[ends.findIndex(n=>x<n)]};}
+  if(p.pools)(b.inheritanceGenerate??={})[a]=p.pools;
+  records[a]={kind:p.birth?'birth':'arrival',location:p.location,revision:s.revision,time:s.time};
+ }
+ return {batch:b,records};
+}
+export function validatePopulation(s){
+ if(s.populationOrigins!==undefined&&!rec(s.populationOrigins))throw Error('invalid population origins');
+ for(const [a,p] of Object.entries(s.populationOrigins??{})){
+  const l=s.lifecycles?.[a],k=s.kinship?.[a];
+  if(!id(a)||!only(p,['kind','location','revision','time'])||!['birth','arrival'].includes(p.kind)||!own(s.actors,a)||!l||!own(s.world?.entities,p.location)||!int(p.revision,1,s.revision)||!int(p.time,0,s.time)||l.registeredAt!==p.time||p.kind==='birth'&&(l.ageSeconds!==0||!k?.parents.length)||p.kind==='arrival'&&l.ageSeconds<adult)throw Error('invalid population origin');
+ }
+}
