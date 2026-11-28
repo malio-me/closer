@@ -1,3 +1,4 @@
+import {dimensionalWardBonus} from './dimensional-identity.mjs';
 import {prepareWorldWard,applyWorldWard} from './dimensional-apex.mjs';
 import {prepareSanctuaryWard,applySanctuaryWard} from './dimensional-advanced.mjs';
 // DA-01 intermediate structures: anchored wards, shared-ledger pockets, directed spatial journeys.
@@ -93,7 +94,7 @@ export function intermediateView(s,a,l,m){return {...(m.boundary?{boundary:{...m
 // Personal anchored ward: only eligible damage, paid once, no injury removal.
 export function prepareDimensionalWard(s,a,t,seconds){const world=prepareWorldWard(s,a,t,seconds);if(world)return world;const shelter=prepareSanctuaryWard(s,a,t,seconds);if(shelter)return shelter;const m=s.dimensional?.[a],l=m&&s.dimensionalLaws[m.law];
  if(!l||!m.boundary||!activeBoundary(s,m,t.location,seconds)||s.actors[a].location!==t.location||!s.actors[a].knowledge.includes(anchor(s,m.boundary.anchor,m.law).fact)||m.integrity<=0||m.sru<3||m.strain+2>l.strain)return null;
- return {strength:m.boundary.strength};
+ return {strength:m.boundary.strength+dimensionalWardBonus(s,a)};
 }
 export function applyDimensionalWard(s,a,p,physical,success){if(p?.worldBoundary)return applyWorldWard(s,a,p,physical,success);if(p?.sanctuary)return applySanctuaryWard(s,p,physical,success);if(!p||!physical)return {plan:physical};const k=success?'onSuccess':'onFailure',effect=physical[k];
  if(!effect||!['kinetic','environment','magical'].includes(effect.damageKind)||!effect.damage)return {plan:physical};
