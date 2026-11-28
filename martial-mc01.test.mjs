@@ -93,3 +93,13 @@ test('Myriad Weapon Memory transfers practice on first study of a compatible tec
 test('Ever-Adapting Body preserves actual learned adaptation beyond expiry at a force cost',()=>{let s=evolve(evolvedReady('adaptive'),'adaptive');s=step(s,'activate');s=step(s,'hazard','practice');s.time=s.martial.a.gifts.adaptive.until+1;const v=s.martial.a.vital,r=act(s,'hazard','practice');assert.equal(r.result.health.supremeProtection[0].absorbed,6);assert.equal(r.state.martial.a.vital,v-6);s=step(r.state,'activate');assert.equal(s.martial.a.gifts.adaptive.adapted,'environment');const n=act(s,'spirit','practice');assert.equal(n.result.health.supremeProtection,undefined);});
 test('Law of Unbroken Form automatically pays force to preserve structure, not health',()=>{let s=evolve(evolvedReady('unbroken'),'unbroken');const v=s.martial.a.vital,h=s.actors.a.living.health.hp,r=act(s,'hit','practice');assert.equal(r.result.health.injuryPreventedBy,'unbroken');assert.equal(r.result.health.integrityVitalDelta,-3);assert.equal(r.state.martial.a.vital,v-3);assert.equal(r.result.health.hp,h-8);const n=structuredClone(r.state);n.martial.a.vital=0;assert.equal(act(n,'hit','practice').result.health.injuryPreventedBy,undefined);});
 test('final Supreme architecture is persisted and cannot be bound to an incompatible gift',()=>{let s=evolvedReady('war');s=step(step(s,'war-1'),'fill');const request=q(s,'war-2'),p=prepare({revision:'one',text:JSON.stringify(s)},request,'player');assert.equal(p.kind,'write');const n=decode(p.after,'disposable');assert.equal(view(n,'a','player').martial.constitutionArchitecture[0].law,'endless-furnace');assert.deepEqual(reconcile({text:p.after},request,'player'),resolve(s,request,'player').result);const l=structuredClone(s.martialLaws.mc);l.traits.war.architecture.law='void-assimilation';assert.equal(gm(s,{martialLaws:{bad:l}}).result.reason,'world-definition');});
+
+import {withMartialRefinement} from './martial-refinement.mjs';
+test('attained Vital Core practitioner repairs one meridian injury through a paid native action',()=>{
+ let s=coreReady(2);s.martialLaws.mc=withMartialRefinement(s.martialLaws.mc);
+ s.actors.a.living.health.injuries.push({id:'fracture',site:'meridian',description:'Damaged meridian'});
+ s.targets.repairMeridian=t('restore-meridian',{subject:'fracture',cost:4,vitalCost:12,seconds:8});
+ s=step(s,'fill');const before=s.martial.a.vital,hp=s.actors.a.living.health.hp,rankBefore=rank(s);
+ s=step(s,'repairMeridian');assert.equal(s.martial.a.vital,before-12);assert.equal(s.actors.a.living.health.hp,hp);assert.equal(s.actors.a.living.health.injuries.length,0);assert.equal(rank(s),rankBefore);
+ assert.equal(act(s,'repairMeridian').result.reason,'martial-capability');
+});
