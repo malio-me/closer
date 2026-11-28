@@ -117,3 +117,19 @@ test('attained spatial lattice reconstruction spends resonance and strain and re
  assert.equal(p.reason,undefined,JSON.stringify(p));const before=m(s).sru;act(s,x,false);assert.equal(m(s).sru,before-p.sru);assert.ok(h.injuries.some(i=>i.id==='fracture'));
  refill(s);const r=act(s,x);assert.equal(r.restoredInjury,'fracture');assert.deepEqual(h.injuries.map(i=>i.id),['other']);assert.equal(m(s).proofs.length,10);assert.equal(plan(s,x).reason,'dimensional-capability');
 });
+
+import {nativeOffense} from './combat-offense.mjs';
+import {deliveryPrecision} from './native-combat-delivery.mjs';
+test('attained spatial folding loses delivery and precision with lattice injury and strain, then recovers through paid stabilization',()=>{
+ const s=reach(setup(),5);refill(s);s.dimensionalLaws.da=withDimensionalRefinement(l(s));
+ const strike={...use('fold','west'),combat:{kind:'strike',opponent:'b',damage:10,damageKind:'magical',scaling:'native'}};
+ const compare=()=>{const native=plan(s,strike);assert.equal(native.reason,undefined,JSON.stringify(native));const plans={dimensional:native};return {native,power:nativeOffense(s,'a',strike,plans),precision:deliveryPrecision(s,'a',strike,'dimensional',plans)};};
+ const healthy=compare();assert.ok(healthy.power.bonus>0);assert.ok(healthy.precision>0);
+ m(s).integrity=Math.floor(l(s).integrity/2);m(s).strain=Math.floor(l(s).strain/2);
+ validateDimensional(s);const impaired=compare();
+ assert.ok(impaired.power.bonus<healthy.power.bonus);assert.ok(impaired.precision<healthy.precision);
+ const before=m(s).sru,mana=s.actors.a.mana;act(s,strike);assert.equal(m(s).sru,before-impaired.native.sru);
+ assert.equal(s.actors.a.mana,mana-impaired.native.action.cost);
+ refill(s);const restored=compare();assert.equal(restored.power.bonus,healthy.power.bonus);assert.equal(restored.precision,healthy.precision);
+ assert.equal(m(s).proofs.length,5);
+});
