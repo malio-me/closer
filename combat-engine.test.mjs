@@ -441,3 +441,41 @@ test('independent route-specific paid withdrawal protects a departure and clears
  assert.deepEqual(r.result.withdrawal,{provider:'c'});assert.equal(s.actors.c.location,'yard');assert.equal(s.actors.c.combatTeam,undefined);
  assert.deepEqual(pursuitTrails(s,'b'),[]);assert.equal(s.actors.b.location,'yard');
 });
+
+test('paid opposed interception delays only the specified route and can be countered by independent withdrawal support',()=>{
+ let s=setup();s.actors.a.attribute=200;
+ s.targets.path={location:'yard',progress:0,travel:{to:'shelter',cost:1,seconds:2,knowledge:'path-knowledge'}};
+ s.targets.other={location:'yard',progress:0,travel:{to:'elsewhere',cost:1,seconds:2}};
+ for(const id of ['a','b'])s.actors[id].knowledge.push('path-knowledge');
+ target(s,'intercept','a',{kind:'position',mode:'intercept',opponent:'b',mission:'path'});
+ const r=act(s,'intercept');s=commit(r);assert.equal(r.result.success,true);assert.equal(s.actors.a.mana,97);
+ assert.equal(view(s,'a','player').combatPosition.mode,'intercept');
+ const q=req(s,'path','b','move'),m=resolve(s,q,'defender'),n=commit(m);
+ assert.equal(m.result.elapsed,5);assert.deepEqual(m.result.interception,{provider:'a',delay:3});
+ assert.equal(n.actors.b.mana,99);assert.equal(n.actors.a.combatPosition,undefined);assert.equal(n.actors.b.location,'shelter');
+ assert.deepEqual(resolve(n,q,'defender').result,m.result);
+ const alternate=act(s,'other','b','move');assert.equal(alternate.result.elapsed,2);assert.equal(alternate.result.interception,undefined);commit(alternate);
+ s.actors.c={...structuredClone(s.actors.a),controller:'helper',living:ordinaryHuman('Helper')};delete s.actors.c.combatPosition;
+ target(s,'screen','c',{kind:'team',mode:'withdrawal',ally:'b',mission:'path'});
+ s=commit(act(s,'screen','c'));const covered=act(s,'path','b','move');commit(covered);
+ assert.equal(covered.result.elapsed,2);assert.equal(covered.result.interception,undefined);assert.equal(covered.result.withdrawal.provider,'c');
+});
+test('attained paid Arcane tracking recovers a concealed departure, not an unseen current position',()=>{
+ let s=pursuitSetup(true);const agency=s.actors.b.agency;delete s.actors.b.agency;
+ const l=withArcaneRefinement(candidateArcaneLaw(3)),spells={};
+ l.principles.flame.applications.push('track');
+ for(let i=1;i<=4;i++)spells['spell-'+i]={law:'ac',name:'Trace formula '+i,components:['flame','lance','focus','extend','shape'].slice(0,i+1),seconds:2};
+ registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:spells,arcaneEnroll:{b:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
+ function train(kind,extra={}){s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};s=commit(act(s,'train','b','cultivate-arcane'));}
+ function fill(){let n=0;while(s.actors.b.mana<arcaneView(s,'b').arcane.capacity){assert.ok(++n<1000);train('circulate',{effort:100});}}
+ train('ignite');for(let i=1;i<=4;i++){fill();for(const k of spells['spell-'+i].components)if(!s.arcane.b.study[k])train('study-principle',{subject:k,effort:100});for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'spell-'+i,...(kind==='practice-spell'?{effort:100}:{})});for(const family of ['channel','node','junction','affinity','formation'])train('open-structure',{subject:family+'-'+i});train('advance-circle',{subject:i});}
+ fill();s.actors.b.agency=agency;
+ target(s,'search','b',{kind:'track',opponent:'a',route:'path'},{arcaneUse:{spell:'spell-1',application:'track'}});s.targets.search.context.cost=0;s.targets.search.context.seconds=2;
+ s.actors.b.agency.goals.push({id:'search',targetId:'search',intent:'attempt',motive:'survival',priority:90,repeat:false,done:false});
+ s=commit(act(s,'first'));s=commit(act(s,'path','a','move'));s=commit(act(s,'far','a','move'));
+ assert.deepEqual(pursuitTrails(s,'b'),[]);const reserve=s.actors.b.mana;
+ const r=act(s,'b','b','npc-turn');s=commit(r);
+ assert.equal(r.result.npcAction.targetId,'search');assert.equal(r.result.combat.found,true);assert.equal(r.result.combat.route,'path');assert.ok(s.actors.b.mana<reserve);assert.equal(s.actors.b.location,'yard');
+ assert.equal(pursuitTrails(s,'b')[0].targetId,'path');
+ const follow=act(s,'b','b','npc-turn');s=commit(follow);assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'distant');assert.equal(s.actors.b.agency.memory.some(e=>e.outcome==='pursuit-contact'),false);
+});
