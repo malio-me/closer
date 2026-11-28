@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,79);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,38);
- assert.equal(Object.keys(s.lifecycles).length,79);assert.equal(Object.keys(s.backgrounds).length,78);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,99);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,48);
+ assert.equal(Object.keys(s.lifecycles).length,99);assert.equal(Object.keys(s.backgrounds).length,98);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -241,4 +241,36 @@ test('students can independently choose a circle and contribute to its collectiv
  const turn=()=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);return r.result;};
  const joined=turn();assert.equal(joined.npcAction.targetId,'join-'+circle);assert.equal(s.organisations[circle].members[actorId].role,'member');assert.equal(s.organisations['lythria-circle-patron'].members[actorId],undefined);
  const work=turn();assert.equal(work.npcAction.targetId,circle+'-project');assert.equal(s.organisations[circle].objectives.project.progress,1);
+});
+
+import {regionalPowers} from './starting-world-powers.mjs';
+test('regional powers have distinct institutional membership, finite treasuries, local charters and private personal records',()=>{
+ const s=start();for(const [slug,region,kind,,,,profession,skill,,,,,partner] of regionalPowers){
+  const id='power-'+slug,o=s.organisations[id];assert.equal(s.world.entities[id].kind,kind);assert.ok(s.world.entities[id].links.some(l=>l.id===partner));
+  assert.equal(o.members[id+'-leader'].role,'leader');assert.equal(o.members[id+'-worker'].role,'member');assert.equal(s.economy.balances[id],500);
+  assert.equal(s.actors[id+'-worker'].location,region+'-capital');assert.ok(s.actors[id+'-worker'].career[profession].skills.includes(skill));
+  assert.equal(o.objectives.charter.progress,0);assert.equal(s.targets[id+'-assignment'].profession.requiresQualifications[0],profession+'-competency');
+  assert.ok(!s.actors.a.knowledge.includes('fact-'+id));
+ }validate(s);
+});
+test('regional charter assignments require membership and earned professional capability; wages and contributions settle once',()=>{
+ let s=start(),id='power-bridgewardens',profession='field-service';
+ const act=(intent,targetId)=>{const q=req(s,intent,targetId),r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;};
+ assert.equal(act('work',id+'-assignment').status,'rejected');
+ assert.equal(act('join','join-'+id).status,'committed');assert.equal(act('work',id+'-assignment').status,'rejected');
+ for(let i=0;i<4;i++)assert.equal(act('apprentice',id+'-training').success,true);
+ assert.equal(act('qualify',id+'-exam').success,true);
+ const before=s.economy.balances[id],personal=s.economy.balances.a;
+ let done=false;for(let i=0;i<6&&!done;i++)done=act('work',id+'-assignment').success;
+ assert.equal(done,true);assert.equal(s.economy.balances[id],before-3);assert.equal(s.economy.balances.a,personal+3);assert.equal(s.organisations[id].objectives.charter.progress,1);
+ assert.equal(act('leave','leave-'+id).status,'committed');assert.equal(act('work',id+'-assignment').status,'rejected');
+});
+test('regional members independently train, qualify and contribute using existing NPC decisions',()=>{
+ let s=start(),id='power-winterwatch',actorId=id+'-worker';const before=s.economy.balances[id];
+ const actions=[];
+ for(let i=0;i<12&&s.organisations[id].objectives.charter.progress===0;i++){
+  s.time=Math.max(3600,s.time,s.actors[actorId].agency.routine.nextAt);const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');
+  assert.equal(r.result.status,'committed',JSON.stringify(r.result));actions.push(r.result.npcAction.targetId);s=r.state;validate(s);
+ }
+ assert.ok(actions.includes(id+'-exam'));assert.ok(actions.includes(id+'-assignment'));assert.equal(s.organisations[id].objectives.charter.progress,1);assert.equal(s.economy.balances[id],before-3);
 });
