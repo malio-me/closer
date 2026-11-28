@@ -3,7 +3,7 @@ const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!
 const live=(s,a)=>!!s.actors[a]?.living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death;
 const officer=(s,a,o,permission)=>live(s,a)&&s.organisations[o]?.roles[s.organisations[o].members[a]?.role]?.permissions.includes(permission);
 export function registerJustice(s,inputs){
- for(const k of ['justiceLaws','justiceActions'])for(const [i,v] of Object.entries(inputs[k]??{})){const m=s[k]??={};if(!id(i)||own(m,i))throw Error('invalid justice registration');m[i]=structuredClone(v);}
+ for(const k of ['justiceLaws','justiceActions'])for(const [i,v] of Object.entries(inputs[k]??{})){const m=s[k]??={};if(!id(i)||own(m,i)||k==='justiceActions'&&(s.targets[i]?.progress!==0||s.targets[i]?.goods&&s.targets[i].goods.uses!==1||s.targets[i]?.context&&s.targets[i].context.uses!==1))throw Error('invalid justice registration');m[i]=structuredClone(v);}
 }
 export function validateJustice(s){
  for(const k of ['justiceLaws','justiceActions','justiceCases'])if(own(s,k)&&!rec(s[k]))throw Error('invalid justice registry');
@@ -14,10 +14,11 @@ export function validateJustice(s){
   else if(!t.context||s.justiceActions[a.offense]?.kind!=='offense'||s.justiceActions[a.offense]?.law!==a.law||!t.context.requiresKnowledge.includes(l.fact))throw Error('invalid justice procedure');
  }
  for(const [i,c] of Object.entries(s.justiceCases??{})){
-  const a=s.justiceActions?.[i],l=s.justiceLaws?.[a?.law];if(a?.kind!=='offense'||!l||!only(c,['suspect','revision','time','status','investigator','investigatedAt','judge','judgedAt','paidAt'])||!own(s.actors,c.suspect)||!int(c.revision,1,s.revision)||!int(c.time,0,s.time)||!['uninvestigated','investigated','assessed','paid'].includes(c.status)||s.targets[i].goods.uses!==0)throw Error('invalid justice case');
-  if(c.status==='uninvestigated'){if(Object.keys(c).length!==4)throw Error('invalid undiscovered case');continue;}
+  const a=s.justiceActions?.[i],l=s.justiceLaws?.[a?.law];if(a?.kind!=='offense'||!l||!only(c,['suspect','revision','time','status','receipt','investigator','investigatedAt','judge','judgedAt','paidAt'])||!own(s.actors,c.suspect)||!int(c.revision,1,s.revision)||!int(c.time,0,s.time)||!['uninvestigated','investigated','assessed','paid'].includes(c.status)||s.targets[i].goods.uses!==0)throw Error('invalid justice case');
+  const receipt=s.history?.[c.receipt]?.result;if(!id(c.receipt)||receipt?.revision!==c.revision||receipt.success!==true||receipt.justice?.caseId!==i||receipt.justice?.suspect!==c.suspect||receipt.justice?.kind!=='offense'||receipt.inventory?.kind!==s.targets[i].goods.kind)throw Error('invalid offense receipt');
+  if(c.status==='uninvestigated'){if(Object.keys(c).length!==5)throw Error('invalid undiscovered case');continue;}
   if(!own(s.actors,c.investigator)||c.investigator===c.suspect||!int(c.investigatedAt,c.revision+1,s.revision))throw Error('invalid investigation');
-  if(c.status==='investigated'){if(Object.keys(c).length!==6)throw Error('invalid investigation state');continue;}
+  if(c.status==='investigated'){if(Object.keys(c).length!==7)throw Error('invalid investigation state');continue;}
   if(!own(s.actors,c.judge)||[c.suspect,c.investigator].includes(c.judge)||!int(c.judgedAt,c.investigatedAt+1,s.revision))throw Error('invalid independent judgment');
   if(c.status==='assessed'?own(c,'paidAt'):!int(c.paidAt,c.judgedAt+1,s.revision))throw Error('invalid fine settlement');
  }
@@ -34,7 +35,7 @@ export function prepareJustice(s,q){
 export function applyJustice(s,q,result){
  const a=s.justiceActions?.[q.targetId];if(!a||!result.success)return;
  const l=s.justiceLaws[a.law],who=q.actorId;
- if(a.kind==='offense'){if(result.inventory?.kind!==s.targets[q.targetId].goods.kind)return;(s.justiceCases??={})[q.targetId]={suspect:who,revision:s.revision,time:s.time,status:'uninvestigated'};return {kind:'offense',law:a.law,status:'uninvestigated'};}
+ if(a.kind==='offense'){if(result.inventory?.kind!==s.targets[q.targetId].goods.kind)return;(s.justiceCases??={})[q.targetId]={suspect:who,revision:s.revision,time:s.time,status:'uninvestigated',receipt:q.requestId};return {kind:'offense',law:a.law,caseId:q.targetId,suspect:who,status:'uninvestigated'};}
  const c=s.justiceCases[a.offense];
  if(a.kind==='investigate'){c.status='investigated';c.investigator=who;c.investigatedAt=s.revision;}
  if(a.kind==='adjudicate'){c.status='assessed';c.judge=who;c.judgedAt=s.revision;}
