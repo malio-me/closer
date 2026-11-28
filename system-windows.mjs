@@ -49,7 +49,7 @@ export function actionWindows(r){
  if(rows.length||r.success===false)out.push(panel('action',r.success===false?'Attempt unsuccessful':'Action resolved',rows,[],{tone:r.success===false?'warning':'neutral'}));
  if(r.social?.dialogue)out.push(panel('dialogue','Conversation',[],[],{dialogue:structuredClone(r.social.dialogue)}));
  else if(r.social?.topic)out.push(panel('knowledge','Information shared',[row('Fact',r.social.topic)]));
- if(r.inventory)out.push(panel('inventory-change','Inventory transaction',[row('Action',label(r.inventory.kind)),row('Coins',num(r.inventory.coinDelta)?signed(r.inventory.coinDelta):undefined)]));
+ if(r.inventory)out.push(panel('inventory-change','Inventory transaction',[row('Action',label(r.inventory.kind)),row('Coins',num(r.inventory.coinDelta)&&r.inventory.coinDelta?signed(r.inventory.coinDelta):undefined),...Object.entries(r.inventory.items??{}).filter(([,v])=>num(v)&&v!==0).map(([item,v])=>row(label(item),signed(v)))],[],{tone:r.success===false?'warning':'neutral'}));
  for(const [key,title] of [['cultivation','Martial cultivation'],['arcaneCultivation','Arcane cultivation'],['runicCultivation','Runic cultivation'],['soulCultivation','Soul cultivation'],['dimensional','Dimensional cultivation'],['transmutation','Transmutation'],['covenant','Covenant'],['mysticism','Mysticism'],['godhood','Divine Firmament'],['patronage','Divine patronage']]){
   const x=r[key];if(!rec(x))continue;
   const changes=Object.entries(x).filter(([k,v])=>k.endsWith('Delta')&&num(v)&&v!==0).map(([k,v])=>row(label(k.replace(/Delta$/,'').replace(/([a-z])([A-Z])/g,'$1 $2')),signed(v)));

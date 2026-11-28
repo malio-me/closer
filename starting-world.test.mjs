@@ -541,3 +541,12 @@ test('a prospective scholar starts with an actual public training opportunity ra
  let s=createStartingWorld({campaignId:'scholar-origin-test',playerName:'Rin',region:'asteria',creation:{origin:'prospective-scholar',discipline:'runic'}});validate(s);assert.equal(s.actors.a.location,'asteria-capital');assert.equal(s.actors.a.career,undefined);assert.equal(s.runic.a.order,0);assert.deepEqual(s.runic.a.study,{});assert.equal(s.organisations['asteria-academy'].members.a,undefined);
  const r=resolve(s,req(s,'apprentice','asteria-public-preparation'),'player');assert.equal(r.result.success,true);assert.ok(r.state.actors.a.career.scholarship.skills.includes('research'));validate(r.state);
 });
+
+import {inspectWindows,reconcileWindows,prepare as prepareWindowAction} from './bridge.mjs';
+test('fresh-world system windows reflect actual health, opening funds and confirmed purchases without hidden world state',()=>{
+ const s=start(),snapshot={revision:'opening',text:JSON.stringify(s)},status=inspectWindows(snapshot,s.campaignId,'player','a'),character=status.windows.find(x=>x.kind==='character');
+ assert.equal(character.title,'Mira');assert.equal(character.rows.find(x=>x.label==='Coins').value,12);assert.equal(character.meters[0].current,s.actors.a.living.health.hp);assert.ok(!status.windows.some(x=>x.kind==='arcane'));assert.ok(!JSON.stringify(status).includes('fact-aurevane-ancestral-archive'));
+ const q=req(s,'buy','grain-road-buy'),p=prepareWindowAction(snapshot,q,'player');assert.equal(p.kind,'write');
+ const latest={revision:'purchase',text:p.after},notice=reconcileWindows(latest,q,'player'),inventory=notice.windows.find(x=>x.kind==='inventory-change');assert.equal(inventory.rows.find(x=>x.label==='Coins').value,'-3');assert.equal(inventory.rows.find(x=>x.label==='highmere grain').value,'+2');
+ const updated=inspectWindows(latest,s.campaignId,'player','a');assert.equal(updated.windows.find(x=>x.kind==='character').rows.find(x=>x.label==='Coins').value,9);assert.equal(updated.windows.find(x=>x.kind==='inventory').rows[0].value,2);assert.deepEqual(reconcileWindows(latest,q,'player'),notice);
+});
