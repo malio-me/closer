@@ -12,7 +12,7 @@ test('field guide threat is multidimensional, not raw damage or cultivation rank
  assert.equal(validFieldProfile({...mild,hazards:{...mild.hazards,force:9}}),false);
 });
 test('Crownwind is a real ecology and guide knowledge exposes typical threat without hidden populations',()=>{
- let s=createStartingWorld({campaignId:'crownwind-field-guide',playerName:'Mira'}),sp='species-crownwind-griffin',id='crownwind-ridge';
+ let s=createStartingWorld({campaignId:'crownwind-field-guide',playerName:'Mira',region:'asteria'}),sp='species-crownwind-griffin',id='crownwind-ridge';
  validate(s);assert.equal(s.biospheres[id].populations[sp],8);assert.equal(untrackedPopulation(s,id,sp),7);
  assert.ok(!view(s,'a','player').fieldGuide?.some(x=>x.id===sp));
  const q={requestId:'learn-griffin',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+sp,'fact-species-goldgrass']}};
