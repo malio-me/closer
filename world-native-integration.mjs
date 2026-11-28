@@ -23,7 +23,7 @@ export function nativeAcademyExtension(region){
 export function soulTraining(region){
  const id=region.id,location=id+'-capital',law='foundation-soul',targets={};
  const add=(key,kind,su=0,extra={})=>{targets[id+'-soul-'+key]={location,progress:0,soul:{law,kind,seconds:120,cost:0,dc:8,su,...extra}};};
- add('awaken','awaken');add('meditate','meditate',0,{effort:10});add('assess','assess');add('stabilize','stabilize',0,{effort:10});
+ add('awaken','awaken');add('meditate','meditate',0,{effort:10});add('assess','assess');add('stabilize','stabilize',1,{effort:10});
  for(let i=1;i<=6;i++)add('facet-'+i,'open-structure',1,{subject:'facet-'+i});
  for(let i=1;i<=6;i++)add('channel-'+i,'open-structure',1,{subject:'channel-'+i});
  add('study-perception','study-perception',1,{effort:4});add('perceive','perceive',2);add('fortify','fortify',3);

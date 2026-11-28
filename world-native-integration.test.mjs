@@ -31,3 +31,22 @@ test('Runic player earns real Orders I and II through paid material and proven i
  assert.equal(h.state.runic.a.order,2);h.step('buy','buy-continental-plate');step('calibrate-2');assert.equal(h.state.runicArtifacts['continental-inscription-bench-2'].calibration.level,1);
  assert.equal(h.state.goods.stocks.a['continental-inscription-plate'],undefined);
 });
+
+test('Arcane player earns Circle II and a real mana barrier from the normal Academy curriculum',()=>{
+ const s=fresh('arcane');s.actors.a.career={scholarship:{cp:20,skills:['research'],qualifications:[],mastery:{research:45},reputation:0}};
+ const h=harness(s),step=k=>h.step('cultivate-arcane','asteria-arcane-'+k);
+ h.step('move','road-asteria-academy');h.step('join','join-asteria-academy');step('ignite');
+ assert.equal(h.act('cultivate-arcane','asteria-arcane-circle-1').status,'rejected');
+ assert.equal(h.act('cultivate-arcane','asteria-arcane-barrier').status,'rejected');
+ for(const [key,principle] of [['essence','flame'],['form','lance']])while((h.state.arcane.a.study[principle]??0)<4)step(key);
+ step('weave');while(h.state.arcane.a.spells['academy-flame-lance'].practice<6)step('practice');step('prove');
+ for(const family of ['channel','node','junction','affinity','formation'])step('open-'+family+'-1');
+ step('circle-1');
+ while((h.state.arcane.a.study.focus??0)<4)step('focus');
+ step('focused-weave');while(h.state.arcane.a.spells['academy-focused-lance'].practice<6)step('focused-practice');step('focused-prove');
+ for(const family of ['channel','node','junction','affinity','formation'])step('open-'+family+'-2');
+ step('circle-2');
+ while(h.state.actors.a.mana<20)step('circulate');
+ const before=h.state.actors.a.mana;step('barrier');assert.equal(h.state.actors.a.mana,before-20);assert.ok(h.state.arcane.a.barrier.remaining>0);
+ assert.equal(h.state.arcane.a.circle,2);
+});
