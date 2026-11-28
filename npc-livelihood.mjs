@@ -3,19 +3,34 @@ const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const uint=x=>Number.isSafeInteger(x)&&x>=0;
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
 const intent=t=>t.profession?.kind??t.goods?.kind;
+function validPolicy(s,owner,policy,institutional){
+ if(!record(policy)||Object.keys(policy).some(k=>!['coinReserve','stock','opportunities'].includes(k))||
+ !uint(policy.coinReserve)||!record(policy.stock)||!record(policy.opportunities)||!own(s.economy?.balances,owner)||
+ Object.entries(policy.stock).some(([k,v])=>!own(s.goods?.items,k)||!uint(v)||!v)||
+ Object.entries(policy.opportunities).some(([k,v])=>!own(s.targets,k)||!['work','gather','buy','sell','craft'].includes(intent(s.targets[k]))||typeof v!=='string'||!v.trim()||
+ (institutional?s.targets[k].goods?.institution?.id!==owner:!!s.targets[k].goods?.institution)))return false;
+ return !Object.keys(policy.stock).length||own(s.goods?.stocks,owner);
+}
 export function validateLivelihood(s,a){
  const policy=s.actors[a].agency.livelihood;
- if(policy===undefined)return;
- if(!record(policy)||Object.keys(policy).some(k=>!['coinReserve','stock','opportunities'].includes(k))||
- !uint(policy.coinReserve)||!record(policy.stock)||!record(policy.opportunities)||!own(s.economy?.balances,a)||
- Object.entries(policy.stock).some(([k,v])=>!own(s.goods?.items,k)||!uint(v)||!v)||
- Object.entries(policy.opportunities).some(([k,v])=>!own(s.targets,k)||!['work','gather','buy','sell','craft'].includes(intent(s.targets[k]))||typeof v!=='string'||!v.trim()))throw Error('invalid livelihood policy');
- if(Object.keys(policy.stock).length&&!own(s.goods?.stocks,a))throw Error('livelihood inventory required');
+ if(policy!==undefined&&!validPolicy(s,a,policy,false))throw Error('invalid livelihood policy');
+}
+export function validateInstitutionalLivelihood(s,owner,policy){
+ if(policy!==undefined&&(!own(s.goods?.stocks,owner)||!validPolicy(s,owner,policy,true)))throw Error('invalid institutional livelihood');
 }
 export function livelihoodGoals(s,a){
- const actor=s.actors[a],n=actor.agency,p=n.livelihood;
- if(!p||!actor.living.health.hp)return [];
- const coins=s.economy.balances[a],stock=s.goods?.stocks[a]??{},wanted=k=>p.stock[k]??0,have=k=>stock[k]??0;
+ const actor=s.actors[a],n=actor.agency;
+ if(!actor.living.health.hp)return [];
+ const out=n.livelihood?policyGoals(s,a,a,n.livelihood):[];
+ for(const [owner,o] of Object.entries(s.organisations??{})){
+  if(o.livelihood&&o.members[a])out.push(...policyGoals(s,a,owner,o.livelihood));
+ }
+ return out;
+}
+function policyGoals(s,a,owner,p){
+ const actor=s.actors[a],n=actor.agency,institutional=owner!==a;
+ const o=institutional?s.organisations[owner]:null,role=o?.roles[o.members[a]?.role];
+ const coins=s.economy.balances[owner],stock=s.goods?.stocks?.[owner]??{},wanted=k=>p.stock[k]??0,have=k=>stock[k]??0;
  const deficit=k=>Math.max(0,wanted(k)-have(k));
  // Known recipes create demand for inputs beyond protected reserves.
  const eligible=Object.entries(p.opportunities).filter(([id,fact])=>!s.targets[id].secret&&!s.targets[id].opportunity&&actor.knowledge.includes(fact));
@@ -38,7 +53,7 @@ export function livelihoodGoals(s,a){
  const out=[];
  for(const [targetId,knowledge] of Object.entries(p.opportunities)){
   const t=s.targets[targetId],k=intent(t);
-  if(t.secret||t.opportunity||!actor.knowledge.includes(knowledge)||n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent===k))continue;
+  if(t.secret||t.opportunity||!actor.knowledge.includes(knowledge)||institutional&&(t.location!==actor.location||!t.affiliation?.roles.includes(o.members[a].role)||k!=='craft'&&!role.permissions.includes('treasury'))||n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent===k))continue;
   let priority=0,motive='duty';
   if(k==='work'){
    const x=t.profession;
@@ -53,17 +68,18 @@ export function livelihoodGoals(s,a){
    }else if(k==='craft'){
     const r=s.goods.recipes[x.recipe];
     const missing=Object.keys(r.outputs).filter(k=>deficit(k)>0);
-    if(!missing.length)continue;
+    if(!missing.length||institutional&&coins-(x.institution.wage??0)<p.coinReserve)continue;
     // Retain explicitly protected reserves, including reusable tools.
     if(Object.entries(r.inputs).some(([k,v])=>have(k)-v<wanted(k)))continue;
     priority=35+Math.max(...missing.map(k=>urgency(deficit(k),wanted(k))));
+    if(institutional&&x.institution.wage>0&&n.livelihood&&s.economy.balances[a]<n.livelihood.coinReserve)priority+=20;
    }else{
     if(!shortage(x.item))continue;
     if(k==='buy'&&(coins<x.price||coins-x.price<p.coinReserve))continue;
     priority=(k==='gather'?25:15)+urgency(shortage(x.item),required[x.item]);
    }
   }
-  out.push({id:targetId,source:'livelihood',targetId,intent:k,motive,priority,repeat:true,done:false});
+  out.push({id:targetId,source:'livelihood',targetId,intent:k,motive:institutional?'duty':motive,priority,repeat:true,done:false});
  }
  return out;
 }
