@@ -43,7 +43,7 @@ test('replenishment discards capacity expiring during action instead of extendin
 
 test('prepaid Runic precision assists actual individual manufacture without creating materials or bypassing mastery',()=>{
  const s=ready('professional-precision');
- s.revision=1;s.actors.c.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:40}}};
+ s.revision=1;s.economy.professions={smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}};s.actors.c.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:40}}};
  s.goods.items={ore:{name:'Rift metal',kind:'material',material:{grade:5,rarity:'rare',purity:100,condition:100,origin:'Rift',form:'ingot',properties:{hardness:140},traits:[]}},blade:{name:'Blade',kind:'weapon'},hammer:{name:'Hammer',kind:'tool'},scrap:{name:'Scrap',kind:'material'}};
  s.goods.stocks.c={ore:2,hammer:1};
  s.goods.recipes={forge:{inputs:{ore:2},tools:{hammer:1},outputs:{blade:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:60,properties:{hardness:['ore']}}}};

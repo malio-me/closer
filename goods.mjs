@@ -1,12 +1,12 @@
 import {validateMaterial,validateCreation,validateCreatedItem,prepareCreation,finishCreation,resolveCreationMaterials,chooseNpcCreationMaterials} from './material-creation.mjs';
 import {ecologyDepleted} from './world-scope.mjs';
-import {validateCredential,hasCredential} from './professions.mjs';
+import {validateCredential,hasCredential,advanceMastery} from './professions.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
 const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const uint=x=>Number.isSafeInteger(x)&&x>=0;
 const positive=x=>uint(x)&&x>0;
-const kinds=['craft','buy','sell','gather'];
+const kinds=['craft','buy','sell','gather','appraise'];
 const count=(m,k)=>own(m,k)?m[k]:0;
 const empty=()=>({items:{},recipes:{},stocks:{}});
 function quantities(g,m){return rec(m)&&Object.entries(m).every(([k,v])=>own(g.items,k)&&positive(v));}
@@ -25,11 +25,31 @@ export function marketPrice(s,p,estimate='local'){
  pct=Math.max(minPercent,Math.min(maxPercent,pct));
  return Number((BigInt(p.price)*BigInt(pct)+99n)/100n);
 }
+// Knowledge is owned by the actor, never by an inventory copy. Optional
+// appraisal seals expose selected intrinsic fields only after the matching fact.
+const fields=['grade','rarity','purity','condition','origin','traits','properties'];
+function validateAppraisal(s,item){
+ const seals=item.appraisal;
+ if(seals===undefined)return;
+ if(!item.material||item.creationRecord||!rec(seals)||!Object.keys(seals).length||Object.entries(seals).some(([field,fact])=>!(fields.includes(field)||field.startsWith('property-')&&own(item.material.properties,field.slice(9)))||!own(s.world?.facts,fact)||s.world.facts[fact].kind!=='fact'||s.world.facts[fact].discovery!=='resolved'))throw Error('invalid appraisal seals');
+}
+function visibleMaterial(item,knowledge){
+ const m=structuredClone(item.material),seals=item.appraisal??{};
+ for(const [field,fact] of Object.entries(seals))if(!knowledge.includes(fact)){
+  if(field.startsWith('property-')){if(m.properties)delete m.properties[field.slice(9)];}
+  else delete m[field];
+ }
+ return m;
+}
+function appraisalDefinition(s,p){
+ const a=p.appraisal,d=s.economy?.professions?.[a?.profession],item=s.goods?.items?.[p.item];
+ return rec(a)&&Object.keys(a).every(k=>['profession','skill','minimumMastery','challenge','fact','tool'].includes(k))&&!!d&&d.skills.includes(a.skill)&&uint(a.minimumMastery)&&a.minimumMastery>=10&&a.minimumMastery<=100&&uint(a.challenge)&&a.challenge>=10&&a.challenge<=100&&!!item?.material&&Object.values(item.appraisal??{}).includes(a.fact)&&(a.tool===undefined||s.goods.items[a.tool]?.kind==='tool');
+}
 export function validateGoods(s){
  const g=s.goods;
  if(g!==undefined){
   if(!rec(g)||!rec(g.items)||!rec(g.recipes)||!rec(g.stocks))throw Error('invalid goods');
-  for(const [k,v] of Object.entries(g.items)){if(!id(k)||!rec(v)||typeof v.name!=='string'||!v.name.trim()||!id(v.kind))throw Error('invalid item');validateMaterial(s,v);validateCreatedItem(s,k,v);}
+  for(const [k,v] of Object.entries(g.items)){if(!id(k)||!rec(v)||typeof v.name!=='string'||!v.name.trim()||!id(v.kind))throw Error('invalid item');validateMaterial(s,v);validateCreatedItem(s,k,v);validateAppraisal(s,v);}
   for(const [k,r] of Object.entries(g.recipes)){
    if(!id(k)||!rec(r)||!quantities(g,r.inputs)||!Object.keys(r.inputs).length||!quantities(g,r.outputs)||!Object.keys(r.outputs).length||!quantities(g,r.failure)||!quantities(g,r.tools))throw Error('invalid recipe');
    if(r.credential!==undefined)validateCredential(s,r.credential);
@@ -41,9 +61,13 @@ export function validateGoods(s){
  for(const t of Object.values(s.targets))if(own(t,'goods')){
   const p=t.goods;
   if(!rec(p)||!kinds.includes(p.kind)||!uint(p.cost)||!positive(p.seconds)||!uint(p.uses)||!uint(p.dc)||['travel','social','healthCare','nativePractice','nativeChallenge','profession','context'].some(k=>own(t,k)))throw Error('invalid goods target');
+  if(p.requiresKnowledge!==undefined&&(!Array.isArray(p.requiresKnowledge)||!p.requiresKnowledge.length||new Set(p.requiresKnowledge).size!==p.requiresKnowledge.length||p.requiresKnowledge.some(k=>!own(s.world?.facts,k))))throw Error('invalid goods knowledge requirement');
+  if(p.rift!==undefined){const d=s.dimensionalRifts?.[p.rift];if(p.kind!=='gather'||!d||![s.dimensionalAnchors?.[d.from]?.location,s.dimensionalAnchors?.[d.to]?.location].includes(t.location)||!g.items[p.item]?.material)throw Error('invalid rift resource target');}
+  if(p.kind!=='appraise'&&own(p,'appraisal'))throw Error('invalid appraisal target');
   if(p.market!==undefined){const m=p.market;if(!['buy','sell'].includes(p.kind)||!rec(m)||Object.keys(m).some(k=>!['stockTarget','minPercent','maxPercent'].includes(k))||!positive(m.stockTarget)||m.stockTarget>Math.floor(Number.MAX_SAFE_INTEGER/2)||!positive(m.minPercent)||m.minPercent>100||!uint(m.maxPercent)||m.maxPercent<100||m.maxPercent>300||!positive(p.price)||BigInt(p.price)*BigInt(m.maxPercent)>BigInt(Number.MAX_SAFE_INTEGER)*100n)throw Error('invalid market pricing');}
   if(p.institution!==undefined){const i=p.institution;if(!rec(i)||Object.keys(i).some(k=>!['id','wage'].includes(k))||!own(s.organisations,i.id)||!own(g.stocks,i.id)||!own(s.economy?.balances,i.id)||t.affiliation?.id!==i.id||!uint(i.wage)||p.kind!=='craft'&&i.wage!==0||i.id===p.vendor||own(s.civilianSettlements,i.id)||own(s.militaryDepots,i.id)||own(s.genesisSites,i.id)||own(s.dimensionalPockets,i.id)||s.runicArtifacts?.[i.id]?.enterprise)throw Error('invalid institutional goods target');}
   if(p.kind==='craft'){if(!own(g?.recipes,p.recipe)||!positive(p.dc))throw Error('invalid craft target');}
+  else if(p.kind==='appraise'){if(!positive(p.dc)||p.institution!==undefined||!appraisalDefinition(s,p)||['quantity','vendor','price','recipe'].some(k=>own(p,k)))throw Error('invalid appraisal target');}
   else if(!own(g?.items,p.item)||!positive(p.quantity)||!own(g?.stocks,p.vendor)||own(s.dimensionalPockets,p.vendor)||own(s.genesisSites,p.vendor)||own(s.actors,p.vendor)||p.dc!==0||!uint(p.price)||p.kind==='gather'&&p.price!==0||p.kind!=='gather'&&(!positive(p.price)||!own(s.economy?.balances,p.vendor)))throw Error('invalid trade target');
  }
 }
@@ -81,8 +105,17 @@ export function prepareGoods(s,a,t,q){
  if(!a.living||!own(g.stocks,owner))return {reason:'inventory-unavailable'};
  if(institution){const o=s.organisations[owner],role=o.roles[o.members[q.actorId]?.role];if(!role||!t.affiliation.roles.includes(o.members[q.actorId].role)||p.kind!=='craft'&&!role.permissions.includes('treasury'))return {reason:'organisation-authority'};}
  if(!p.uses)return {reason:'goods-unavailable'};
+ if(p.requiresKnowledge?.some(k=>!a.knowledge.includes(k)))return {reason:'goods-knowledge'};
+ if(p.rift!==undefined){const r=s.dimensionalRifts[p.rift];if(!a.knowledge.includes(r.fact)||!s.dimensional?.[q.actorId]?.riftHistory?.includes(p.rift))return {reason:'rift-resource-access'};}
  if(p.kind==='gather'&&g.items[p.item]?.kind==='food'&&ecologyDepleted(s,t.location))return {reason:'biosphere-depleted'};
  const m=g.stocks[owner],action={cost:p.cost,seconds:p.seconds,dc:p.dc};
+ if(p.kind==='appraise'){
+  const x=p.appraisal,c=a.career?.[x.profession],mastery=c?.mastery?.[x.skill]??10;
+  if(a.knowledge.includes(x.fact))return {reason:'already-appraised'};
+  if(!count(m,p.item)||x.tool&&!count(m,x.tool))return {reason:'materials-or-tools'};
+  if(!c?.skills.includes(x.skill)||mastery<x.minimumMastery)return {reason:'professional-capability'};
+  return {action,success:{},failure:{},appraisal:{...x,adjustment:Math.floor((mastery-x.challenge)/10)}};
+ }
  if(p.kind==='craft'){
   const recipe=g.recipes[p.recipe];
   const selection=q.inputs?.materials??(a.agency?chooseNpcCreationMaterials(s,recipe,owner):{});
@@ -115,9 +148,10 @@ export function applyTrade(s,owner,plan){
 export function applyGoods(s,q,plan,success,resolution={}){
  const p=s.targets[q.targetId].goods,owner=plan.owner??q.actorId,m=s.goods.stocks[owner],delta=success?plan.success:plan.failure;
  if(success&&plan.vendor)applyTrade(s,owner,plan);else change(m,delta);p.uses--;
+ if(plan.appraisal){const x=plan.appraisal,a=s.actors[q.actorId];if(!success)return {kind:p.kind,items:{},coinDelta:0};a.knowledge.push(x.fact);const growth=advanceMastery(a.career[x.profession],[x.skill],x.challenge,a,s.economy.professions[x.profession]);return {kind:p.kind,items:{},coinDelta:0,learned:[x.fact],mastery:growth,appraisal:{item:p.item,material:visibleMaterial(s.goods.items[p.item],a.knowledge)}};}
  const made=success&&plan.creation?finishCreation(s,q.actorId,plan.creation,resolution.total,resolution.dc,resolution.modifier):null;
  if(made?.key)m[made.key]=made.quantity;
  const wage=success?(plan.wage??0):0;if(wage){s.economy.balances[owner]-=wage;s.economy.balances[q.actorId]+=wage;}
  return {kind:p.kind,items:{...delta,...(made?.key?{[made.key]:made.quantity}:{})},...(made?.key?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth,...(Object.keys(plan.creation.tools).length?{workshop:structuredClone(plan.creation.tools)}:{}),...(made.learned.length?{learned:[...made.learned]}:{})}:made?{processing:{quantity:0,quality:made.quality},mastery:{}}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
 }
-export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity,...(s.goods.items[item].material?{material:structuredClone(s.goods.items[item].material)}:{}),...(s.goods.items[item].creationRecord?{creation:structuredClone(s.goods.items[item].creationRecord)}:{})}))}:{};}
+export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity,...(s.goods.items[item].material?{material:visibleMaterial(s.goods.items[item],s.actors[actorId].knowledge)}:{}),...(s.goods.items[item].creationRecord?{creation:structuredClone(s.goods.items[item].creationRecord)}:{})}))}:{};}

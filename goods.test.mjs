@@ -204,3 +204,41 @@ test('independent artisan chooses compatible stock for an authorised recipe with
  const q=nextNpcTurn(s,'world');assert.ok(q);const r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);
  assert.deepEqual(r.result.inventory.creation.selection,{channel:'riftMetal'});assert.deepEqual(r.result.inventory.creation.components,{riftMetal:3});assert.equal(r.state.goods.stocks.b.riftMetal,1);assert.equal(r.state.goods.stocks.a.channel,1);
 });
+
+function appraisalFixture(){
+ let s=creationFixture(40);
+ const facts={'fact-resonance':{entityId:'deposit',text:'This ore has spatial resonance 140.',kind:'fact',discovery:'resolved'},'fact-origin':{entityId:'deposit',text:'Ore came from a rift deposit.',kind:'fact',discovery:'resolved'},'fact-survey':{entityId:'deposit',text:'The northern seam is located.',kind:'fact',discovery:'narrative'}};
+ const o=author(s,{facts,targets:{survey:target('gather',{vendor:'deposit',item:'riftMetal',quantity:2,price:0,requiresKnowledge:['fact-survey']})}});assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ s.goods.items.riftMetal.appraisal={'property-spatial':'fact-resonance',origin:'fact-origin'};
+ const t=author(s,{targets:{assay:target('appraise',{item:'riftMetal',cost:2,dc:12,appraisal:{profession:'smith',skill:'metallurgy',minimumMastery:30,challenge:60,fact:'fact-resonance',tool:'hammer'}}),traceOrigin:target('appraise',{item:'riftMetal',dc:10,appraisal:{profession:'smith',skill:'metallurgy',minimumMastery:30,challenge:60,fact:'fact-origin'}})}});
+ assert.equal(t.result.status,'committed',JSON.stringify(t.result));validate(t.state);return t.state;
+}
+test('material appraisal reveals only earned intrinsic fields and develops the same professional skill without consuming samples',()=>{
+ let s=appraisalFixture();const item=x=>view(x,'a','player').inventory.find(i=>i.item==='riftMetal').material;
+ assert.equal(item(s).properties.spatial,undefined);assert.equal(item(s).origin,undefined);assert.equal(item(s).properties.hardness,160);
+ const q=req(s,'appraise','assay'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);
+ assert.deepEqual(r.result.inventory.learned,['fact-resonance']);assert.equal(r.result.inventory.appraisal.material.properties.spatial,140);assert.equal(r.result.inventory.appraisal.material.origin,undefined);
+ assert.equal(r.state.actors.a.mana,s.actors.a.mana-2);assert.equal(r.state.time,s.time+5);assert.deepEqual(r.state.goods.stocks.a,s.goods.stocks.a);assert.equal(r.state.actors.a.career.smith.mastery.metallurgy,43);
+ assert.equal(item(r.state).properties.spatial,140);assert.equal(item(r.state).origin,undefined);assert.deepEqual(resolve(r.state,q,'player').result,r.result);reject(r.state,'appraise','assay','already-appraised');
+ s=act(r.state,'appraise','traceOrigin').state;assert.equal(item(s).origin,'Test rift deposit');assert.equal(worldView(s,'gm').goods.items.riftMetal.material.properties.spatial,140);
+});
+test('failed appraisal consumes actual action costs but grants no knowledge or mastery; no sample, tool or skill bypass',()=>{
+ const s=appraisalFixture(),missing=structuredClone(s);delete missing.goods.stocks.a.riftMetal;reject(missing,'appraise','assay','materials-or-tools');
+ const noTool=structuredClone(s);delete noTool.goods.stocks.a.hammer;reject(noTool,'appraise','assay','materials-or-tools');
+ const novice=structuredClone(s);novice.actors.a.career.smith.mastery.metallurgy=29;reject(novice,'appraise','assay','professional-capability');
+ s.actors.a.attribute=10;s.actors.a.proficiency=0;let failed;
+ for(let seed=1;seed<=50&&!failed;seed++){const x=structuredClone(s);x.rng=seed;const r=act(x,'appraise','assay');if(r.result.status==='committed'&&!r.result.success)failed=r;}
+ assert.ok(failed);validate(failed.state);assert.equal(failed.state.actors.a.mana,s.actors.a.mana-2);assert.equal(failed.state.actors.a.career.smith.mastery.metallurgy,40);assert.ok(!failed.state.actors.a.knowledge.includes('fact-resonance'));assert.deepEqual(failed.state.goods.stocks.a,s.goods.stocks.a);
+});
+test('a discovered seam yields finite actual stock only after local survey knowledge',()=>{
+ let s=appraisalFixture();reject(s,'gather','survey','goods-knowledge');
+ const r=resolve(s,{requestId:'survey-reveal',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-survey']}},'gm');assert.equal(r.result.status,'committed');s=r.state;
+ s=step(s,'gather','survey');assert.equal(s.goods.stocks.a.riftMetal,4);assert.equal(s.goods.stocks.deposit.riftMetal,undefined);reject(s,'gather','survey','stock');
+ const invalid=structuredClone(s);invalid.goods.items.riftMetal.appraisal['property-unknown']='fact-resonance';assert.throws(()=>validate(invalid),/invalid appraisal seals/);
+});
+test('independent appraisers earn private knowledge from their own sample',()=>{
+ let s=appraisalFixture();s.actors.b={...structuredClone(s.actors.a),controller:'world',knowledge:['notice'],agency:{personality:{ambition:50,diligence:80,caution:20,compassion:50,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:10,nextAt:0}}};
+ s.economy.balances.b=0;s.goods.stocks.b={riftMetal:1,hammer:1};s.targets.assay.opportunity={intent:'appraise',motive:'duty',priority:50,knowledge:'notice',opensAt:0,closesAt:100,uses:1};validate(s);
+ const q=nextNpcTurn(s,'world');assert.ok(q);const r=resolve(s,q,'world');assert.equal(r.result.success,true);validate(r.state);assert.ok(r.state.actors.b.knowledge.includes('fact-resonance'));assert.ok(!r.state.actors.a.knowledge.includes('fact-resonance'));
+ assert.equal(view(r.state,'a','player').inventory.find(i=>i.item==='riftMetal').material.properties.spatial,undefined);assert.equal(view(r.state,'b','world').inventory.find(i=>i.item==='riftMetal').material.properties.spatial,140);
+});
