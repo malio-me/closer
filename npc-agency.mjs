@@ -53,9 +53,25 @@ function rehabilitationGoals(s,a){
   return c&&!t.secret&&!t.opportunity&&t.location===actor.location&&c.knowledge&&actor.knowledge.includes(c.knowledge)&&c.uses>0&&(!c.patient||c.patient===a)&&(!c.injuryId||h.injuries.some(i=>i.id===c.injuryId))&&(c.injuryId||c.hp>0&&h.hp<h.maxHp)&&!n.goals.some(g=>!g.done&&g.targetId===id&&g.intent===c.kind);
  }).map(([targetId,t])=>({id:targetId,source:'rehabilitation',targetId,intent:t.healthCare.kind,motive:'survival',priority:t.healthCare.injuryId?35:15,repeat:true,done:false}));
 }
+// A known patient-specific care target represents an established clinical
+// opportunity. No private patient condition is queried for goal generation.
+// Independent consent and the normal care planner remain authoritative.
+function healerGoals(s,a){
+ const actor=s.actors[a],n=actor.agency;
+ if(!actor.living.health.hp||n.personality.compassion<60)return [];
+ return Object.entries(s.targets).filter(([id,t])=>{
+  const c=t.healthCare,p=s.actors[c?.patient];
+  if(!c||c.kind!=='treat'||!c.patient||c.patient===a||!p?.agency||t.secret||t.opportunity||t.location!==actor.location||p.location!==actor.location||!c.knowledge||!actor.knowledge.includes(c.knowledge)||!c.credential||!hasCredential(actor,c.credential)||!c.uses||!c.consentWindow||n.goals.some(g=>!g.done&&g.targetId===id&&g.intent==='treat'))return false;
+  if(c.medicine&&(s.goods?.stocks?.[a]?.[c.medicine.item]??0)<c.medicine.amount)return false;
+  if(actor.mana<c.cost)return false;
+  // Do not badger a patient who refused, or repeat a completed one-shot
+  // clinical offer. A new authored care opportunity can be considered.
+  return !n.memory.some(e=>e.actorId===a&&e.targetId===id&&(e.intent==='treat'&&e.outcome==='success'||e.intent==='request-care'&&e.outcome==='declined'));
+ }).map(([targetId])=>({id:targetId,source:'rehabilitation',targetId,intent:'treat',motive:'aid',priority:30,repeat:false,done:false}));
+}
 export function rankedGoals(s,actorId){
  const a=s.actors[actorId],n=a.agency;
- return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))),...opportunityGoals(s,a),...militaryGoals(s,actorId),...reactiveCombatGoals(s,actorId),...rehabilitationGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
+ return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))),...opportunityGoals(s,a),...militaryGoals(s,actorId),...reactiveCombatGoals(s,actorId),...rehabilitationGoals(s,actorId),...healerGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
 }
 export function finishGoal(s,actorId,goal,targetId,intent,result,traveling=false){
  const a=s.actors[actorId],n=a.agency,g=['opportunity','military','combat','rehabilitation'].includes(goal.source)?goal:n.goals.find(g=>g.id===goal.id);
