@@ -1239,3 +1239,8 @@ Book VI follow-through: a fresh Covenant character can learn actual reciprocal R
 
 
 Regression 46192917590 (commit 5e43af6): 1462/1463 passed. The earlier fresh-world registration rejection is resolved in this completed run. Sole failure: Ashglass gaze injury fixture received a legitimate failed roll (1, total 11 against DC 14), while asserting a hit. Make only that success-path fixture's attacker attribute sufficient, using the same fixture convention as other capability tests. Do not alter production attack stats, RNG, damage, injury or cooldown. New combined regression pending.
+
+
+### Book VI — earned Soul Dominion and spatial passage curriculum
+
+Existing fresh-world Soul curricula now expose finite essence gathering, native nodes, anchors, first veil, refinement, and real manifestation/advancement actions through Transformation XII at all five regional capitals. No free rank, reserve, duration extension or new power owner. Wilderness targets renew the local projection/incarnation/split/domain through actual paid manifestation, then provide form-specific spiritual attacks and counters, and a gated double-investment projection. A full transaction test earns all twelve transformations, verifies local re-manifestation, compares prepared output and SU at equal base expenditure, tests double investment and resolves a real paid counter and strike. Spatial instruction now exposes the anatomical dependencies and principles through Attainment VII, actual two-way continental passage using existing registered roads and known attuned endpoints, and native boundary activation. Spatial advanced trajectory test still outstanding. Existing damage/defence coefficients unchanged pending verified comparison receipts. No campaign migration. CI pending.

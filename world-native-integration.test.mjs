@@ -77,3 +77,38 @@ test('continental field opportunities preserve actual opponents, distinct native
  const h=harness(s);h.learn(s.targets['wild-asteria-strike-a'].context.requiresKnowledge);h.step('move','road-wild-asteria');
  for(const k of ['flame','focus-amplified','martial','soul','arcane-counter'])assert.equal(h.act('attempt','wild-asteria-native-'+k).status,'rejected');
 });
+
+test('Soul practitioner earns twelve transformations from public native actions and compares live projection and dominion delivery',()=>{
+ const h=harness(fresh('soul','elaris')),p='elaris-soul-',step=k=>h.step('cultivate-soul',p+k),m=()=>h.state.souls.a,l=h.state.soulLaws['foundation-soul'];
+ const refill=n=>{for(let i=0;m().su<n&&i<50;i++)step('meditate');assert.ok(m().su>=n);};
+ const open=(g,n)=>{for(let i=1;i<=n;i++)if(!m().open.includes(g+'-'+i)){refill(l.structureCost);step(g+'-'+i);}};
+ const study=(k,n)=>{for(let i=0;m()[k]<n&&i<12;i++){refill(1);step('study-'+k);}assert.equal(m()[k],n);};
+ const advance=(k,i)=>{refill(l.stageCosts[i]);step(k);assert.equal(m().proofs.length,i+1);};
+ const essence=()=>{for(let i=0;m().essence<100&&i<10;i++)step('essence');assert.ok(m().essence>=100);};
+ step('awaken');open('facet',2);study('perception',l.perception);advance('perceive',1);
+ open('facet',4);advance('fortify',2);open('channel',3);study('resonance',l.resonance);advance('resonate',3);
+ essence();open('node',3);advance('condense',4);open('facet',6);open('channel',6);open('node',6);advance('core',5);
+ open('anchor',3);advance('palace',6);open('anchor',6);open('veil',1);study('refinement',l.refinement);advance('refine',7);
+ // All four presences must coexist on their own anchors and native clock.
+ assert.equal(h.act('cultivate-soul',p+'dominion').status,'rejected');
+ refill(100);const before=m().su;
+ for(const [i,form,proof] of [[0,'project-soul','projection'],[1,'incarnate-soul','incarnation'],[2,'split-soul','multiplicity'],[3,'raise-soul-domain','dominion']]){step(form);advance(proof,8+i);}
+ assert.equal(m().su,before-l.manifestation.costs.reduce((a,b)=>a+b,0)-l.stageCosts.slice(8,12).reduce((a,b)=>a+b,0));
+ assert.equal(m().authority,l.manifestation.authority);
+ assert.equal(view(h.state,'a','player').soul.transformation.name,'Soul Dominion');
+ refill(100);h.learn(h.state.targets['wild-elaris-strike-a'].context.requiresKnowledge.filter(k=>!h.state.actors.a.knowledge.includes(k)));h.step('move','road-wild-elaris');
+ const prefix='wild-elaris-native-',act=k=>h.step('cultivate-soul',prefix+k),option=k=>view(h.state,'a','player').combatOptions.find(x=>x.targetId===prefix+k);
+ assert.equal(option('soul-domain').ready,false);
+ for(const k of ['project-soul','incarnate-soul','split-soul','raise-soul-domain'])act(k);
+ const projection=option('soul'),domain=option('soul-domain'),amplified=option('soul-amplified');
+ assert.equal(projection.ready,true);assert.equal(domain.ready,true);assert.equal(amplified.ready,true);
+ assert.ok(domain.delivery.amount>projection.delivery.amount);
+ const su=o=>o.expenditure.find(x=>x.resource==='SU').amount;
+ assert.equal(su(domain),su(projection));assert.equal(su(amplified),2*su(projection));
+ assert.ok(amplified.delivery.amount>projection.delivery.amount);
+ const reserve=m().su,r=h.step('attempt',prefix+'soul-domain-counter');
+ assert.equal(r.combat.established,true);assert.equal(m().su,reserve-su(domain));
+ assert.equal(h.state.actors.a.combatGuard.counter.against,'spiritual');
+ const beforeStrike=m().su,hit=h.step('attempt',prefix+'soul-domain');
+ assert.ok(hit.combat.damage>0);assert.equal(m().su,beforeStrike-su(domain));
+});

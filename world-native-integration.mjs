@@ -20,7 +20,7 @@ export function nativeAcademyExtension(region){
  arc('barrier','form-mana-barrier');arc('dismiss-barrier','dismiss-mana-barrier');arc('assess','assess');arc('stabilize','stabilize',{effort:3});
  return {targets};
 }
-export function soulTraining(region){
+export function soulTraining(region,lawDef){
  const id=region.id,location=id+'-capital',law='foundation-soul',targets={};
  const add=(key,kind,su=0,extra={})=>{targets[id+'-soul-'+key]={location,progress:0,soul:{law,kind,seconds:120,cost:0,dc:8,su,...extra}};};
  add('awaken','awaken');add('meditate','meditate',0,{effort:10});add('assess','assess');add('stabilize','stabilize',1,{effort:10});
@@ -29,6 +29,13 @@ export function soulTraining(region){
  add('study-perception','study-perception',1,{effort:4});add('perceive','perceive',2);add('fortify','fortify',3);
  add('study-resonance','study-resonance',1,{effort:4});add('resonate','resonate',4);
  add('ward','raise-soul-ward',10);add('lower-ward','lower-soul-ward');
+ // These are native anatomy and finite sources, not awarded transformations.
+ for(const family of ['node','anchor'])for(let i=1;i<=6;i++)add(family+'-'+i,'open-structure',lawDef.structureCost,{subject:family+'-'+i});
+ add('veil-1','open-structure',lawDef.structureCost,{subject:'veil-1'});
+ add('study-refinement','study-refinement',1,{effort:4});
+ add('essence','gather-essence',0,{stock:180,effort:20});
+ for(const [i,kind] of ['condense','core','palace','refine','projection','incarnation','multiplicity','dominion'].entries())add(kind,kind,lawDef.stageCosts[i+4],{seconds:3});
+ for(const [i,kind] of ['project-soul','incarnate-soul','split-soul','raise-soul-domain'].entries())add(kind,kind,lawDef.manifestation.costs[i],{seconds:3,...(i<3?{subject:'anchor-'+(i+1)}:{})});
  return {targets};
 }
 export function runicWorkshop(h){

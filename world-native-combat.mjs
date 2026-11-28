@@ -28,6 +28,14 @@ export function nativeFieldBatches(s){
   targets[prefix+'-native-project-soul']={location,progress:0,soul:{law:'foundation-soul',kind:'project-soul',seconds:3,dc:8,cost:0,su:law.manifestation.costs[0],subject:'anchor-1'}};
   strike('native-soul','Strike through an active, earned Soul Projection.','spiritual',soul,'committed',5);
   counter('native-soul-counter','Prepare a paid Soul counter against spiritual harm.','spiritual',soul,5);
+  for(const [i,form,kind] of [[1,'incarnation','incarnate-soul'],[2,'split','split-soul'],[3,'domain','raise-soul-domain']]){
+   targets[prefix+'-native-'+kind]={location,progress:0,soul:{law:'foundation-soul',kind,seconds:3,dc:8,cost:0,su:law.manifestation.costs[i],...(i<3?{subject:'anchor-'+(i+1)}:{})}};
+   const use={soulAccess:{law:'foundation-soul',minimum:9+i,su:6,form}};
+   strike('native-soul-'+form,'Deliver a spiritual strike through an active '+form+'.','spiritual',use,'committed',5);
+   counter('native-soul-'+form+'-counter','Prepare a paid spiritual counter through an active '+form+'.','spiritual',use,5);
+  }
+  strike('native-soul-amplified','Invest further Soul Units into an earned projection.','spiritual',soul,'heavy',8,2);
+  targets[prefix+'-native-soul-meditate']={location,progress:0,soul:{law:'foundation-soul',kind:'meditate',seconds:120,dc:8,cost:0,su:0,effort:10}};
   targets[prefix+'-native-recover']={location,progress:0,context:context('Recover from combat exertion or stagger.',10),combat:{kind:'recover',repeatable:true}};
  }
  const entries=Object.entries(targets),batches=[];

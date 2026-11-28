@@ -25,7 +25,7 @@ import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,bui
 import {regionalMarketBatch} from './starting-world-markets.mjs';
 import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './starting-world-powers.mjs';
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
-import {spatialLifeFoundation,spatialTraining,genesisTraining} from './world-native-spatial-life.mjs';
+import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,genesisTraining} from './world-native-spatial-life.mjs';
 import {soulFoundation,nativeAcademyExtension,soulTraining,runicWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {nativeFieldBatches} from './world-native-combat.mjs';
@@ -200,7 +200,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  s=register(s,continentalBirthRegions(regions),'continental-birth-regions');
  // Trial realm links require the registered Dravaryn capital; train only after regional entities exist.
  for(const [i,b] of martialTrainingBatches(martial.martialLaws['foundation-martial'],martial.martialTechniques,{entity,link,fact,route}).entries())s=register(s,b,'mc01-training-'+i);
- for(const r of regions){s=register(s,nativeAcademyExtension(r),r.id+'-arcane-refinement');s=register(s,soulTraining(r),r.id+'-soul-training');}
+ for(const r of regions){s=register(s,nativeAcademyExtension(r),r.id+'-arcane-refinement');s=register(s,soulTraining(r,s.soulLaws['foundation-soul']),r.id+'-soul-training');}
  for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
  s=register(s,runicWorkshop({batch,entity,link}),'continental-runic-workshop');
  const soulStudent='elaris-student-1';
@@ -216,6 +216,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  }
  s=register(s,roads,'roads');
  s=register(s,spatialTraining({batch,entity,link,fact}),'spatial-training');
+ for(const [i,b] of spatialAdvancedTraining(s).entries())s=register(s,b,'spatial-advanced-'+i);
  s=register(s,genesisTraining({batch,entity,link}),'genesis-training');
  s=register(s,regionalMarketBatch({batch,entity,link,fact,person,career}),'regional-markets');
  const helpers={batch,entity,link,fact,person,career,institution,leaderRoles,work,relation};
