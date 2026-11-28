@@ -110,3 +110,23 @@ test('earned Renewal Heart restores its own Genesis core with real charge, subst
  const r=act(s,x);assert.equal(r.restoredInjury,'wound-core');assert.equal(h.hp,oldHp);assert.equal(v(s).stage.number,stage);
  assert.equal(plan(s,x).reason,'genesis-capability');
 });
+
+import {nativeOffense} from './combat-offense.mjs';
+import {deliveryPrecision} from './native-combat-delivery.mjs';
+import {fundingCeiling} from './combat-endurance.mjs';
+test('attained Genesis architecture delivers a finite paid metamorphic attack and loses control under regulatory strain',()=>{
+ const s=prepareXIII(cosmic());act(s,grow);refill(s);s.transmutationLaws.lt=withGenesisRefinement(l(s));
+ // Renew through its real native action if the earlier form is no longer active.
+ if(m(s).form.until-s.time<4||!m(s).form.remaining)act(s,form);
+ const strike={...use('metamorphic'),combat:{kind:'strike',opponent:'b',damage:10,damageKind:'kinetic',scaling:'native'}};
+ const measure=()=>{const p=plan(s,strike);assert.equal(p.reason,undefined,JSON.stringify(p));const plans={transmutation:p};return {p,offense:nativeOffense(s,'a',strike,plans),precision:deliveryPrecision(s,'a',strike,'transmutation',plans)};};
+ const healthy=measure();assert.ok(healthy.offense.bonus>0);assert.ok(healthy.precision>0);
+ const before=m(s).strain;m(s).strain=Math.floor(l(s).strain/2);
+ const strained=measure();assert.ok(strained.offense.bonus<healthy.offense.bonus);assert.ok(strained.precision<healthy.precision);
+ const n=m(s),charge=n.gcu,metabolic=n.metabolic,uses=n.form.remaining;
+ const funding=fundingCeiling(s,'a',{action:strained.p.action,transmutation:strained.p});assert.ok(funding.uses<=uses);
+ act(s,strike,false);assert.equal(n.gcu,charge-strained.p.gcu);assert.equal(n.metabolic,metabolic-strained.p.metabolic);assert.equal(n.form.remaining,uses-1);
+ assert.equal(n.proofs.length,13);assert.equal(s.actors.b.living.health.hp,100);
+ refill(s);if(n.form.until-s.time<4||!n.form.remaining)act(s,form);
+ assert.ok(measure().precision>=strained.precision);assert.equal(n.proofs.length,13);
+});
