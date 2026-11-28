@@ -100,7 +100,7 @@ test('Genesis world progression offers genuine restoration, adaptation, bilatera
  assert.deepEqual(h.state.goods.stocks[site],{});
 });
 
-test('Spatial practitioner earns VIII-XIV, conserves rift quartz and demonstrates actual sanctuary and dominion',ctx=>{
+test('Spatial practitioner earns VIII-XIX through actual rift, dominion and material-backed inner-world transactions',ctx=>{
  const s=fresh('dimensional','asteria');
  // Fund only the shared mana fixture for this long trajectory. No native
  // attainment, lattice structure, knowledge, anchor or SRU is pre-seeded.
@@ -150,6 +150,7 @@ test('Spatial practitioner earns VIII-XIV, conserves rift quartz and demonstrate
  opens('junction',60);opens('boundary',60);opens('chamber',4);study('sanctuary');
  assert.equal(h.act('cultivate-dimensional','spatial-establish-sanctuary-asteria').status,'rejected');
  rapid('asteria');step('cross-glassreach');rapid('glassreach');
+ while(h.state.actors.a.mana<80)h.step('rest','mana-rest-'+far);
  step('boundary-glassreach');step('establish-sanctuary-glassreach');assert.equal(m().proofs.length,11);
  const prepaid=m().sanctuary.remaining,energy=m().sru,trial=h.step('attempt','spatial-sanctuary-trial');
  assert.equal(trial.health.dimensionalWard.sanctuary,'sanctuary');assert.equal(m().sanctuary.remaining,prepaid-1);assert.equal(m().sru,energy);
@@ -166,6 +167,7 @@ test('Spatial practitioner earns VIII-XIV, conserves rift quartz and demonstrate
  h.step('attempt','spatial-survey-court-lattice');rapid('asteria');step('attune-court');
  if(m().boundary)step('release-boundary-asteria');
  step('release-spatial-authority-asteria');rapid('asteria',100);
+ while(h.state.actors.a.mana<80)h.step('rest','mana-rest-asteria-capital');
  step('assert-spatial-authority-asteria');step('boundary-rapid-asteria');step('establish-sanctuary-asteria');
  assert.equal(h.act('cultivate-dimensional','spatial-establish-dominion').status,'rejected');
  const channel=h.step('attempt','spatial-authority-weave-asteria');assert.equal(m().authority.used,true);assert.equal(m().authorityUsed,home);
@@ -174,5 +176,56 @@ test('Spatial practitioner earns VIII-XIV, conserves rift quartz and demonstrate
  const ward=h.step('attempt','spatial-dominion-trial');assert.equal(ward.health.dimensionalWard.sanctuary,'dominion');assert.equal(m().sanctuary.remaining,5);
  assert.equal(h.state.goods.stocks.a[ore],2);assert.equal(m().anchors.includes(farAnchor),true);
  ctx.diagnostic('Native Dimensional XIV '+JSON.stringify({sanctuary:trial.health,authority:channel.dimensional,dominion:ward.health,proofs:m().proofs,quartz:h.state.goods.stocks.a[ore]}));
+ validate(h.state);
+ // XV: material must come from the actual finite deposit; no fixture ore.
+ const entry='spatial-player-inner-world',region='spatial-player-genesis-region';
+ assert.equal(h.state.world.entities[entry],undefined);assert.equal(h.state.world.entities[region],undefined);
+ assert.equal(h.act('cultivate-dimensional','spatial-enter-inner-world').status,'rejected');
+ opens('junction',120);opens('boundary',90);opens('chamber',7);study('inner-world');
+ rapid('asteria');step('realmwalk-asteria');
+ while((h.state.goods.stocks.a[ore]??0)<20)h.step('gather','gather-glassreach-quartz');
+ rapid('glassreach');step('realmwalk-glassreach');
+ assert.equal(h.state.goods.stocks.a[ore],20);assert.equal(h.state.goods.stocks[vein][ore],4);
+ if(m().sanctuary)step('release-sanctuary-asteria');
+ if(m().authority)step('release-spatial-authority-asteria');
+ if(m().boundary)step('release-boundary-asteria');
+ rapid('asteria',150);while(h.state.actors.a.mana<80)h.step('rest','mana-rest-asteria-capital');
+ step('assert-spatial-authority-asteria');step('boundary-rapid-asteria');step('establish-sanctuary-asteria');
+ h.step('attempt','spatial-authority-weave-renewal');step('stabilize-rapid-asteria');step('establish-dominion');step('stabilize-rapid-asteria');
+ const formation=step('form-inner-world');assert.equal(m().proofs.length,15);assert.equal(h.state.world.entities[entry].kind,'inner-world');assert.equal(h.state.world.entities[region],undefined);
+ assert.equal(h.state.goods.stocks.a[ore],20-formation.dimensional.substrateConsumed);
+ // XVI: private entry and prepaid internal ward, with no free realm access.
+ opens('junction',144);opens('boundary',96);study('world-boundary');rapid('asteria');
+ step('enter-inner-world');assert.equal(h.state.actors.a.location,entry);rapid('inner');
+ step('raise-world-boundary');assert.equal(m().proofs.length,16);
+ const wardEnergy=m().sru,internal=h.step('attempt','spatial-inner-boundary-trial');
+ assert.equal(internal.health.dimensionalWard.worldBoundary,true);assert.equal(m().inner.boundary.remaining,3);assert.equal(m().sru,wardEnergy);
+ step('leave-inner-world');assert.equal(h.state.actors.a.location,'asteria-capital');
+ // XVII: an actual witnessed rift corridor from the private world, then return.
+ opens('anchor',48);opens('junction',168);opens('chamber',8);study('worldweaving');
+ rapid('asteria');step('enter-inner-world');rapid('inner',100);
+ while(h.state.actors.a.mana<80)h.step('rest','mana-rest-'+entry);
+ if(m().inner.boundary.until<=h.state.time)step('raise-world-boundary');
+ step('weave-world-corridor');assert.equal(m().proofs.length,16);assert.equal(m().inner.corridor.used,false);
+ rapid('inner');step('cross-world-corridor-out');assert.equal(m().proofs.length,17);assert.equal(h.state.actors.a.location,far);
+ rapid('glassreach');step('cross-world-corridor-back');assert.equal(h.state.actors.a.location,entry);step('leave-inner-world');
+ // XVIII: actual finite substrate investment creates a separate inner region.
+ opens('junction',192);opens('boundary',108);opens('chamber',9);study('genesis');
+ rapid('asteria');step('enter-inner-world');rapid('inner',100);
+ while(h.state.actors.a.mana<80)h.step('rest','mana-rest-'+entry);
+ if(m().inner.boundary.until<=h.state.time)step('raise-world-boundary');
+ step('stabilize-rapid-inner');const genesis=step('genesis-space');assert.equal(m().proofs.length,18);
+ assert.equal(h.state.world.entities[region].kind,'inner-region');assert.equal(m().inner.visited,undefined);
+ assert.equal((h.state.goods.stocks.a[ore]??0)+formation.dimensional.substrateConsumed+genesis.dimensional.substrateConsumed,20);
+ step('leave-inner-world');
+ // XIX: all 473 conventional positions and actual inner-region visit.
+ opens('anchor',72);opens('junction',216);opens('authority',1);study('primordial');
+ assert.equal(m().open.length,473);rapid('asteria');step('enter-inner-world');rapid('inner',100);
+ while(h.state.actors.a.mana<80)h.step('rest','mana-rest-'+entry);
+ if(m().inner.boundary.until<=h.state.time)step('raise-world-boundary');
+ step('enter-genesis');assert.equal(h.state.actors.a.location,region);rapid('genesis-region',64);
+ const unify=step('unify-space');assert.equal(m().proofs.length,19);assert.equal(m().inner.primordial,true);
+ step('leave-genesis');step('leave-inner-world');assert.equal(h.state.actors.a.location,'asteria-capital');
+ ctx.diagnostic('Native Dimensional XIX '+JSON.stringify({formation:formation.dimensional,internal:internal.health,genesis:genesis.dimensional,unification:unify.dimensional,positions:m().open.length,remainingQuartz:h.state.goods.stocks.a[ore]??0,vein:h.state.goods.stocks[vein][ore]}));
  validate(h.state);
 });

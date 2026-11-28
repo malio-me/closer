@@ -42,11 +42,11 @@ export function spatialTraining(h){
 }
 export function spatialAdvancedTraining(s){
  const targets={},l=s.dimensionalLaws[spatial];
- for(const [family,n] of [['facet',12],['pathway',48],['anchor',24],['junction',108],['boundary',84],['chamber',6]])for(let i=1;i<=n;i++){
+ for(const [family,n] of [['facet',12],['pathway',48],['anchor',72],['junction',216],['boundary',108],['chamber',9],['authority',1]])for(let i=1;i<=n;i++){
   const subject=family+'-'+i,id='spatial-'+subject;
   if(!Object.hasOwn(s.targets,id)&&Object.hasOwn(l.positions,subject))targets[id]={location:'asteria-capital',progress:0,dimensional:{law:spatial,kind:'open-position',subject,seconds:30,dc:8}};
  }
- for(const principle of ['containment','navigation','rift','sanctuary','realmwalking','authority','dominion'])targets['spatial-study-'+principle]={location:'asteria-capital',progress:0,dimensional:{law:spatial,kind:'study',subject:principle,effort:6,seconds:30,dc:8}};
+ for(const principle of ['containment','navigation','rift','sanctuary','realmwalking','authority','dominion','inner-world','world-boundary','worldweaving','genesis','primordial'])targets['spatial-study-'+principle]={location:'asteria-capital',progress:0,dimensional:{law:spatial,kind:'study',subject:principle,effort:6,seconds:30,dc:8}};
  const entries=Object.entries(targets),batches=[];for(let i=0;i<entries.length;i+=50)batches.push({targets:Object.fromEntries(entries.slice(i,i+50))});
  return batches;
 }
@@ -166,6 +166,7 @@ export function spatialRiftFoundation(s,{entity,link}){
  targets['spatial-release-boundary-glassreach']=spatialAction(riftFar,'release-boundary',{subject:farAnchor},2);
  targets['spatial-boundary-rapid-asteria']=spatialAction(riftHome,'raise-boundary',{subject:homeAnchor},4);
  targets['spatial-authority-weave-asteria']={location:riftHome,progress:0,context:context('Channel an active spatial authority through a real weaving application.',3),dimensionalUse:{law:spatial,application:'weave',anchor:homeAnchor,authority:true}};
+ targets['spatial-authority-weave-renewal']={...structuredClone(targets['spatial-authority-weave-asteria']),context:context('Re-establish demonstrable authority for inner-world formation.',3)};
  targets['spatial-establish-dominion']=spatialAction(riftHome,'establish-dominion',{subject:homeAnchor,other:courtAnchor},6);
  targets['spatial-cross-glassreach']=spatialAction(riftHome,'cross-rift',{subject:outward},6);
  targets['spatial-return-glassreach']=spatialAction(riftFar,'cross-rift',{subject:inward},6);
@@ -186,5 +187,23 @@ export function spatialPlayerPocket(s){
   const harm={damage:15,damageKind};
   targets['spatial-'+key]={location,progress:0,context:{...context('Optional controlled '+damageKind+' exposure; real nonfatal harm if not absorbed.',2),cost:0},physical:{onSuccess:{...harm},onFailure:{...harm}},sanctuaryAccess:{owner:'a',anchor}};
  }
- return {entities:{[id]:{kind:'object',name:'Personal pocket lattice',summary:'An unformed personal pocket identity. It contains no space or items until the native proof succeeds.',links:[{kind:'actor',id:'a'}]}},stocks:{[id]:{}},dimensionalPockets:{[id]:{law:spatial,owner:'a'}},targets};
+ // The seed reserves identifiers, not actual locations. Native apex resolution
+ // alone creates the entry and region after consuming owned rift substrate.
+ const seed='spatial-player-world-seed',entry='spatial-player-inner-world',region='spatial-player-genesis-region';
+ const apex=(key,location,kind,extra={},seconds=6)=>{targets['spatial-'+key]=spatialAction(location,kind,{subject:seed,...extra},seconds);};
+ for(const [kind,loc] of [['form-inner-world',riftHome],['enter-inner-world',riftHome],['leave-inner-world',entry],['raise-world-boundary',entry],['genesis-space',entry],['enter-genesis',entry],['leave-genesis',region],['unify-space',region]])apex(kind,loc,kind);
+ apex('weave-world-corridor',entry,'weave-world-corridor',{rift:outward,anchor:farAnchor});
+ apex('cross-world-corridor-out',entry,'cross-world-corridor',{rift:outward,anchor:farAnchor});
+ apex('cross-world-corridor-back',riftFar,'cross-world-corridor',{rift:outward,anchor:farAnchor});
+ for(const [loc,suffix] of [[entry,'inner'],[region,'genesis-region']]){
+  targets['spatial-recover-rapid-'+suffix]=spatialAction(loc,'recover',{effort:6},6);
+  targets['spatial-stabilize-rapid-'+suffix]=spatialAction(loc,'stabilize',{effort:6},6);
+  targets['mana-rest-'+loc]={location:loc,progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
+ }
+ const harm={damage:20,damageKind:'environment'};
+ targets['spatial-inner-boundary-trial']={location:entry,progress:0,context:{...context('Optional internal boundary stress trial; actual nonfatal environmental damage.',2),cost:0},physical:{onSuccess:{...harm},onFailure:{...harm}}};
+ return {entities:{
+  [id]:{kind:'object',name:'Personal pocket lattice',summary:'An unformed personal pocket identity. It contains no space or items until the native proof succeeds.',links:[{kind:'actor',id:'a'}]},
+  [seed]:{kind:'object',name:'Personal spatial world seed',summary:'Reserved architecture for a private inner world; no realm exists until the native material-backed proof succeeds.',links:[{kind:'actor',id:'a'}]}
+ },stocks:{[id]:{}},dimensionalPockets:{[id]:{law:spatial,owner:'a'}},dimensionalWorldSeeds:{[seed]:{law:spatial,owner:'a',anchor:homeAnchor,entry,region,name:'Inner World',regionName:'First Genesis Region',substrate:ore}},targets};
 }
