@@ -4,6 +4,7 @@ import {offensiveSystem,nativeOffense} from './combat-offense.mjs';
 import {counterDefinition,prepareCounter,validCounter,counterAbsorption} from './combat-defense.mjs';
 import {tempoProfile,activeRecovery,validateRecovery,prepareTempo,exposedDefence,recoveryView} from './combat-timing.mjs';
 import {groupDefinition,validateGroupState,prepareGroup,prepareGroupStrike,consumeGroup,coverAbsorption,groupView} from './combat-team.mjs';
+import {validBattlefield,prepareBattlefield} from './military-native.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x));
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const live=(s,a)=>!!s.actors[a]?.living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death&&!s.reincarnations?.[a];
@@ -25,6 +26,10 @@ export function validateCombat(s){
    if(c.mode==='counter'){
     if(!only(c,['kind','mode','requires','against','scaling'])||!counterDefinition(t)||!int(t.context.cost)||c.scaling==='patronage'&&native.some(k=>own(t,k)))throw Error('invalid combat counter');
    }else if(!only(c,['kind','mode','requires'])||native.some(k=>own(t,k))||!int(t.context.cost,1))throw Error('invalid combat guard');
+   validatePhysical({physical:{requires:c.requires}});continue;
+  }
+  if(c.kind==='battlefield'){
+   if(!validBattlefield(s,t)||c.scaling==='patronage'&&native.some(k=>own(t,k)))throw Error('invalid native battlefield application');
    validatePhysical({physical:{requires:c.requires}});continue;
   }
   if(c.kind==='area'){
@@ -50,6 +55,7 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  if(q.intent!=='attempt'||t.context.actorId!==a||!live(s,a)||s.actors[a].location!==t.location||s.actors[a].living.health.injuries.some(i=>i.blocks?.some(k=>c.requires?.includes(k))))return bad;
  if(c.kind==='recover')return activeRecovery(s,a)?{kind:'recover'}:{reason:'combat-recovery-unneeded'};
  if(activeRecovery(s,a))return {reason:'combat-recovering'};
+ if(c.kind==='battlefield')return prepareBattlefield(s,q,t,seconds,plans);
  if(['team','position'].includes(c.kind))return prepareGroup(s,q,t,seconds);
  if(c.kind==='guard'){
   if(activeCombatGuard(s,a)||s.time>Number.MAX_SAFE_INTEGER-seconds-WINDOW)return bad;

@@ -140,3 +140,19 @@ test('a native area cast pays once, divides output, resolves separate defences a
  const before=s.actors.a.mana,request=q(s,'area','attempt'),r=resolve(s,request,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.ok(Number.isInteger(r.result.roll));assert.equal(r.state.actors.a.mana,before-6);assert.equal(r.state.time,s.time+5);
  const c=r.result.combat;assert.equal(c.kind,'area');assert.deepEqual(c.impacts.map(x=>x.opponent),['b','c']);const share=Math.ceil(c.offense.potentialDamage/3);assert.equal(c.impacts[0].damage,share-Math.floor(share/3));assert.equal(c.impacts[1].hit,false);assert.equal(r.state.actors.c.living.health.hp,100);assert.equal(r.state.actors.d.living.health.hp,100);assert.equal(r.state.actors.b.combatGuard,undefined);assert.equal(r.state.actors.a.combatRecovery.until,r.state.time+5);validate(r.state);assert.deepEqual(resolve(r.state,request,'player').result,r.result);
 });
+
+test('native battlefield casting changes anonymous formations, protects allies, and never spends or damages named actors twice',()=>{
+ let s=fill(ready(setup('F')));s.actors.a.attribute=100;
+ s.actors.b={controller:'enemy',location:'yard',mana:100,attribute:10,proficiency:0,knowledge:[],living:ordinaryHuman('Enemy commander')};
+ for(const k of ['east','west'])s.world.entities[k]={kind:'guild',name:k,summary:'Military institution',links:[],revision:s.revision};
+ s.economy={balances:{east:1000,west:1000},professions:{}};s.goods={items:{food:{kind:'food',name:'Rations'}},stocks:{},recipes:{}};
+ const org=a=>({entryRole:'member',open:true,roles:{member:{title:'Member',rank:0,permissions:[]},leader:{title:'Leader',rank:2,permissions:['appoint','treasury']}},members:{[a]:{role:'leader',standing:0,joinedAt:0}},objectives:{}});
+ s.organisations={east:org('a'),west:org('b')};s.politics={rivalries:[{from:'east',to:'west',revision:s.revision}],treaties:{},nominations:{}};
+ const unit=(org,commander)=>({org,commander,name:org,kind:'mixed',location:'yard',capacity:100,training:10,supplyItem:'food',reserve:0,active:100,wounded:0,dead:0,deserted:0,morale:70,supplies:100,revision:s.revision});
+ s.militaryUnits={eastUnit:unit('east','a'),westUnit:unit('west','b')};s.militaryCampaigns={war:{sides:['east','west'],name:'Fantasy campaign',status:'active',revision:s.revision}};s.militaryFronts={front:{campaign:'war',location:'yard',terrain:'plain',owner:'west',revision:s.revision}};
+ const cast=(mode,unit)=>({...structuredClone(s.targets.cast),combat:{kind:'battlefield',mode,unit,org:'east',campaign:'war',front:'front',damageKind:'magical',scaling:'native',damage:1}});
+ s.targets.field=cast('disrupt','westUnit');s.targets.protection=cast('protect','eastUnit');s.targets.boost=cast('empower','eastUnit');validate(s);
+ const before=s.actors.a.mana,q1=q(s,'field','attempt'),r=resolve(s,q1,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);s=r.state;
+ assert.equal(s.actors.a.mana,before-6);assert.equal(s.actors.b.living.health.hp,100);assert.equal(s.militaryUnits.westUnit.wounded,r.result.combat.disrupted);assert.equal(s.militaryUnits.westUnit.active+s.militaryUnits.westUnit.wounded,100);assert.deepEqual(resolve(s,q1,'player').result,r.result);
+ s=step(s,'protection','attempt');assert.equal(s.militaryUnits.eastUnit.nativeWard.power.system,'arcane');s=step(s,'boost','attempt');assert.equal(s.militaryUnits.eastUnit.nativeSupport.power.system,'arcane');assert.equal(s.actors.a.mana,before-18);validate(s);
+});

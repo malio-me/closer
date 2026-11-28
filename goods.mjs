@@ -65,6 +65,7 @@ export function prepareGoods(s,a,t,q){
   const batch=prepareRecipeBatch(s,q.actorId,p.recipe);return batch.reason?batch:{action,...batch};
  }
  if(own(s.genesisSites,p.vendor)||own(s.dimensionalPockets,p.vendor)||s.runicArtifacts?.[p.vendor]?.enterprise)return {reason:'enterprise-access'};
+ if(own(s.militaryDepots,p.vendor))return {reason:'military-depot-access'};
  const v=g.stocks[p.vendor],d={[p.item]:p.kind==='sell'?-p.quantity:p.quantity},other={[p.item]:-d[p.item]};
  if(!fits(m,d)||!fits(v,other))return {reason:'stock'};
  const coin=p.kind==='sell'?p.price:-p.price;

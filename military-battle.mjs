@@ -1,5 +1,6 @@
 // Fantasy formation contests. Individual actors are not members of these
 // anonymous rosters, and every offensive participant authorizes its own support.
+import {nativeFormationBonus,consumeNativeSupport} from './military-native.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x)),ration=u=>Math.max(1,Math.ceil(u.active/10));
 const ready=u=>u.active>0&&u.morale>=20;
@@ -18,9 +19,9 @@ function composition(units){
  const total=units.reduce((v,u)=>v+u.active,0);
  return kinds.filter(k=>k!=='mixed'&&units.filter(u=>u.kind===k).reduce((v,u)=>v+u.active,0)>=Math.max(1,Math.ceil(total/10))).length;
 }
-function power(units,terrain,defending){
+function power(s,units,terrain,defending,front){
  const diversity=composition(units),bonus=100+Math.min(15,Math.max(0,diversity-1)*5);
- let sum=0;
+ let sum=0n;
  for(const u of units){
   // These fictional unit types express broad native roles, not real-world tactics.
   let terrainFactor=100;
@@ -28,9 +29,10 @@ function power(units,terrain,defending){
   if(u.kind==='arcane')terrainFactor=110;
   if(terrain==='highland'&&u.kind==='guardian')terrainFactor=110;
   if(u.supplies<ration(u))terrainFactor=Math.floor(terrainFactor*75/100);
-  sum+=Math.max(1,Math.floor(base(u)*terrainFactor/100));
+  sum+=BigInt(Math.max(1,Math.floor(base(u)*terrainFactor/100)))+BigInt(nativeFormationBonus(s,u,front));
  }
- return Math.floor(sum*bonus/100);
+ const power=sum*BigInt(bonus)/100n,max=BigInt(Number.MAX_SAFE_INTEGER);
+ return Number(power>max?max:power);
 }
 export function prepareFormationBattle(s,p,seconds){
  const u=s.militaryUnits[p.unit],f=s.militaryFronts[p.front],w=s.militaryCampaigns[p.campaign],other=w.sides.find(o=>o!==u.org);
@@ -39,20 +41,20 @@ export function prepareFormationBattle(s,p,seconds){
  const attackers=[p.unit,...allies],defenders=local.filter(([,v])=>v.org===other).map(([k])=>k).sort();
  if(!defenders.length)return {reason:'military-opponent-unavailable'};
  if(attackers.length+defenders.length>10000)return {reason:'military-formation-limit'};
- const a=attackers.map(k=>s.militaryUnits[k]),b=defenders.map(k=>s.militaryUnits[k]),attack=power(a,f.terrain,false),defend=power(b,f.terrain,true);
+ const a=attackers.map(k=>s.militaryUnits[k]),b=defenders.map(k=>s.militaryUnits[k]),attack=power(s,a,f.terrain,false,p.front),defend=power(s,b,f.terrain,true,p.front);
  const ward=f.owner===other?Math.ceil((f.fortification??0)/25):0;
- const dc=clamp(12+Math.trunc(8*(defend-attack)/Math.max(attack,defend))+ward,3,30);
+ const dc=clamp(12+Number(8n*(BigInt(defend)-BigInt(attack))/BigInt(Math.max(attack,defend)))+ward,3,30);
  const weighted=key=>Math.floor(a.reduce((v,u)=>v+u.active*u[key],0)/a.reduce((v,u)=>v+u.active,0));
  return {p,certain:false,dc,modifier:Math.floor((weighted('training')-50)/10)+Math.floor((weighted('morale')-50)/20),attackers,defenders};
 }
-function impact(s,k,rate,morale){
+function impact(s,k,rate,morale,front){
  const u=s.militaryUnits[k],spent=Math.min(u.supplies,ration(u));u.supplies-=spent;
  const total=Math.min(u.active,Math.max(1,Math.ceil(u.active*rate/100))),dead=Math.floor(total/4),wounded=total-dead;
- u.active-=total;u.dead+=dead;u.wounded+=wounded;u.morale=clamp(u.morale+morale,0,100);u.revision=s.revision;delete u.assembly;
+ u.active-=total;u.dead+=dead;u.wounded+=wounded;u.morale=clamp(u.morale+morale,0,100);u.revision=s.revision;delete u.assembly;delete u.surrenderOffer;consumeNativeSupport(s,u,front);
  return {unit:k,dead,wounded,suppliesSpent:spent,routed:!ready(u)};
 }
 export function applyFormationBattle(s,z,success){
- return {kind:'battle',campaign:z.p.campaign,unit:z.p.unit,front:z.p.front,victory:success,attackers:z.attackers.map(k=>impact(s,k,success?4:12,success?5:-18)),defenders:z.defenders.map(k=>impact(s,k,success?14:3,success?-20:4))};
+ return {kind:'battle',campaign:z.p.campaign,unit:z.p.unit,front:z.p.front,victory:success,attackers:z.attackers.map(k=>impact(s,k,success?4:12,success?5:-18,z.p.front)),defenders:z.defenders.map(k=>impact(s,k,success?14:3,success?-20:4,z.p.front))};
 }
 export function prepareSiege(s,p){
  const u=s.militaryUnits[p.unit],f=s.militaryFronts[p.front],wall=f.fortification??0;

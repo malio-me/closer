@@ -1,4 +1,5 @@
 import {prepareTravel} from './travel-law.mjs';
+import {advanceCustody} from './military-settlement.mjs';
 const DAY=86400,MAX=1000000,STOCK=1000000000;
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x&&typeof x==='object'&&!Array.isArray(x),only=(x,ks)=>rec(x)&&Object.keys(x).every(k=>ks.includes(k));
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -25,7 +26,7 @@ export function advanceMilitary(s,n){
  // Bounded by changing state rather than elapsed days. After morale and
  // population have reached zero, no more per-day iterations are needed.
  for(const [k,before] of Object.entries(s.militaryUnits)){
-  const u=n.militaryUnits[k];if(!dailyNeed(before))continue;
+  const u=n.militaryUnits[k];advanceCustody(u,days,n.revision);if(!dailyNeed(before))continue;
   let remaining=days,need=dailyNeed(u);
   const fed=Math.min(remaining,Math.floor(u.supplies/need));
   u.supplies-=fed*need;remaining-=fed;
