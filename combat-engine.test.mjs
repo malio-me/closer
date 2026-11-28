@@ -604,6 +604,7 @@ test('refined native delivery precision follows actual channel condition, not th
 import {combatRenewal,combatCatalogue} from './combat-options.mjs';
 test('recurring combat distinguishes owned endurance from renewed independent supernatural consent',()=>{
  const cases=[
+  [{covenantUse:{law:'co',pact:'pact'}},['unspent-pact-harmony']],
   [{covenantUse:{mode:'projection'}},['pact-permission']],
   [{covenantUse:{mode:'network'}},['network-permissions']],
   [{mysticismUse:{mode:'theophany'}},['sacred-request','concord-consent']],
