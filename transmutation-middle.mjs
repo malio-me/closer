@@ -1,3 +1,4 @@
+import {genesisAdaptationBonus} from './transmutation-identity.mjs';
 // Acquired biological architectures. All consequences use the existing actor health and reserves.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
 const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b,MAX=Number.MAX_SAFE_INTEGER;
@@ -75,7 +76,7 @@ export function prepareBiologicalProtection(s,a,t,seconds){const m=s.transmutati
 export function applyBiologicalProtection(s,a,p,physical,success){if(!p||!physical)return {plan:physical};const k=success?'onSuccess':'onFailure',e=physical[k],m=s.transmutation[a],l=s.transmutationLaws[m.law];if(!e?.damage)return {plan:physical};
  let absorb=e.damageKind==='kinetic'?Math.min(e.damage,p.kinetic+p.resilience):0,adapted=false;
  if(p.adapt===e.damageKind&&e.damage>absorb&&m.adaptation?.uses>0&&m.adaptation.mode===p.adapt&&m.gcu>=2&&m.metabolic>=1&&m.strain<l.strain){
- absorb+=Math.min(e.damage-absorb,8);m.gcu-=2;m.metabolic--;m.strain++;m.adaptation.uses--;adapted=true;
+ absorb+=Math.min(e.damage-absorb,8+genesisAdaptationBonus(s,a,l,m));m.gcu-=2;m.metabolic--;m.strain++;m.adaptation.uses--;adapted=true;
  if(m.proofs.length===7&&intermediateReady(l,m,8)&&m.study.adaptation===l.study){m.proofs.push('adaptation');m.adaptationProof=p.adapt;}
  }
  return absorb?{plan:{...physical,[k]:{...e,damage:e.damage-absorb}},report:{absorbed:absorb,...(adapted?{adaptation:p.adapt,gcuDelta:-2,metabolicDelta:-1,strainDelta:1,remaining:m.adaptation.uses,stage:m.proofs.length}:{})}}:{plan:physical};
