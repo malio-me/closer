@@ -1,3 +1,4 @@
+import {productionWear} from './runic-masterworks.mjs';
 import {formationOccupant} from './runic-grand.mjs';
 // Institutional operating agreements, local warehouse stock and paid logistics.
 import {prepareRecipeBatch,applyRecipeBatch} from './goods.mjs';
@@ -45,7 +46,7 @@ export function prepareEnterprise(s,q,t,l,metrics,capacity){const a=q.actorId,p=
  if(k==='accept-enterprise')return d&&!d.accepted&&sameTerms(d,p)&&a!==v.owner&&live(s,v.owner)&&manager(s,org,a)?plan:bad;
  if(k==='close-enterprise')return d&&!v.utility&&!formationOccupant(s,p.subject)&&(a===v.owner||manager(s,org,a))&&!Object.keys(stock(s,p.subject)).length?plan:bad;
  if(!active(z)||!worker(s,d,a)&&!manager(s,org,a))return bad;
- if(k==='enterprise-produce'){if(!worker(s,d,a))return bad;const r=v.production,n=p.amount,metric=metrics(l,z.p),charge=metric.mu*n,wear=metric.wear*n,wage=d.wage*n;
+ if(k==='enterprise-produce'){if(!worker(s,d,a))return bad;const r=v.production,n=p.amount,metric=metrics(l,z.p),charge=metric.mu*n,wear=productionWear(s,l,v,metric)*n,wage=d.wage*n;
  if(!r||r.recipe!==p.other||r.application!==p.application||n>r.maxBatch||p.seconds<2*n||v.charge<charge||v.integrity<wear||metric.mu>l.cores[z.p.core].throughput)return {reason:'runic-capability'};
  if(!int(wage,0,MAX)||!money(s,org,a,wage))return {reason:'funds'};const batch=prepareRecipeBatch(s,a,p.other,n,p.subject);if(batch.reason)return batch;return {...plan,batch,charge,wear,wage,org,modifier:metric.bonus,action:{...plan.action,dc:p.dc}};}
  if(k==='enterprise-charge')return v.integrity>0&&p.amount<=capacity(l,z.p)-v.charge?{...plan,action:{...plan.action,cost:p.amount,dc:p.dc}}:{reason:'runic-capability'};
