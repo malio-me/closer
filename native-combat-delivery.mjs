@@ -1,6 +1,7 @@
 // Combat conversion for explicitly refined native laws. No additional resource
 // owner, generic cultivation rank or unearned inheritance is introduced here.
 import {mcRealm} from './martial-mc01.mjs';
+import {architectureCondition} from './native-trauma.mjs';
 const grades={F:100,E:110,D:125,C:145,B:170,A:200,S:250,SS:300};
 const apt=(s,a,discipline,family)=>{const p=s.actors[a]?.living?.development?.potential??[];return grades[p.find(x=>x.disciplines.includes(family))?.profile??p.find(x=>x.disciplines.includes(discipline))?.profile]??100;};
 const expressed=(s,a,native)=> (s.actors[a]?.living?.development?.constitutions??[]).filter(x=>x.nativeLaw===native&&x.expression==='expressed');
@@ -102,10 +103,11 @@ export function refinedNative(s,a,t,system,plans={}){
  }
  // Bounded calculation from validated native anatomy. No dormant trait,
  // unproven form or stored-but-unspent resource adds delivery.
- return {architecture:Math.min(2000,architecture),talent,heritage:Math.min(400,heritage),...(precisionGift?{precisionGift}:{})};
+ const condition=architectureCondition(s,source,system);
+ return {architecture:Math.min(2000,architecture),talent,heritage:Math.min(400,heritage),...(condition<100?{condition}:{}),...(precisionGift?{precisionGift}:{})};
 }
 export function scaleNativeBonus(bonus,profile){
- return profile?bonus*BigInt(profile.architecture+profile.heritage)*BigInt(profile.talent)/10000n:bonus;
+ return profile?bonus*BigInt(profile.architecture+profile.heritage)*BigInt(profile.talent)*BigInt(profile.condition??100)/1000000n:bonus;
 }
 
 export function deliveryPrecision(s,a,t,system,plans){
@@ -113,7 +115,7 @@ export function deliveryPrecision(s,a,t,system,plans){
  if(!p)return 0;
  // Accuracy and energy are separate: additional investment does not grant
  // automatic accuracy. Control, manifested structure and lineage do.
- return Math.min(30,Math.floor((p.architecture-100)/30)+Math.floor((p.talent-100)/40)+Math.floor(p.heritage/40)+(p.precisionGift??0));
+ return Math.floor(Math.min(30,Math.floor((p.architecture-100)/30)+Math.floor((p.talent-100)/40)+Math.floor(p.heritage/40)+(p.precisionGift??0))*(p.condition??100)/100);
 }
 export function nativeEvasion(s,a,kind){
  const hp=s.actors[a]?.living?.health;if(!hp?.hp)return 0;
@@ -123,11 +125,11 @@ export function nativeEvasion(s,a,kind){
   if(l?.refinementLaw&&m.awake){
    const anatomy=proofCount(m)*2+Math.floor((m.open?.length??0)/24)+3*(m.mc01?.chambers?.length??0)+(m.mc01?.core?6:0);
    const motor=apt(s,a,'martial','martial-motor-coordination');
-   candidates.push(Math.floor(anatomy*motor/200));
+   candidates.push(Math.floor(architectureCondition(s,a,'martial')/100*(anatomy*motor/200)));
   }
   const g=s.transmutation?.[a],law=s.transmutationLaws?.[g?.law];
   if(law?.refinementLaw&&g.form?.remaining>0&&g.form.kind==='resilience'&&g.form.until>s.time&&g.strain<law.strain){
-   candidates.push(Math.floor((proofCount(g)+count(g,k=>['skeletal','muscular'].includes(law.positions[k].axis))/10)*apt(s,a,'transmutation','genesis-adaptation')/200));
+   candidates.push(Math.floor(architectureCondition(s,a,'transmutation')/100*((proofCount(g)+count(g,k=>['skeletal','muscular'].includes(law.positions[k].axis))/10)*apt(s,a,'transmutation','genesis-adaptation')/200)));
   }
  }else if(kind==='magical'){
   const m=s.arcane?.[a],l=s.arcaneLaws?.[m?.law];
@@ -139,14 +141,14 @@ export function nativeEvasion(s,a,kind){
    }));
    // Seeing the opposing spell's weave aids evasion, not passive absorption.
    const stability=Math.min(100,Math.floor(100*m.stability/(l.stability??100)));
-   candidates.push(Math.floor((Math.floor((m.circle+formed/3)*apt(s,a,'arcane','arcane-magical-control')/200)+sight)*stability/100));
+   candidates.push(Math.floor(architectureCondition(s,a,'arcane')/100*((Math.floor((m.circle+formed/3)*apt(s,a,'arcane','arcane-magical-control')/200)+sight)*stability/100)));
   }
  }else if(kind==='spiritual'){
   const m=s.souls?.[a],l=s.soulLaws?.[m?.law];
   if(l?.refinementLaw&&m.coherence&&m.integrity&&m.consciousness){
    const control=apt(s,a,'soul','soul-spiritual-perception');
    const perception=max(expressed(s,a,'soul-v1').map(c=>l.traits?.[c.id]?.specialties?.['spiritual-perception']??0));
-   candidates.push(Math.floor((proofCount(m)+(m.perception??0)/2+perception)*control*Math.min(100,m.integrity,m.consciousness,m.coherence)/20000));
+   candidates.push(Math.floor(architectureCondition(s,a,'soul')/100*((proofCount(m)+(m.perception??0)/2+perception)*control*Math.min(100,m.integrity,m.consciousness,m.coherence)/20000)));
   }
  }
  // Do not stack several disciplines into a synthetic universal defence rank.
