@@ -116,12 +116,40 @@ export function scaleNativeBonus(bonus,profile){
  return profile?bonus*BigInt(profile.architecture+profile.heritage)*BigInt(profile.talent)*BigInt(profile.condition??100)/1000000n:bonus;
 }
 
+// Native output already accounts for several kinds of wear and strain.
+ // Accuracy must also reflect the actual delivery apparatus, without
+ // applying that same energy penalty a second time or comparing ranks.
+const fraction=(value,limit)=>Number.isSafeInteger(value)&&Number.isSafeInteger(limit)&&limit>0?Math.min(100,Math.max(0,Math.floor(100*value/limit))):100;
+function deliveryControlCondition(s,a,t,system){
+ const hp=s.actors[a]?.living?.health;
+ if(system==='martial')return Math.max(50,fraction(hp?.hp,hp?.maxHp));
+ if(system==='soul'){
+  const m=s.souls[a];return Math.min(100,m.coherence??100,m.integrity??100,m.consciousness??100);
+ }
+ if(system==='runic'){
+  const site=s.runicSites[t.runicUse.site],p=s.runicPatterns[site.pattern],l=s.runicLaws[p.law];
+  return fraction(s.runicArtifacts[t.runicUse.site].integrity,l.materials?.[p.material]?.durability);
+ }
+ if(system==='dimensional'){
+  const m=s.dimensional[a],l=s.dimensionalLaws[m.law];
+  return Math.floor(fraction(m.integrity,l.integrity)*((m.strain===undefined||!l.strain?100:100-fraction(m.strain,l.strain)))/100);
+ }
+ if(system==='transmutation'){
+  const m=s.transmutation[a],l=s.transmutationLaws[m.law];
+  return Math.floor(Math.max(50,fraction(hp?.hp,hp?.maxHp))*((m.strain===undefined||!l.strain?100:100-fraction(m.strain,l.strain)))/100);
+ }
+ if(system==='covenant'){
+  const m=s.covenant[a],l=s.covenantLaws[m.law];
+  return m.strain===undefined||!l.maxStrain?100:100-fraction(m.strain,l.maxStrain);
+ }
+ return 100;
+}
 export function deliveryPrecision(s,a,t,system,plans){
  const p=refinedNative(s,a,t,system,plans);
  if(!p)return 0;
  // Accuracy and energy are separate: additional investment does not grant
  // automatic accuracy. Control, manifested structure and lineage do.
- return Math.floor(Math.min(30,Math.floor((p.architecture-100)/30)+Math.floor((p.talent-100)/40)+Math.floor(p.heritage/40)+(p.precisionGift??0))*(p.condition??100)/100);
+ return Math.floor(Math.min(30,Math.floor((p.architecture-100)/30)+Math.floor((p.talent-100)/40)+Math.floor(p.heritage/40)+(p.precisionGift??0))*(p.condition??100)*deliveryControlCondition(s,a,t,system)/10000);
 }
 export function nativeEvasion(s,a,kind){
  const hp=s.actors[a]?.living?.health;if(!hp?.hp)return 0;
