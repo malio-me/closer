@@ -24,5 +24,32 @@ test('a new campaign can travel through real routes, enrol locally, and learn a 
  assert.deepEqual(resolve(s,learn,'gm').result,r.result);
 });
 test('world inhabitants execute independent paid duties using their existing roles and professional accounts',()=>{
- let s=start();s.time=3600;const q=nextNpcTurn(s,'world');assert.ok(q);const before=s.actors[q.actorId].mana,r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.equal(r.result.npcAction.intent,'work');assert.equal(r.state.actors[q.actorId].mana,before-1);assert.equal(r.result.occupation.coinDelta,1);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+ let s=start();s.time=3600;const q=nextNpcTurn(s,'world');assert.ok(q);const before=s.actors[q.actorId].mana,r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.ok(r.result.npcAction);if(r.result.npcAction.intent!=='work'){assert.ok(r.result.arcaneCultivation||r.result.runicCultivation);validate(r.state);return;}assert.equal(r.state.actors[q.actorId].mana,before-1);assert.equal(r.result.occupation.coinDelta,1);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+});
+
+import {houseHeritages} from './starting-world-heritage.mjs';
+test('founding hereditary houses use native transmission and correlated potential without granting expressed powers or automatic advancement',()=>{
+ const s=start();validate(s);
+ for(const [slug,h] of Object.entries(houseHeritages)){
+  const head=s.actors[slug+'-head'],heir=s.actors[slug+'-heir'],d=s.inheritanceCatalog[h.trait];
+  assert.equal(head.living.development.constitutions[0].expression,'dormant');assert.equal(s.families['house-'+slug].law[0].constitution,h.trait);
+  const inherited=heir.living.development.constitutions.find(x=>x.id===h.trait);
+  if(h.chance===10000)assert.ok(inherited);if(inherited){assert.equal(inherited.lineage,d.lineage);assert.equal(inherited.expression,'dormant');}
+  assert.equal(heir.living.development.potential.find(x=>x.disciplines.includes(h.system)).profile,h.child);
+  assert.equal(s[h.system][slug+'-heir'][h.system==='arcane'?'circle':'order'],h.system==='arcane'?-1:0);
+  assert.ok(!view(s,'a','player').knowledge.includes('fact-'+slug+'-ancestral-archive'));
+  assert.equal(view(s,slug+'-heir','world').inheritances,undefined);
+ }
+ assert.deepEqual(start(),s);
+});
+test('a native hereditary awakening follows a paid resolved action and remains private to its actual owner',()=>{
+ let s=start();const actorId='ardent-heir',item=houseHeritages.ardent.trait;
+ const q={...req(s,'cultivate-runic','ardent-awaken'),actorId};
+ const r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);
+ assert.equal(r.state.actors[actorId].living.development.constitutions.find(c=>c.id===item).expression,'expressed');
+ assert.equal(view(r.state,actorId,'world').inheritances[0].id,item);
+ assert.equal(view(r.state,'a','player').inheritances,undefined);
+ assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+ assert.equal(r.state.runic[actorId].order,0);
+ const no=resolve(r.state,{...req(r.state,'cultivate-runic','ardent-awaken'),actorId},'world');assert.equal(no.result.status,'rejected');
 });

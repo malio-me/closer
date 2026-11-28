@@ -2,6 +2,7 @@ import {fixture,resolve,validate} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {regions,guilds,registerDefinitions,YEAR,WORLD_EDITION} from './starting-world-data.mjs';
+import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
 export {WORLD_EDITION};
 const link=(kind,id)=>({kind,id});
 const entity=(kind,name,summary,links=[])=>({kind,name,summary,links});
@@ -15,7 +16,7 @@ const prof=(skills,first,next)=>({skills,qualifications:[],levels:[{cp:0,title:f
 function batch(){return {entities:{},facts:{},actors:{},targets:{},accounts:[],stocks:{},organisations:{},families:{},kinship:{},lifecycles:{},backgrounds:{}};}
 function person(b,{id,name,location,age,story,traits,job,org,group,profile,goal,share=[]}){
  const bio='fact-'+id+'-biography',personId='person-'+id;
- b.entities[personId]=entity('person',name,story,[link('actor',id),link('entity',location),...(org?[link('entity',org)]:[])]);
+ b.entities[personId]=entity('person',name,story,[link('actor',id),link('entity',location),...(org&&org!==location?[link('entity',org)]:[])]);
  b.facts[bio]=fact(personId,story);
  const living=ordinaryHuman(name);
  if(group)living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group,disciplines:[group],profile}]};
@@ -63,6 +64,7 @@ function politicalBatch(r){
   b.kinship[leader]={houses:[house],parents:[],birthOrder:1,legitimacy:'recognised',fact:hb};
   b.kinship[descendant]={houses:[house],parents:[leader],birthOrder:1,legitimacy:'recognised',fact:cb};
   relation(b,leader,descendant,48,45);
+  addHouseHeritage(b,slug,house,place,leader,descendant);
   work(b,slug+'-estate-duty',place,house,'governance','administration',['leader']);
   work(b,slug+'-heir-duty',place,house,'governance','administration',['heir']);
   b.targets['road-'+slug]=route(capital,place,7200);b.targets['road-'+slug+'-return']=route(place,capital,7200);
@@ -111,6 +113,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  base.entities['continental-registers']=entity('archive','Continental Register Office','Published historical assessment records from participating scholarly institutions.');
  for(const r of registerDefinitions)base.facts[r.fact]=fact('continental-registers',r.title+'. '+r.basis+' '+r.entries.map((e,i)=>(i+1)+'. '+e.name+(e.score!==undefined?' ('+e.score+'/100)':'')).join('; '));
  base.calendars={common:{name:'Common calendar',era:'Concord Era',year:742,day:120,second:28800,weekday:1,weekdays:['Firstday','Secondday','Thirdday','Fourthday','Fifthday','Sixthday','Seventhday'],months:['Frostwane','Thaw','Seedrise','Bloom','Sunreach','Highsun','Goldleaf','Harvest','Mistfall','Duskwane','Longnight','Yearsend'].map((name,i)=>({name,days:i===11?35:30,season:['winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter','winter'][i]}))}};
+ Object.assign(base,heritageFoundation());
  s=register(s,base,'base');
  for(const r of regions){s=register(s,politicalBatch(r),r.id+'-politics');s=register(s,academyBatch(r),r.id+'-academy');}
  for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
