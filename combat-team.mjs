@@ -19,6 +19,9 @@ export function groupDefinition(s,t){
   }
   if(c.mode==='cover'&&only(c,['kind','mode','ally','against','requires'])&&other(s,a,c.ally)&&kinds.includes(c.against))return {kind:'team',mode:c.mode,ally:c.ally,against:c.against};
  }else if(c.kind==='position'){
+  if(c.mode==='intercept'&&only(c,['kind','mode','opponent','mission','requires'])&&other(s,a,c.opponent)&&own(s.targets,c.mission)){
+   const route=s.targets[c.mission];if(route.travel&&!route.secret&&route.location===t.location)return {kind:'position',mode:c.mode,opponent:c.opponent,mission:c.mission};
+  }
   if(c.mode==='sheltered'&&only(c,['kind','mode','requires']))return {kind:'position',mode:c.mode};
   if(c.mode==='flanking'&&only(c,['kind','mode','opponent','requires'])&&other(s,a,c.opponent))return {kind:'position',mode:c.mode,opponent:c.opponent};
  }
@@ -42,6 +45,10 @@ export function validateGroupState(s,a){
 export function prepareGroup(s,q,t,seconds){
  const d=groupDefinition(s,t),a=q.actorId,bad={reason:'combat-group-capability'};
  if(!d||s.time>Number.MAX_SAFE_INTEGER-seconds-WINDOW||seconds>WINDOW||d.ally&&!local(s,a,d.ally)||d.opponent&&!local(s,a,d.opponent)||d.mode==='opening'&&s.targets[d.mission].context.uses!==1)return bad;
+ if(d.mode==='intercept'){
+  const route=s.targets[d.mission].travel;if(route.knowledge&&!s.actors[a].knowledge.includes(route.knowledge))return bad;
+  const foe=s.actors[d.opponent];return {...d,dc:Math.max(1,10+Math.floor((foe.attribute-10)/2)+foe.proficiency)};
+ }
  if(d.kind==='team'&&active(s,a,'team'))return bad;
  const pos=active(s,a,'position');if(d.kind==='position'&&pos?.mode===d.mode&&pos.opponent===d.opponent)return bad;
  return d;
@@ -92,4 +99,11 @@ export function withdrawalSupport(s,a,targetId,seconds){
  return Object.keys(s.actors).filter(id=>id!==a&&local(s,a,id))
   .map(id=>active(s,id,'team',seconds)).filter(x=>x?.mode==='withdrawal'&&x.ally===a&&x.mission===targetId)
   .sort((x,y)=>x.revision-y.revision||(x.provider<y.provider?-1:x.provider>y.provider?1:0))[0]??null;
+}
+
+export function interceptionSupport(s,a,targetId,seconds){
+ const candidates=Object.keys(s.actors).filter(id=>id!==a&&local(s,a,id))
+  .map(id=>active(s,id,'position',seconds)).filter(x=>x?.mode==='intercept'&&x.opponent===a&&x.mission===targetId)
+  .sort((x,y)=>x.revision-y.revision||(x.provider<y.provider?-1:x.provider>y.provider?1:0));
+ const x=candidates[0];return x?{provider:x.provider,delay:3}:null;
 }
