@@ -40,3 +40,16 @@ test('timed combat creates real recovery openings, paid attacks, bounded stagger
  const a=act(s,'recover-a');s=commit(a);assert.equal(a.result.resolution,'certain');assert.equal(s.time,20);assert.equal(s.actors.a.combatRecovery,undefined);assert.equal(s.actors.a.mana,97);
  const next=act(s,'follow');assert.equal(next.result.status,'committed',JSON.stringify(next.result));validate(next.state);
 });
+
+test('autonomous tactical NPC selects an observed threat response then retreats through its own known route when injured',()=>{
+ let s=setup();s.actors.b.attribute=30;s.actors.b.agency={combatTactics:true,personality:{ambition:10,diligence:20,caution:90,compassion:20,sociability:10},relationships:{},goals:[
+ {id:'brace',intent:'attempt',targetId:'brace',motive:'survival',priority:50,repeat:false,done:false},
+ {id:'retaliate',intent:'attempt',targetId:'retaliate',motive:'survival',priority:50,repeat:false,done:false},
+ {id:'retreat',intent:'move',targetId:'escape',motive:'survival',priority:30,repeat:false,done:false,tactic:'retreat'}
+ ],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ target(s,'brace','b',{kind:'guard',mode:'brace'});target(s,'retaliate','b',{kind:'strike',opponent:'a',damage:10,damageKind:'kinetic'});s.targets.escape={location:'yard',progress:0,travel:{to:'shelter',cost:1,seconds:2,knowledge:'escape-route'}};s.actors.b.knowledge.push('escape-route');
+ strike(s,'first',{damage:10});strike(s,'second',{damage:75});s=commit(act(s,'first'));
+ const first=act(s,'b','b','npc-turn');s=commit(first);assert.equal(first.result.npcAction.targetId,'brace');assert.equal(s.actors.b.combatGuard.mode,'brace');
+ s=commit(act(s,'second'));assert.equal(s.actors.b.living.health.hp,40);
+ const escaped=act(s,'b','b','npc-turn');s=commit(escaped);assert.equal(escaped.result.npcAction.targetId,'escape');assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'yard');assert.equal(s.actors.b.agency.goals.find(g=>g.id==='retreat').done,true);assert.equal(s.actors.b.agency.goals.find(g=>g.id==='retaliate').done,false);
+});

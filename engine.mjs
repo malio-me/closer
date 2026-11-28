@@ -50,7 +50,8 @@ import {validateGoods,prepareGoods,applyGoods,goodsView} from './goods.mjs';
 import {validateRegistry,gmAuthorized,applyRegistration,applyReveal,registryView,prepareContext,applyContext} from './world-registry.mjs';
 import {validateProfessions,prepareProfession,applyProfession,careerView,validateCredential} from './professions.mjs';
 import {validateWorldTarget,targetLocation,opportunityIntent,opportunityAvailable,prepareTravel,routeToward,achieved,due,routineFits} from './world-routines.mjs';
-import {validateAgency,validateSocial,rankedGoals,finishGoal,prepareInteraction,applyInteraction} from './npc-agency.mjs';
+import {validateAgency,validateSocial,rankedGoals,goalScore,finishGoal,prepareInteraction,applyInteraction} from './npc-agency.mjs';
+import {combatAwareness,tacticalAllowed,tacticalAdjustment} from './npc-combat.mjs';
 import {validatePhysical,validateCare,preparePhysical,applyPhysical,prepareCare,applyCare} from './physical-health.mjs';
 import {validateChallenge,prepareChallenge,applyChallenge} from './development-challenge.mjs';
 import {validateNativeTarget,prepareNative,applyNative} from './native-development.mjs';
@@ -299,8 +300,11 @@ function planAction(s,q,principal){
 }
 // Shared selection for explicit turns and the trusted scheduling query.
 function selectNpc(s,q,principal){
- const a=s.actors[q.actorId];
+ const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,awareness=tactical?combatAwareness(s,q.actorId):null;
+ let best=null,bestScore=-Infinity;
+ const consider=candidate=>{const score=goalScore(s,q.actorId,candidate.goal)+tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness);if(score>bestScore){bestScore=score;best=candidate;}};
  for(const goal of rankedGoals(s,q.actorId)){
+  if(tactical&&!tacticalAllowed(s,q.actorId,goal,awareness))continue;
   const t=s.targets[goal.targetId],destination=targetLocation(s,t);
   if(t.opportunity&&(!opportunityAvailable(s,a,t)||!opportunityIntent(t,goal.intent)))continue;
   const remote=destination!==a.location&&!remoteSoulAction(s,{...q,intent:goal.intent},t)&&!remoteArcaneAction(s,{...q,intent:goal.intent},t);
@@ -310,13 +314,13 @@ function selectNpc(s,q,principal){
    intent='request-care';selected={...selected,intent};planned=planAction(hypothetical,selected,principal);
   }
   if(planned.reason)continue;
-  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling))return {goal,planned,traveling,q:selected};continue;}
+  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected};if(!tactical)return candidate;consider(candidate);}continue;}
   for(const targetId of routeToward(s,a,destination)){
    const step={...q,intent:'move',targetId},leg=planAction(s,step,principal);
-   if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time))return {goal,planned:leg,traveling:true,q:step};
+   if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time)){const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical)return candidate;consider(candidate);break;}
   }
  }
- return null;
+ return best;
 }
 // Scheduler only proposes a revision-bound request for an owned, due NPC.
 // No clock jump, mutation, hidden RNG use or authority over player actors.
