@@ -11,7 +11,7 @@ const status=(s,c)=>c.claim?'awarded':c.finish?'won':s.time>=c.closesAt?'expired
 export function registerCircleContests(s,inputs){
  if(!own(inputs,'circleContests'))return;
  const all=s.circleContests??={};
- for(const [k,c] of Object.entries(inputs.circleContests)){if(!id(k)||own(all,k)||!only(c,fields))throw Error('invalid new circle contest');all[k]=structuredClone(c);}
+ for(const [k,c] of Object.entries(inputs.circleContests)){if(!id(k)||own(all,k)||!only(c,fields))throw Error('invalid new circle contest');for(const [circle,e] of Object.entries(c.entries??{}))if(s.organisations[circle]?.objectives[e?.objective]?.progress!==0)throw Error('circle competition requires fresh objectives');all[k]=structuredClone(c);}
 }
 export function validateCircleContests(s){
  if(s.circleContests===undefined)return;
@@ -60,7 +60,8 @@ export function recordCircleFinish(s,q,result){
 }
 export function circleContestView(s,a){
  const actor=s.actors[a],rows=Object.entries(s.circleContests??{}).filter(([,c])=>actor.location===c.academy&&actor.knowledge.includes(c.fact)).map(([id,c])=>({id,season:c.season,academy:c.academy,opensAt:c.opensAt,closesAt:c.closesAt,prize:c.prize,status:status(s,c),winner:c.finish?.circle??null,entries:Object.entries(c.entries).map(([circle,e])=>({circle,name:s.world.entities[circle].name,...s.organisations[circle].objectives[e.objective],...(c.finish?.circle===circle&&e.delegate===a&&!c.claim?{claim:e.claim}:{})}))}));
- return rows.length?{circleContests:rows}:{};
+ const boards=[];for(const season of new Set(rows.map(r=>r.season))){const scores=new Map();for(const r of rows.filter(r=>r.season===season))for(const e of r.entries){const v=scores.get(e.circle)??{circle:e.circle,name:e.name,wins:0,completed:0,contributions:0};v.wins+=Number(r.winner===e.circle);v.completed+=Number(e.progress===e.required);v.contributions+=e.progress;scores.set(e.circle,v);}boards.push({season,basis:'Verified project victories, completed projects, then contributions.',entries:[...scores.values()].sort((a,b)=>b.wins-a.wins||b.completed-a.completed||b.contributions-a.contributions||a.circle.localeCompare(b.circle)).map((v,i)=>({...v,rank:i+1}))});}
+ return rows.length?{circleContests:rows,circleBoards:boards}:{};
 }
 export function circleCompetitionGoals(s,a){
  const actor=s.actors[a],p=actor.agency.personality,goals=[];

@@ -978,3 +978,5 @@ Added ten student circles (five house-backed, five independent), ten named upper
 
 ## World Foundation VIII — collective student competitions
 Foundation VI (15a06c1) passed all 1331 tests, confirming arena and sponsorship integration. Added five seasonal circle project races with first-completion receipts, actual organisation progress, treasury-funded prizes, knowledge-gated campus boards and independent recruitment/participation goals. Added one integration test for both contenders' actual work, award, replay and invalid winner. Expected 1334 tests; circle foundation and expanded CI pending. No existing save migration.
+
+Foundation VIII follow-through: returning students know their local public societies and seasonal competition; new arrivals still discover these through local knowledge actions. Seasonal circle boards derive victories, completed projects and contribution totals from actual objective/competition records. New competitions require fresh objectives. Added autonomous recruitment and contribution integration test, expected 1335 tests; CI pending.

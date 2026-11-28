@@ -98,6 +98,9 @@ function academyBatch(r){
  addAcademyPaths(b,id,academy,students);
  addFoundationArena(b,id,academy,students,professor);
  const circles=circleBatch(r);for(const k of ['entities','facts','actors','targets','stocks','organisations','lifecycles','backgrounds'])Object.assign(b[k],circles[k]);b.accounts.push(...circles.accounts);for(const a of Object.keys(circles.actors))b.organisations[academy].members[a]={role:'member'};
+ // Returning students are acquainted with the two publicly active societies;
+ // new arrivals can discover them through actual local interactions.
+ for(const sid of students)b.actors[sid].knowledge.push(CIRCLE_CONTEST_FACT,'fact-'+id+'-circle-patron','fact-'+id+'-circle-free');
  work(b,id+'-lecture-duty',academy,academy,'scholarship','instruction',['leader','assistant']);
  work(b,id+'-study-duty',academy,academy,'scholarship','research',['member']);
  b.targets[id+'-research-apprentice']={location:academy,progress:0,profession:{kind:'apprentice',profession:'scholarship',minimumCP:0,cost:1,seconds:3600,dc:8,cp:1,uses:100,requiresSkills:[],requiresQualifications:[],skill:'research',wage:0,fee:1,employer:academy,reputation:0,development:{skills:['research'],challenge:40}},affiliation:{id:academy,roles:['member'],standing:1}};

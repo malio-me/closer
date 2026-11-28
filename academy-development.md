@@ -35,3 +35,5 @@ The first ten student societies have distinct elected convenors, voluntary membe
 
 ## Collective seasonal competitions
 Five founding inter-circle races award the first verified completed collective project. Both competing circles require twelve contributions and the same seasonal deadline. The shared objective, professional action and receipt determine the winner; a separate treasury-authorised winning delegate claims a 25-coin academy grant only once, if available. The prize belongs to the circle, not its delegate. A knowledge-gated campus board publishes progress and the result. Recruitment and participation goals respect individual personality, known societies, eligibility and existing membership. This is a first collective service competition; team combat, open-ended faction conflict and political negotiations remain future work.
+
+Seasonal faction boards separate victories, completed projects and contributions. Returning academy students know their local societies; recruitment is a feasible autonomous goal, not a preassigned membership. New arrivals still need to learn local information.

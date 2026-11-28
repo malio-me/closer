@@ -227,8 +227,18 @@ test('student circle race records the first actual completed project and pays a 
  assert.equal(view(s,'a','player').circleContests,undefined);
  for(let i=0;i<11;i++){const r=turn(a,'work',winner+'-project');assert.equal(r.circleContest,undefined);}
  turn(b,'work',loser+'-project');const finish=turn(a,'work',winner+'-project');assert.equal(finish.circleContest.circle,winner);assert.equal(s.circleContests[key].finish.circle,winner);
- const before=s.economy.balances[winner],budget=s.economy.balances[school],paid=turn(a,'attempt',winner+'-award');assert.equal(paid.circleContest.amount,25);assert.equal(s.economy.balances[winner],before+25);assert.equal(s.economy.balances[school],budget-25);assert.equal(view(s,a,'world').circleContests[0].status,'awarded');
+ const before=s.economy.balances[winner],budget=s.economy.balances[school],paid=turn(a,'attempt',winner+'-award');assert.equal(paid.circleContest.amount,25);assert.equal(s.economy.balances[winner],before+25);assert.equal(s.economy.balances[school],budget-25);assert.equal(view(s,a,'world').circleContests[0].status,'awarded');assert.equal(view(s,a,'world').circleBoards[0].entries[0].circle,winner);
  for(let i=0;i<11;i++)assert.equal(turn(b,'work',loser+'-project').circleContest,undefined);
  assert.equal(s.circleContests[key].finish.circle,winner);
  const bad=structuredClone(s);bad.circleContests[key].finish.circle=loser;assert.throws(()=>validate(bad),/invalid circle contest/);
+});
+
+test('students can independently choose a circle and contribute to its collective goal; sponsorship is not required',()=>{
+ let s=start('lythria'),actorId='lythria-student-4',circle='lythria-circle-free';s.time=3600;
+ // Isolate the recruitment opportunity from this individual's other authored
+ // training goals. The recruitment choice itself is made by the NPC planner.
+ s.actors[actorId].agency.goals=[];
+ const turn=()=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);return r.result;};
+ const joined=turn();assert.equal(joined.npcAction.targetId,'join-'+circle);assert.equal(s.organisations[circle].members[actorId].role,'member');assert.equal(s.organisations['lythria-circle-patron'].members[actorId],undefined);
+ const work=turn();assert.equal(work.npcAction.targetId,circle+'-project');assert.equal(s.organisations[circle].objectives.project.progress,1);
 });
