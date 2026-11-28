@@ -6,6 +6,7 @@ const DAY=86400,MAX=1000000,STOCK=1000000000;
 const fields=['name','location','founder','food','population','storage','productivity'];
 const permission=(s,org,a,p)=>s.organisations[org]?.roles[s.organisations[org]?.members[a]?.role]?.permissions.includes(p);
 import {prepareTravel} from './travel-law.mjs';
+import {prepareTreatyAccess} from './politics.mjs';
 import {ownerAt} from './military-territory.mjs';
 const owner=(s,c)=>ownerAt(s,c.location)??c.founder;
 export function registerCivilians(s,inputs){
@@ -83,7 +84,8 @@ export function prepareCivilian(s,q,t){
  if(p.kind==='civilian-convoy'){
   const d=s.civilianSettlements[p.destination],to=s.goods.stocks[p.destination];
   if(owner(s,d)!==org||count-dailyCivilian(c).need*3<p.amount||(to[d.food]??0)>d.storage-p.amount)return bad;
-  const travel=prepareTravel(s.actors[a],s.targets[p.route]);if(travel.reason)return travel;
+  const route=s.targets[p.route],access=prepareTreatyAccess(s,route,a);if(access?.reason)return access;
+  const travel=prepareTravel(s.actors[a],route);if(travel.reason)return travel;
   return {p,certain:true,travel};
  }
  if(p.kind==='relief'){if((ownStock?.[c.food]??0)<p.amount||count>c.storage-p.amount)return bad;}
@@ -111,8 +113,12 @@ export function applyCivilian(s,z){
  else{const u=s.militaryUnits[p.unit];u.reserve-=p.count;u.released=(u.released??0)+p.count;u.revision=s.revision;c.allocated-=p.count;c.resident+=p.count;r.repatriated=p.count;}
  c.revision=s.revision;return {...r,resident:c.resident,displaced:c.displaced,infrastructure:c.infrastructure,stability:c.stability};
 }
+function foodReport(s,id,c){
+ const food=s.goods.stocks[id][c.food]??0,{need,production}=dailyCivilian(c);
+ return {food,need,production,netFoodPerDay:production-need,foodReserveDays:need?Math.floor(food/need):null,protectedReserve:need*3,shortageDays:c.shortageDays};
+}
 export function civilianView(s,a){
- return Object.entries(s.civilianSettlements??{}).filter(([,c])=>own(s.organisations[owner(s,c)]?.members,a)||c.location===s.actors[a].location).map(([id,c])=>({id,name:c.name,location:c.location,owner:owner(s,c),resident:c.resident,displaced:c.displaced,infrastructure:c.infrastructure,stability:c.stability,...(own(s.organisations[owner(s,c)]?.members,a)?{food:s.goods.stocks[id][c.food]??0,allocated:c.allocated,...dailyCivilian(c)}:{})}));
+ return Object.entries(s.civilianSettlements??{}).filter(([,c])=>own(s.organisations[owner(s,c)]?.members,a)||c.location===s.actors[a].location).map(([id,c])=>({id,name:c.name,location:c.location,owner:owner(s,c),resident:c.resident,displaced:c.displaced,infrastructure:c.infrastructure,stability:c.stability,...(own(s.organisations[owner(s,c)]?.members,a)?{allocated:c.allocated,...foodReport(s,id,c)}:{})}));
 }
 
  // Opt-in stewardship uses known local orders and the owning institution's
