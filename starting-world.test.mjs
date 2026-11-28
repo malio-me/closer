@@ -558,3 +558,10 @@ test('integrated campaign turn commits one real player purchase and two independ
  const latest={revision:'committed',text:p.after},result=reconcileGameplay(latest,q,'player');assert.equal(result.receiptRevision,s.revision+1);assert.equal(result.current.revision,n.revision);assert.equal(result.current.time,n.time);assert.equal(result.action.windows.find(x=>x.kind==='inventory-change').rows.find(x=>x.label==='highmere grain').value,'+2');
  assert.ok(!JSON.stringify(result).includes('deity-hearth'));assert.ok(!JSON.stringify(result).includes('custodian-hearth'));assert.equal(prepareGameplay(latest,q,'player',{worldTurns:5}).kind,'result');assert.deepEqual(reconcileGameplay(latest,q,'player'),result);assert.deepEqual(inspectGameplay(latest,s.campaignId,'player','a'),result.current);
 });
+
+test('racial creation and generated residents share racial physiology without altering existing noble heritage',()=>{
+ const s=createStartingWorld({campaignId:'elf-origin',playerName:'Iri',region:'elaris',playerAge:120,creation:{origin:'commoner',race:'elf',discipline:'arcane'}});validate(s);assert.equal(s.actors.a.living.health.maxHp,95);assert.equal(view(s,'a','player').living.race.name,'Elf');assert.equal(s.arcane.a.circle,-1);
+ const q={requestId:'new-dwarf-residents',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-populate',inputs:{location:'elaris-capital',count:2,race:'dwarf'}},r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);
+ for(const a of r.result.world.population){assert.equal(r.state.actors[a].living.race,'dwarf');assert.equal(r.state.actors[a].living.health.maxHp,115);assert.ok(r.state.lifecycles[a].ageSeconds>=25*YEAR);}
+ assert.throws(()=>createStartingWorld({campaignId:'bad-origin',playerName:'Iri',creation:{origin:'noble-descendant',house:'house-aurevane',race:'elf'}}),/lineage/);
+});
