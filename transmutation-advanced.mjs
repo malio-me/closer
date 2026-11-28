@@ -1,3 +1,4 @@
+import {genesisEnterpriseManager} from './transmutation-infrastructure.mjs';
 import {ecologyDepleted} from './world-scope.mjs';
 // Advanced Genesis laws: acquired imprint, mutually agreed symbiosis, metamorphosis, living sites.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
@@ -78,7 +79,7 @@ export function prepareAdvancedTransmutation(s,q,t,l,m,plan,spend,ready,consume)
  const item=consume(l.substrate,12);return !item?{reason:'substrate'}:spend(40,8,12,{consume:item,grow:p.subject,proof:r===12?'architecture':null,action:{...plan.action,cost:18}});}
  if(r<13||!x.growth)return bad;
  if(k==='cultivate-architecture'){
- if(s.genesisEnterprises?.[p.subject]&&!s.organisations?.[s.genesisEnterprises[p.subject].organisation]?.roles?.[s.organisations[s.genesisEnterprises[p.subject].organisation].members?.[a]?.role]?.permissions.includes('treasury'))return bad;
+ if(s.genesisEnterprises?.[p.subject]&&!genesisEnterpriseManager(s,a,s.genesisEnterprises[p.subject].organisation))return bad;
  if(x.growth.cycles===MAX||(stored[x.output]??0)>18||ecologyDepleted(s,x.location))return bad;
  const item=consume(l.substrate,4);return !item?{reason:'substrate'}:spend(14,4,4,{consume:item,cultivate:p.subject,action:{...plan.action,cost:6}});}
  if(k==='harvest-architecture'){
