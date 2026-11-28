@@ -161,12 +161,16 @@ test('native restoration accepts compatible measured replacement stock without r
  reject(r.state,'measuredRepair');
 });
 
-test('a mastered native inscription can enchant an actual crafted weapon and follows its physical ownership',()=>{
+function manufacturedRunicHost(layered=false){
  let s=midThrough(6);s.economy??={professions:{},balances:{}};s.economy.professions??={};s.economy.balances??={};
  const material={grade:6,rarity:'rare',purity:100,condition:100,origin:'Test mine',form:'ingot',properties:{hardness:120,resonance:100},traits:[]};
- const o=gm(s,{entities:{forgeDepot:entity('Forge depot')},items:{steel:{name:'Resonant steel',kind:'material',material},blank:{name:'Runic blade',kind:'weapon'}},stocks:{forgeDepot:{steel:2},b:{}},accounts:['a','b','forgeDepot'],professions:{smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}},recipes:{blade:{inputs:{steel:2},outputs:{blank:1},tools:{},failure:{},creation:{profession:'smith',skills:['forging'],properties:{hardness:['steel'],resonance:['steel']},challenge:70,equipment:{slot:'weapon',channel:'magical',system:'runic',property:'hardness',divisor:20,durability:{property:'hardness',divisor:10,wear:1}}}}},targets:{getSteel:{location:'yard',progress:0,goods:{kind:'gather',item:'steel',vendor:'forgeDepot',quantity:2,price:0,cost:0,seconds:1,dc:0,uses:1}},forgeBlade:{location:'yard',progress:0,goods:{kind:'craft',recipe:'blade',cost:0,seconds:2,dc:1,uses:1}}}});
+ const o=gm(s,{entities:{forgeDepot:entity('Forge depot')},items:{steel:{name:'Resonant steel',kind:'material',material},blank:{name:'Runic blade',kind:'weapon'}},stocks:{forgeDepot:{steel:2},b:{}},accounts:['a','b','forgeDepot'],professions:{smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}},recipes:{blade:{inputs:{steel:2},outputs:{blank:1},tools:{},failure:{},creation:{profession:'smith',skills:['forging'],properties:{hardness:['steel'],resonance:['steel']},challenge:70,equipment:{slot:'weapon',channel:'magical',system:'runic',property:'hardness',divisor:20,durability:{property:'hardness',divisor:10,wear:1},...(layered?{inscription:{property:'resonance',divisor:10,maximumLayers:2}}:{})}}}},targets:{getSteel:{location:'yard',progress:0,goods:{kind:'gather',item:'steel',vendor:'forgeDepot',quantity:2,price:0,cost:0,seconds:1,dc:0,uses:1}},forgeBlade:{location:'yard',progress:0,goods:{kind:'craft',recipe:'blade',cost:0,seconds:2,dc:1,uses:1}}}});
  assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;s.actors.a.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:95}}};s.actors.a.attribute=100;
  s=step(s,'getSteel','gather');const made=act(s,'forgeBlade','craft');assert.equal(made.result.success,true);s=made.state;const item=made.result.inventory.creation.item;
+ return {s,item};
+}
+test('a mastered native inscription can enchant an actual crafted weapon and follows its physical ownership',()=>{
+ let {s,item}=manufacturedRunicHost();
  const host={item,property:'resonance',minimum:20},site={location:'yard',pattern:'pattern-4',portable:true,host};
  const goods=(kind,extra={})=>({location:'yard',progress:0,goods:{kind,item,cost:0,seconds:1,dc:0,uses:3,...extra}});
  const r=gm(s,{entities:{edgeRune:entity('Blade inscription')},runicSites:{edgeRune:site},targets:{enchantBlade:t('inscribe','edgeRune'),chargeBlade:t('charge-core','edgeRune',{amount:20}),proveBlade:context('edgeRune','warm'),readyBlade:goods('equip'),sellBlade:goods('sell',{vendor:'forgeDepot',quantity:1,price:0}),buyBlade:goods('buy',{vendor:'forgeDepot',quantity:1,price:0}),buyerProof:context('edgeRune','warm',{actorId:'b'}),strikeBlade:{...context('edgeRune','warm'),combat:{kind:'strike',opponent:'b',damage:3,damageKind:'magical',scaling:'native',weapon:true}}}});
@@ -185,4 +189,18 @@ test('a mastered native inscription can enchant an actual crafted weapon and fol
  assert.equal(view(s,'b','buyer').inventory.find(x=>x.item===item).inscriptions[0].charge,charge);assert.equal(view(s,'a','player').portableRunes?.edgeRune,undefined);
  s=buyer(s,'buyerProof','attempt');assert.equal(s.runicArtifacts.edgeRune.charge,charge-4);
  const forged=structuredClone(s);forged.runicArtifacts.edgeRune.owner='a';assert.throws(()=>validate(forged),/invalid runic artifact/);
+});
+
+test('multi-layer architecture reserves actual glyph load and each native layer spends only its own charge',()=>{
+ let {s,item}=manufacturedRunicHost(true);
+ const host={item,property:'resonance',minimum:20},site={location:'yard',pattern:'pattern-4',portable:true,host};
+ const layers=gm(s,{entities:{edgeOne:entity('First inscription'),edgeTwo:entity('Second inscription')},runicSites:{edgeOne:site,edgeTwo:site},targets:{buildOne:t('inscribe','edgeOne'),buildTwo:t('inscribe','edgeTwo'),chargeOne:t('charge-core','edgeOne',{amount:20}),chargeTwo:t('charge-core','edgeTwo',{amount:10}),useOne:context('edgeOne','warm'),useTwo:context('edgeTwo','warm')}});
+ assert.equal(layers.result.status,'committed',JSON.stringify(layers.result));s=layers.state;
+ assert.equal(gm(s,{entities:{edgeThree:entity('Third inscription')},runicSites:{edgeThree:site}}).result.reason,'world-definition');
+ const tight=structuredClone(s);tight.goods.recipes.blade.creation.equipment.inscription.divisor=1000;assert.throws(()=>validate(tight),/inscription architecture capacity/);
+ s=step(s,'buildOne');s=step(s,'buildTwo');assert.equal(s.goods.stocks.a[item],1);assert.equal(s.runicArtifacts.edgeOne.charge,0);assert.equal(s.runicArtifacts.edgeTwo.charge,0);
+ s=step(s,'chargeOne');s=step(s,'chargeTwo');const before=s.actors.a.mana;
+ s=step(s,'useOne','attempt');assert.equal(s.actors.a.mana,before);assert.equal(s.runicArtifacts.edgeOne.charge,16);assert.equal(s.runicArtifacts.edgeTwo.charge,10);
+ s=step(s,'useTwo','attempt');assert.equal(s.runicArtifacts.edgeOne.charge,16);assert.equal(s.runicArtifacts.edgeTwo.charge,6);
+ assert.equal(view(s,'a','player').inventory.find(x=>x.item===item).inscriptions.length,2);
 });

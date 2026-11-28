@@ -36,3 +36,21 @@ export function hostUse(s,a,t,site){
 export function hostInventoryView(s,a,item){
  return Object.entries(s.runicArtifacts??{}).filter(([k,v])=>s.runicSites[k]?.host?.item===item&&v.owner===a&&hostPossessed(s,a,s.runicSites[k])).map(([site,v])=>({site,pattern:s.runicSites[site].pattern,integrity:v.integrity,charge:v.charge,proven:v.proven}));
 }
+
+function architecture(s,item){
+ const record=s.goods.items[item].creationRecord,e=s.goods.recipes[record.design].creation.equipment;
+ const d=e.inscription;if(!d)return null;
+ return {maximumLayers:d.maximumLayers,capacity:Math.floor(record.properties[d.property]/d.divisor)};
+}
+export function validateHostArchitecture(s,metrics){
+ const hosts=new Map();
+ for(const site of Object.values(s.runicSites??{}))if(site.host){
+  const item=site.host.item,p=s.runicPatterns[site.pattern],l=s.runicLaws[p.law],entry=hosts.get(item)??{layers:0,load:0};
+  entry.layers++;entry.load+=metrics(l,p).load;hosts.set(item,entry);
+ }
+ for(const [item,x] of hosts){
+  const profile=architecture(s,item);
+  if(!profile&&x.layers>1)throw Error('duplicate bound inscription');
+  if(profile&&(x.layers>profile.maximumLayers||x.load>profile.capacity))throw Error('inscription architecture capacity');
+ }
+}

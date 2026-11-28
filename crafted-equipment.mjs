@@ -8,8 +8,9 @@ const channels=['kinetic','magical','spiritual'];
 const systems=['martial','arcane','soul','runic','dimensional','transmutation','covenant','mysticism','godhood'];
 export function validEquipmentDesign(s,d,kind){
  const e=d.equipment;if(e===undefined)return true;
- if(d.process||!only(e,['slot','channel','system','property','divisor','precision','durability','activation'])||!channels.includes(e.channel)||!own(d.properties,e.property)||!int(e.divisor)||e.system!==undefined&&!systems.includes(e.system))return false;
+ if(d.process||!only(e,['slot','channel','system','property','divisor','precision','durability','activation','inscription'])||!channels.includes(e.channel)||!own(d.properties,e.property)||!int(e.divisor)||e.system!==undefined&&!systems.includes(e.system))return false;
  if(e.durability!==undefined&&(!only(e.durability,['property','divisor','wear'])||!own(d.properties,e.durability.property)||!int(e.durability.divisor)||!int(e.durability.wear)))return false;
+ if(e.inscription!==undefined&&(!only(e.inscription,['property','divisor','maximumLayers'])||!own(d.properties,e.inscription.property)||!int(e.inscription.divisor)||!int(e.inscription.maximumLayers,1,8)))return false;
  if(e.activation!==undefined){const a=e.activation;if(e.slot!=='weapon'||e.system!==undefined&&e.system!=='arcane'||!only(a,['name','fact','mana','property','divisor','maximum','cooldown'])||typeof a.name!=='string'||!a.name.trim()||s.world?.facts[a.fact]?.kind!=='fact'||!own(d.properties,a.property)||!int(a.mana)||!int(a.divisor)||!int(a.maximum)||!int(a.cooldown))return false;}
  if(e.slot==='weapon')return kind==='weapon'&&(e.precision===undefined||only(e.precision,['property','divisor','maximum'])&&own(d.properties,e.precision.property)&&int(e.precision.divisor)&&int(e.precision.maximum,0,30));
  return e.slot==='armor'&&['armor','armour'].includes(kind)&&e.system===undefined&&e.precision===undefined;
