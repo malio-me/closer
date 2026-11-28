@@ -87,7 +87,12 @@ export function tacticalOutcome(result){
  if(!c.hit)return 'combat-miss';
  if(c.incapacitated)return 'combat-defeated';
  if(c.staggered)return 'combat-staggered';
- if(c.damage===0||c.counter?.absorbed>0||c.guard==='brace'||c.coordination?.absorbed>0||c.impact?.nativeAbsorbed>0&&c.impact.nativeAbsorbed>=c.damage)return 'combat-countered';
+ // Compare actual intercepted output with delivered output, not HP lost.
+ // A nearly defeated target's small remaining HP is not evidence of strong
+ // resistance. Conversely, a fully stopped attack reveals a real obstacle.
+ const impact=c.impact;
+ if(c.damage===0||c.counter?.absorbed>0||c.guard==='brace'||c.coordination?.absorbed>0||
+    impact?.nativeAbsorbed>0&&impact.nativeAbsorbed>=impact.delivered)return 'combat-countered';
  return 'combat-hit';
 }
 
