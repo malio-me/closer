@@ -27,6 +27,7 @@ import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './star
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
 import {spatialLifeFoundation,spatialTraining,genesisTraining} from './world-native-spatial-life.mjs';
 import {soulFoundation,nativeAcademyExtension,soulTraining,runicWorkshop} from './world-native-integration.mjs';
+import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {continentalCatalogueBatches,continentalPools,continentalBirthRegions} from './world-inheritance.mjs';
 import {initializeCharacter,validateCreation} from './starting-character.mjs';
 import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
@@ -279,6 +280,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  s.actors[event.npc].agency.shareable.push(event.info);
  for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:id.startsWith('market-')?100:10;
  const opening=initializeCharacter(s,creation,region,playerAge,register);if(creation)s=opening.state;
+ const inheritedTraining=inheritanceTrainingTargets(s,Object.keys(s.actors));if(Object.keys(inheritedTraining).length)s=register(s,{targets:inheritedTraining},'inherited-training');
  // Ordinary local knowledge only; no automatic access to the GM's facts.
  const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy',...(creation?opening.facts:[])]}};
  const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;validate(s);return s;

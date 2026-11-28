@@ -35,6 +35,7 @@ export function statusWindows(v){
  if(v.fieldGuide?.length)out.push(panel('field-guide','Known creature assessments',v.fieldGuide.map(x=>row(x.name,x.rank+' · '+x.niche))));
  if(v.divine)out.push(panel('divinity','Divine legacy',[row('Origin',label(v.divine.origin)),row('Divinity points',v.divine.dp,'DP'),row('Daily income',v.patronage?.rate?.total,'DP/day'),row('Recognition',v.patronage?.status)]));
  if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
+ if(v.inheritanceTraining?.length)out.push(panel('inheritance-training','Available inherited training',v.inheritanceTraining.map(x=>row(x.label,x.targetId))));
  if(v.career?.length)out.push(panel('career','Professions',v.career.map(x=>row(x.title,x.cp,'CP'))));
  if(v.inventory?.length)out.push(panel('inventory','Inventory',v.inventory.map(x=>row(x.name,x.quantity))));
  if(v.portableItems?.length)out.push(panel('portable-items','Carried item actions',v.portableItems.map(x=>row(x.name,label(x.intent)+(x.injury?' · '+x.injury:x.hp?' · '+x.hp+' HP':'')))));

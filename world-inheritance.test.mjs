@@ -39,6 +39,7 @@ test('a real Supreme newborn produces a regional observation without revealing i
  const q=gm(s,'gm-register',{actors:{[a]:child},lifecycles:{[a]:{ageSeconds:0}},inheritanceGenerate:{[a]:[nativePool('soul')]},soulEnroll:{[a]:{law:'foundation-soul',talent:{group:'soul',disciplines:['soul'],profile:'F'},focus:'origin-architecture'}}});
  const r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));const n=r.state;validate(n);
  const trait=n.inheritanceDraws[a][0].trait;assert.equal(n.inheritanceCatalog[trait].grade,'supreme');
+ const slot=n.inheritancePools[nativePool('soul')].traits.indexOf(trait),training='heritage-soul-'+slot+'-awaken';assert.equal(n.targets[training].soul.subject,trait);assert.equal(view(n,'a','player').inheritanceTraining,undefined);
  const events=Object.entries(n.supremeBirths).filter(([,e])=>e.child===a);assert.equal(events.length,1);const [fact,event]=events[0];assert.equal(event.constitution,trait);assert.equal(event.region,'birth-region-valedorn');
  assert.ok(n.actors.a.knowledge.includes(fact));assert.equal(n.world.facts[fact].text,n.supremeInheritances[trait].apparition);assert.equal(worldView(n,'player','a').supremeBirths,undefined);
  assert.equal(n.actors[a].living.development.constitutions[0].expression,'dormant');assert.equal(n.souls[a].proofs.length,0);assert.equal(n.souls[a].su,0);assert.equal(view(n,a,'world').inheritances,undefined);

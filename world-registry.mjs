@@ -10,6 +10,7 @@ import {registerRunic} from './runic.mjs';
 import {registerArcane} from './arcane.mjs';
 import {registerSoul} from './soul.mjs';
 import {registerInheritance,validateInheritance} from './inheritance.mjs';
+import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {registerSupremeBirths,validateSupremeBirths} from './supreme-birth.mjs';
 import {registerHigh} from './martial-high.mjs';
 import {registerTechniques} from './martial-depth.mjs';
@@ -74,7 +75,9 @@ export function applyRegistration(s,inputs){
  registerGoods(s,inputs);registerOrganisations(s,inputs);registerFamilies(s,inputs);registerInheritance(s,inputs);registerLifecycles(s,inputs);registerDivinities(s,inputs);registerBackgrounds(s,inputs);registerImmersion(s,inputs);registerMartial(s,inputs);registerTechniques(s,inputs);registerHigh(s,inputs);registerSoul(s,inputs);registerArcane(s,inputs);registerRunic(s,inputs);registerDimensional(s,inputs);registerTransmutation(s,inputs);registerCovenant(s,inputs);registerMysticism(s,inputs);registerGodhood(s,inputs);registerPatronage(s,inputs);registerWarfare(s,inputs);registerJustice(s,inputs);registerEvents(s,inputs);registerCreatureTerritories(s,inputs);
  registerArenaMatches(s,inputs);registerSponsorships(s,inputs);registerCircleContests(s,inputs);
  const births=registerSupremeBirths(s,inputs);
- return {...(births.length?{births}:{}),registered:Object.fromEntries(maps.map(k=>[k,Object.keys(inputs[k]??{})])),accounts:[...(inputs.accounts??[])]};
+ const training=inheritanceTrainingTargets(s,Object.keys(inputs.actors??{}));
+ add(s.targets,training,copy);
+ return {...(births.length?{births}:{}),registered:Object.fromEntries(maps.map(k=>[k,(k==='targets'?[...Object.keys(inputs[k]??{}),...Object.keys(training)]:Object.keys(inputs[k]??{}))])),accounts:[...(inputs.accounts??[])]};
 }
 // Narratively established observations only; not an alternative to resolving uncertainty.
 export function applyReveal(s,inputs){
