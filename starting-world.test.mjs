@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,102);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,48);
- assert.equal(Object.keys(s.lifecycles).length,102);assert.equal(Object.keys(s.backgrounds).length,101);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,121);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,57);
+ assert.equal(Object.keys(s.lifecycles).length,121);assert.equal(Object.keys(s.backgrounds).length,119);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -293,4 +293,31 @@ test('independent merchant buys finite goods, travels on actual road, and sells 
  const buy=act();assert.equal(buy.npcAction.targetId,x.id+'-buy');assert.equal(s.goods.stocks[actorId][x.item],2);assert.equal(s.goods.stocks[source][x.item],22);
  const move=act();assert.equal(move.npcAction.targetId,'road-valedorn-dravaryn');assert.equal(move.elapsed,259200);assert.equal(s.actors[actorId].location,'dravaryn-capital');
  const sell=act();assert.equal(sell.npcAction.targetId,x.id+'-sell');assert.equal(s.goods.stocks[actorId][x.item],undefined);assert.equal(s.goods.stocks[dest][x.item],2);assert.equal(s.economy.balances[actorId],14);
+});
+
+import {faiths,independentOrders} from './starting-world-faiths.mjs';
+test('religious traditions are recorded as beliefs, and clerical careers do not grant native magic',()=>{
+ const s=start();for(const [slug] of faiths){const id='power-'+slug,actor=id+'-worker';assert.equal(s.world.facts['fact-'+id+'-doctrine'].kind,'belief');assert.ok(s.organisations[id].members[actor]);assert.equal(s.mysticism?.[actor],undefined);assert.equal(s.divinities?.[actor],undefined);}
+ for(const [slug] of independentOrders){const actor='power-'+slug+'-worker';assert.equal(s[slug==='mirror'?'arcane':'runic'][actor][slug==='mirror'?'circle':'order'],slug==='mirror'?-1:0);}
+ validate(s);
+});
+test('closed contacts require actual charter knowledge; knowing the public biography is not membership or access',()=>{
+ let s=start('lythria'),id='power-quietledger',chief=id+'-leader',info='fact-'+id;
+ const act=(intent,targetId)=>{const q=req(s,intent,targetId),r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;};
+ assert.equal(act('join','join-'+id).reason,'organisation-knowledge');assert.ok(!s.actors.a.knowledge.includes(info));
+ const bio='fact-'+chief+'-biography';assert.ok(!s.world.entities['person-'+chief].links.some(l=>l.id===id));assert.ok(!s.world.facts[bio].text.includes('Quiet Ledger'));
+ // Model an established trusted contact using a valid test relationship.
+ s.actors[chief].agency.relationships.a={trust:80,respect:50,affection:20,fear:0,resentment:0,loyalty:40,dependence:0,compatibility:50};
+ assert.equal(act('interact','read-'+id).social.outcome,'shared');assert.ok(s.actors.a.knowledge.includes(info));
+ assert.equal(act('join','join-'+id).status,'committed');assert.equal(view(s,'a','player').memberships.find(x=>x.id===id).role,'member');
+ assert.equal(act('leave','leave-'+id).status,'committed');assert.equal(s.organisations[id].members.a,undefined);
+});
+test('an independent outside-academy Arcane initiate earns ignition rather than receiving free advancement',()=>{
+ let s=start('asteria'),actorId='power-mirror-worker';s.time=3600;
+ const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'power-mirror-ignite');assert.equal(r.result.success,true);assert.equal(r.state.arcane[actorId].circle,0);assert.ok(!r.state.organisations['asteria-academy'].members[actorId]);validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
+});
+test('a religious initiate actually perceives an independent spirit through the native Covenant law',()=>{
+ let s=start('elaris'),actorId='power-roots-worker',spirit='root-echo';s.time=3600;
+ assert.equal(s.covenant[actorId].proofs.length,0);assert.ok(!s.actors[actorId].knowledge.includes('fact-root-echo-nature'));assert.ok(!s.actors.a.knowledge.includes('fact-root-echo-nature'));
+ const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'root-perceive');assert.equal(r.result.success,true);assert.deepEqual(r.state.covenant[actorId].proofs,['perception']);assert.equal(r.state.actors[actorId].mana,s.actors[actorId].mana-2);assert.ok(r.state.actors[actorId].knowledge.includes('fact-root-echo-nature'));assert.equal(r.state.covenant[spirit].proofs.length,0);assert.ok(!r.state.actors.a.knowledge.includes('fact-root-echo-nature'));validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);
 });
