@@ -42,7 +42,8 @@ export function combatExpenditure(p){
 export function combatRenewal(t){
  const requirements=[];
  if(t.covenantUse?.mode==='network')requirements.push('network-permissions');
- else if(t.covenantUse)requirements.push('pact-permission');
+ else if(t.covenantUse?.mode)requirements.push('pact-permission');
+ else if(t.covenantUse)requirements.push('unspent-pact-harmony');
  const mode=t.mysticismUse?.mode;
  if(t.mysticismUse&&(!mode||mode==='blessing'))requirements.push('sacred-blessing');
  if(['mandate','sovereign','concord','theophany'].includes(mode))requirements.push('sacred-request');
