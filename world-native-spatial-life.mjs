@@ -21,7 +21,7 @@ export function spatialTraining(h){
  const add=(key,kind,extra={},loc=location)=>{b.targets['spatial-'+key]={location:loc,progress:0,dimensional:{law:spatial,kind,seconds:30,dc:8,...extra}};};
  add('awaken','awaken');add('assess','assess');add('recover','recover',{effort:2});add('stabilize','stabilize',{effort:2});
  for(const [family,n] of [['axis',6],['facet',6],['pathway',6],['anchor',4]])for(let i=1;i<=n;i++)add(family+'-'+i,'open-position',{subject:family+'-'+i});
- for(const principle of ['orientation','anchoring'])add('study-'+principle,'study',{subject:principle,effort:6});
+ for(const principle of ['orientation','anchoring','fabric','folding'])add('study-'+principle,'study',{subject:principle,effort:6});
  b.targets['spatial-orient']={location,progress:0,context:context('Demonstrate spatial orientation using the actual lattice.'),dimensionalUse:{law:spatial,application:'orient'}};
  for(const kingdom of ['asteria','valedorn']){
   const id='continental-spatial-anchor-'+kingdom,loc=kingdom+'-capital',f='fact-'+id;
@@ -31,6 +31,7 @@ export function spatialTraining(h){
   b.targets['survey-spatial-'+kingdom]={location:loc,progress:0,context:{...context('Survey the local landmark.'),successFacts:[f]}};
   add('attune-'+kingdom,'attune-anchor',{subject:id},loc);
   add('release-'+kingdom,'release-anchor',{subject:id},loc);
+  for(const [application,seconds] of [['weave',3],['fold',4]])b.targets['spatial-'+application+'-'+kingdom]={location:loc,progress:0,context:context('Demonstrate spatial '+application+'.',seconds),dimensionalUse:{law:spatial,application,anchor:id}};
  }
  return b;
 }

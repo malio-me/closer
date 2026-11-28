@@ -29,11 +29,11 @@ export function initializeCharacter(s,creation,region,age,register){
  if(discipline==='soul')batch.soulEnroll={a:{law:'foundation-soul',talent:{group:'soul',disciplines:['soul']}}};
  if(discipline==='mysticism'){
   batch.mysticismEnroll={a:{law:'foundation-mysticism',talent:{group:'sacred',disciplines:['mysticism']}}};
-  batch.targets={};for(const slug of ['hearth','stars','tides'])batch.targets[slug+'-answer-player']={location:'divine-heavens',progress:0,mysticism:{law:'foundation-mysticism',kind:'answer',seconds:30,dc:1,site:'sacred-site-'+slug,subject:'a'}};
+  batch.targets={};for(const [slug,region] of [['hearth','valedorn'],['stars','asteria'],['tides','lythria']])for(const [suffix,site] of [['','sacred-site-'+slug],['-field','wild-'+region+'-sacred-site']])batch.targets[slug+'-answer-player'+suffix]={location:'divine-heavens',progress:0,mysticism:{law:'foundation-mysticism',kind:'answer',seconds:30,dc:1,site,subject:'a'}};
  }
  if(discipline==='runic')batch.runicEnroll={a:{law:'foundation-runic',talent:drawGrade(s)}};
  s=register(s,batch,'player-origin');
- if(discipline==='mysticism')for(const slug of ['hearth','stars','tides'])s.actors['deity-'+slug].agency.goals.push({id:'answer-player',intent:'cultivate-mysticism',targetId:slug+'-answer-player',motive:'social',priority:100,repeat:true,done:false,cooldown:30});
+ if(discipline==='mysticism')for(const slug of ['hearth','stars','tides'])for(const suffix of ['','-field'])s.actors['deity-'+slug].agency.goals.push({id:'answer-player'+suffix,intent:'cultivate-mysticism',targetId:slug+'-answer-player'+suffix,motive:'social',priority:100,repeat:true,done:false,cooldown:30});
  if(discipline==='covenant')s.actors['root-echo'].agency.goals.push({id:'share-player-song',intent:'cultivate-covenant',targetId:'root-offer-player-song',motive:'social',priority:81,repeat:true,done:false,cooldown:30});
  // The player already exists as the constructor's fixture actor. Invoke the
  // very same parent-first transmission routine exactly once at genesis.

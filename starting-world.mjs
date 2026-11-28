@@ -29,6 +29,7 @@ import {spatialLifeFoundation,spatialTraining,genesisTraining} from './world-nat
 import {soulFoundation,nativeAcademyExtension,soulTraining,runicWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {nativeFieldBatches} from './world-native-combat.mjs';
+import {expandedFieldBatches,sacredFieldDefinitions,sacredFieldActions,divineDefences} from './world-native-field-expansion.mjs';
 import {continentalCatalogueBatches,continentalPools,continentalBirthRegions} from './world-inheritance.mjs';
 import {initializeCharacter,validateCreation} from './starting-character.mjs';
 import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
@@ -249,6 +250,13 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  }
  s=register(s,weaponActions,'hunt-weapon-actions');
  for(const [i,b] of nativeFieldBatches(s).entries())s=register(s,b,'native-field-'+i);
+ for(const [i,b] of expandedFieldBatches(s).entries())s=register(s,b,'expanded-field-'+i);
+ for(const d of sacredFieldDefinitions(s)){
+  s=register(s,d.definitions,'field-sacred-record-'+d.region);
+  const q={requestId:'foundation-field-sacred-knowledge-'+d.region,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:d.patron,facts:[d.fact]}};
+  const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;
+  s=register(s,sacredFieldActions(s,d),'field-sacred-'+d.region);
+ }
  for(const b of archaeologyBatches({...helpers,route}))s=register(s,b,'archaeology-'+Object.keys(b.actors)[0]);
  // Resolve the short pre-opening ancestral events using actual NPC requests.
  for(const slug of Object.keys(ancestralLegacies)){
@@ -281,6 +289,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  {const q={requestId:'foundation-highmere-notice',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:event.npc,facts:[event.info]}};const out=resolve(s,q,'gm');if(out.result.status!=='committed')throw Error(JSON.stringify(out.result));s=out.state;}
  s.actors[event.npc].agency.shareable.push(event.info);
  for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:id.startsWith('market-')?100:10;
+ s=register(s,divineDefences(s),'native-divine-defences');
  const opening=initializeCharacter(s,creation,region,playerAge,register);if(creation)s=opening.state;
  const inheritedTraining=inheritanceTrainingTargets(s,Object.keys(s.actors));if(Object.keys(inheritedTraining).length)s=register(s,{targets:inheritedTraining},'inherited-training');
  // Ordinary local knowledge only; no automatic access to the GM's facts.
