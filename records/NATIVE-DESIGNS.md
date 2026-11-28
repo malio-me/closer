@@ -250,3 +250,7 @@ User clarification: “I forgot to tell the scale I want the higher stages to be
 ## Living Transmutation intermediate executable reconciliation
 
 VI–IX implement functional acquired organ modification, paired biological integration, finite adaptive protection proven through real residual harm and persistent acquired constitutional refinement. Acquired architecture is distinct from shared inherited constitutions. World/realm-scale user direction remains binding for the later apex packages; intermediate numbers are provisional.
+
+## Living Transmutation advanced executable reconciliation
+
+X–XIII: acquired hereditary imprint (not automatic transmission), explicit independently accepted and revocable practitioner symbiosis, paid contextual metamorphosis, material-backed living sites with shared goods. These are candidate mechanisms supporting future species/ecosystem/world/realm scope operations; numerical costs and limits provisional. No campaign migration. Apex stages must address user-directed world/realm-destroyer-comparable scale through actual persistent consequences, rather than inflated personal HP.
