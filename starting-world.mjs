@@ -210,6 +210,10 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const b of greatBestiary({...helpers,route,detailedWildlife}))s=register(s,b,'bestiary-'+Object.keys(b.worldScopes)[0]);
  const craft=huntCraftFoundation(helpers);s=register(s,craft,'hunt-craft-foundation');
  const weaponActions={targets:{}};for(const [key,x] of Object.entries(s.targets)){if(x.combat?.hunterKit&&['resonance-flare','spirit-seal'].includes(x.combat.hunterKit)){const id=key.replace('-counter-'+x.combat.hunterKit,'-weapon-counter');const t=structuredClone(x);delete t.combat.hunterKit;t.combat.weapon=true;t.combat.damage=18;weaponActions.targets[id]=t;const special=structuredClone(t);special.combat.weaponPower=true;special.context.requiresKnowledge.push(x.combat.hunterKit==='resonance-flare'?'fact-ember-resonance':'fact-oath-severance');weaponActions.targets[id.replace('-weapon-counter','-weapon-release')]=special;}}
+ for(const [key,t] of Object.entries(weaponActions.targets))if(key.endsWith('-weapon-counter')&&t.combat.damageKind==='magical'){
+  const native=structuredClone(t);native.context.cost=0;native.combat.scaling='native';native.arcaneUse={spell:'academy-flame-lance',application:'heat'};weaponActions.targets[key.replace('-weapon-counter','-flame-focus')]=native;
+  const release=structuredClone(native);release.combat.weaponPower=true;release.context.requiresKnowledge.push('fact-prismatic-convergence');weaponActions.targets[key.replace('-weapon-counter','-prismatic-release')]=release;
+ }
  s=register(s,weaponActions,'hunt-weapon-actions');
  for(const b of archaeologyBatches({...helpers,route}))s=register(s,b,'archaeology-'+Object.keys(b.actors)[0]);
  // Resolve the short pre-opening ancestral events using actual NPC requests.

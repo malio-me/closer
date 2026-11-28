@@ -1,0 +1,35 @@
+// Portable actions are narrowly limited to real inventory-backed self-care
+// and equipment fitting/repair. No remote access to workshops or other actors.
+const own=(o,k)=>!!o&&Object.hasOwn(o,k);
+const only=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
+export const fieldMedicines={
+ 'moonleaf-draught':{hp:20,seconds:30},
+ 'wintermoss-salve':{hp:14,seconds:30},
+ 'stonebreak-elixir':{hp:0,seconds:45,site:'legs',block:'walk',descriptions:['Stone-stiffened joints','Mineralized leg joints']},
+ 'venomclearing-tonic':{hp:6,seconds:45,site:'arm',block:'grip',descriptions:['Venomous puncture','Envenomed arm wound','Deep venomous puncture']}
+};
+export function fieldRemedy(c,h){
+ const m=fieldMedicines[c.medicine?.item];if(!m?.site)return;
+ return h.injuries.find(i=>i.site===m.site&&i.blocks?.includes(m.block)&&m.descriptions.includes(i.description))?.id;
+}
+export function validateFieldItem(s,t){
+ if(!own(t,'portableItem'))return;
+ if(t.portableItem!==true||!only(t,['location','progress','goods','healthCare','portableItem'])||!!t.goods===!!t.healthCare)throw Error('invalid portable item action');
+ if(t.goods){
+  const p=t.goods,record=s.goods?.items[p.item]?.creationRecord;
+  if(!record||!s.goods.recipes[record.design]?.creation?.equipment||!['equip','unequip','repair'].includes(p.kind)||!only(p,['kind','item','cost','seconds','dc','uses','repair'])||p.kind==='repair'&&(!p.repair||p.repair.tool!=='hunt-smith-tools')||p.kind!=='repair'&&(p.repair!==undefined||p.dc!==0||p.cost!==0))throw Error('invalid portable equipment action');
+ }else{
+  const c=t.healthCare,m=own(fieldMedicines,c.medicine?.item)?fieldMedicines[c.medicine.item]:undefined;
+  if(!m||s.goods?.items[c.medicine.item]?.kind!=='medicine'||!only(c,['kind','hp','cost','seconds','uses','medicine','remedy'])||c.kind!=='treat'||c.hp!==m.hp||c.cost!==0||c.seconds!==m.seconds||c.medicine.amount!==1||!only(c.medicine,['item','amount'])||(m.site?c.remedy!==true:c.remedy!==undefined))throw Error('invalid portable medicine action');
+ }
+}
+export function portableFieldAction(t){return t.portableItem===true;}
+export function fieldItemView(s,a){
+ const stock=s.goods?.stocks[a]??{},options=[];
+ for(const [target,t] of Object.entries(s.targets)){
+  if(!t.portableItem)continue;
+  const item=t.goods?.item??t.healthCare?.medicine?.item;if(!(stock[item]>0)||!(t.goods?.uses??t.healthCare?.uses))continue;
+  options.push({target,item,name:s.goods.items[item].name,intent:t.goods?.kind??'treat',...(t.healthCare?{hp:t.healthCare.hp,...(t.healthCare.remedy?{injury:fieldMedicines[item].site}: {})}:{})});
+ }
+ return options.length?{portableItems:options}:{};
+}

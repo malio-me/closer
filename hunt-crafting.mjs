@@ -1,3 +1,4 @@
+import {fieldMedicines} from './field-items.mjs';
 // Material properties belong to the existing material and crafting owners.
 const material=(grade,rarity,purity,condition,origin,form,properties,traits)=>({grade,rarity,purity,condition,origin,form,unit:'piece',properties,traits});
 export const huntMaterials={
@@ -19,9 +20,12 @@ export function beastMaterial(id){const m=Object.hasOwn(huntMaterials,id)?huntMa
 const smith='smithing',alchemy='alchemy',artificers='guild-artificers',alchemists='guild-alchemists',forge='asteria-capital',lab='elaris-capital';
 export function huntCraftProfessions(){return {
  [smith]:{skills:['forging','enchantment'],qualifications:['beast-forging','resonant-forging'],levels:[{cp:0,title:'Apprentice smith'},{cp:4,title:'Beast-material smith',recognition:{qualifications:['beast-forging']}},{cp:12,title:'Resonant artificer',recognition:{qualifications:['resonant-forging'],mastery:{enchantment:20}}}]},
- [alchemy]:{skills:['preparation'],qualifications:['field-alchemy'],levels:[{cp:0,title:'Alchemical apprentice'},{cp:4,title:'Field alchemist',recognition:{qualifications:['field-alchemy'],mastery:{preparation:20}}}]}
+ [alchemy]:{skills:['preparation'],qualifications:['field-alchemy','remedy-alchemy'],levels:[{cp:0,title:'Alchemical apprentice'},{cp:4,title:'Field alchemist',recognition:{qualifications:['field-alchemy'],mastery:{preparation:20}}},{cp:12,title:'Remedy specialist',recognition:{qualifications:['remedy-alchemy'],mastery:{preparation:35}}}]}
 };}
 export const huntDesigns={
+ 'mirrorweave-ward':{name:'Mirrorweave Ward',kind:'armor',inputs:{'gilded-mimic-membrane':1,'forge-backing':1},properties:{resonance:['gilded-mimic-membrane'],toughness:['gilded-mimic-membrane','forge-backing']},challenge:55,channel:'magical',slot:'armor',property:'resonance',divisor:10,advanced:true},
+ 'heartwood-vestment':{name:'Heartwood Vestment',kind:'armor',inputs:{'thornstag-antler':1,'reedhart-hide':1},properties:{resonance:['thornstag-antler'],toughness:['reedhart-hide']},challenge:45,channel:'spiritual',slot:'armor',property:'resonance',divisor:10,advanced:true},
+ 'glasswing-flame-focus':{name:'Glasswing Flame Focus',kind:'weapon',inputs:{'glasswing-scale':1,'forge-backing':1},properties:{resonance:['glasswing-scale'],toughness:['glasswing-scale','forge-backing']},challenge:55,channel:'magical',slot:'weapon',system:'arcane',property:'resonance',divisor:10,advanced:true,native:[{system:'arcane',subject:'academy-flame-lance',minimum:0}],activation:{name:'Prismatic Convergence',fact:'fact-prismatic-convergence',mana:3,property:'resonance',divisor:8,maximum:15,cooldown:35}},
  'beast-shell-plate':{name:'Tideclaw Shell Plate',kind:'armor',inputs:{'tideclaw-shell':1,'forge-backing':1},properties:{hardness:['tideclaw-shell'],toughness:['tideclaw-shell','forge-backing']},challenge:35,channel:'kinetic',slot:'armor',property:'hardness',divisor:10},
  'leviathan-aegis':{name:'Tidevault Aegis',kind:'armor',inputs:{'tidevault-scale':1,'forge-backing':1},properties:{hardness:['tidevault-scale'],toughness:['tidevault-scale','forge-backing']},challenge:75,channel:'kinetic',slot:'armor',property:'hardness',divisor:10,advanced:true},
  'embercore-blade':{name:'Embercore Blade',kind:'weapon',inputs:{'cinderwake-core-shard':1,'forge-backing':1},properties:{resonance:['cinderwake-core-shard'],toughness:['cinderwake-core-shard','forge-backing']},challenge:65,channel:'magical',slot:'weapon',property:'resonance',divisor:12,advanced:true,activation:{name:'Ember Resonance',fact:'fact-ember-resonance',mana:5,property:'resonance',divisor:8,maximum:24,cooldown:45}},
@@ -34,8 +38,9 @@ export function installHuntEquipmentTargets(s,q,made,location){
  for(const kind of ['equip','unequip']){
   const id=kind+'-'+made.key;
   if(Object.hasOwn(s.targets,id))throw Error('duplicate fitting action');
-  s.targets[id]={location,progress:0,goods:{kind,item:made.key,cost:0,seconds:5,dc:0,uses:1000}};
+  s.targets[id]={location,progress:0,portableItem:true,goods:{kind,item:made.key,cost:0,seconds:5,dc:0,uses:1000}};
  }
+ s.targets['repair-'+made.key]={location,progress:0,portableItem:true,goods:{kind:'repair',item:made.key,cost:1,seconds:300,dc:8,uses:1000,repair:{profession:'smithing',skill:'forging',minimumMastery:20,challenge:45,material:'forge-backing',quantity:1,restore:4,tool:'hunt-smith-tools'}}};
 }
 export function huntCraftFoundation(h){
  const {batch,entity,link,fact}=h,b=batch(),store='hunt-craft-supplies';
@@ -47,7 +52,9 @@ export function huntCraftFoundation(h){
  'medicine-solvent':{name:'Purified medicine solvent',kind:'material'},
  'hunt-scrap':{name:'Spoiled crafting residue',kind:'material'},
  'moonleaf-draught':{name:'Moonleaf restorative draught',kind:'medicine'},
- 'wintermoss-salve':{name:'Wintermoss restorative salve',kind:'medicine'}
+ 'wintermoss-salve':{name:'Wintermoss restorative salve',kind:'medicine'},
+ 'stonebreak-elixir':{name:'Stonebreak Elixir',kind:'medicine'},
+ 'venomclearing-tonic':{name:'Venomclearing Tonic',kind:'medicine'}
  };b.recipes={};
  const goods=(location,p)=>({location,progress:0,goods:{cost:0,seconds:60,dc:0,uses:100,...p}});
  for(const [id,location,price] of [['forge-backing',forge,2],['hunt-smith-tools',forge,3],['hunt-alchemy-tools',lab,3],['medicine-solvent',lab,1]])b.targets['buy-'+id]=goods(location,{kind:'buy',vendor:store,item:id,quantity:1,price,uses:b.stocks[store][id]});
@@ -61,15 +68,21 @@ export function huntCraftFoundation(h){
  for(const [id,x] of Object.entries(huntDesigns)){
   const template=id+'-template',credential={profession:smith,qualification:x.advanced?'resonant-forging':'beast-forging'};
   b.items[template]={name:x.name,kind:x.kind};
-  const equipment={slot:x.slot,channel:x.channel,property:x.property,divisor:x.divisor,durability:{property:'toughness',divisor:5,wear:1},...(x.activation?{activation:x.activation}:{})};
-  b.recipes[id]={inputs:x.inputs,outputs:{[template]:1},failure:{'hunt-scrap':1},tools:{'hunt-smith-tools':1},credential,creation:{profession:smith,skills:x.advanced?['forging','enchantment']:['forging'],properties:x.properties,challenge:x.challenge,equipment}};
+  const equipment={slot:x.slot,channel:x.channel,...(x.system?{system:x.system}:{}),property:x.property,divisor:x.divisor,durability:{property:'toughness',divisor:5,wear:1},...(x.activation?{activation:x.activation}:{})};
+  b.recipes[id]={inputs:x.inputs,outputs:{[template]:1},failure:{'hunt-scrap':1},tools:{'hunt-smith-tools':1},credential,creation:{profession:smith,skills:x.advanced?['forging','enchantment']:['forging'],properties:x.properties,challenge:x.challenge,equipment,...(x.native?{native:x.native}:{})}};
   b.targets['craft-'+id]=goods(forge,{kind:'craft',recipe:id,cost:x.advanced?5:2,seconds:1800,dc:x.advanced?12:8,uses:30});
   if(x.activation){const f=x.activation.fact;b.facts[f]={...fact(artificers,'The '+x.name+' can release '+x.activation.name+' using its actual resonance, stored structure and the wielder’s mana.'),discovery:'resolved'};b.targets['study-'+id]={location:forge,progress:0,context:{actorId:'a',description:'Study the crafted weapon activation method.',dc:1,cost:1,seconds:600,uses:1,requiresKnowledge:[],successFacts:[f]}};}
  }
  for(const [recipe,input,out,hp] of [['brew-moonleaf','moonleaf','moonleaf-draught',20],['brew-wintermoss','winter-moss','wintermoss-salve',14]]){
   b.recipes[recipe]={inputs:{[input]:1,'medicine-solvent':1},outputs:{[out]:1},failure:{'hunt-scrap':1},tools:{'hunt-alchemy-tools':1},credential:{profession:alchemy,qualification:'field-alchemy'}};
   b.targets[recipe]=goods(lab,{kind:'craft',recipe,cost:2,seconds:600,dc:8,uses:50});
-  b.targets['use-'+out]={location:lab,progress:0,healthCare:{kind:'treat',hp,cost:0,seconds:30,uses:100,medicine:{item:out,amount:1}}};
+  b.targets['use-'+out]={location:lab,progress:0,portableItem:true,healthCare:{kind:'treat',hp,cost:0,seconds:30,uses:100,medicine:{item:out,amount:1}}};
+ }
+ b.targets['hunt-remedy-exam']=training(lab,alchemy,alchemists,'qualify',{minimumCP:6,requiresSkills:['preparation'],requiresQualifications:['field-alchemy'],minimumMastery:{preparation:35},qualification:'remedy-alchemy',fee:2});
+ for(const [out,inputs] of [['stonebreak-elixir',{'glasswing-scale':1,'moonleaf':1,'medicine-solvent':1}],['venomclearing-tonic',{'thornstag-antler':1,'winter-moss':1,'medicine-solvent':1}]]){
+  const recipe='brew-'+out,m=fieldMedicines[out];b.recipes[recipe]={inputs,outputs:{[out]:1},failure:{'hunt-scrap':1},tools:{'hunt-alchemy-tools':1},credential:{profession:alchemy,qualification:'remedy-alchemy'}};
+  b.targets[recipe]=goods(lab,{kind:'craft',recipe,cost:3,seconds:900,dc:12,uses:50});
+  b.targets['use-'+out]={location:lab,progress:0,portableItem:true,healthCare:{kind:'treat',hp:m.hp,cost:0,seconds:m.seconds,uses:100,medicine:{item:out,amount:1},remedy:true}};
  }
  // A recovered trophy can be retained for craft or sold for the bounty;
  // guild-owned trophies may be purchased by other qualified artisans.
