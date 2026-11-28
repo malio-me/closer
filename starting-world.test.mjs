@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,131);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,57);
- assert.equal(Object.keys(s.lifecycles).length,131);assert.equal(Object.keys(s.backgrounds).length,124);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,136);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,57);
+ assert.equal(Object.keys(s.lifecycles).length,136);assert.equal(Object.keys(s.backgrounds).length,129);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -366,4 +366,29 @@ test('predatory wildlife chooses a local attack independently; passive wildlife 
   let s=start(region),actorId='wildlife-'+region;const move=resolve(s,req(s,'move','road-wild-'+region),'player');s=move.state;s.time=3600;const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');
   if(aggressive){assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'wild-'+region+'-retaliate-a');validate(r.state);}else assert.equal(r.result.reason,'no-feasible-goal');
  }
+});
+
+import {ruinExpeditions} from './starting-world-archaeology.mjs';
+test('archaeological chambers have resolved-only knowledge, finite shared relics and distinct expedition actors',()=>{
+ const s=start();
+ for(const [region,,,relic] of ruinExpeditions){const ruin=region+'-ruin',access='fact-'+ruin+'-chamber-access',notes='fact-'+ruin+'-chamber-evidence';assert.equal(s.world.facts[access].discovery,'resolved');assert.equal(s.world.facts[notes].discovery,'resolved');assert.equal(s.targets[ruin+'-enter'].travel.knowledge,access);assert.equal(s.goods.stocks[ruin+'-cache'][relic],1);assert.ok(s.actors['archaeologist-'+region]);assert.ok(!s.actors.a.knowledge.includes(access));}
+ validate(s);
+});
+test('a successful expedition establishes access, records evidence, recovers one relic and deposits it for actual funds',()=>{
+ let s=start(),ruin='valedorn-ruin',chamber=ruin+'-chamber',access='fact-'+chamber+'-access',notes='fact-'+chamber+'-evidence',analysis='fact-'+chamber+'-interpretation',relic='crownfall-seal';s.actors.a.attribute=100;
+ const act=(intent,targetId)=>{const q=req(s,intent,targetId),r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;};
+ assert.equal(act('move','road-valedorn-ruin').status,'committed');assert.equal(act('move',ruin+'-enter').reason,'route-unknown');
+ const survey=act('attempt',ruin+'-a-careful');assert.equal(survey.success,true);assert.ok(s.actors.a.knowledge.includes(access));assert.equal(act('move',ruin+'-enter').status,'committed');
+ assert.equal(act('gather',ruin+'-recover').reason,'goods-knowledge');assert.equal(act('attempt',ruin+'-a-record').success,true);assert.ok(s.actors.a.knowledge.includes(notes));assert.equal(act('gather',ruin+'-recover').success,true);assert.equal(s.goods.stocks.a[relic],1);assert.equal(s.goods.stocks[ruin+'-cache'][relic],undefined);assert.equal(act('gather',ruin+'-recover').status,'rejected');
+ act('move',ruin+'-exit');act('move','road-valedorn-ruin-return');assert.equal(act('attempt',ruin+'-a-interpret').success,true);assert.ok(s.actors.a.knowledge.includes(analysis));const funds=s.economy.balances['valedorn-academy'];assert.equal(act('sell',ruin+'-deposit').success,true);assert.equal(s.economy.balances['valedorn-academy'],funds-18);assert.equal(s.goods.stocks['valedorn-academy'][relic],1);
+});
+test('a failed hazardous survey inflicts actual injury without revealing the chamber, while safe survey remains available',()=>{
+ let s=start('dravaryn'),ruin='dravaryn-ruin';s=resolve(s,req(s,'move','road-dravaryn-ruin'),'player').state;s.actors.a.attribute=10;s.actors.a.proficiency=0;s.rng=0;
+ const q=req(s,'attempt',ruin+'-a-survey'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,false);
+ assert.equal(r.state.actors.a.living.health.hp,76);assert.equal(r.state.actors.a.living.health.injuries.length,1);assert.ok(!r.state.actors.a.knowledge.includes('fact-'+ruin+'-chamber-access'));assert.equal(r.state.targets[ruin+'-a-careful'].context.uses,1);validate(r.state);assert.deepEqual(resolve(r.state,q,'player').result,r.result);
+});
+test('archaeologists independently acquire access, traverse the chamber and recover a finite relic without sharing discoveries automatically',()=>{
+ let s=start(),actorId='archaeologist-valedorn',ruin='valedorn-ruin',relic='crownfall-seal';const actions=[];
+ for(let i=0;i<10&&s.goods.stocks['valedorn-academy'][relic]!==1;i++){s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));actions.push(r.result.npcAction.targetId);s=r.state;validate(s);}
+ assert.ok(actions.includes(ruin+'-'+actorId+'-careful'));assert.ok(actions.includes(ruin+'-enter'));assert.ok(actions.includes(ruin+'-recover'));assert.equal(s.goods.stocks['valedorn-academy'][relic],1);assert.ok(!s.actors.a.knowledge.includes('fact-'+ruin+'-chamber-access'));
 });
