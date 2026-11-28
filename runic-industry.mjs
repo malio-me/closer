@@ -1,3 +1,4 @@
+import {productionWear} from './runic-masterworks.mjs';
 // Opt-in industrial operation and portable artifact commerce. Shared recipes, stocks and coins.
 import {prepareRecipeBatch,applyRecipeBatch} from './goods.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -43,7 +44,7 @@ export function prepareIndustry(s,q,t,l,metrics){
    if(a!==owner||v.production?.recipe===p.other&&v.production.application===p.application&&v.production.maxBatch===p.amount)return bad;
    return {...plan,action:{...plan.action,cost:4}};
   }
-  const d=v.production,units=p.amount,metric=metrics(l,z.p),charge=metric.mu*units,wear=metric.wear*units;
+  const d=v.production,units=p.amount,metric=metrics(l,z.p),charge=metric.mu*units,wear=productionWear(s,l,v,metric)*units;
   if(!d||d.recipe!==p.other||d.application!==p.application||units>d.maxBatch||p.seconds<2*units||
     a!==owner&&(v.apex.operator!==a||s.actors[a].controller!=='world')||v.charge<charge||v.integrity<wear||metric.mu>l.cores[z.p.core].throughput)return bad;
   const batch=prepareRecipeBatch(s,a,p.other,units);
