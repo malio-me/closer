@@ -3,6 +3,7 @@
 // opponent DC, predicted rolls, hidden strengths, or another owner's balance.
 import {offensiveSystem} from './combat-offense.mjs';
 import {counterDefinition} from './combat-defense.mjs';
+import {fundingCeiling} from './combat-endurance.mjs';
 const positive=x=>Number.isSafeInteger(x)&&x>0;
 export function combatExpenditure(p){
  const entries=[],add=(resource,amount,owner='actor')=>{if(positive(amount))entries.push({resource,amount,owner});};
@@ -42,7 +43,8 @@ export function combatCatalogue(s,a,prepare){
   if(!x.uses&&!c.repeatable)continue;
   const system=c.kind==='guard'&&c.mode==='counter'?counterDefinition(t)?.system:offensiveSystem(t)??(c.scaling==='native'&&c.kind==='battlefield'&&c.mode==='protect'?counterDefinition({...t,combat:{kind:'guard',mode:'counter',against:c.damageKind,scaling:c.scaling}})?.system:null);
   const plan=prepare(targetId),ready=!plan.reason;
-  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{})});
+  const funding=ready&&c.repeatable?fundingCeiling(s,a,plan):null;
+  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{}),...(funding?{funding}: {})});
  }
  return options.sort((x,y)=>x.targetId<y.targetId?-1:x.targetId>y.targetId?1:0);
 }
