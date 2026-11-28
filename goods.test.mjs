@@ -26,3 +26,48 @@ test('inventory view is owner-only and GM sees world stocks',()=>{const s=prepar
 test('invalid recipes and targets fail validation; overlapping tools and ingredients require both',()=>{const s=prepared();s.goods.recipes.forge.tools.ore=1;reject(s,'craft','forge','materials-or-tools');s.goods.recipes.forge.outputs.fake=1;assert.throws(()=>validate(s),/invalid recipe/);delete s.goods.recipes.forge.outputs.fake;s.targets.hammer.goods.price=-1;assert.throws(()=>validate(s),/invalid trade target/);});
 test('vendor cannot buy without funds and trade cannot overflow stock',()=>{const s=step(prepared(),'craft','forge');s.economy.balances.shop=0;reject(s,'sell','sell','funds');s.economy.balances.shop=20;s.goods.stocks.shop.blade=Number.MAX_SAFE_INTEGER;reject(s,'sell','sell','stock');});
 test('fixed-price exchanges resolve without rolls even for low-attribute actors',()=>{const s=setup();s.actors.a.attribute=0;s.actors.a.proficiency=0;const o=act(s,'buy','hammer');assert.equal(o.result.success,true);assert.equal(o.result.roll,null);assert.equal(o.state.rng,s.rng);assert.equal(o.state.economy.balances.a,7);});
+
+function creationFixture(mastery=70){
+ let s=prepared();
+ s.economy.professions.smith={skills:['forging','metallurgy'],qualifications:[],levels:[{cp:0,title:'Smith'}]};
+ s.actors.a.career={smith:{cp:0,skills:['forging','metallurgy'],qualifications:[],reputation:0,mastery:{forging:mastery,metallurgy:mastery}}};
+ const material=(name,grade,purity,properties)=>({name,kind:'material',material:{grade,rarity:'uncommon',purity,condition:100,origin:'Test rift deposit',form:'refined',properties,traits:[]}});
+ const r=author(s,{entities:{deposit:{kind:'site',name:'Rift deposit',summary:'Finite recovered materials',links:[]}},items:{riftMetal:material('Rift metal',7,90,{hardness:160,spatial:140}),channel:material('Conductive alloy',4,100,{spatial:95}),sword:{name:'Spatial sword',kind:'weapon'}},stocks:{deposit:{riftMetal:4,channel:2}},recipes:{design:{inputs:{riftMetal:2,channel:1},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging','metallurgy'],properties:{hardness:['riftMetal'],spatial:['riftMetal','channel']},challenge:80}}},targets:{metal:target('gather',{vendor:'deposit',item:'riftMetal',quantity:2,price:0}),channel:target('gather',{vendor:'deposit',item:'channel',quantity:1,price:0}),createSword:target('craft',{recipe:'design',dc:10})}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
+ return step(step(s,'gather','metal'),'gather','channel');
+}
+test('component-based crafting derives unique properties and awards mastery from actual challenging success',()=>{
+ let s=creationFixture(70);validate(s);
+ const q=req(s,'craft','createSword'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);
+ s=r.state;validate(s);const x=r.result.inventory.creation,k=x.item;
+ assert.equal(k,'crafted-'+s.revision);assert.equal(s.goods.stocks.a[k],1);assert.equal(s.goods.stocks.a.sword,undefined);assert.equal(s.goods.stocks.a.riftMetal,undefined);assert.equal(s.goods.stocks.a.channel,undefined);assert.equal(s.goods.stocks.a.hammer,1);
+ assert.equal(x.properties.hardness,Math.floor(144*x.quality/100));assert.equal(x.properties.spatial,Math.floor(95*x.quality/100));assert.equal(x.maker,'a');assert.equal(s.actors.a.career.smith.mastery.forging,73);
+ assert.deepEqual(resolve(s,q,'player').result,r.result);assert.equal(view(s,'a','player').inventory.find(i=>i.item===k).creation.quality,x.quality);
+ const sale=author(s,{targets:{saleUnique:target('sell',{item:k,vendor:'shop',quantity:1,price:5})}});assert.equal(sale.result.status,'committed',JSON.stringify(sale.result));s=step(sale.state,'sell','saleUnique');validate(s);
+ assert.equal(s.goods.stocks.a[k],undefined);assert.equal(s.goods.stocks.shop[k],1);assert.equal(s.goods.items[k].creationRecord.maker,'a');
+});
+test('same design and material inputs yield different performance with demonstrated skill, not rank titles',()=>{
+ const low=creationFixture(10),high=creationFixture(95);
+ low.actors.a.attribute=100;high.actors.a.attribute=100;
+ const a=act(low,'craft','createSword'),b=act(high,'craft','createSword');
+ assert.equal(a.result.success,true);assert.equal(b.result.success,true);
+ assert.ok(b.result.inventory.creation.quality>a.result.inventory.creation.quality);
+ assert.ok(b.result.inventory.creation.properties.hardness>100);
+ assert.ok(b.result.inventory.creation.properties.spatial>a.result.inventory.creation.properties.spatial);
+ assert.equal(b.state.actors.a.career.smith.mastery.forging,95);
+ assert.equal(a.state.actors.a.career.smith.mastery.forging,13);
+ validate(a.state);validate(b.state);
+});
+test('creation failure consumes actual components but creates no weapon or mastery, and cannot bypass skills',()=>{
+ const s=creationFixture(10);s.actors.a.attribute=10;s.actors.a.proficiency=0;s.targets.createSword.goods.dc=12;
+ // A fixed deterministic failure is not assumed from a random roll; use an
+ // existing bounded seed fixture and inspect the real outcome.
+ let failed;
+ for(let seed=1;seed<=50&&!failed;seed++){
+  const x=structuredClone(s);x.rng=seed;
+  const r=act(x,'craft','createSword');if(r.result.status==='committed'&&!r.result.success)failed=r;
+ }
+ assert.ok(failed);validate(failed.state);assert.equal(failed.state.goods.stocks.a.riftMetal,undefined);assert.equal(failed.state.goods.stocks.a.scrap,1);assert.equal(failed.state.actors.a.career.smith.mastery.forging,10);assert.equal(failed.result.inventory.creation,undefined);
+ const untrained=creationFixture();delete untrained.actors.a.career.smith.mastery.metallurgy;untrained.actors.a.career.smith.skills=['forging'];reject(untrained,'craft','createSword','professional-capability');
+ const invalid=creationFixture();invalid.goods.recipes.design.creation.properties.spatial=['hammer'];assert.throws(()=>validate(invalid),/invalid creation property sources/);
+});
