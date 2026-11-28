@@ -45,7 +45,7 @@ const base=['law','kind','seconds','dc'];
 export function validateDimensionalTarget(s,t){
  validateSanctuaryAccess(s,t);
  if(own(t,'dimensional')){const p=t.dimensional,l=s.dimensionalLaws?.[p?.law];if(!l||!only(t,['location','progress','dimensional','secret','opportunity'])||!actions.includes(p.kind)||!int(p.seconds,1,3600)||!int(p.dc,1,1000))throw Error('invalid dimensional target');
-  if(dimensionalIdentityKinds.includes(p.kind)){validateDimensionalIdentityTarget(l,p);return;}
+  if(dimensionalIdentityKinds.includes(p.kind)){validateDimensionalIdentityTarget(s,l,t);return;}
   if(apexKinds.includes(p.kind)){validateApexTarget(s,l,t);return;}
   if(advancedKinds.includes(p.kind)){validateAdvancedTarget(s,l,t);return;}
   if(intermediateKinds.includes(p.kind)){validateIntermediateTarget(s,l,t);return;}
