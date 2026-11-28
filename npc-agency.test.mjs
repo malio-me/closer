@@ -57,3 +57,305 @@ test('unresponsive or remote NPC cannot be made to consent or speak',()=>{const 
 test('agency, social target and chronology validation reject inconsistent state',()=>{
  const s=setup();s.actors.b.controller='player';assert.throws(()=>validate(s),/NPC controller/);s.actors.b.controller='world';s.actors.b.agency.goals[0].targetId='missing';assert.throws(()=>validate(s),/NPC goal/);s.actors.b.agency.goals[0].targetId='stone';s.actors.b.agency.relationships.a.trust=101;assert.throws(()=>validate(s),/NPC relationship/);s.actors.b.agency.relationships.a.trust=50;s.targets.greet.social.npc='a';assert.throws(()=>validate(s),/social target/);s.targets.greet.social.npc='b';s.actors.b.agency.memory.push({revision:1,time:0,actorId:'a',targetId:'greet',intent:'interact',outcome:'welcomed'});assert.throws(()=>validate(s),/NPC memory/);
 });
+
+function livelihoodFixture(){
+ const s=setup(),a=s.actors.b,n=a.agency;
+ a.living.health.hp=100;a.attribute=100;a.mana=100;n.goals=[];
+ n.personality={ambition:30,diligence:60,caution:80,compassion:20,sociability:20};
+ s.world={gm:'gm',entities:{mill:{kind:'building',name:'Mill',summary:'Local mill',links:[],revision:s.revision},market:{kind:'building',name:'Market',summary:'Local market',links:[],revision:s.revision}},facts:{}};
+ s.economy={balances:{b:0,mill:30,market:30},professions:{weaving:{skills:[],qualifications:[],levels:[{cp:0,title:'Weaver'}]}}};
+ s.goods={items:{fiber:{name:'Fiber',kind:'material'},cloth:{name:'Cloth',kind:'material'},tool:{name:'Loom',kind:'tool'}},recipes:{cloth:{inputs:{fiber:2},outputs:{cloth:2},failure:{},tools:{tool:1}}},stocks:{b:{tool:1},mill:{fiber:4},market:{}}};
+ s.targets.wage={location:'yard',progress:0,profession:{kind:'work',profession:'weaving',employer:'mill',minimumCP:0,requiresSkills:[],requiresQualifications:[],cost:1,seconds:3,dc:1,cp:1,uses:3,wage:5,fee:0,reputation:1}};
+ s.targets.fiber={location:'yard',progress:0,goods:{kind:'gather',vendor:'mill',item:'fiber',quantity:2,price:0,cost:1,seconds:2,dc:0,uses:2}};
+ s.targets.weave={location:'yard',progress:0,goods:{kind:'craft',recipe:'cloth',cost:2,seconds:4,dc:1,uses:2}};
+ s.targets.sellCloth={location:'yard',progress:0,goods:{kind:'sell',vendor:'market',item:'cloth',quantity:1,price:4,cost:1,seconds:2,dc:0,uses:2}};
+ a.knowledge.push('mill-work','fiber-source','weaving-method','cloth-buyer');
+ n.livelihood={coinReserve:5,stock:{cloth:1},opportunities:{wage:'mill-work',fiber:'fiber-source',weave:'weaving-method',sellCloth:'cloth-buyer'}};
+ return s;
+}
+test('independent livelihood earns finite wages, acquires recipe inputs, manufactures stock and sells only surplus',()=>{
+ let s=livelihoodFixture();validate(s);
+ const step=expected=>{const request=q(s,'npc-turn','b','b'),r=resolve(s,request,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,expected);assert.equal(r.result.success,true);validate(r.state);assert.deepEqual(resolve(r.state,request,'world').result,r.result);s=r.state;};
+ step('wage');assert.equal(s.economy.balances.b,5);assert.equal(s.economy.balances.mill,25);assert.equal(s.actors.b.career.weaving.cp,1);
+ step('fiber');assert.equal(s.goods.stocks.b.fiber,2);assert.equal(s.goods.stocks.mill.fiber,2);
+ step('weave');assert.equal(s.goods.stocks.b.fiber,undefined);assert.equal(s.goods.stocks.b.cloth,2);assert.equal(s.goods.stocks.b.tool,1);
+ assert.equal(turn(s).result.status,'rejected');
+ // A real care fee is not needed to simulate a test's next opening budget.
+ // Compare a separate valid budget state with the wage opportunity exhausted.
+ s=structuredClone(s);s.economy.balances.b=1;s.economy.balances.market=34;s.targets.wage.profession.uses=0;
+ step('sellCloth');assert.equal(s.economy.balances.b,5);assert.equal(s.economy.balances.market,30);assert.equal(s.goods.stocks.b.cloth,1);assert.equal(s.goods.stocks.market.cloth,1);
+ assert.equal(turn(s).result.status,'rejected');assert.deepEqual(s.actors.b.agency.goals,[]);
+});
+test('livelihood never invents market knowledge, spends protected savings, or sells reserved stock',()=>{
+ let s=livelihoodFixture(),a=s.actors.b,n=a.agency;
+ s.targets.purchase={location:'yard',progress:0,goods:{kind:'buy',vendor:'market',item:'cloth',quantity:1,price:4,cost:1,seconds:2,dc:0,uses:1}};
+ n.livelihood.opportunities={purchase:'cloth-shop',wage:'mill-work',sellCloth:'cloth-buyer'};s.goods.stocks.market.cloth=1;
+ s.economy.balances.b=5;
+ assert.equal(turn(s).result.status,'rejected');
+ a.knowledge.push('cloth-shop');let r=turn(s);assert.equal(r.result.npcAction.targetId,'wage');s=r.state;assert.equal(s.economy.balances.b,10);
+ r=turn(s);assert.equal(r.result.npcAction.targetId,'purchase');s=r.state;validate(s);assert.equal(s.economy.balances.b,6);assert.equal(s.goods.stocks.b.cloth,1);
+ assert.equal(turn(s).result.status,'rejected');
+ const bad=structuredClone(s);bad.actors.b.agency.livelihood.stock.unknown=1;assert.throws(()=>validate(bad),/invalid livelihood policy/);
+ const shortage=structuredClone(s);shortage.economy.balances.b=0;shortage.targets.wage.profession.uses=0;
+ assert.equal(turn(shortage).result.status,'rejected');assert.equal(shortage.goods.stocks.b.cloth,1);
+});
+
+test('competing livelihoods share finite market stock and the same world clock, with no manufactured supply',()=>{
+ let s=livelihoodFixture(),b=s.actors.b;
+ b.agency.livelihood={coinReserve:0,stock:{fiber:2},opportunities:{fiber:'fiber-source'}};
+ b.agency.routine={interval:1,nextAt:s.time};
+ s.actors.c={...structuredClone(b),controller:'second-worker',living:ordinaryHuman('Second worker')};
+ s.economy.balances.c=0;s.goods.stocks.c={};s.goods.stocks.mill.fiber=2;
+ validate(s);
+ const first=turn(s);assert.equal(first.result.status,'committed',JSON.stringify(first.result));assert.equal(first.result.npcAction.targetId,'fiber');s=first.state;validate(s);
+ assert.equal(s.goods.stocks.b.fiber,2);assert.equal(s.goods.stocks.mill.fiber,undefined);
+ const next=resolve(s,q(s,'npc-turn','c','c'),'second-worker');assert.equal(next.result.status,'rejected');assert.equal(next.state,s);
+ assert.equal(s.goods.stocks.c.fiber,undefined);assert.equal(s.targets.fiber.goods.uses,1);
+ assert.equal(s.actors.c.agency.memory.length,0);
+ assert.equal(s.actors.b.agency.routine.nextAt,s.time+1);
+});
+
+function guildFixture(){
+ const s=livelihoodFixture(),b=s.actors.b;
+ delete b.agency.livelihood;
+ s.world.entities.guild={kind:'organisation',name:'Weavers Guild',summary:'A local guild',links:[],revision:s.revision};
+ s.economy.balances.guild=20;s.goods.stocks.guild={tool:1};
+ s.actors.c={...structuredClone(b),controller:'artisan',living:ordinaryHuman('Guild artisan')};
+ s.economy.balances.c=0;s.goods.stocks.c={};
+ s.organisations={guild:{roles:{member:{title:'Weaver',rank:0,permissions:[]},master:{title:'Master',rank:1,permissions:['appoint','treasury']}},members:{b:{role:'master',joinedAt:s.revision,standing:0},c:{role:'member',joinedAt:s.revision,standing:0}},entryRole:'member',open:true,objectives:{},livelihood:{coinReserve:5,stock:{cloth:2},opportunities:{fiber:'fiber-source',weave:'weaving-method',sellCloth:'cloth-buyer'}}}};
+ for(const id of ['fiber','weave','sellCloth']){
+  const t=s.targets[id];t.goods.institution={id:'guild',wage:id==='weave'?3:0};t.affiliation={id:'guild',roles:['master','member'],standing:1};
+ }
+ return s;
+}
+test('institutional supply, paid production and surplus trade share stock, not personal inventory',()=>{
+ let s=guildFixture();validate(s);
+ const npc=(actor,principal,id)=>{const req=q(s,'npc-turn',actor,actor),r=resolve(s,req,principal);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,id);assert.equal(r.result.success,true);validate(r.state);assert.deepEqual(resolve(r.state,req,principal).result,r.result);s=r.state;return r.result;};
+ assert.equal(resolve(s,q(s,'npc-turn','c','c'),'artisan').result.status,'rejected');
+ npc('b','world','fiber');assert.equal(s.goods.stocks.guild.fiber,2);assert.equal(s.goods.stocks.b.fiber,undefined);assert.equal(s.goods.stocks.mill.fiber,2);
+ const result=npc('c','artisan','weave');assert.equal(result.inventory.institution,'guild');assert.equal(result.inventory.treasuryDelta,-3);assert.equal(result.inventory.coinDelta,3);
+ assert.equal(s.economy.balances.guild,17);assert.equal(s.economy.balances.c,3);assert.equal(s.goods.stocks.guild.cloth,2);assert.equal(s.goods.stocks.guild.tool,1);assert.equal(s.goods.stocks.c.cloth,undefined);
+ assert.equal(turn(s).result.status,'rejected');
+ // Isolate a low-treasury opening scenario with genuine excess stock.
+ s.goods.stocks.guild.cloth=3;s.economy.balances.guild=1;s.economy.balances.market=46;
+ npc('b','world','sellCloth');assert.equal(s.economy.balances.guild,5);assert.equal(s.economy.balances.b,0);assert.equal(s.goods.stocks.guild.cloth,2);assert.equal(s.goods.stocks.market.cloth,1);
+ assert.equal(turn(s).result.status,'rejected');
+});
+test('institutional production validates affiliation and separates labour authority from treasury access',()=>{
+ let s=guildFixture();s.goods.stocks.guild.fiber=2;validate(s);
+ const bad=structuredClone(s);delete bad.targets.weave.affiliation;assert.throws(()=>validate(bad),/invalid institutional goods target/);
+ const mis=structuredClone(s);mis.organisations.guild.livelihood.opportunities.wage='mill-work';assert.throws(()=>validate(mis),/invalid institutional livelihood/);
+ const outsider=act(s,'craft','weave');assert.equal(outsider.result.reason,'organisation-access');assert.equal(outsider.state,s);
+ delete s.actors.c.agency;const blocked=act(s,'gather','fiber','c','artisan');assert.equal(blocked.result.reason,'organisation-authority');assert.equal(blocked.state,s);
+ s.economy.balances.guild=2;const unpaid=act(s,'craft','weave','c','artisan');assert.equal(unpaid.result.reason,'funds');assert.equal(unpaid.state,s);
+});
+
+import {marketPrice} from './goods.mjs';
+test('local market prices react to finite stock and settlement demand through actual paid transactions',()=>{
+ let s=livelihoodFixture();delete s.actors.b.agency;for(const [id,t] of Object.entries(s.targets))if(t.social?.npc==='b')delete s.targets[id];s.economy.balances.b=40;
+ s.targets.purchase={location:'yard',progress:0,goods:{kind:'buy',vendor:'mill',item:'fiber',quantity:2,price:10,cost:1,seconds:2,dc:0,uses:2,market:{stockTarget:4,minPercent:50,maxPercent:200}}};
+ const p=s.targets.purchase.goods;assert.equal(marketPrice(s,p),10);assert.equal(marketPrice(s,p,'upper'),20);assert.equal(marketPrice(s,p,'lower'),5);
+ const buy=()=>{const req=q(s,'buy','purchase','b'),r=resolve(s,req,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);assert.deepEqual(resolve(r.state,req,'world').result,r.result);s=r.state;return r.result.inventory;};
+ assert.equal(buy().price,10);assert.equal(s.economy.balances.b,30);assert.equal(s.economy.balances.mill,40);
+ assert.equal(buy().price,15);assert.equal(s.economy.balances.b,15);assert.equal(s.economy.balances.mill,55);assert.equal(s.goods.stocks.b.fiber,4);assert.equal(s.goods.stocks.mill.fiber,undefined);
+ assert.equal(marketPrice(s,s.targets.purchase.goods),20);
+ const bad=structuredClone(s);bad.targets.purchase.goods.market.stockTarget=0;assert.throws(()=>validate(bad),/invalid market pricing/);
+});
+function merchantFixture(){
+ const s=livelihoodFixture(),a=s.actors.b;a.agency.livelihood={coinReserve:5,stock:{fiber:1},opportunities:{buyLot:'source-market',sellLot:'destination-market'},commerce:[{buy:'buyLot',sell:'sellLot',margin:2}]};
+ a.knowledge.push('source-market','destination-market','road-east','road-west');s.economy.balances.b=15;s.goods.stocks.b.fiber=1;
+ s.targets.buyLot={location:'yard',progress:0,goods:{kind:'buy',vendor:'mill',item:'fiber',quantity:2,price:4,cost:1,seconds:2,dc:0,uses:1,market:{stockTarget:4,minPercent:50,maxPercent:200}}};
+ s.targets.sellLot={location:'east',progress:0,goods:{kind:'sell',vendor:'market',item:'fiber',quantity:2,price:12,cost:1,seconds:2,dc:0,uses:1,market:{stockTarget:4,minPercent:50,maxPercent:200}}};
+ s.targets.eastRoad={location:'yard',progress:0,travel:{to:'east',cost:2,seconds:6,knowledge:'road-east'}};
+ s.targets.westRoad={location:'east',progress:0,travel:{to:'yard',cost:2,seconds:6,knowledge:'road-west'}};
+ return s;
+}
+test('independent merchant buys a real lot, carries it along a known route and sells at the destination quote',()=>{
+ let s=merchantFixture();validate(s);
+ const step=id=>{const req=q(s,'npc-turn','b','b'),r=resolve(s,req,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,id);validate(r.state);assert.deepEqual(resolve(r.state,req,'world').result,r.result);s=r.state;return r.result;};
+ assert.equal(step('buyLot').inventory.price,4);assert.equal(s.goods.stocks.b.fiber,3);assert.equal(s.economy.balances.b,11);
+ assert.equal(step('eastRoad').elapsed,6);assert.equal(s.actors.b.location,'east');assert.equal(s.goods.stocks.b.fiber,3);
+ assert.equal(step('sellLot').inventory.price,18);assert.equal(s.goods.stocks.b.fiber,1);assert.equal(s.goods.stocks.market.fiber,2);assert.equal(s.economy.balances.b,29);
+ assert.equal(s.economy.balances.mill,34);assert.equal(s.economy.balances.market,12);assert.equal(s.time,10);assert.equal(turn(s).result.status,'rejected');
+});
+test('commercial travel does not inspect remote buyer funds and does not sell cargo when the buyer cannot pay',()=>{
+ let s=merchantFixture();s.economy.balances.market=0;
+ let r=turn(s);assert.equal(r.result.npcAction.targetId,'buyLot');s=r.state;
+ r=turn(s);assert.equal(r.result.npcAction.targetId,'eastRoad');s=r.state;
+ assert.equal(s.actors.b.location,'east');assert.equal(turn(s).result.status,'rejected');assert.equal(s.goods.stocks.b.fiber,3);assert.equal(s.economy.balances.b,11);
+ const unknown=merchantFixture();unknown.actors.b.knowledge=unknown.actors.b.knowledge.filter(k=>k!=='destination-market');assert.equal(turn(unknown).result.status,'rejected');
+});
+
+test('reversing a same-market lot purchase cannot profit from the scarcity created by that purchase',()=>{
+ let s=livelihoodFixture();delete s.actors.b.agency;for(const [id,t] of Object.entries(s.targets))if(t.social?.npc==='b')delete s.targets[id];s.economy.balances.b=20;
+ const terms={vendor:'mill',item:'fiber',quantity:2,price:10,cost:1,seconds:2,dc:0,uses:1,market:{stockTarget:4,minPercent:50,maxPercent:200}};
+ s.targets.purchase={location:'yard',progress:0,goods:{kind:'buy',...structuredClone(terms)}};
+ s.targets.resale={location:'yard',progress:0,goods:{kind:'sell',...structuredClone(terms)}};
+ const b=act(s,'buy','purchase','b','world');assert.equal(b.result.inventory.price,10);s=b.state;
+ const x=act(s,'sell','resale','b','world');assert.equal(x.result.inventory.price,10);s=x.state;validate(s);
+ assert.equal(s.economy.balances.b,20);assert.equal(s.economy.balances.mill,30);assert.equal(s.goods.stocks.mill.fiber,4);assert.equal(s.goods.stocks.b.fiber,undefined);
+});
+
+function stewardFixture(){
+ const s=guildFixture(),a=s.actors.b;delete s.organisations.guild.livelihood;
+ s.goods.items.grain={name:'Grain',kind:'food'};
+ s.goods.stocks.guild.grain=20;
+ s.goods.stocks.farm={grain:80};s.goods.stocks.town={};
+ for(const k of ['farm','town'])s.world.entities[k]={kind:'settlement',name:k,summary:'Civilian community',links:[],revision:s.revision};
+ const settlement=(name,location,productivity)=>({name,location,founder:'guild',food:'grain',population:100,storage:100,productivity,resident:100,displaced:0,allocated:0,infrastructure:100,stability:80,shortageDays:0,revision:s.revision});
+ s.civilianSettlements={farm:settlement('Farm','yard',10),town:settlement('Town','east',1)};
+ a.agency.civilianStewardship=['farm','town'];a.knowledge.push('road-east');
+ s.targets.road={location:'yard',progress:0,travel:{to:'east',cost:2,seconds:6,knowledge:'road-east'}};
+ const ctx=(seconds,cost)=>({actorId:'b',description:'Civilian supply service',dc:1,cost,seconds,uses:1,requiresKnowledge:[],successFacts:[]});
+ s.targets.convoy={location:'yard',progress:0,context:ctx(6,2),warfare:{kind:'civilian-convoy',org:'guild',settlement:'farm',destination:'town',route:'road',amount:30}};
+ s.targets.relief={location:'east',progress:0,context:ctx(2,1),warfare:{kind:'relief',org:'guild',settlement:'town',amount:10}};
+ return s;
+}
+test('peacetime steward carries real settlement surplus to a needy town and protects the source reserve',()=>{
+ let s=stewardFixture();validate(s);const req=q(s,'npc-turn','b','b'),r=resolve(s,req,'world');
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'convoy');assert.equal(r.result.military.transferred,30);
+ s=r.state;validate(s);assert.deepEqual(resolve(s,req,'world').result,r.result);
+ assert.equal(s.actors.b.location,'east');assert.equal(s.actors.b.mana,98);assert.equal(s.time,6);
+ assert.equal(s.goods.stocks.farm.grain,50);assert.equal(s.goods.stocks.town.grain,30);assert.equal(s.goods.stocks.guild.grain,20);assert.equal(s.goods.stocks.b.grain,undefined);
+ assert.equal(turn(s).result.status,'rejected');
+ s.targets.waitDay={location:'yard',progress:0,context:{actorId:'a',description:'Pass one day',dc:1,cost:0,seconds:86400,uses:1,requiresKnowledge:[],successFacts:[]}};
+ const elapsed=act(s,'attempt','waitDay');assert.equal(elapsed.result.status,'committed',JSON.stringify(elapsed.result));s=elapsed.state;validate(s);
+ assert.equal(s.goods.stocks.farm.grain,50);assert.equal(s.goods.stocks.town.grain,21);
+ const relief=turn(s);assert.equal(relief.result.status,'committed',JSON.stringify(relief.result));assert.equal(relief.result.npcAction.targetId,'relief');s=relief.state;validate(s);
+ assert.equal(s.goods.stocks.town.grain,31);assert.equal(s.goods.stocks.guild.grain,10);assert.equal(s.civilianSettlements.town.stability,85);
+ const report=view(s,'b','world').civilianSettlements.find(c=>c.id==='town');
+ assert.equal(report.netFoodPerDay,-9);assert.equal(report.foodReserveDays,3);assert.equal(report.protectedReserve,30);assert.equal(report.shortageDays,0);
+
+});
+test('civilian logistics rejects insufficient reserves, unknown roads, full stores and unauthorised officials',()=>{
+ for(const mutate of [
+  s=>{s.goods.stocks.farm.grain=59;},
+  s=>{s.actors.b.knowledge=s.actors.b.knowledge.filter(k=>k!=='road-east');},
+  s=>{s.goods.stocks.town.grain=90;},
+  s=>{s.organisations.guild.roles.master.permissions=['appoint'];}
+ ]){
+  const s=stewardFixture();mutate(s);validate(s);const r=turn(s);assert.equal(r.result.status,'rejected');assert.equal(r.state,s);
+ }
+ const s=stewardFixture();s.targets.convoy.context.seconds=5;assert.throws(()=>validate(s),/invalid civilian order/);
+});
+
+test('peacetime reconstruction and resettlement consume collective resources and preserve the civilian cohort',()=>{
+ let s=stewardFixture(),a=s.actors.b;a.location='east';
+ const c=s.civilianSettlements.town;c.resident=80;c.displaced=20;c.infrastructure=45;c.stability=25;
+ s.goods.items.timber={name:'Timber',kind:'material'};s.goods.stocks.guild.timber=20;s.goods.stocks.town.grain=40;
+ s.targets.rebuild={location:'east',progress:0,context:{actorId:'b',description:'Restore housing',dc:1,cost:1,seconds:3,uses:1,requiresKnowledge:[],successFacts:[]},warfare:{kind:'rebuild',org:'guild',settlement:'town',item:'timber',amount:20}};
+ s.targets.resettle={location:'east',progress:0,context:{actorId:'b',description:'Resettle households',dc:1,cost:1,seconds:3,uses:1,requiresKnowledge:[],successFacts:[]},warfare:{kind:'resettle',org:'guild',settlement:'town',count:20}};
+ validate(s);let r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'rebuild');s=r.state;validate(s);
+ assert.equal(s.civilianSettlements.town.infrastructure,65);assert.equal(s.civilianSettlements.town.stability,45);assert.equal(s.goods.stocks.guild.timber,undefined);
+ r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'resettle');s=r.state;validate(s);
+ assert.equal(s.civilianSettlements.town.resident,100);assert.equal(s.civilianSettlements.town.displaced,0);assert.equal(s.goods.stocks.town.grain,38);
+});
+
+function fiscalFixture(){
+ const s=stewardFixture();delete s.targets.convoy;delete s.targets.relief;
+ s.actors.b.agency.civilianStewardship=['farm'];
+ s.economy.balances.farm=100;s.civilianSettlements.farm.fiscal={reserveCoins:40,levyPercent:20,dailyCap:10};
+ const ctx=()=>({actorId:'b',description:'Authorised civic fiscal service',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]});
+ s.targets.levy={location:'yard',progress:0,context:ctx(),militaryRoutine:true,warfare:{kind:'collect-levy',org:'guild',settlement:'farm',amount:10}};
+ s.targets.grant={location:'yard',progress:0,context:ctx(),warfare:{kind:'fund-settlement',org:'guild',settlement:'farm',amount:10}};
+ return s;
+}
+test('civilian fiscal levies transfer real surplus coins once per day and preserve the local reserve',()=>{
+ let s=fiscalFixture();validate(s);const req=q(s,'npc-turn','b','b'),r=resolve(s,req,'world');
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'levy');assert.equal(r.result.military.coinsTransferred,10);
+ s=r.state;validate(s);assert.deepEqual(resolve(s,req,'world').result,r.result);
+ assert.equal(s.economy.balances.farm,90);assert.equal(s.economy.balances.guild,30);assert.equal(s.civilianSettlements.farm.lastLevyDay,0);
+ assert.equal(turn(s).result.status,'rejected');
+ s.targets.waitDay={location:'yard',progress:0,context:{actorId:'a',description:'Pass one day',dc:1,cost:0,seconds:86400,uses:1,requiresKnowledge:[],successFacts:[]}};
+ const next=act(s,'attempt','waitDay');assert.equal(next.result.status,'committed',JSON.stringify(next.result));s=next.state;
+ const tax=turn(s);assert.equal(tax.result.status,'committed',JSON.stringify(tax.result));s=tax.state;validate(s);
+ assert.equal(s.economy.balances.farm,80);assert.equal(s.economy.balances.guild,40);assert.equal(s.civilianSettlements.farm.lastLevyDay,1);
+ assert.equal(view(s,'b','world').civilianSettlements.find(c=>c.id==='farm').fiscal.coins,80);
+ for(const mutate of [x=>{x.economy.balances.farm=49;},x=>{x.goods.stocks.farm.grain=29;},x=>{x.civilianSettlements.farm.stability=49;},x=>{x.targets.levy.warfare.amount=11;}]){
+  const x=fiscalFixture();mutate(x);validate(x);const denied=turn(x);assert.equal(denied.result.status,'rejected');assert.equal(denied.state,x);
+ }
+});
+test('a public grant funds a real local purchase of scarce food without duplicating money or goods',()=>{
+ let s=fiscalFixture();s.economy.balances.farm=0;s.goods.stocks.farm.grain=1;s.goods.stocks.mill.grain=20;
+ s.targets.foodShop={location:'yard',progress:0,goods:{kind:'buy',vendor:'mill',item:'grain',quantity:10,price:10,cost:1,seconds:2,dc:0,uses:1,market:{stockTarget:20,minPercent:50,maxPercent:200}}};
+ s.targets.provisions={location:'yard',progress:0,context:{...s.targets.grant.context},warfare:{kind:'purchase-provisions',org:'guild',settlement:'farm',purchase:'foodShop'}};
+ validate(s);const step=id=>{const r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,id);s=r.state;validate(s);return r.result.military;};
+ assert.equal(step('grant').coinsTransferred,10);assert.equal(s.economy.balances.farm,10);assert.equal(s.economy.balances.guild,10);
+ const supply=step('provisions');assert.equal(supply.coinsSpent,10);assert.equal(supply.transferred,10);
+ assert.equal(s.economy.balances.farm,0);assert.equal(s.economy.balances.mill,40);
+ assert.equal(s.goods.stocks.farm.grain,11);assert.equal(s.goods.stocks.mill.grain,10);assert.equal(s.goods.stocks.b.grain,undefined);
+ assert.equal(s.targets.foodShop.goods.uses,0);assert.equal(turn(s).result.status,'rejected');
+ const bad=fiscalFixture();bad.civilianSettlements.farm.fiscal.levyPercent=26;assert.throws(()=>validate(bad),/invalid civilian fiscal policy/);
+});
+
+test('settlement surplus exports earn actual public revenue before requesting subsidies',()=>{
+ let s=fiscalFixture();s.economy.balances.farm=10;
+ s.targets.grainBuyer={location:'yard',progress:0,goods:{kind:'sell',vendor:'market',item:'grain',quantity:20,price:30,cost:1,seconds:2,dc:0,uses:1}};
+ s.targets.exportGrain={location:'yard',progress:0,context:{...s.targets.grant.context},warfare:{kind:'sell-provisions',org:'guild',settlement:'farm',purchase:'grainBuyer'}};
+ validate(s);const r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'exportGrain');s=r.state;validate(s);
+ assert.equal(r.result.military.coinsReceived,30);assert.equal(r.result.military.transferred,20);
+ assert.equal(s.goods.stocks.farm.grain,60);assert.equal(s.goods.stocks.market.grain,20);assert.equal(s.economy.balances.farm,40);assert.equal(s.economy.balances.market,0);assert.equal(s.economy.balances.guild,20);
+ assert.equal(s.targets.grainBuyer.goods.uses,0);assert.equal(turn(s).result.status,'rejected');
+ const blocked=fiscalFixture();blocked.economy.balances.farm=10;blocked.goods.stocks.farm.grain=45;blocked.targets.grant.context.uses=0;
+ blocked.targets.grainBuyer={...structuredClone(s.targets.grainBuyer),goods:{...s.targets.grainBuyer.goods,uses:1}};
+ blocked.targets.exportGrain={...structuredClone(s.targets.exportGrain),context:{...s.targets.exportGrain.context,uses:1}};
+ validate(blocked);assert.equal(turn(blocked).result.status,'rejected');assert.equal(blocked.goods.stocks.farm.grain,45);
+});
+
+function civicFixture(){
+ const s=fiscalFixture(),c=s.civilianSettlements.farm,worker=s.actors.c;
+ c.governance={confidence:{guild:60},grievances:10,serviceDays:{}};
+ s.targets.levy.context.uses=0;delete s.targets.levy.militaryRoutine;s.targets.grant.context.uses=0;
+ s.goods.items.remedy={name:'Public health supplies',kind:'medicine'};s.goods.stocks.farm.remedy=4;
+ s.economy.professions.medicine={skills:['diagnosis'],qualifications:['physician'],levels:[{cp:0,title:'Physician'}]};
+ worker.career={medicine:{cp:0,skills:['diagnosis'],qualifications:['physician'],reputation:0}};
+ worker.agency.civilianStewardship=['farm'];worker.agency.personality.compassion=80;
+ s.targets.healthService={location:'yard',progress:0,context:{actorId:'c',description:'Provide a local public health service',dc:1,cost:2,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},militaryRoutine:true,warfare:{kind:'civic-service',org:'guild',settlement:'farm',service:'public-health',credential:{profession:'medicine',qualification:'physician'},item:'remedy',amount:2,wage:5}};
+ return s;
+}
+test('qualified public service worker earns a real wage and improves civic confidence without treasury authority',()=>{
+ let s=civicFixture();validate(s);
+ const req=q(s,'npc-turn','c','c'),r=resolve(s,req,'artisan');
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'healthService');s=r.state;validate(s);
+ assert.deepEqual(resolve(s,req,'artisan').result,r.result);
+ assert.equal(r.result.military.wage,5);assert.equal(s.economy.balances.farm,95);assert.equal(s.economy.balances.c,5);assert.equal(s.economy.balances.guild,20);
+ assert.equal(s.goods.stocks.farm.remedy,2);assert.equal(s.goods.stocks.c.remedy,undefined);
+ assert.equal(s.civilianSettlements.farm.governance.confidence.guild,63);assert.equal(s.civilianSettlements.farm.governance.grievances,7);
+ assert.equal(s.civilianSettlements.farm.governance.serviceDays['public-health'],0);assert.equal(s.actors.c.career.medicine.cp,0);
+ assert.equal(resolve(s,q(s,'npc-turn','c','c'),'artisan').result.status,'rejected');
+ for(const mutate of [
+  x=>{x.actors.c.career.medicine.qualifications=[];},
+  x=>{x.economy.balances.farm=4;},
+  x=>{delete x.goods.stocks.farm.remedy;},
+  x=>{delete x.organisations.guild.members.c;}
+ ]){
+  const x=civicFixture();mutate(x);validate(x);const denied=resolve(x,q(x,'npc-turn','c','c'),'artisan');assert.equal(denied.result.status,'rejected');assert.equal(denied.state,x);
+ }
+});
+test('daily civilian hardship persists as grievances and erodes governing confidence, with equivalent elapsed time',()=>{
+ const initial=civicFixture();initial.civilianSettlements.farm.productivity=1;initial.goods.stocks.farm.grain=10;
+ const wait=(s,seconds)=>{s.targets.waitCivic={location:'yard',progress:0,context:{actorId:'a',description:'Elapsed civilian time',dc:1,cost:0,seconds,uses:1,requiresKnowledge:[],successFacts:[]}};const r=act(s,'attempt','waitCivic');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);return r.state;};
+ let bulk=wait(structuredClone(initial),3*86400),daily=structuredClone(initial);
+ for(let i=0;i<3;i++)daily=wait(daily,86400);
+ const c=bulk.civilianSettlements.farm;assert.deepEqual(c.governance,daily.civilianSettlements.farm.governance);
+ assert.equal(c.shortageDays,2);assert.equal(c.stability,78);assert.equal(c.governance.confidence.guild,55);assert.equal(c.governance.grievances,15);
+ const report=view(bulk,'b','world').civilianSettlements.find(x=>x.id==='farm').governance;
+ assert.equal(report.authority,'guild');assert.equal(report.confidence,55);assert.equal(report.grievances,15);
+ // Isolated opening scenarios: sufficient material welfare does not remove
+ // political limits on collection under an opt-in governance law.
+ for(const change of [g=>{g.confidence.guild=39;},g=>{g.grievances=60;}]){
+  const x=civicFixture();x.targets.levy.context.uses=1;change(x.civilianSettlements.farm.governance);
+  assert.equal(turn(x).result.status,'rejected');assert.equal(x.economy.balances.farm,100);
+ }
+ const bad=civicFixture();bad.civilianSettlements.farm.governance.grievances=101;assert.throws(()=>validate(bad),/invalid civilian governance/);
+});
+
+test('local public procurement supplies a real qualified service rather than purchasing confidence directly',()=>{
+ let s=civicFixture();delete s.goods.stocks.farm.remedy;s.goods.stocks.mill.remedy=4;
+ s.targets.remedyShop={location:'yard',progress:0,goods:{kind:'buy',vendor:'mill',item:'remedy',quantity:2,price:8,cost:1,seconds:2,dc:0,uses:1}};
+ s.targets.procureRemedy={location:'yard',progress:0,context:{...s.targets.grant.context,uses:1},warfare:{kind:'purchase-service-supplies',org:'guild',settlement:'farm',purchase:'remedyShop',serviceOrder:'healthService'}};
+ validate(s);let r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'procureRemedy');s=r.state;validate(s);
+ assert.equal(s.economy.balances.farm,92);assert.equal(s.economy.balances.mill,38);assert.equal(s.goods.stocks.farm.remedy,2);assert.equal(s.goods.stocks.mill.remedy,2);assert.equal(s.civilianSettlements.farm.governance.confidence.guild,60);
+ r=resolve(s,q(s,'npc-turn','c','c'),'artisan');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'healthService');s=r.state;validate(s);
+ assert.equal(s.economy.balances.farm,87);assert.equal(s.economy.balances.c,5);assert.equal(s.goods.stocks.farm.remedy,undefined);assert.equal(s.civilianSettlements.farm.governance.confidence.guild,63);
+});

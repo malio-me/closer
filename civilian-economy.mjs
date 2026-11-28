@@ -4,15 +4,30 @@ const only=(o,k)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).ever
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const DAY=86400,MAX=1000000,STOCK=1000000000;
 const fields=['name','location','founder','food','population','storage','productivity'];
+const validFiscal=(s,k,c)=>only(c.fiscal,['reserveCoins','levyPercent','dailyCap'])&&int(c.fiscal.reserveCoins)&&int(c.fiscal.levyPercent,1,25)&&int(c.fiscal.dailyCap,1,STOCK)&&own(s.economy?.balances,k);
 const permission=(s,org,a,p)=>s.organisations[org]?.roles[s.organisations[org]?.members[a]?.role]?.permissions.includes(p);
+import {prepareTravel} from './travel-law.mjs';
+import {validateCredential,hasCredential} from './professions.mjs';
+import {prepareTrade,applyTrade} from './goods.mjs';
+import {prepareTreatyAccess} from './politics.mjs';
 import {ownerAt} from './military-territory.mjs';
 const owner=(s,c)=>ownerAt(s,c.location)??c.founder;
+const serviceKinds=['sanitation','education','public-health'];
+const bounded=x=>Math.max(0,Math.min(100,x));
+const confidence=(s,c)=>c.governance?.confidence[owner(s,c)]??35;
+function civicChange(s,c,trust,grievance){
+ if(!c.governance)return;
+ const g=c.governance,o=owner(s,c);g.confidence[o]=bounded(confidence(s,c)+trust);g.grievances=bounded(g.grievances+grievance);
+}
+function civicReport(s,c){return c.governance?{authority:owner(s,c),confidence:confidence(s,c),grievances:c.governance.grievances,services:{...c.governance.serviceDays}}:undefined;}
+const stockAmount=(s,k,item)=>s.goods.stocks[k][item]??0;
+function canServe(s,a,p){return own(s.organisations[p.org]?.members,a)&&hasCredential(s.actors[a],p.credential);}
 export function registerCivilians(s,inputs){
  if(!own(inputs,'civilianSettlements'))return;
  const dest=s.civilianSettlements??={};
  for(const [k,c] of Object.entries(inputs.civilianSettlements)){
-  if(!id(k)||own(dest,k)||!only(c,fields)||fields.some(f=>!own(c,f))||!own(inputs.entities,k)||!own(s.goods?.stocks,k)||!int(c.population,1,MAX))throw Error('invalid new civilian settlement');
-  dest[k]={...structuredClone(c),resident:c.population,displaced:0,allocated:0,infrastructure:100,stability:80,shortageDays:0,revision:s.revision};
+  if(!id(k)||own(dest,k)||!only(c,[...fields,'fiscal','governance'])||fields.some(f=>!own(c,f))||!own(inputs.entities,k)||!own(s.goods?.stocks,k)||!int(c.population,1,MAX)||c.governance!==undefined&&c.governance!==true)throw Error('invalid new civilian settlement');
+  dest[k]={...structuredClone(c),resident:c.population,displaced:0,allocated:0,infrastructure:100,stability:80,shortageDays:0,revision:s.revision,...(c.governance?{governance:{confidence:{[c.founder]:60},grievances:0,serviceDays:{}}}:{})};
  }
 }
 export function allocateRecruits(s,u){
@@ -33,7 +48,12 @@ export function validateCivilians(s){
  }
  for(const [k,c] of Object.entries(s.civilianSettlements??{})){
   const stock=s.goods?.stocks[k];
-  if(!id(k)||!only(c,[...fields,'resident','displaced','allocated','infrastructure','stability','shortageDays','revision'])||typeof c.name!=='string'||!c.name.trim()||!id(c.location)||places.has(c.location)||!own(s.world?.entities,k)||!own(s.organisations,c.founder)||own(s.organisations,k)||own(s.militaryDepots,k)||!own(s.goods?.stocks,k)||s.goods.items[c.food]?.kind!=='food'||!int(c.population,1,MAX)||!int(c.storage,1,STOCK)||!int(c.productivity,1,100)||!['resident','displaced','allocated'].every(f=>int(c[f],0,c.population))||c.resident+c.displaced+c.allocated!==c.population||c.allocated!==(allocated.get(k)??0)||!int(c.infrastructure,0,100)||!int(c.stability,0,100)||!int(c.shortageDays,0,Math.floor(s.time/DAY))||!int(c.revision,0,s.revision)||(stock[c.food]??0)>c.storage)throw Error('invalid civilian settlement');
+  if(!id(k)||!only(c,[...fields,'resident','displaced','allocated','infrastructure','stability','shortageDays','revision','fiscal','lastLevyDay','governance'])||typeof c.name!=='string'||!c.name.trim()||!id(c.location)||places.has(c.location)||!own(s.world?.entities,k)||!own(s.organisations,c.founder)||own(s.organisations,k)||own(s.militaryDepots,k)||!own(s.goods?.stocks,k)||s.goods.items[c.food]?.kind!=='food'||!int(c.population,1,MAX)||!int(c.storage,1,STOCK)||!int(c.productivity,1,100)||!['resident','displaced','allocated'].every(f=>int(c[f],0,c.population))||c.resident+c.displaced+c.allocated!==c.population||c.allocated!==(allocated.get(k)??0)||!int(c.infrastructure,0,100)||!int(c.stability,0,100)||!int(c.shortageDays,0,Math.floor(s.time/DAY))||!int(c.revision,0,s.revision)||(stock[c.food]??0)>c.storage)throw Error('invalid civilian settlement');
+  if(c.fiscal!==undefined&&!validFiscal(s,k,c)||c.lastLevyDay!==undefined&&(!c.fiscal||!int(c.lastLevyDay,0,Math.floor(s.time/DAY))))throw Error('invalid civilian fiscal policy');
+  if(c.governance!==undefined){
+   const g=c.governance;
+   if(!only(g,['confidence','grievances','serviceDays'])||!only(g.confidence,Object.keys(g.confidence??{}))||!only(g.serviceDays,serviceKinds)||!int(g.grievances,0,100)||Object.entries(g.confidence).some(([o,v])=>!own(s.organisations,o)||!int(v,0,100))||Object.values(g.serviceDays).some(v=>!int(v,0,Math.floor(s.time/DAY))))throw Error('invalid civilian governance');
+  }
   places.add(c.location);
  }
 }
@@ -49,6 +69,13 @@ export function advanceCivilians(s,n){
   if(delta>=0n){const next=food+delta*span;remaining=Number(next>BigInt(c.storage)?BigInt(c.storage):next);}
   else{const deficit=-delta,fullyFed=food/deficit,missed=span>fullyFed?span-fullyFed:0n;shortage=Number(missed);remaining=Number(food>deficit*span?food-deficit*span:0n);}
   if(remaining)stock[c.food]=remaining;else delete stock[c.food];
+  // All fed days precede shortage days under the constant daily net supply.
+  // Applying bounded phases yields the same result as daily advancement.
+  if(c.governance&&c.resident+c.displaced>0){
+   const fed=days-shortage,adequate=c.infrastructure>=60&&c.displaced*5<=c.population;
+   if(fed)civicChange(n,c,adequate?Math.min(100,fed):-Math.min(100,fed),adequate?-Math.min(100,fed):Math.min(100,fed));
+   if(shortage)civicChange(n,c,-Math.min(100,3*shortage),Math.min(100,3*shortage));
+  }
   c.shortageDays+=shortage;c.stability=Math.max(0,c.stability-Math.min(100,shortage));c.revision=n.revision;
  }
 }
@@ -56,14 +83,34 @@ export function civilianPressure(s,front,amount){
  const f=s.militaryFronts?.[front];if(!f||!amount)return null;
  const entry=Object.entries(s.civilianSettlements??{}).find(([,c])=>c.location===f.location);if(!entry)return null;
  const [settlement,c]=entry,damage=Math.min(c.infrastructure,Math.max(0,amount)),moved=Math.min(c.resident,Math.ceil(c.resident*damage/200));
- c.infrastructure-=damage;c.stability=Math.max(0,c.stability-damage);c.resident-=moved;c.displaced+=moved;c.revision=s.revision;
+ c.infrastructure-=damage;c.stability=Math.max(0,c.stability-damage);c.resident-=moved;c.displaced+=moved;c.revision=s.revision;civicChange(s,c,-damage,damage);
  return {settlement,infrastructureLoss:damage,displaced:moved};
 }
-export const civilianKinds=['relief','rebuild','resettle','release-surplus','repatriate'];
+export const civilianKinds=['relief','rebuild','resettle','release-surplus','repatriate','civilian-convoy','collect-levy','fund-settlement','purchase-provisions','sell-provisions','civic-service','purchase-service-supplies'];
 export function validCivilianOrder(s,t){
  const p=t.warfare,c=s.civilianSettlements?.[p.settlement],w=s.militaryCampaigns?.[p.campaign],a=t.context.actorId;
- if(!c||!w?.sides.includes(p.org)||c.location!==t.location)return false;
+ if(!c||!own(s.organisations,p.org)||c.location!==t.location||(own(p,'campaign')?!w?.sides.includes(p.org):p.kind==='repatriate'))return false;
  const keys=['kind','campaign','settlement','org'];
+ if(p.kind==='civic-service'){
+  if(own(p,'campaign')||!c.governance||!own(s.economy?.balances,p.settlement)||!own(s.economy?.balances,a)||!only(p,[...keys,'service','credential','item','amount','wage'])||!serviceKinds.includes(p.service)||!own(s.goods?.items,p.item)||!['material','medicine'].includes(s.goods.items[p.item].kind)||!int(p.amount,1,100)||!int(p.wage,1,STOCK))return false;
+  validateCredential(s,p.credential);return true;
+ }
+ if(p.kind==='purchase-service-supplies'){
+  const t2=s.targets[p.purchase],x=t2?.goods,service=s.targets[p.serviceOrder]?.warfare;
+  return !own(p,'campaign')&&c.governance&&own(s.economy?.balances,p.settlement)&&only(p,[...keys,'purchase','serviceOrder'])&&service?.kind==='civic-service'&&service.org===p.org&&service.settlement===p.settlement&&t2?.location===c.location&&!t2.secret&&!t2.opportunity&&!t2.affiliation&&!t2.treatyAccess&&x?.kind==='buy'&&!x.institution&&x.item===service.item&&x.vendor!==p.org&&x.vendor!==p.settlement&&t.context.seconds>=x.seconds&&t.context.cost>=x.cost;
+ }
+ if(['collect-levy','fund-settlement','purchase-provisions','sell-provisions'].includes(p.kind)){
+  if(own(p,'campaign')||!c.fiscal||!own(s.economy?.balances,p.org))return false;
+  if(['purchase-provisions','sell-provisions'].includes(p.kind)){
+   const t2=s.targets[p.purchase],x=t2?.goods;
+   return only(p,[...keys,'purchase'])&&t2?.location===c.location&&!t2.secret&&!t2.opportunity&&!t2.affiliation&&!t2.treatyAccess&&x?.kind===(p.kind==='purchase-provisions'?'buy':'sell')&&!x.institution&&x.item===c.food&&x.vendor!==p.org&&x.vendor!==p.settlement&&t.context.seconds>=x.seconds&&t.context.cost>=x.cost;
+  }
+  return only(p,[...keys,'amount'])&&int(p.amount,1,STOCK);
+ }
+ if(p.kind==='civilian-convoy'){
+  const d=s.civilianSettlements[p.destination],route=s.targets[p.route];
+  return !own(p,'campaign')&&only(p,[...keys,'destination','route','amount'])&&d&&p.destination!==p.settlement&&d.food===c.food&&route?.travel&&!route.dimensionalGateAccess&&route.location===c.location&&route.travel.to===d.location&&t.context.seconds>=route.travel.seconds&&t.context.cost>=route.travel.cost&&int(p.amount,1,STOCK);
+ }
  if(p.kind==='repatriate'){
   const u=s.militaryUnits?.[p.unit];return only(p,[...keys,'unit','count'])&&u?.sourceSettlement===p.settlement&&u.org===p.org&&u.commander===a&&int(p.count,1,MAX);
  }
@@ -73,8 +120,42 @@ export function validCivilianOrder(s,t){
 }
 export function prepareCivilian(s,q,t){
  const p=t.warfare,c=s.civilianSettlements[p.settlement],a=q.actorId,org=p.org,stock=s.goods.stocks[p.settlement],ownStock=s.goods.stocks[org],bad={reason:'civilian-capability'};
- if(!validCivilianOrder(s,t)||owner(s,c)!==org||!permission(s,org,a,'treasury'))return bad;
+ if(!validCivilianOrder(s,t)||owner(s,c)!==org||(p.kind==='civic-service'?!canServe(s,a,p):!permission(s,org,a,'treasury')))return bad;
  const count=stock[c.food]??0;
+ if(p.kind==='civic-service'){
+  const day=Math.floor(s.time/DAY),b=s.economy.balances;
+  if(c.resident+c.displaced===0||c.governance.serviceDays[p.service]===day||confidence(s,c)===100&&c.governance.grievances===0||(stock[p.item]??0)<p.amount||b[p.settlement]<p.wage||!Number.isSafeInteger(b[a]+p.wage))return {reason:'civilian-service-capability'};
+  return {p,certain:true,day,worker:a};
+ }
+ if(p.kind==='collect-levy'){
+  const b=s.economy.balances,day=Math.floor(s.time/DAY),surplus=Math.max(0,b[p.settlement]-c.fiscal.reserveCoins);
+  const cap=Math.min(c.fiscal.dailyCap,Number(BigInt(surplus)*BigInt(c.fiscal.levyPercent)/100n));
+  if(c.lastLevyDay===day||c.governance&&(confidence(s,c)<40||c.governance.grievances>=60)||c.stability<50||count<dailyCivilian(c).need*3||p.amount>cap||!Number.isSafeInteger(b[org]+p.amount))return {reason:'civilian-fiscal-capability'};
+  return {p,certain:true,day};
+ }
+ if(p.kind==='fund-settlement'){
+  const b=s.economy.balances,reserve=s.organisations[org].livelihood?.coinReserve??0;
+  if(b[org]-p.amount<reserve||!Number.isSafeInteger(b[p.settlement]+p.amount))return {reason:'funds'};
+  return {p,certain:true};
+ }
+ if(p.kind==='purchase-service-supplies'){
+  const x=s.targets[p.purchase].goods,service=s.targets[p.serviceOrder];
+  if(!x.uses||!service.context.uses||(stock[x.item]??0)>=service.warfare.amount)return bad;
+  const trade=prepareTrade(s,p.settlement,x);return trade.reason?trade:{p,certain:true,trade};
+ }
+ if(['purchase-provisions','sell-provisions'].includes(p.kind)){
+  const x=s.targets[p.purchase].goods;
+  if(!x.uses||(p.kind==='purchase-provisions'?count>c.storage-x.quantity:count-dailyCivilian(c).need*3<x.quantity))return bad;
+  const trade=prepareTrade(s,p.settlement,x);
+  return trade.reason?trade:{p,certain:true,trade};
+ }
+ if(p.kind==='civilian-convoy'){
+  const d=s.civilianSettlements[p.destination],to=s.goods.stocks[p.destination];
+  if(owner(s,d)!==org||count-dailyCivilian(c).need*3<p.amount||(to[d.food]??0)>d.storage-p.amount)return bad;
+  const route=s.targets[p.route],access=prepareTreatyAccess(s,route,a);if(access?.reason)return access;
+  const travel=prepareTravel(s.actors[a],route);if(travel.reason)return travel;
+  return {p,certain:true,travel};
+ }
  if(p.kind==='relief'){if((ownStock?.[c.food]??0)<p.amount||count>c.storage-p.amount)return bad;}
  else if(p.kind==='release-surplus'){
   if(!ownStock||count-dailyCivilian(c).need*3<p.amount||!Number.isSafeInteger((ownStock[c.food]??0)+p.amount))return bad;
@@ -88,14 +169,70 @@ export function prepareCivilian(s,q,t){
 }
 function debit(stock,k,n){const left=stock[k]-n;if(left)stock[k]=left;else delete stock[k];}
 export function applyCivilian(s,z){
- const p=z.p,c=s.civilianSettlements[p.settlement],stock=s.goods.stocks[p.settlement],org=s.goods.stocks[p.org],r={kind:p.kind,campaign:p.campaign,settlement:p.settlement};
- if(p.kind==='relief'){debit(org,c.food,p.amount);stock[c.food]=(stock[c.food]??0)+p.amount;r.transferred=p.amount;c.stability=Math.min(100,c.stability+5);}
+ const p=z.p,c=s.civilianSettlements[p.settlement],stock=s.goods.stocks[p.settlement],org=s.goods.stocks[p.org],r={kind:p.kind,...(p.campaign?{campaign:p.campaign}:{}),settlement:p.settlement};
+ if(p.kind==='civic-service'){
+  debit(stock,p.item,p.amount);s.economy.balances[p.settlement]-=p.wage;s.economy.balances[z.worker]+=p.wage;c.governance.serviceDays[p.service]=z.day;
+  civicChange(s,c,3,-3);r.service=p.service;r.wage=p.wage;r.worker=z.worker;r.material=p.item;r.consumed=p.amount;
+ }else if(p.kind==='collect-levy'||p.kind==='fund-settlement'){
+  const b=s.economy.balances,levy=p.kind==='collect-levy',from=levy?p.settlement:p.org,to=levy?p.org:p.settlement;
+  b[from]-=p.amount;b[to]+=p.amount;if(levy)c.lastLevyDay=z.day;
+  r.coinsTransferred=p.amount;r.from=from;r.to=to;if(levy)civicChange(s,c,-1,1);
+ }else if(['purchase-provisions','sell-provisions','purchase-service-supplies'].includes(p.kind)){
+  applyTrade(s,p.settlement,z.trade);s.targets[p.purchase].goods.uses--;
+  const item=s.targets[p.purchase].goods.item;r.transferred=Math.abs(z.trade.success[item]);if(p.kind==='purchase-service-supplies')r.item=item;
+  if(p.kind==='purchase-provisions'&&stock[c.food]-r.transferred<dailyCivilian(c).need*3)civicChange(s,c,2,-2);if(z.trade.coin<0)r.coinsSpent=-z.trade.coin;else r.coinsReceived=z.trade.coin;r.vendor=z.trade.vendor;
+ }else if(p.kind==='civilian-convoy'){
+  const d=s.civilianSettlements[p.destination],to=s.goods.stocks[p.destination];
+  debit(stock,c.food,p.amount);to[d.food]=(to[d.food]??0)+p.amount;d.revision=s.revision;
+  r.destination=p.destination;r.transferred=p.amount;if((to[d.food]??0)-p.amount<dailyCivilian(d).need*3)civicChange(s,d,2,-2);
+ }else if(p.kind==='relief'){debit(org,c.food,p.amount);stock[c.food]=(stock[c.food]??0)+p.amount;r.transferred=p.amount;c.stability=Math.min(100,c.stability+5);if((stock[c.food]??0)-p.amount<dailyCivilian(c).need*3)civicChange(s,c,2,-2);}
  else if(p.kind==='release-surplus'){debit(stock,c.food,p.amount);org[c.food]=(org[c.food]??0)+p.amount;r.transferred=p.amount;}
- else if(p.kind==='rebuild'){debit(org,p.item,p.amount);const change=Math.min(100-c.infrastructure,p.amount);c.infrastructure+=change;c.stability=Math.min(100,c.stability+change);r.rebuilt=change;}
- else if(p.kind==='resettle'){const food=Math.ceil(p.count/10);debit(stock,c.food,food);c.displaced-=p.count;c.resident+=p.count;r.resettled=p.count;}
+ else if(p.kind==='rebuild'){debit(org,p.item,p.amount);const change=Math.min(100-c.infrastructure,p.amount);c.infrastructure+=change;c.stability=Math.min(100,c.stability+change);r.rebuilt=change;civicChange(s,c,Math.min(5,change),-Math.min(5,change));}
+ else if(p.kind==='resettle'){const food=Math.ceil(p.count/10);debit(stock,c.food,food);c.displaced-=p.count;c.resident+=p.count;r.resettled=p.count;civicChange(s,c,2,-2);}
  else{const u=s.militaryUnits[p.unit];u.reserve-=p.count;u.released=(u.released??0)+p.count;u.revision=s.revision;c.allocated-=p.count;c.resident+=p.count;r.repatriated=p.count;}
- c.revision=s.revision;return {...r,resident:c.resident,displaced:c.displaced,infrastructure:c.infrastructure,stability:c.stability};
+ c.revision=s.revision;return {...r,resident:c.resident,displaced:c.displaced,infrastructure:c.infrastructure,stability:c.stability,...(c.governance?{governance:civicReport(s,c)}:{})};
+}
+function foodReport(s,id,c){
+ const food=s.goods.stocks[id][c.food]??0,{need,production}=dailyCivilian(c);
+ return {food,need,production,netFoodPerDay:production-need,foodReserveDays:need?Math.floor(food/need):null,protectedReserve:need*3,shortageDays:c.shortageDays,...(c.fiscal?{fiscal:{coins:s.economy.balances[id],reserveCoins:c.fiscal.reserveCoins,levyPercent:c.fiscal.levyPercent,dailyCap:c.fiscal.dailyCap,lastLevyDay:c.lastLevyDay??null}}:{})};
 }
 export function civilianView(s,a){
- return Object.entries(s.civilianSettlements??{}).filter(([,c])=>own(s.organisations[owner(s,c)]?.members,a)||c.location===s.actors[a].location).map(([id,c])=>({id,name:c.name,location:c.location,owner:owner(s,c),resident:c.resident,displaced:c.displaced,infrastructure:c.infrastructure,stability:c.stability,...(own(s.organisations[owner(s,c)]?.members,a)?{food:s.goods.stocks[id][c.food]??0,allocated:c.allocated,...dailyCivilian(c)}:{})}));
+ return Object.entries(s.civilianSettlements??{}).filter(([,c])=>own(s.organisations[owner(s,c)]?.members,a)||c.location===s.actors[a].location).map(([id,c])=>({id,name:c.name,location:c.location,owner:owner(s,c),resident:c.resident,displaced:c.displaced,infrastructure:c.infrastructure,stability:c.stability,...(c.governance?{governance:civicReport(s,c)}:{}),...(own(s.organisations[owner(s,c)]?.members,a)?{allocated:c.allocated,...foodReport(s,id,c)}:{})}));
+}
+
+ // Opt-in stewardship uses known local orders and the owning institution's
+ // administrative stock reports, not private stock of foreign settlements.
+export function validateStewardship(s,a){
+ const p=s.actors[a].agency.civilianStewardship;
+ if(p===undefined)return;
+ if(!Array.isArray(p)||!p.length||new Set(p).size!==p.length||p.some(k=>!own(s.civilianSettlements,k)))throw Error('invalid civilian stewardship');
+}
+export function civilianGoals(s,a){
+ const actor=s.actors[a],policy=actor.agency.civilianStewardship;
+ if(!policy||!actor.living.health.hp)return [];
+ const out=[];
+ for(const [targetId,t] of Object.entries(s.targets)){
+  const p=t.warfare,c=s.civilianSettlements?.[p?.settlement],ctx=t.context;
+  if(!c||!civilianKinds.includes(p.kind)||p.campaign!==undefined||!policy.includes(p.settlement)||t.location!==actor.location||ctx?.actorId!==a||!ctx.uses||!ctx.requiresKnowledge.every(k=>actor.knowledge.includes(k))||owner(s,c)!==p.org||(p.kind==='civic-service'?!canServe(s,a,p):!permission(s,p.org,a,'treasury'))||actor.agency.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='attempt'))continue;
+  const count=s.goods.stocks[p.settlement][c.food]??0,need=dailyCivilian(c).need;
+  let priority=0,motive='duty';
+  if(p.kind==='civic-service'&&c.governance.serviceDays[p.service]!==Math.floor(s.time/DAY)&&(confidence(s,c)<80||c.governance.grievances>0)){priority=45+Math.floor(c.governance.grievances/4);motive='aid';}
+  else if(p.kind==='purchase-service-supplies'&&c.governance&&(confidence(s,c)<80||c.governance.grievances>0)){const order=s.targets[p.serviceOrder];if(order.context.uses&&(stockAmount(s,p.settlement,order.warfare.item)<order.warfare.amount))priority=40;}
+  else if(p.kind==='collect-levy'&&c.fiscal&&count>=need*3&&c.stability>=50&&c.lastLevyDay!==Math.floor(s.time/DAY))priority=20;
+  else if(p.kind==='fund-settlement'&&c.fiscal&&s.economy.balances[p.settlement]<c.fiscal.reserveCoins)priority=50;
+  else if(p.kind==='sell-provisions'&&count>need*6&&s.economy.balances[p.settlement]<c.fiscal.reserveCoins)priority=55;
+  else if(p.kind==='purchase-provisions'&&count<need*3){priority=65;motive='aid';}
+  else if(p.kind==='relief'&&count<need*3){priority=60+Math.floor(20*(need*3-count)/Math.max(1,need*3));motive='aid';}
+  else if(p.kind==='rebuild'&&c.infrastructure<100)priority=30+Math.floor((100-c.infrastructure)/2);
+  else if(p.kind==='resettle'&&c.displaced)priority=40+Math.floor(30*c.displaced/c.population);
+  else if(p.kind==='civilian-convoy'){
+   const d=s.civilianSettlements[p.destination];
+   if(!policy.includes(p.destination)||owner(s,d)!==p.org||count-need*3<p.amount)continue;
+   const missing=dailyCivilian(d).need*3-(s.goods.stocks[p.destination][d.food]??0);
+   if(missing<=0)continue;
+   priority=55;motive='aid';
+  }else if(p.kind==='release-surplus'&&count>need*6)priority=15;
+  if(priority)out.push({id:targetId,source:'civilian',targetId,intent:'attempt',motive,priority,repeat:true,done:false});
+ }
+ return out;
 }

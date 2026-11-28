@@ -1,4 +1,5 @@
 import {deceased} from './lifecycle.mjs';
+import {validateInstitutionalLivelihood} from './npc-livelihood.mjs';
 import {familyEligible} from './families.mjs';
 // Organisations own membership and collective objectives; money stays in economy.
 import {hasCredential,validateCredential} from './professions.mjs';
@@ -20,10 +21,11 @@ export function validateOrganisations(s){
  if(orgs!==undefined){
   if(!rec(orgs))throw Error('invalid organisations');
   for(const [k,o] of Object.entries(orgs)){
-   if(!id(k)||!own(s.world?.entities,k)||own(s.actors,k)||!own(s.economy?.balances,k)||!keys(o,['roles','members','entryRole','open','objectives'])||!rec(o.roles)||!rec(o.members)||!rec(o.objectives)||typeof o.open!=='boolean'||!own(o.roles,o.entryRole))throw Error('invalid organisation');
+   if(!id(k)||!own(s.world?.entities,k)||own(s.actors,k)||!own(s.economy?.balances,k)||!keys(o,['roles','members','entryRole','open','objectives','livelihood'])||!rec(o.roles)||!rec(o.members)||!rec(o.objectives)||typeof o.open!=='boolean'||!own(o.roles,o.entryRole))throw Error('invalid organisation');
    for(const [r,d] of Object.entries(o.roles))if(!id(r)||!keys(d,['title','rank','permissions','credential'])||!text(d.title)||!uint(d.rank)||!Array.isArray(d.permissions)||!d.permissions.every(p=>permissions.includes(p))||new Set(d.permissions).size!==d.permissions.length)throw Error('invalid organisation role');else if(d.credential!==undefined)validateCredential(s,d.credential);
    if(o.roles[o.entryRole].permissions.length)throw Error('privileged entry role');
    for(const [a,m] of Object.entries(o.members))if(!own(s.actors,a)||!s.actors[a].living||!keys(m,['role','joinedAt','standing'])||!own(o.roles,m.role)||!uint(m.joinedAt)||m.joinedAt>s.revision||!Number.isSafeInteger(m.standing)||Math.abs(m.standing)>100)throw Error('invalid organisation member');
+   validateInstitutionalLivelihood(s,k,o.livelihood);
    if(!managers(o).length)throw Error('organisation requires manager');
    for(const [j,v] of Object.entries(o.objectives))if(!id(j)||!keys(v,['description','required','progress'])||!text(v.description)||!positive(v.required)||!uint(v.progress)||v.progress>v.required)throw Error('invalid organisation objective');
   }

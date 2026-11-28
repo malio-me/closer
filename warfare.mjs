@@ -61,7 +61,7 @@ export function validateWarfare(s){
  for(const t of Object.values(s.targets)){
   if(!own(t,'warfare'))continue;
   const p=t.warfare,c=t.context;
-  if(!only(t,['location','progress','context','warfare','militaryRoutine'])||!c||!int(c.seconds,1)||!int(c.cost)||!int(c.dc,1)||!Array.isArray(c.successFacts)||c.successFacts.length||!own(s.actors,c.actorId)||!rec(p)||!own(wars,p.campaign))throw Error('invalid military action');
+  if(!only(t,['location','progress','context','warfare','militaryRoutine'])||!c||!int(c.seconds,1)||!int(c.cost)||!int(c.dc,1)||!Array.isArray(c.successFacts)||c.successFacts.length||!own(s.actors,c.actorId)||!rec(p)||(!civilianKinds.includes(p.kind)&&!own(wars,p.campaign)))throw Error('invalid military action');
   if(own(t,'militaryRoutine')&&(t.militaryRoutine!==true||!recurringOrders.includes(p.kind)||c.uses!==1))throw Error('invalid recurring military order');
   if(p.kind==='declare'){
    if(!only(p,['kind','campaign','org'])||!wars[p.campaign].sides.includes(p.org))throw Error('invalid military declaration');continue;
@@ -87,7 +87,7 @@ const strength=u=>Math.max(1,Math.floor(u.active*(50+u.training)*(50+u.morale)/1
 export function prepareWarfare(s,q,t){
  const p=t.warfare;if(!p)return null;
  s=projectedMilitary(s,t.context.seconds);
- const a=q.actorId,w=s.militaryCampaigns[p.campaign],u=s.militaryUnits?.[p.unit],bad={reason:'military-authority'};
+ const a=q.actorId,w=s.militaryCampaigns?.[p.campaign],u=s.militaryUnits?.[p.unit],bad={reason:'military-authority'};
  if(q.intent!=='attempt'||!live(s,a)||t.context.actorId!==a)return bad;
  if(p.kind==='declare'){
   if(!command(s,p.org,a))return bad;
@@ -152,7 +152,7 @@ function loss(u,amount){
 }
 const spend=(u,x)=>{const paid=Math.min(u.supplies,x);u.supplies-=paid;return paid;};
 export function applyWarfare(s,q,z,success){
- const p=z.p,w=s.militaryCampaigns[p.campaign],u=s.militaryUnits?.[p.unit];
+ const p=z.p,w=s.militaryCampaigns?.[p.campaign],u=s.militaryUnits?.[p.unit];
  if(civilianKinds.includes(p.kind))return applyCivilian(s,z);
  if(settlementKinds.includes(p.kind))return applySettlement(s,q,z);
  if(p.kind==='convoy')return applyConvoy(s,p);

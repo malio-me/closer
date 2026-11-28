@@ -347,6 +347,17 @@ function selectNpc(s,q,principal){
   if(strategic&&(t.warfare||t.combat?.kind==='battlefield')&&destination!==a.location)continue;
   if(t.opportunity&&(!opportunityAvailable(s,a,t)||!opportunityIntent(t,goal.intent)))continue;
   const remote=destination!==a.location&&!remoteSoulAction(s,{...q,intent:goal.intent},t)&&!remoteArcaneAction(s,{...q,intent:goal.intent},t);
+  // Travelling merchants act on their known commercial route rather than
+  // inspecting a distant vendor's actual funds or stock through simulation.
+  if(remote&&goal.source==='commerce'){
+   for(const targetId of routeToward(s,a,destination)){
+    const step={...q,intent:'move',targetId},leg=planAction(s,step,principal);
+    if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=t.goods.cost){
+     const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic)return candidate;consider(candidate);break;
+    }
+   }
+   continue;
+  }
   const hypothetical=remote?{...s,actors:{...s.actors,[q.actorId]:{...a,location:destination}}}:s;
   let intent=goal.intent,selected={...q,intent,targetId:goal.targetId},planned=planAction(hypothetical,selected,principal);
   if(intent==='treat'&&planned.reason==='patient-consent-required'){
