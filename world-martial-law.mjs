@@ -49,10 +49,10 @@ export function martialProductionFoundation(){
  }
  let law={name:'MC-01 Continental Martial Cultivation',benchmarks:{flesh:24,tendon:36,bone:48,marrow:60,organ:72},healthGains:{flesh:5,tendon:7,bone:10,marrow:14,organ:18},baseReserve:50,pathways,traits,aptitudes:true,anatomyFunctions:{
   foundation:{pathways:meridians.slice(0,12),refined:[first],circulation:6},
-  organ-circulation:{pathways:[m('organ',1),m('organ',2),m('organ',3),slot('gate','organ',1)],refined:[m('organ',1)],circulation:8},
-  skeletal-reinforcement:{pathways:[m('skeletal',1),m('skeletal',2),slot('gate','skeletal',1)],refined:[m('skeletal',1)],circulation:4},
-  peripheral-distribution:{pathways:[m('peripheral',1),m('peripheral',2),slot('gate','peripheral',1)],refined:[m('peripheral',1)],circulation:10},
-  unified-flow:{pathways:[m('integration',1),m('integration',2),slot('gate','integration',1)],refined:[m('integration',1)],circulation:15}
+  'organ-circulation':{pathways:[m('organ',1),m('organ',2),m('organ',3),slot('gate','organ',1)],refined:[m('organ',1)],circulation:8},
+  'skeletal-reinforcement':{pathways:[m('skeletal',1),m('skeletal',2),slot('gate','skeletal',1)],refined:[m('skeletal',1)],circulation:4},
+  'peripheral-distribution':{pathways:[m('peripheral',1),m('peripheral',2),slot('gate','peripheral',1)],refined:[m('peripheral',1)],circulation:10},
+  'unified-flow':{pathways:[m('integration',1),m('integration',2),slot('gate','integration',1)],refined:[m('integration',1)],circulation:15}
  },depth:{refinement,dantian:{requires:chambers.lower.requires,cost:30,reserve:130}},mc01:{network:[{meridians:12,gates:48,refined:4,cost:12},{meridians:48,gates:120,refined:20,cost:24},{meridians:108,gates:192,refined:48,cost:40}],chambers,condensation:{cost:45,reserve:160},core:{cost:65,reserve:220},embodiment,apex}};
  law=deepenMartialLaw(law,{root:first,phoenix:'eternal-phoenix-marrow',nine:'nine-heavenly-dantian',thousandfold:'thousandfold-heavenly-meridian'});
  law=deepenSupremeLaw(law,{root:first,bindings:{'endless-furnace':'primordial-heavenly-war-body','world-bearing-frame':'world-bearing-titan-body','origin-perception':'eyes-of-martial-origin','void-assimilation':'void-emperor-physique','weapon-memory':'myriad-weapon-sovereign','persistent-adaptation':'primordial-adaptive-war-body','unbroken-law':'heavens-unbroken-body'}});
