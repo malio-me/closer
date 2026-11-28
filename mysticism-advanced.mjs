@@ -1,3 +1,4 @@
+import {mysticCapacityBonus,mysticHealing} from './mysticism-identity.mjs';
 import {linkedSanctumAt} from './mysticism-apex.mjs';
 // Candidate advanced Consecrations: consent-based miracles, shared domains and paid ministry.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
@@ -31,7 +32,7 @@ export function validAdvancedUse(s,p,t){return !!s.mysticismLaws?.[p.law]?.advan
 export function validAdvancedActor(s,a,m,l){const n=grade(m);if(!l.advanced)return !['miracle','domain','mandate','ministry','miracleOffer'].some(k=>own(m,k));
  const proof=(k,purpose)=>only(m[k],['site','mission'])&&siteMatches(s,m,m[k].site)&&miracleTarget(s,a,m[k].site,m[k].mission,purpose);
  if(n>=9?!proof('miracle','miracle'):own(m,'miracle'))return false;
- const d=m.domain;if(n>=10?(!only(d,['site','until','remaining'])||!siteMatches(s,m,d.site)||!int(d.until,1,MAX)||d.until-s.time>l.advanced.domainSeconds||!int(d.remaining,0,l.advanced.domainUses)):own(m,'domain'))return false;
+ const d=m.domain;if(n>=10?(!only(d,['site','until','remaining'])||!siteMatches(s,m,d.site)||!int(d.until,1,MAX)||d.until-s.time>l.advanced.domainSeconds||!int(d.remaining,0,l.advanced.domainUses+mysticCapacityBonus(s,a,l,m,'sanctuary'))):own(m,'domain'))return false;
  if(n>=11?(!only(m.mandate,['site','mission'])||!siteMatches(s,m,m.mandate.site)||!mandateTarget(s,a,m.mandate.site,m.mandate.mission)):own(m,'mandate'))return false;
  if(n>=12?!proof('ministry','ministry'):own(m,'ministry'))return false;
  const o=m.miracleOffer;if(own(m,'miracleOffer')){const p=mission(s,o?.mission)?.mysticism;if(!only(o,['mission','status','until','manager'])||!p||!siteMatches(s,m,p.site)||!miracleTarget(s,a,p.site,o.mission,p.purpose)||n<threshold[p.purpose]||!['offered','accepted','refused','spent'].includes(o.status)||!int(o.until,1,MAX)||o.until-s.time>l.advanced.consentSeconds||own(o,'manager')&&(p.purpose!=='ministry'||!actor(s,o.manager)?.living))return false;}
@@ -50,7 +51,7 @@ export function prepareAdvanced(s,q,t,m,l,plan,spend,certain,approved){const a=q
  if(k==='perform-miracle'){const o=m.miracleOffer,h=actor(s,p.patient)?.living?.health,paid=p.purpose==='ministry';if(a!==p.subject||n<threshold[p.purpose]||!approved(p.purpose)||req.mission!==q.targetId||o?.mission!==q.targetId||o.status!=='accepted'||o.until-s.time<seconds||!same(s,a,p.patient)||h.hp>=h.maxHp)return bad;
   if(paid){if(!d||d[0]!==a||!active(m.domain,s,seconds)||!manager(s,o.manager,p.organisation)||s.economy.balances[p.organisation]<p.fee||!int(s.economy.balances[a],0,MAX-p.fee))return bad;}
   else if(m.sanctification?.site!==p.site||!active(m.sanctification,s,seconds))return bad;
-  return spend(paid?16:12,{patient:p.patient,heal:Math.min(l.advanced.heal,h.maxHp-h.hp),mission:q.targetId});}
+  return spend(paid?16:12,{patient:p.patient,heal:Math.min(mysticHealing(s,a,l,m),h.maxHp-h.hp),mission:q.targetId});}
  if(k==='establish-domain')return n>=9&&approved('domain')&&m.sanctification?.site===p.site&&active(m.sanctification,s,seconds)&&!d&&!linkedSanctumAt(s,p.site)&&!active(m.domain,s)&&s.time<=MAX-seconds-l.advanced.domainSeconds?spend(16):bad;
  if(t.mysticismUse?.mode&&t.context.actorId===a&&d&&live(s,d[0])&&active(d[1].domain,s,seconds)){
   if(p.mode==='domain')return n>=2?{...plan,kind:'use-domain',source:d[0],modifier:6}:bad;
@@ -66,6 +67,6 @@ export function applyAdvanced(s,q,plan,success,earn){const a=q.actorId,m=mFor(s,
  else if(kind==='accept-miracle'||kind==='refuse-miracle')mFor(s,plan.subject).miracleOffer.status=kind==='accept-miracle'?'accepted':'refused';
  else if(kind==='approve-ministry')mFor(s,plan.subject).miracleOffer.manager=a;
  else if(kind==='revoke-domain')mFor(s,plan.subject).domain.remaining=0;
- else if(kind==='establish-domain'){m.sanctification.remaining=0;m.domain={site:p.site,until:s.time+l.advanced.domainSeconds,remaining:l.advanced.domainUses};s.mysticismRequests[a].status='spent';earn(a,10);}
+ else if(kind==='establish-domain'){m.sanctification.remaining=0;m.domain={site:p.site,until:s.time+l.advanced.domainSeconds,remaining:l.advanced.domainUses+mysticCapacityBonus(s,a,l,m,'sanctuary')};s.mysticismRequests[a].status='spent';earn(a,10);}
 }
 export function advancedView(s,a,m){const offers=Object.entries(s.mysticism??{}).filter(([,x])=>{const o=x.miracleOffer,p=mission(s,o?.mission)?.mysticism;return p?.patient===a&&o.until>s.time&&['offered','accepted'].includes(o.status);}).map(([source,x])=>({source,...x.miracleOffer}));const ministry=Object.entries(s.mysticism??{}).flatMap(([source,x])=>{const o=x.miracleOffer,p=mission(s,o?.mission)?.mysticism;return p?.purpose==='ministry'&&o.until>s.time&&['offered','accepted'].includes(o.status)&&!own(o,'manager')&&source!==a&&manager(s,a,p.organisation)?[{source,mission:o.mission,patient:p.patient,organisation:p.organisation,fee:p.fee,until:o.until}]:[];});return {...(m?.miracle?{miracle:{...m.miracle}}:{}),...(m?.domain?{domain:{...m.domain,active:active(m.domain,s)&&live(s,a)&&live(s,m.patron)}}:{}),...(m?.mandate?{mandate:{...m.mandate}}:{}),...(m?.ministry?{ministry:{...m.ministry}}:{}),...(m?.miracleOffer?{miracleOffer:{...m.miracleOffer}}:{}),...(offers.length?{incomingMiracles:offers}:{}),...(ministry.length?{incomingMinistry:ministry}:{})};}
