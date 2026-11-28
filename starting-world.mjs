@@ -1,4 +1,5 @@
 import {adventurerProfession,adventurerFoundation} from './adventurer-contracts.mjs';
+import {huntCraftProfessions,huntCraftFoundation} from './hunt-crafting.mjs';
 import {greatBestiary} from './starting-world-bestiary.mjs';
 import {griffinHighlands} from './starting-world-highlands.mjs';
 import {dragonTerritory} from './starting-world-dragons.mjs';
@@ -169,7 +170,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  let s=fixture(campaignId);s.rng=seed;s.actors.a.location=region+'-capital';s.actors.a.living=creation?.race?mortalBody(playerName,creation.race,creation.subtype):ordinaryHuman(playerName);s.targets={};s.world=emptyWorld('gm');
  const base=batch();base.accounts.push('a');base.stocks.a={};base.lifecycles.a={ageSeconds:playerAge*YEAR};
  base.professions={governance:prof(['administration','diplomacy'],'Court assistant','Senior administrator'),scholarship:prof(['research','instruction'],'Scholar','Senior scholar'),'guild-service':prof(['administration','assessment'],'Guild assistant','Senior guild officer')};
- Object.assign(base.professions,regionalPowerProfessions(prof),faithProfessions(prof),{adventuring:adventurerProfession()});
+ Object.assign(base.professions,regionalPowerProfessions(prof),faithProfessions(prof),{adventuring:adventurerProfession()},huntCraftProfessions());
  base.professions.scholarship.qualifications.push('concord-742-research');base.professions.scholarship.talent={research:'academic'};
  base.entities['continental-registers']=entity('archive','Continental Register Office','Published historical assessment records from participating scholarly institutions.');
  for(const r of registerDefinitions)base.facts[r.fact]=fact('continental-registers',r.title+'. '+r.basis+' '+r.entries.map((e,i)=>(i+1)+'. '+e.name+(e.score!==undefined?' ('+e.score+'/100)':'')).join('; '));
@@ -207,6 +208,9 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  s=register(s,habitat(dragonTerritory({...helpers,route})),'auroral-dragon-territory');
  s=register(s,habitat(griffinHighlands({...helpers,route,detailedWildlife,beastHeritages:chosenHeritages})),'crownwind-highlands');
  for(const b of greatBestiary({...helpers,route,detailedWildlife}))s=register(s,b,'bestiary-'+Object.keys(b.worldScopes)[0]);
+ const craft=huntCraftFoundation(helpers);s=register(s,craft,'hunt-craft-foundation');
+ const weaponActions={targets:{}};for(const [key,x] of Object.entries(s.targets)){if(x.combat?.hunterKit&&['resonance-flare','spirit-seal'].includes(x.combat.hunterKit)){const id=key.replace('-counter-'+x.combat.hunterKit,'-weapon-counter');const t=structuredClone(x);delete t.combat.hunterKit;t.combat.weapon=true;t.combat.damage=18;weaponActions.targets[id]=t;const special=structuredClone(t);special.combat.weaponPower=true;special.context.requiresKnowledge.push(x.combat.hunterKit==='resonance-flare'?'fact-ember-resonance':'fact-oath-severance');weaponActions.targets[id.replace('-weapon-counter','-weapon-release')]=special;}}
+ s=register(s,weaponActions,'hunt-weapon-actions');
  for(const b of archaeologyBatches({...helpers,route}))s=register(s,b,'archaeology-'+Object.keys(b.actors)[0]);
  // Resolve the short pre-opening ancestral events using actual NPC requests.
  for(const slug of Object.keys(ancestralLegacies)){
