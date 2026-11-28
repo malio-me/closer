@@ -27,6 +27,16 @@ export function expandedFieldBatches(s){
   strike('native-rune','Discharge the proven field ignition inscription.','magical',rune,2,'quick');
   strike('native-rune-amplified','Increase discharge from a calibrated field inscription.','magical',rune,2,'quick',knowledge,2);
   counter('native-rune-counter','Prepare a paid runic counter.','magical',rune,2);
+  const coreSite=prefix+'-charged-emplacement',corePattern='continental-field-core-ignition';
+  b.entities[coreSite]={kind:'object',name:'Core-fed field emplacement',summary:'A fixed empty substrate mount for a crafted and charged core inscription.',links:[{kind:'entity',id:location}]};
+  b.runicSites[coreSite]={location,pattern:corePattern};
+  if(region==='valedorn')b.runicPatterns[corePattern]={law:runic,name:'Core-fed ignition inscription',glyphs:['thermal-ignite','light-illuminate','precision-1','reinforcement-1'],material:'continental-inscription-plate',core:'continental-inscription-core'};
+  for(const [key,kind,subject,extra] of [['draft','draft-pattern',corePattern,{}],['practice','practice-pattern',corePattern,{}],['inscribe','inscribe',coreSite,{}],['charge','charge-core',coreSite,{amount:20}],['calibrate','calibrate-artifact',coreSite,{}],['repair','repair-artifact',coreSite,{}]])add('field-core-'+key,'runic',kind,{subject,...extra});
+  b.targets[prefix+'-field-core-prove']={location,progress:0,context:context('Prove an actual charged ignition circuit.',2),runicUse:{site:coreSite,application:'ignite'}};
+  const coreRune={runicUse:{site:coreSite,application:'ignite'}};
+  strike('native-core-rune','Discharge the proven core-fed field inscription.','magical',coreRune,2,'quick');
+  strike('native-core-rune-amplified','Commit twice the calibrated core discharge and wear.','magical',coreRune,2,'quick',knowledge,2);
+  counter('native-core-rune-counter','Prepare a charged inscription counter.','magical',coreRune,2);
   b.targets[prefix+'-field-survey']={location,progress:0,context:{...context('Survey the local spatial landmark.',30,[],1),successFacts:[af]}};
   add('field-attune','dimensional','attune-anchor',{subject:anchor});
   add('field-release','dimensional','release-anchor',{subject:anchor});

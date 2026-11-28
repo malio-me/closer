@@ -20,7 +20,7 @@ export function nativeFieldBatches(s){
   strike('native-focus-amplified','Invest twice the native energy in a Focused Flame Lance.','magical',focus,'heavy',8,2);
   for(const [key,seconds] of [['extended',4],['shaped',5],['stable',6]]){
    const use={arcaneUse:{spell:'academy-'+key+'-lance',application:'heat'}};
-   strike('native-'+key+'-lance','Release a proven '+key+' Flame Lance.','magical',use,'committed',seconds);
+   strike('native-'+key+'-lance','Release a proven '+key+' Flame Lance.','magical',use,'committed',Math.max(5,seconds));
    counter('native-'+key+'-counter','Prepare a paid '+key+' Flame Lance counter.','magical',use,seconds);
   }
   counter('native-arcane-counter','Prepare a paid Arcane counter against magical harm.','magical',flame,3);

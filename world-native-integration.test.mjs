@@ -144,3 +144,40 @@ test('complete Arcane Circle V curriculum uses earned formula proof and higher l
  assert.ok(base.ready&&high.ready);assert.ok(high.delivery.amount>base.delivery.amount);assert.ok(high.expenditure.find(x=>x.resource==='mana').amount>base.expenditure.find(x=>x.resource==='mana').amount);
  assert.ok(h.step('attempt',high.targetId).combat.damage>0);
 });
+
+test('Runic Order V requires paid proof, actual purchased cores, and renewable rest before stronger field delivery',()=>{
+ const s=fresh('runic');
+ // Fixture endows only ordinary money for the multiple purchases; no native
+ // rank, material, pattern, glyph or energy is pre-seeded.
+ s.economy.balances.a=50;
+ const h=harness(s),m=()=>h.state.runic.a,l=s.runicLaws['foundation-runic'];
+ const rest=()=>{while(h.state.actors.a.mana<60)h.step('rest','mana-rest-asteria-capital');};
+ const step=k=>{rest();return h.step('cultivate-runic','continental-runic-'+k);};
+ const study=(key,glyph)=>{while((m().study[glyph]??0)<l.glyphs[glyph].study)step(key);};
+ study('warm','thermal-warm');
+ for(let i=1;i<=5;i++){
+  if(i===2)study('precision','precision-1');if(i===3)study('light','light-illuminate');if(i===5)study('reinforcement','reinforcement-1');
+  const pattern='continental-warm-pattern-'+i,site='continental-inscription-bench-'+i;
+  assert.equal(h.act('cultivate-runic','continental-runic-order-'+i).status,'rejected');
+  h.step('buy','buy-continental-plate');if(i>=4)h.step('buy','buy-continental-core');
+  step('draft-'+i);while(m().patterns[pattern]<l.mastery)step('practice-'+i);
+  step('inscribe-'+i);assert.equal(h.state.runicArtifacts[site].proven,false);
+  if(i>=4){assert.equal(h.state.goods.stocks.a['continental-inscription-core'],undefined);assert.equal(h.act('attempt','continental-runic-prove-'+i).status,'rejected');step('charge-'+i);}
+  rest();h.step('attempt','continental-runic-prove-'+i);step('order-'+i);assert.equal(m().order,i);
+ }
+ // Field artifact is separate from the laboratory proofs; it must be built.
+ for(let i=0;i<3;i++)h.step('buy','buy-continental-plate');h.step('buy','buy-continental-core');
+ while(h.state.actors.a.mana<100)h.step('rest','mana-rest-asteria-capital');
+ h.learn(h.state.targets['wild-asteria-strike-a'].context.requiresKnowledge.filter(k=>!h.state.actors.a.knowledge.includes(k)));
+ h.step('move','road-wild-asteria');
+ const prefix='wild-asteria-',action=k=>h.step('cultivate-runic',prefix+k),pattern='continental-field-core-ignition',site=prefix+'charged-emplacement';
+ while((m().study['thermal-ignite']??0)<l.glyphs['thermal-ignite'].study)action('field-rune-study');
+ action('field-core-draft');while(m().patterns[pattern]<l.mastery)action('field-core-practice');action('field-core-inscribe');
+ action('field-core-charge');h.step('attempt',prefix+'field-core-prove');action('field-core-calibrate');action('field-core-charge');
+ const opts=view(h.state,'a','player').combatOptions,base=opts.find(x=>x.targetId===prefix+'native-core-rune'),amp=opts.find(x=>x.targetId===prefix+'native-core-rune-amplified');
+ assert.ok(base.ready&&amp.ready);assert.ok(amp.delivery.amount>base.delivery.amount);
+ const charge=o=>o.expenditure.find(e=>e.resource==='runic-charge').amount;
+ assert.equal(charge(amp),2*charge(base));assert.equal(amp.expenditure.find(e=>e.resource==='runic-integrity').amount,2*base.expenditure.find(e=>e.resource==='runic-integrity').amount);
+ const old=h.state.runicArtifacts[site].charge,mana=h.state.actors.a.mana;const hit=h.step('attempt',amp.targetId);
+ assert.ok(hit.combat.damage>0);assert.equal(h.state.runicArtifacts[site].charge,old-charge(amp));assert.equal(h.state.actors.a.mana,mana);
+});
