@@ -234,3 +234,7 @@ Attainments XV–XIX implement private inner-world creation, prepaid world bound
 ## DA-01 dimensional identity candidates
 
 Eight correlated aptitude families, 56 graded heritage definitions, eight Supreme architectures and two earned evolution stages for Supreme and upper-grade inherited constitutions. Catalogue and Heavenly Birth Apparition definitions use shared inheritance infrastructure; native capabilities differ by family and remain gated by actual earned anatomy and proofs. New names/values are provisional, not recovered original canon.
+
+## DA-01 spatial infrastructure candidates
+
+Directed institution-operated prepaid spatial gates reuse the actual travel transaction, shared treasury and Runic enterprise warehouses. No separate actor resource ownership; ordinary consumers need not be cultivators. Evolved resonance and authority gain additional distinct applications. Opt-in law; provisional balancing, no campaign migration.
