@@ -98,7 +98,9 @@ export function ownedCombatCosts(s,a,p){
  add('vital',p.transmutation?.vital,s.martial?.[a]?.vital);
  const soul=s.souls?.[a],space=s.dimensional?.[a],genesis=s.transmutation?.[a],covenant=s.covenant?.[a],sacred=s.mysticism?.[a],div=s.divineFirmaments?.[a];
  add('SU',p.soulAccess?.su,soul?.su);add('SU',p.soul?.p?.su,soul?.su);
- add('soul-coherence',p.soulAccess?.coherence,soul?.coherence);
+ // A repeatable invested spiritual application requires strictly more
+ // coherence than its expenditure; leave the final functional unit intact.
+ add('soul-coherence',p.soulAccess?.coherence,Number.isSafeInteger(soul?.coherence)?Math.max(0,soul.coherence-1):undefined);
  add('SRU',p.dimensional?.sru,space?.sru);
  add('spatial-strain',p.dimensional?.strain,headroom(s.dimensionalLaws?.[space?.law]?.strain,space?.strain));
  add('GCU',p.transmutation?.gcu,genesis?.gcu);
