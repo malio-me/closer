@@ -287,3 +287,17 @@ test('a public grant funds a real local purchase of scarce food without duplicat
  assert.equal(s.targets.foodShop.goods.uses,0);assert.equal(turn(s).result.status,'rejected');
  const bad=fiscalFixture();bad.civilianSettlements.farm.fiscal.levyPercent=26;assert.throws(()=>validate(bad),/invalid civilian fiscal policy/);
 });
+
+test('settlement surplus exports earn actual public revenue before requesting subsidies',()=>{
+ let s=fiscalFixture();s.economy.balances.farm=10;
+ s.targets.grainBuyer={location:'yard',progress:0,goods:{kind:'sell',vendor:'market',item:'grain',quantity:20,price:30,cost:1,seconds:2,dc:0,uses:1}};
+ s.targets.exportGrain={location:'yard',progress:0,context:{...s.targets.grant.context},warfare:{kind:'sell-provisions',org:'guild',settlement:'farm',purchase:'grainBuyer'}};
+ validate(s);const r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'exportGrain');s=r.state;validate(s);
+ assert.equal(r.result.military.coinsReceived,30);assert.equal(r.result.military.transferred,20);
+ assert.equal(s.goods.stocks.farm.grain,60);assert.equal(s.goods.stocks.market.grain,20);assert.equal(s.economy.balances.farm,40);assert.equal(s.economy.balances.market,0);assert.equal(s.economy.balances.guild,20);
+ assert.equal(s.targets.grainBuyer.goods.uses,0);assert.equal(turn(s).result.status,'rejected');
+ const blocked=fiscalFixture();blocked.economy.balances.farm=10;blocked.goods.stocks.farm.grain=45;blocked.targets.grant.context.uses=0;
+ blocked.targets.grainBuyer={...structuredClone(s.targets.grainBuyer),goods:{...s.targets.grainBuyer.goods,uses:1}};
+ blocked.targets.exportGrain={...structuredClone(s.targets.exportGrain),context:{...s.targets.exportGrain.context,uses:1}};
+ validate(blocked);assert.equal(turn(blocked).result.status,'rejected');assert.equal(blocked.goods.stocks.farm.grain,45);
+});
