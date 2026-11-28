@@ -1,3 +1,4 @@
+import {prepareDimensionalWard,applyDimensionalWard} from './dimensional-middle.mjs';
 import {dimensionalIntent,validateDimensional,prepareDimensional,applyDimensional,dimensionalView} from './dimensional.mjs';
 import {prepareNativeSupport,supportReport} from './runic-cross-support.mjs';
 import {applyGrandAccess} from './runic-grand.mjs';
@@ -84,7 +85,7 @@ export function resolve(s,q,principal) {
   if(npc)return reject('npc-autonomous');
   planned=planAction(s,q,principal);if(planned.reason)return reject(planned.reason);
  }
- const {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,soul,soulAction,soulAccess,arcane,arcaneAction,arcaneUse,runic,runicAction,runicUse,dimensional,dimensionalAction,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support}=planned;
+ const {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,soul,soulAction,soulAccess,arcane,arcaneAction,arcaneUse,runic,runicAction,runicUse,dimensional,dimensionalAction,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard}=planned;
  const n=structuredClone(s);
  let roll=null,total=null;
  if(!certain){
@@ -112,9 +113,11 @@ export function resolve(s,q,principal) {
  const supreme=physical?supremeProtection(n,q.actorId,t,shielding.plan,success):null;
  const integrity=physical?integrityProtection(n,q.actorId,t,supreme.plan,success):null;
  const formationEffect=grand?applyGrandAccess(n,grand,integrity?.plan,success):null;
- const effectivePhysical=formationEffect?.plan??integrity?.plan;
+ const ward=applyDimensionalWard(n,q.actorId,dimensionalWard,formationEffect?.plan??integrity?.plan,success);
+ const effectivePhysical=ward.plan;
  const health=care?applyCare(n,q.targetId,care):physical?applyPhysical(n.actors[q.actorId],effectivePhysical,success):null;
  const soulDamage=soulAfter(n,q.actorId,t,effectivePhysical,success,health);if(soulDamage)health.soulDamage=soulDamage;
+ if(health&&ward.report)health.dimensionalWard=ward.report;
  if(health&&supreme?.absorbed)health.supremeProtection=supreme.effects;
  if(physical&&n.martial?.[q.actorId]){const reactions=supremeAfter(n,q.actorId,t,effectivePhysical,success,health,martialCapacity(n,q.actorId));if(reactions.length)health.supremeReactions=reactions;}
  if(health&&integrity?.constitution){health.injuryPreventedBy=integrity.constitution;if(integrity.vitalDelta)health.integrityVitalDelta=integrity.vitalDelta;}
@@ -226,6 +229,7 @@ function planAction(s,q,principal){
  let action=dimensional?dimensional.action:runicAction?runic.action:arcaneAction?arcane.action:soulAction?soul.action:martialAction?martial.action:ascensionIntent?ascension.action:estateIntent?estate.action:politicsIntent?politics.action:organisationIntent?organisation.action:goodsIntent?goods.action:contextIntent?context.action:professionIntent?profession.action:moveIntent?travel.action:socialIntent?social.action:careIntent?care.action:challengeIntent?native.action:actions[q.intent];
  if(runicUse)action={...action,cost:runicUse.cost};
  if(arcaneUse)action={...action,cost:arcaneUse.cost};
+ const dimensionalWard=physical?prepareDimensionalWard(s,q.actorId,t,action.seconds):null;
  const utility=prepareUtilityAccess(s,q,t,action.seconds);if(utility?.reason)return fail(utility.reason);
  const support=prepareNativeSupport(s,q,t,utility,{arcaneUse,technique,soulAccess,profession});if(support?.reason)return fail(support.reason);
  if(support?.arcaneCost!==undefined){arcaneUse.cost=support.arcaneCost;action={...action,cost:support.arcaneCost};}
@@ -239,7 +243,7 @@ function planAction(s,q,principal){
  if(!Number.isSafeInteger(modifier+20))return fail('overflow');
  if((challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction)&&action.dc!==0&&modifier+20<action.dc)return fail('capability');
  const certain=ascensionIntent||estateIntent||politicsIntent||organisationIntent||(runicAction||dimensionalAction)&&action.dc===0||goodsIntent&&action.dc===0||moveIntent||socialIntent||careIntent||(challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction)&&modifier+1>=action.dc;
- return {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,soul,soulAction,soulAccess,arcane,arcaneAction,arcaneUse,runic,runicAction,runicUse,dimensional,dimensionalAction,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support};
+ return {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,soul,soulAction,soulAccess,arcane,arcaneAction,arcaneUse,runic,runicAction,runicUse,dimensional,dimensionalAction,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard};
 }
 // Shared selection for explicit turns and the trusted scheduling query.
 function selectNpc(s,q,principal){
