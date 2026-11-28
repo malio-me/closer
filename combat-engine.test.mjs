@@ -515,9 +515,9 @@ test('medicinal care is a known local independently funded treatment, consumes o
  s.actors.b.agency={combatTactics:true,personality:{ambition:10,diligence:40,caution:80,compassion:40,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
  s.goods={items:{salve:{name:'Restorative salve',kind:'medicine'}},recipes:{},stocks:{a:{salve:5},b:{salve:2}}};
  s.targets.remedy={location:'yard',progress:0,healthCare:{kind:'treat',hp:10,injuryId:'wound-test',cost:2,seconds:4,uses:2,knowledge:'salve-method',medicine:{item:'salve',amount:2}}};
- assert.equal(act(s,'remedy','b','treat').result.reason,'care-unknown');
+ const unknown=structuredClone(s);delete unknown.actors.b.agency;assert.equal(act(unknown,'remedy','b','treat').result.reason,'care-unknown');
  s.actors.b.knowledge.push('salve-method');
- const unfunded=structuredClone(s);unfunded.goods.stocks.b={};
+ const unfunded=structuredClone(s);delete unfunded.actors.b.agency;unfunded.goods.stocks.b={};
  assert.equal(act(unfunded,'remedy','b','treat').result.reason,'medicine-stock');
  const request=req(s,'b','b','npc-turn'),r=resolve(s,request,'defender');s=commit(r);
  assert.equal(r.result.npcAction.targetId,'remedy');assert.deepEqual(r.result.health.medicineConsumed,{item:'salve',amount:2});
@@ -530,11 +530,11 @@ test('medicinal care is a known local independently funded treatment, consumes o
 test('medicinal treatment does not authorize another patient or spend their supplies',()=>{
  let s=setup();s.actors.b.living.health.hp=60;s.goods={items:{salve:{name:'Salve',kind:'medicine'},fruit:{name:'Fruit',kind:'food'}},recipes:{},stocks:{a:{salve:2},b:{salve:2}}};
  s.targets.remedy={location:'yard',progress:0,healthCare:{kind:'treat',patient:'b',hp:15,cost:2,seconds:5,uses:1,medicine:{item:'salve',amount:1}}};
- assert.equal(act(s,'remedy').result.reason,'patient-unauthorized');
+ assert.equal(act(s,'remedy','a','treat').result.reason,'patient-unauthorized');
  assert.equal(s.goods.stocks.a.salve,2);assert.equal(s.goods.stocks.b.salve,2);
  const invalid=structuredClone(s);invalid.targets.remedy.healthCare.medicine.item='fruit';assert.throws(()=>validate(invalid),/invalid medicinal treatment/);
  // Same-controller treatment follows the already established patient permission.
- s.actors.b.controller='player';const r=act(s,'remedy');s=commit(r);
+ s.actors.b.controller='player';const r=act(s,'remedy','a','treat');s=commit(r);
  assert.equal(s.actors.a.living.health.hp,100);assert.equal(s.actors.b.living.health.hp,75);
  assert.equal(s.goods.stocks.a.salve,1);assert.equal(s.goods.stocks.b.salve,2);
  assert.equal(s.targets.remedy.healthCare.uses,0);
