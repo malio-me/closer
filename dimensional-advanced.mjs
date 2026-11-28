@@ -1,3 +1,4 @@
+import {dimensionalWardBonus,dimensionalAuthorityBonus} from './dimensional-identity.mjs';
 // DA-01 advanced spatial laws: witnessed realm corridors and finite prepaid shelters.
 import {prepareTravel} from './travel-law.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
@@ -51,7 +52,7 @@ export function prepareAdvanced(s,q,t,l,m,plan,spend,ready,loadCapacity){const a
 export function authorityApplication(s,a,t,l,m,plan){const u=t.dimensionalUse;if(!u?.authority||plan.reason)return plan;const auth=m.authority;
  if(l.maxAttainment<14||m.proofs.length<13||!active(s,m,auth,t.location,plan.action.seconds)||!local(s,a,auth.anchor,m,t.location)||u.anchor&&u.anchor!==auth.anchor)return {reason:'dimensional-capability'};
  if(m.sru<plan.sru+2)return {reason:'spatial-resonance'};if(m.strain+plan.strain+1>l.strain)return {reason:'dimensional-strain'};
- return {...plan,sru:plan.sru+2,strain:plan.strain+1,modifier:plan.modifier+(m.inner?.primordial?8:4),authorityUsed:auth.anchor};
+ return {...plan,sru:plan.sru+2,strain:plan.strain+1,modifier:plan.modifier+(m.inner?.primordial?8:4)+dimensionalAuthorityBonus(s,a,l,m),authorityUsed:auth.anchor};
 }
 export function applyAdvanced(s,m,p){
  if(p.kind==='establish-sanctuary'||p.kind==='establish-dominion')m.sanctuary={...p.sanctuary};
@@ -71,7 +72,7 @@ export function validateSanctuaryAccess(s,t){
 export function prepareSanctuaryWard(s,a,t,seconds){
  const u=t.sanctuaryAccess;if(!u)return null;const m=s.dimensional?.[u.owner],b=m?.sanctuary;
  if(!m||!b||b.anchor!==u.anchor||!active(s,m,b,t.location,seconds)||b.remaining<1||!live(s,a)||s.actors[a].location!==t.location)return null;
- return {sanctuary:true,owner:u.owner,anchor:u.anchor,mode:b.mode,strength:b.mode==='dominion'?10:8};
+ return {sanctuary:true,owner:u.owner,anchor:u.anchor,mode:b.mode,strength:(b.mode==='dominion'?10:8)+dimensionalWardBonus(s,u.owner)};
 }
 export function applySanctuaryWard(s,p,physical,success){
  const k=success?'onSuccess':'onFailure',effect=physical?.[k],b=s.dimensional?.[p.owner]?.sanctuary;
