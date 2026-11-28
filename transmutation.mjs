@@ -1,3 +1,4 @@
+import {consentKinds,infrastructureKinds,validateGenesisInfrastructure,validateGenesisInfrastructureTarget,prepareGenesisConsent,applyGenesisConsent,prepareGenesisInfrastructure,consumeGenesisConsent,applyGenesisInfrastructure,spendSanctuaryWards,genesisInfrastructureView} from './transmutation-infrastructure.mjs';
 import {genesisIdentityKinds,validateGenesisIdentityLaw,enrollGenesisIdentity,validGenesisIdentity,genesisIdentityEffects,validateGenesisIdentityTarget,prepareGenesisIdentity,applyGenesisIdentity,genesisIdentityView} from './transmutation-identity.mjs';
 import {registerWorldScopes,validateWorldScopes,scopeView} from './world-scope.mjs';
 import {apexKinds,apexReady,validApexTransmutation,validateLifeDominions,validateApexTarget,prepareApexTransmutation,applyApexTransmutation,apexTransmutationView} from './transmutation-apex.mjs';
@@ -28,7 +29,8 @@ function topology(){
  }return p;
 }
 export function candidateTransmutationLaw(nutrient,substrate){return {name:'A-CON-04 early candidate',maxStage:5,nutrient,substrate,charge:24,chargeGain:4,metabolic:24,strain:30,study:6,positions:topology()};}
-function validLaw(s,l){if(!only(l,['name','maxStage','nutrient','substrate','charge','chargeGain','metabolic','strain','study','positions','identity'])||typeof l.name!=='string'||!l.name.trim()||![5,9,13,17].includes(l.maxStage)||!['charge','chargeGain','metabolic','strain','study'].every(k=>int(l[k],1,1000))||l.nutrient===l.substrate||!['food','material'].includes(s.goods?.items[l.nutrient]?.kind)||s.goods?.items[l.substrate]?.kind!=='material'||!rec(l.positions)||Object.keys(l.positions).length!==602)throw Error('invalid Genesis law');
+function validLaw(s,l){if(!only(l,['name','maxStage','nutrient','substrate','charge','chargeGain','metabolic','strain','study','positions','identity','infrastructure'])||typeof l.name!=='string'||!l.name.trim()||![5,9,13,17].includes(l.maxStage)||!['charge','chargeGain','metabolic','strain','study'].every(k=>int(l[k],1,1000))||l.nutrient===l.substrate||!['food','material'].includes(s.goods?.items[l.nutrient]?.kind)||s.goods?.items[l.substrate]?.kind!=='material'||!rec(l.positions)||Object.keys(l.positions).length!==602)throw Error('invalid Genesis law');
+ if(own(l,'infrastructure')&&(l.infrastructure!==true||l.maxStage!==17))throw Error('invalid Genesis infrastructure law');
  validateGenesisIdentityLaw(l);
  for(const [k,d] of Object.entries(topology())){const v=l.positions[k];if(!only(v,['axis','minimum','requires'])||v.axis!==d.axis||v.minimum!==d.minimum||!unique(v.requires)||v.requires.length!==d.requires.length||!d.requires.every(x=>v.requires.includes(x)))throw Error('invalid Genesis Matrix');}}
 const rank=m=>m.proofs.length;
@@ -45,10 +47,11 @@ function ready(l,m,next){if(next===1)return true;if(m.study[principles[next-2]]!
  if(next>9)return advancedReady(m,next);
  if(next>5)return intermediateReady(l,m,next);
  return required(m,'circulatory',4)&&nodes(m,'circulatory',4)&&loci(m,'circulatory',4)&&Object.values(axesForOrgan).some(a=>required(m,a,4)&&nodes(m,a,4)&&loci(m,a,4));}
-const kinds=['assess','open-position','study','nourish','generate-charge','convert-vital','regulate','attune','reconstruct-tissue','restore-organ',...intermediateKinds,...advancedKinds,...apexKinds,...genesisIdentityKinds];
+const kinds=['assess','open-position','study','nourish','generate-charge','convert-vital','regulate','attune','reconstruct-tissue','restore-organ',...intermediateKinds,...advancedKinds,...apexKinds,...genesisIdentityKinds,...consentKinds,...infrastructureKinds];
 const base=['law','kind','seconds','dc'];
 export function validateTransmutationTarget(s,t){
  if(own(t,'transmutation')){const p=t.transmutation,l=s.transmutationLaws?.[p?.law];if(!l||!only(t,['location','progress','transmutation','secret','opportunity'])||!kinds.includes(p.kind)||!int(p.seconds,1,3600)||!int(p.dc,1,1000))throw Error('invalid transmutation target');
+ if(consentKinds.includes(p.kind)||infrastructureKinds.includes(p.kind)){validateGenesisInfrastructureTarget(s,l,t);return;}
  if(genesisIdentityKinds.includes(p.kind)){validateGenesisIdentityTarget(l,p);return;}
  if(apexKinds.includes(p.kind)){validateApexTarget(s,l,t);return;}
  if(advancedKinds.includes(p.kind)){validateAdvancedTarget(s,l,t);return;}
@@ -65,7 +68,7 @@ export function validateTransmutationTarget(s,t){
 export function validateTransmutation(s){
  for(const k of ['transmutationLaws','transmutation'])if(own(s,k)&&!rec(s[k]))throw Error('invalid transmutation registry');
  for(const [k,l] of Object.entries(s.transmutationLaws??{})){if(!id(k))throw Error('invalid Genesis law identity');validLaw(s,l);}
- validateWorldScopes(s);validateLifeDominions(s);validateGenesisSites(s);
+ validateWorldScopes(s);validateLifeDominions(s);validateGenesisSites(s);validateGenesisInfrastructure(s);
  for(const [a,m] of Object.entries(s.transmutation??{})){const l=s.transmutationLaws?.[m?.law];
  if(!s.actors[a]?.living||!l||!own(profiles,grade(s,a))||!only(m,['law','proofs','open','study','gcu','metabolic','strain','assessed','modifications','integrated','adaptation','adaptationProof','refinement','hereditary','bond','symbioticProof','form','metamorphicProof','architectureProof','speciesProof','dominionProof','genesisProof','primordialProof','evolutions'])||!unique(m.proofs)||rank(m)>l.maxStage||!m.proofs.every((p,i)=>p===proofs[i])||!unique(m.open)||!m.open.every(k=>own(l.positions,k)&&l.positions[k].minimum<=rank(m)&&l.positions[k].requires.every(x=>m.open.includes(x)))||m.open.includes('genesis-core')!==(rank(m)>0)||!only(m.study,principles)||Object.entries(m.study).some(([k,v])=>!int(v,1,l.study)||principles.indexOf(k)+1>rank(m))||!int(m.gcu,0,capacity(l,m))||!int(m.metabolic,0,l.metabolic)||!int(m.strain,0,l.strain)||typeof m.assessed!=='boolean'||m.proofs.some((_,i)=>!ready(l,m,i+1))||!validIntermediateTransmutation(s,a,l,m)||!validAdvancedTransmutation(s,a,l,m)||!validApexTransmutation(s,a,l,m)||!validGenesisIdentity(s,a,l,m))throw Error('invalid Genesis actor');}
  for(const t of Object.values(s.targets))validateTransmutationTarget(s,t);
@@ -81,7 +84,7 @@ export function registerTransmutation(s,inputs){
 }
 export function prepareTransmutation(s,q,t){
  const a=q.actorId,actor=s.actors[a],m=s.transmutation?.[a],p=t.transmutation??t.transmutationUse,l=m&&s.transmutationLaws[m.law],bad={reason:'genesis-capability'};
- if(!p)return null;if(!l||p.law!==m.law||!live(s,a)||actor.location!==t.location)return bad;
+ if(!p)return null;if(consentKinds.includes(p.kind))return prepareGenesisConsent(s,q,t);if(!l||p.law!==m.law||!live(s,a)||actor.location!==t.location)return bad;
  const [learning,modifier]=profiles[grade(s,a)],r=rank(m),k=p.kind??p.application,h=actor.living.health;
  const effects=biologicalEffects(s,a,m),identity=genesisIdentityEffects(s,a,l,m,k,p);
  const plan={p,kind:k,gcu:0,metabolic:0,strain:0,modifier:modifier+identity.modifier,action:t.transmutationUse?{cost:t.context.cost,seconds:t.context.seconds,dc:t.context.dc}:{cost:0,seconds:p.seconds,dc:p.dc}};
@@ -91,6 +94,7 @@ export function prepareTransmutation(s,q,t){
  if(k==='assess')return !m.assessed?{...plan,action:{...plan.action,cost:1}}:bad;
  if(k==='perceive')return {...plan,proof:r===0?'perception':null,action:{...plan.action,cost:plan.action.cost+1}};
  if(!r)return bad;
+ if(infrastructureKinds.includes(k))return prepareGenesisInfrastructure(s,q,t,l,m,plan,spend,consume);
  if(genesisIdentityKinds.includes(k))return prepareGenesisIdentity(s,q,l,m,plan,spend,consume);
  if(apexKinds.includes(k))return prepareApexTransmutation(s,q,t,l,m,plan,spend,ready,consume);
  if(advancedKinds.includes(k))return prepareAdvancedTransmutation(s,q,t,l,m,plan,spend,ready,consume);
@@ -109,13 +113,15 @@ export function prepareTransmutation(s,q,t){
  return bad;
 }
 export function applyTransmutation(s,q,p,success){
+ if(consentKinds.includes(p.kind))return applyGenesisConsent(s,p,success);
  const a=q.actorId,m=s.transmutation[a],l=s.transmutationLaws[m.law],h=s.actors[a].living.health,before={gcu:m.gcu,metabolic:m.metabolic,strain:m.strain,hp:h.hp};
  m.gcu-=p.gcu;m.metabolic-=p.metabolic;m.strain+=p.strain;
  if(p.consume){const stock=s.goods.stocks[a];stock[p.consume.item]-=p.consume.amount;if(!stock[p.consume.item])delete stock[p.consume.item];}
  if(p.vital)s.martial[a].vital-=p.vital;
  if(p.metamorph)m.form.remaining--;
- if(success){if(genesisIdentityKinds.includes(p.kind))applyGenesisIdentity(s,a,m,p);if(apexKinds.includes(p.kind))applyApexTransmutation(s,a,m,p);if(advancedKinds.includes(p.kind)||p.metamorph)applyAdvancedTransmutation(s,a,m,p);if(intermediateKinds.includes(p.kind))applyIntermediateTransmutation(m,p);if(p.kind==='perceive'&&!rank(m))m.open.push('genesis-core');if(p.kind==='assess')m.assessed=true;if(p.kind==='open-position')m.open.push(p.p.subject);if(p.studyGain)m.study[p.p.subject]=(m.study[p.p.subject]??0)+p.studyGain;
+ consumeGenesisConsent(s,p);spendSanctuaryWards(s,p);
+ if(success){if(infrastructureKinds.includes(p.kind))applyGenesisInfrastructure(s,a,p);if(genesisIdentityKinds.includes(p.kind))applyGenesisIdentity(s,a,m,p);if(apexKinds.includes(p.kind))applyApexTransmutation(s,a,m,p);if(advancedKinds.includes(p.kind)||p.metamorph)applyAdvancedTransmutation(s,a,m,p);if(intermediateKinds.includes(p.kind))applyIntermediateTransmutation(m,p);if(p.kind==='perceive'&&!rank(m))m.open.push('genesis-core');if(p.kind==='assess')m.assessed=true;if(p.kind==='open-position')m.open.push(p.p.subject);if(p.studyGain)m.study[p.p.subject]=(m.study[p.p.subject]??0)+p.studyGain;
  m.gcu+=p.chargeGain??0;m.metabolic+=p.metabolicGain??0;m.strain-=p.relief??0;h.hp+=p.heal??0;if(p.injury)h.injuries=h.injuries.filter(i=>i.id!==p.injury);if(p.proof)m.proofs.push(p.proof);}
- return {kind:p.kind,success,stage:rank(m),gcuDelta:m.gcu-before.gcu,metabolicDelta:m.metabolic-before.metabolic,strainDelta:m.strain-before.strain,hpDelta:h.hp-before.hp,...(p.consume?{consumed:{...p.consume}}:{}),...(p.vital?{vitalDelta:-p.vital}:{}),...(success&&p.injury?{restoredInjury:p.injury}:{}),...(success&&p.proof?{proof:p.proof}:{}),...(success&&p.share?{shared:{...p.share}}:{}),...(success&&p.harvest?{harvest:{...p.harvest}}:{}),...(success&&p.grow?{formedSite:p.grow}:{}),...(success&&p.scopeEffect?{scopeEffect:{...p.scopeEffect}}:{}),...(success&&p.claim?{lifeDominion:p.claim,displaced:p.displace??[]}:{}),...(success&&p.release?{releasedDominion:p.release}:{})};
+ return {kind:p.kind,success,stage:rank(m),gcuDelta:m.gcu-before.gcu,metabolicDelta:m.metabolic-before.metabolic,strainDelta:m.strain-before.strain,hpDelta:h.hp-before.hp,...(p.consume?{consumed:{...p.consume}}:{}),...(p.vital?{vitalDelta:-p.vital}:{}),...(success&&p.injury?{restoredInjury:p.injury}:{}),...(success&&p.proof?{proof:p.proof}:{}),...(success&&p.share?{shared:{...p.share}}:{}),...(success&&p.harvest?{harvest:{...p.harvest}}:{}),...(success&&p.grow?{formedSite:p.grow}:{}),...(success&&p.scopeEffect?{scopeEffect:{...p.scopeEffect}}:{}),...(success&&p.claim?{lifeDominion:p.claim,displaced:p.displace??[]}:{}),...(success&&p.release?{releasedDominion:p.release}:{}),...(p.treatment?{treatment:{patient:p.treatment.patient,hpDelta:success?p.treatment.hp:0,...(success&&p.treatment.injury?{restoredInjury:p.treatment.injury}:{})}}:{}),...(success&&p.restore?{restoredEcology:{...p.restore}}:{}),...(success&&p.dispatch?{dispatched:{...p.dispatch}}:{}),...(p.sanctuaryWards?.length?{sanctuaryWards:[...p.sanctuaryWards]}:{})};
 }
-export function transmutationView(s,a){const m=s.transmutation?.[a];if(!m){const scopes=scopeView(s,a);return scopes.length?{worldScopes:scopes}:{};}const l=s.transmutationLaws[m.law],r=rank(m);return {worldScopes:scopeView(s,a),transmutation:{stage:{number:r,name:genesisStages[r-1]??null,next:genesisStages[r]??null,implementedThrough:l.maxStage},charge:{current:m.gcu,capacity:capacity(l,m)},metabolic:{current:m.metabolic,capacity:l.metabolic},strain:{current:m.strain,maximum:l.strain},matrix:{open:m.open.length,total:602,axes:Object.fromEntries(genesisAxes.map(k=>[k,m.open.filter(x=>l.positions[x].axis===k).length]))},open:[...m.open],study:{...m.study},proofs:[...m.proofs],...intermediateTransmutationView(s,a,l,m),...advancedTransmutationView(s,a,l,m),...apexTransmutationView(s,a,l,m),...genesisIdentityView(s,a,l,m),...(m.assessed?{potential:grade(s,a)}:{})}};}
+export function transmutationView(s,a){const m=s.transmutation?.[a];if(!m){const scopes=scopeView(s,a);return {...(scopes.length?{worldScopes:scopes}:{}),...genesisInfrastructureView(s,a)};}const l=s.transmutationLaws[m.law],r=rank(m);return {worldScopes:scopeView(s,a),...genesisInfrastructureView(s,a),transmutation:{stage:{number:r,name:genesisStages[r-1]??null,next:genesisStages[r]??null,implementedThrough:l.maxStage},charge:{current:m.gcu,capacity:capacity(l,m)},metabolic:{current:m.metabolic,capacity:l.metabolic},strain:{current:m.strain,maximum:l.strain},matrix:{open:m.open.length,total:602,axes:Object.fromEntries(genesisAxes.map(k=>[k,m.open.filter(x=>l.positions[x].axis===k).length]))},open:[...m.open],study:{...m.study},proofs:[...m.proofs],...intermediateTransmutationView(s,a,l,m),...advancedTransmutationView(s,a,l,m),...apexTransmutationView(s,a,l,m),...genesisIdentityView(s,a,l,m),...(m.assessed?{potential:grade(s,a)}:{})}};}
