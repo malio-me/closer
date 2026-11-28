@@ -153,3 +153,9 @@ test('manifested native spiritual attack respects current soul condition and con
  const request=q(s,'strike','attempt'),r=resolve(s,request,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.equal(r.result.combat.offense.system,'soul');assert.ok(r.result.combat.damage>w.result.combat.damage);assert.equal(r.state.souls.a.su,s.souls.a.su-3);assert.equal(r.state.actors.b.living.health.hp,100-r.result.combat.damage);assert.equal(r.state.actors.a.mana,s.actors.a.mana);assert.deepEqual(resolve(r.state,request,'player'),r);validate(r.state);
  const bad=structuredClone(s);bad.targets.strike.soulAccess={...bad.targets.analyse.soulAccess};bad.targets.strike.context={...bad.targets.analyse.context};assert.throws(()=>validate(bad),/native combat scaling/);
 });
+
+test('a native Soul strike cannot use an expired manifestation or unpaid reserve',()=>{
+ let s=higherReady();s=step(s,'veil-1');s=step(s,'project-soul');s=step(s,'projection');s.actors.b=combatDummy();s.actors.a.attribute=80;s.targets.strike={...structuredClone(s.targets['use-projection']),combat:{kind:'strike',opponent:'b',damage:10,damageKind:'spiritual',scaling:'native'}};
+ const expired=structuredClone(s);expired.time=expired.souls.a.manifestations.projection.until;const e=act(expired,'strike','attempt');assert.equal(e.result.reason,'soul-presence-inactive');assert.equal(e.state,expired);
+ const empty=structuredClone(s);empty.souls.a.su=0;const r=act(empty,'strike','attempt');assert.equal(r.result.reason,'soul-units');assert.equal(r.state,empty);assert.equal(empty.actors.b.living.health.hp,100);
+});

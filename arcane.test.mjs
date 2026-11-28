@@ -101,3 +101,17 @@ test('native arcane strikes use actual woven spell and native aptitude; mana is 
  const miss=structuredClone(s);miss.actors.a.attribute=10;miss.actors.a.proficiency=0;miss.actors.b.attribute=200;const m=act(miss,'strike','attempt');assert.equal(m.result.status,'committed',JSON.stringify(m.result));assert.equal(m.result.success,false);assert.equal(m.result.combat.damage,0);assert.equal(m.state.actors.a.mana,miss.actors.a.mana-6);assert.equal(m.state.actors.b.living.health.hp,100);validate(m.state);
  const over=structuredClone(s);over.targets.strike.combat.damage=Number.MAX_SAFE_INTEGER;const o=act(over,'strike','attempt');assert.equal(o.result.reason,'overflow');assert.equal(o.state,over);
 });
+
+test('inherited Arcane circuit efficiency preserves offensive output and scaled strikes traverse an opponent brace',()=>{
+ let s=fill(identityReady('heavens-perfect-circuit'));s.actors.b=combatDummy();s.actors.a.attribute=80;s.targets.strike={...structuredClone(s.targets.cast),combat:{kind:'strike',opponent:'b',damage:10,damageKind:'magical',scaling:'native'}};
+ const dormant=act(s,'strike','attempt');assert.equal(dormant.result.status,'committed',JSON.stringify(dormant.result));assert.equal(dormant.result.manaDelta,-6);
+ s=fill(step(s,'express'));const awakened=act(s,'strike','attempt');assert.equal(awakened.result.status,'committed',JSON.stringify(awakened.result));assert.equal(awakened.result.manaDelta,-3);assert.ok(awakened.result.combat.damage>=dormant.result.combat.damage);
+ s.targets.brace={location:'yard',progress:0,context:{actorId:'b',description:'Brace against an attack',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'guard',mode:'brace'}};
+ s.actors.b.attribute=30;const g=resolve(s,{...q(s,'brace','attempt'),actorId:'b'},'defender');assert.equal(g.result.status,'committed',JSON.stringify(g.result));assert.equal(g.result.success,true);validate(g.state);
+ const r=act(g.state,'strike','attempt');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);assert.equal(r.result.combat.offense.potentialDamage,awakened.result.combat.offense.potentialDamage);assert.equal(r.result.combat.damage,r.result.combat.offense.potentialDamage-Math.floor(r.result.combat.offense.potentialDamage/3));assert.equal(r.result.manaDelta,-3);assert.equal(r.state.actors.b.combatGuard,undefined);validate(r.state);
+});
+test('stronger woven Arcane formula increases actual offensive output after Circle advancement',()=>{
+ let s=ready(setup('F'));s.actors.b=combatDummy();s.actors.a.attribute=80;s=fill(s);s.targets.strike={...structuredClone(s.targets.cast),combat:{kind:'strike',opponent:'b',damage:10,damageKind:'magical',scaling:'native'}};const early=act(s,'strike','attempt');assert.equal(early.result.status,'committed',JSON.stringify(early.result));assert.equal(early.result.success,true);
+ for(const family of ['channel','node','junction','affinity','formation'])s=step(s,family+'-1');s=step(s,'circle-1');s=fill(s);s=step(s,'study-focus');for(const k of ['weave','practice','prove'])s=step(s,k+'-2');s.targets.strike.arcaneUse.spell='spell-2';s=fill(s);
+ const later=act(s,'strike','attempt');assert.equal(later.result.status,'committed',JSON.stringify(later.result));assert.equal(later.result.success,true);assert.ok(later.result.combat.damage>early.result.combat.damage);assert.equal(later.result.manaDelta,-8);validate(later.state);
+});
