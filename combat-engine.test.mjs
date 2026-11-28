@@ -394,3 +394,50 @@ test('critically injured autonomous combatant retreats along an explicitly known
  const r=act(s,'b','b','npc-turn');s=commit(r);
  assert.equal(r.result.npcAction.targetId,'escape');assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'yard');assert.equal(s.actors.b.mana,99);assert.deepEqual(s.actors.b.agency.goals,[]);
 });
+
+import {pursuitTrails} from './combat-pursuit.mjs';
+function pursuitSetup(concealed=false){
+ const s=setup();s.actors.b.attribute=200;s.actors.a.attribute=240;
+ s.actors.b.agency={combatTactics:true,personality:{ambition:90,diligence:60,caution:20,compassion:20,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ s.targets.path={location:'yard',progress:0,travel:{to:'shelter',cost:1,seconds:2,knowledge:'path-knowledge',concealed}};
+ s.targets.far={location:'shelter',progress:0,travel:{to:'distant',cost:1,seconds:2,knowledge:'far-knowledge'}};
+ for(const id of ['a','b'])s.actors[id].knowledge.push('path-knowledge');
+ s.actors.a.knowledge.push('far-knowledge');
+ strike(s,'first',{damage:5});s.actors.a.attribute=400;
+ target(s,'return','b',{kind:'strike',opponent:'a',damage:5,damageKind:'kinetic',repeatable:true});s.targets.return.location='shelter';
+ return s;
+}
+test('witnessed hostile movement permits independent pursuit and actual local re-engagement, with ordinary travel cost and replay',()=>{
+ let s=pursuitSetup();s=commit(act(s,'first'));s=commit(act(s,'path','a','move'));
+ assert.equal(pursuitTrails(s,'b')[0].targetId,'path');assert.equal(s.actors.b.location,'yard');
+ const q=req(s,'b','b','npc-turn'),r=resolve(s,q,'defender');s=commit(r);
+ assert.equal(r.result.npcAction.targetId,'path');assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.b.mana,99);
+ assert.ok(s.actors.b.agency.memory.some(e=>e.outcome==='pursuit-contact'&&e.actorId==='a'));
+ assert.equal(pursuitTrails(s,'b').length,0);
+ assert.deepEqual(resolve(s,q,'defender').result,r.result);
+ // A registered local response is available; no automatic attack or free move.
+ const follow=act(s,'b','b','npc-turn');s=commit(follow);assert.equal(follow.result.npcAction.targetId,'return');assert.equal(s.actors.b.mana,96);
+});
+test('a stale observed trail may lead to an empty location, but concealed, unknown and expired trails cannot drive pursuit',()=>{
+ let s=pursuitSetup();s=commit(act(s,'first'));s=commit(act(s,'path','a','move'));s=commit(act(s,'far','a','move'));
+ const r=act(s,'b','b','npc-turn');s=commit(r);assert.equal(s.actors.b.location,'shelter');assert.equal(s.actors.a.location,'distant');
+ assert.equal(s.actors.b.agency.memory.some(e=>e.outcome==='pursuit-contact'),false);
+ for(const mode of ['concealed','unknown','expired']){
+  let n=pursuitSetup(mode==='concealed');
+  if(mode==='unknown')n.actors.b.knowledge=n.actors.b.knowledge.filter(k=>k!=='path-knowledge');
+  n=commit(act(n,'first'));n=commit(act(n,'path','a','move'));
+  if(mode==='expired')n.time+=61;
+  assert.deepEqual(pursuitTrails(n,'b'),[],mode);
+ }
+});
+test('independent route-specific paid withdrawal protects a departure and clears the helper state without inventing concealment elsewhere',()=>{
+ let s=pursuitSetup();s.actors.c={...structuredClone(s.actors.a),controller:'helper',living:ordinaryHuman('Helper')};
+ target(s,'screen','c',{kind:'team',mode:'withdrawal',ally:'a',mission:'path'});
+ s=commit(act(s,'first'));
+ assert.equal(act(s,'screen','c','attempt','player').result.reason,'unauthorized');
+ s=commit(act(s,'screen','c'));assert.equal(s.actors.c.mana,97);
+ assert.equal(view(s,'c','helper').combatTeam.mode,'withdrawal');
+ const r=act(s,'path','a','move');s=commit(r);
+ assert.deepEqual(r.result.withdrawal,{provider:'c'});assert.equal(s.actors.c.location,'yard');assert.equal(s.actors.c.combatTeam,undefined);
+ assert.deepEqual(pursuitTrails(s,'b'),[]);assert.equal(s.actors.b.location,'yard');
+});
