@@ -1,14 +1,25 @@
+import {marketPrice} from './goods.mjs';
 // Opt-in personal livelihood policies create candidates, never transactions.
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const uint=x=>Number.isSafeInteger(x)&&x>=0;
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
 const intent=t=>t.profession?.kind??t.goods?.kind;
 function validPolicy(s,owner,policy,institutional){
- if(!record(policy)||Object.keys(policy).some(k=>!['coinReserve','stock','opportunities'].includes(k))||
+ if(!record(policy)||Object.keys(policy).some(k=>!['coinReserve','stock','opportunities','commerce'].includes(k))||
  !uint(policy.coinReserve)||!record(policy.stock)||!record(policy.opportunities)||!own(s.economy?.balances,owner)||
  Object.entries(policy.stock).some(([k,v])=>!own(s.goods?.items,k)||!uint(v)||!v)||
  Object.entries(policy.opportunities).some(([k,v])=>!own(s.targets,k)||!['work','gather','buy','sell','craft'].includes(intent(s.targets[k]))||typeof v!=='string'||!v.trim()||
  (institutional?s.targets[k].goods?.institution?.id!==owner:!!s.targets[k].goods?.institution)))return false;
+ if(policy.commerce!==undefined){
+  if(institutional||!Array.isArray(policy.commerce)||policy.commerce.length>32||!own(s.goods?.stocks,owner))return false;
+  const seen=new Set();
+  for(const r of policy.commerce){
+   if(!record(r)||Object.keys(r).some(k=>!['buy','sell','margin'].includes(k))||!uint(r.margin)||!r.margin||!own(policy.opportunities,r.buy)||!own(policy.opportunities,r.sell)||seen.has(r.buy)||seen.has(r.sell))return false;
+   const b=s.targets[r.buy],x=s.targets[r.sell];
+   if(b.goods?.kind!=='buy'||x.goods?.kind!=='sell'||b.goods.item!==x.goods.item||b.goods.quantity!==x.goods.quantity||b.goods.vendor===x.goods.vendor||b.location===x.location||b.secret||x.secret||b.opportunity||x.opportunity)return false;
+   seen.add(r.buy);seen.add(r.sell);
+  }
+ }
  return !Object.keys(policy.stock).length||own(s.goods?.stocks,owner);
 }
 export function validateLivelihood(s,a){
@@ -47,14 +58,22 @@ function policyGoals(s,a,owner,p){
  const shortage=k=>Math.max(0,(required[k]??0)-have(k));
  // Earn enough for the cheapest known needed purchase while preserving
  // savings. Do not inspect remote sellers' stock or wealth.
- const prices=eligible.map(([id])=>s.targets[id].goods).filter(x=>x?.kind==='buy'&&x.uses&&shortage(x.item)>0).map(x=>x.price);
+ const quote=(t,estimate='upper')=>marketPrice(s,t.goods,t.location===actor.location?'local':estimate);
+ const prices=eligible.map(([id])=>s.targets[id]).filter(t=>t.goods?.kind==='buy'&&t.goods.uses&&shortage(t.goods.item)>0).map(t=>quote(t));
+ const commerce=new Set((p.commerce??[]).flatMap(r=>[r.buy,r.sell]));
+ const routes=(p.commerce??[]).filter(r=>actor.knowledge.includes(p.opportunities[r.buy])&&actor.knowledge.includes(p.opportunities[r.sell]));
+ for(const r of routes){
+  const b=s.targets[r.buy],x=s.targets[r.sell],lot=b.goods.quantity;
+  // Remote quotes are conservative published bounds, never hidden inventory.
+  if(have(b.goods.item)-(required[b.goods.item]??0)<lot&&marketPrice(s,x.goods,'lower')-quote(b)>=r.margin)prices.push(quote(b));
+ }
  const wages=institutional?eligible.map(([id])=>s.targets[id].goods).filter(x=>x?.kind==='craft'&&x.uses&&Object.keys(s.goods.recipes[x.recipe].outputs).some(k=>deficit(k)>0)).map(x=>x.institution.wage):[];
  const cashTarget=Math.min(Number.MAX_SAFE_INTEGER,p.coinReserve+(prices.length?Math.min(...prices):0)+(wages.length?Math.min(...wages):0)),cash=coins<cashTarget;
  const urgency=(missing,desired)=>Math.floor(30*missing/Math.max(1,desired));
  const out=[];
  for(const [targetId,knowledge] of Object.entries(p.opportunities)){
   const t=s.targets[targetId],k=intent(t);
-  if(t.secret||t.opportunity||!actor.knowledge.includes(knowledge)||institutional&&(t.location!==actor.location||!t.affiliation?.roles.includes(o.members[a].role)||k!=='craft'&&!role.permissions.includes('treasury'))||n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent===k))continue;
+  if(commerce.has(targetId)||t.secret||t.opportunity||!actor.knowledge.includes(knowledge)||institutional&&(t.location!==actor.location||!t.affiliation?.roles.includes(o.members[a].role)||k!=='craft'&&!role.permissions.includes('treasury'))||n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent===k))continue;
   let priority=0,motive='duty';
   if(k==='work'){
    const x=t.profession;
@@ -76,11 +95,20 @@ function policyGoals(s,a,owner,p){
     if(institutional&&x.institution.wage>0&&n.livelihood&&s.economy.balances[a]<n.livelihood.coinReserve)priority+=20;
    }else{
     if(!shortage(x.item))continue;
-    if(k==='buy'&&(coins<x.price||coins-x.price<p.coinReserve))continue;
+    if(k==='buy'&&(coins<quote(t)||coins-quote(t)<p.coinReserve))continue;
     priority=(k==='gather'?25:15)+urgency(shortage(x.item),required[x.item]);
    }
   }
   out.push({id:targetId,source:'livelihood',targetId,intent:k,motive:institutional?'duty':motive,priority,repeat:true,done:false});
+ }
+ for(const r of routes){
+  const b=s.targets[r.buy],x=s.targets[r.sell],item=b.goods.item,lot=b.goods.quantity,carried=have(item)-(required[item]??0);
+  let targetId,intent,priority;
+  if(carried>=lot){targetId=r.sell;intent='sell';priority=65;}
+  else if(coins-quote(b)>=p.coinReserve&&marketPrice(s,x.goods,'lower')-quote(b)>=r.margin){targetId=r.buy;intent='buy';priority=45;}
+  else continue;
+  if(n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent===intent))continue;
+  out.push({id:targetId,source:'commerce',targetId,intent,motive:'duty',priority,repeat:true,done:false});
  }
  return out;
 }
