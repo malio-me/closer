@@ -110,3 +110,17 @@ test('unsuccessful processing does not create recovered stock or reveal experime
  const r=act(s,'craft','refineOre');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,false);validate(r.state);
  assert.equal(r.state.goods.stocks.a.raw,undefined);assert.equal(r.state.goods.stocks.a.scrap,1);assert.ok(!r.state.actors.a.knowledge.includes('refining-insight'));assert.equal(r.result.inventory.creation,undefined);assert.equal(r.state.actors.a.career.smith.mastery.metallurgy,10);
 });
+
+test('a measured workshop capability accepts alternative tools and rejects inadequate condition',()=>{
+ let s=processFixture(70);
+ const tool=(name,power,condition)=>({name,kind:'tool',material:{grade:4,rarity:'uncommon',purity:100,condition,origin:'Local workshop',form:'forge',properties:{'heat-output':power},traits:[]}});
+ const r=author(s,{entities:{toolseller:{kind:'business',name:'Equipment merchant',summary:'Available workshop equipment',links:[]}},items:{forgeA:tool('Arcane forge',130,100),forgeB:tool('High-temperature crucible',200,100),damagedForge:tool('Damaged forge',200,40)},stocks:{toolseller:{forgeA:1,forgeB:1,damagedForge:1}},targets:{takeA:target('gather',{vendor:'toolseller',item:'forgeA',quantity:1,price:0}),takeB:target('gather',{vendor:'toolseller',item:'forgeB',quantity:1,price:0}),takeDamaged:target('gather',{vendor:'toolseller',item:'damagedForge',quantity:1,price:0})}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
+ s.goods.recipes.refine.creation.capabilities={'heat-output':100};validate(s);
+ reject(s,'craft','refineOre','workshop-capability');
+ const damaged=step(structuredClone(s),'gather','takeDamaged');reject(damaged,'craft','refineOre','workshop-capability');
+ for(const [action,key,value] of [['takeA','forgeA',130],['takeB','forgeB',200]]){
+  const owned=step(structuredClone(s),'gather',action),x=act(owned,'craft','refineOre');assert.equal(x.result.success,true);validate(x.state);
+  assert.deepEqual(x.result.inventory.workshop,{'heat-output':{item:key,value}});assert.equal(x.state.goods.stocks.a[key],1);
+ }
+});
