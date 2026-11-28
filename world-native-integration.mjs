@@ -1,0 +1,51 @@
+// Fresh-world activation of existing native refinement laws. All learning,
+ // proofs, health, resource and action ownership remain in the native engine.
+import {candidateSoulLaw} from './soul.mjs';
+import {soulHeritage} from './soul-identity.mjs';
+import {withSoulRefinement} from './soul-refinement.mjs';
+export function soulFoundation(){
+ const h=soulHeritage(2),law=withSoulRefinement({...candidateSoulLaw(2),name:'Continental Soul Cultivation',aptitudes:true,traits:h.traits});
+ return [{inheritanceCatalog:h.inheritanceCatalog,supremeInheritances:h.supremeInheritances},{soulLaws:{'foundation-soul':law}}];
+}
+export function nativeAcademyExtension(region){
+ const id=region.id,location=id+'-academy',affiliation={id:location,roles:['member','leader','assistant'],standing:1},targets={};
+ function arc(key,kind,extra={}){targets[id+'-arcane-'+key]={location,progress:0,affiliation,arcane:{law:'foundation-arcane',kind,seconds:300,dc:8,...extra}};}
+ for(let i=1;i<=2;i++){
+  for(const family of ['channel','node','junction','affinity','formation'])arc('open-'+family+'-'+i,'open-structure',{subject:family+'-'+i});
+  arc('circle-'+i,'advance-circle',{subject:i});
+ }
+ arc('focus','study-principle',{subject:'focus',effort:1});
+ const spell='academy-focused-lance';
+ for(const kind of ['weave','practice','prove'])arc('focused-'+kind,kind+'-spell',{subject:spell,...(kind==='practice'?{effort:1}:{})});
+ arc('barrier','form-mana-barrier');arc('dismiss-barrier','dismiss-mana-barrier');arc('assess','assess');arc('stabilize','stabilize',{effort:3});
+ return {targets};
+}
+export function soulTraining(region){
+ const id=region.id,location=id+'-capital',law='foundation-soul',targets={};
+ const add=(key,kind,su=0,extra={})=>{targets[id+'-soul-'+key]={location,progress:0,soul:{law,kind,seconds:120,cost:0,dc:8,su,...extra}};};
+ add('awaken','awaken');add('meditate','meditate',0,{effort:10});add('assess','assess');add('stabilize','stabilize',0,{effort:10});
+ for(let i=1;i<=6;i++)add('facet-'+i,'open-structure',1,{subject:'facet-'+i});
+ for(let i=1;i<=6;i++)add('channel-'+i,'open-structure',1,{subject:'channel-'+i});
+ add('study-perception','study-perception',1,{effort:4});add('perceive','perceive',2);add('fortify','fortify',3);
+ add('study-resonance','study-resonance',1,{effort:4});add('resonate','resonate',4);
+ add('ward','raise-soul-ward',10);add('lower-ward','lower-soul-ward');
+ return {targets};
+}
+export function runicWorkshop(h){
+ const {batch,entity,link}=h,b=batch(),location='asteria-capital',store='continental-runic-supply',material='continental-inscription-plate',law='foundation-runic';
+ b.entities[store]=entity('shop','Continental inscription supply','A finite stock of ordinary inscription plates for practical Runic instruction.',[link('entity',location),link('entity','guild-artificers')]);b.accounts.push(store);b.stocks[store]={[material]:12};
+ b.targets['buy-continental-plate']={location,progress:0,goods:{kind:'buy',item:material,vendor:store,quantity:1,price:2,cost:0,seconds:60,dc:0,uses:12}};
+ b.runicPatterns={};b.runicSites={};
+ function action(key,kind,subject,extra={}){b.targets['continental-runic-'+key]={location,progress:0,runic:{law,kind,subject,seconds:120,dc:8,...extra}};}
+ action('warm','study-glyph','thermal-warm');action('precision','study-glyph','precision-1');
+ for(const [i,glyphs] of [['1',['thermal-warm']],['2',['thermal-warm','precision-1']]]){
+  const pattern='continental-warm-pattern-'+i,site='continental-inscription-bench-'+i;
+  b.entities[site]=entity('object','Inscription bench '+i,'A fixed practical training substrate; no preexisting inscription or proven artifact.',[link('entity',location)]);
+  b.runicPatterns[pattern]={law,name:i==='1'?'Warming inscription':'Precision warming inscription',glyphs,material};
+  b.runicSites[site]={location,pattern};
+  action('draft-'+i,'draft-pattern',pattern);action('practice-'+i,'practice-pattern',pattern);action('inscribe-'+i,'inscribe',site);
+  b.targets['continental-runic-prove-'+i]={location,progress:0,context:{actorId:'a',description:'Demonstrate a working warming inscription.',dc:8,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},runicUse:{site,application:'warm'}};
+  action('order-'+i,'advance-order',Number(i));action('calibrate-'+i,'calibrate-artifact',site);
+ }
+ return b;
+}

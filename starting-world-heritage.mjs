@@ -1,3 +1,5 @@
+import {withArcaneRefinement} from './arcane-refinement.mjs';
+import {withRunicRefinement} from './runic-refinement.mjs';
 import {candidateArcaneLaw} from './arcane.mjs';
 import {arcaneHeritage,withArcaneIdentity} from './arcane-identity.mjs';
 import {candidateRunicLaw} from './runic.mjs';
@@ -13,7 +15,9 @@ export const houseHeritages={
 };
 const catalog={...arcaneHeritage().inheritanceCatalog,...runicHeritage().inheritanceCatalog};
 export function heritageFoundation(){
- return {inheritanceCatalog:Object.fromEntries(Object.values(houseHeritages).map(h=>[h.trait,catalog[h.trait]])),arcaneLaws:{'foundation-arcane':{...withArcaneIdentity(candidateArcaneLaw(3)),name:'Continental Arcane disciplines'}},runicLaws:{'foundation-runic':{...withRunicIdentity(candidateRunicLaw(2)),name:'Continental Runic disciplines'}}};
+ const runic=withRunicIdentity(candidateRunicLaw(2));
+ runic.materials['continental-inscription-plate']={tolerance:40,durability:20,families:['thermal','light','structure']};
+ return {items:{'continental-inscription-plate':{name:'Continental inscription plate',kind:'material'}},inheritanceCatalog:Object.fromEntries(Object.values(houseHeritages).map(h=>[h.trait,catalog[h.trait]])),arcaneLaws:{'foundation-arcane':{...withArcaneRefinement(withArcaneIdentity(candidateArcaneLaw(3))),name:'Continental Arcane disciplines'}},runicLaws:{'foundation-runic':{...withRunicRefinement(runic),name:'Continental Runic disciplines'}}};
 }
 export function addHouseHeritage(b,slug,house,place,leader,heir){
  const h=houseHeritages[slug];if(!h)return;

@@ -3,7 +3,7 @@ import {houseHeritages} from './starting-world-heritage.mjs';
 import {transmitNewDescendants} from './families.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const origins=['commoner','prospective-scholar','noble-descendant'];
-const disciplines=['none','arcane','runic'];
+const disciplines=['none','arcane','runic','soul'];
 function drawGrade(s){let x;do{s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;x=s.rng;}while(x>=4294967000);let n=x%1000;for(const [grade,weight] of [['F',400],['E',250],['D',150],['C',100],['B',60],['A',30],['S',9],['SS',1]]){if(n<weight)return grade;n-=weight;}}
 export function validateCreation(creation,region,age,regions){
  if(creation===undefined)return;
@@ -21,6 +21,7 @@ export function initializeCharacter(s,creation,region,age,register){
  if(parent){batch.kinship={a:{houses:[house],parents:[parent],birthOrder:1+Math.max(0,...Object.values(s.kinship).filter(k=>k.parents.includes(parent)).map(k=>k.birthOrder)),legitimacy:'recognised',fact:bio}};}
  if(creation.persona!==undefined)batch.personas={a:{profile:creation.persona,historyFacts:[bio]}};
  if(discipline==='arcane')batch.arcaneEnroll={a:{law:'foundation-arcane',talent:{group:'arcane',disciplines:['arcane']}}};
+ if(discipline==='soul')batch.soulEnroll={a:{law:'foundation-soul',talent:{group:'soul',disciplines:['soul']}}};
  if(discipline==='runic')batch.runicEnroll={a:{law:'foundation-runic',talent:drawGrade(s)}};
  s=register(s,batch,'player-origin');
  // The player already exists as the constructor's fixture actor. Invoke the
