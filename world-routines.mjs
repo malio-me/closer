@@ -13,7 +13,7 @@ const intents=['practice','demonstrate','awaken','rest','treat','interact','work
 export function validateWorldTarget(t){
  if(Object.hasOwn(t,'travel')){
   const r=t.travel;
-  if(!rec(r)||!id(r.to)||r.to===t.location||!uint(r.cost)||!uint(r.seconds)||!r.seconds||r.knowledge!==undefined&&!label(r.knowledge)||r.requires!==undefined&&!tags(r.requires)||['physical','healthCare','nativePractice','nativeChallenge','social','opportunity','profession','goods','organisation','political'].some(k=>Object.hasOwn(t,k)))throw Error('invalid travel route');
+  if(!rec(r)||!id(r.to)||r.to===t.location||!uint(r.cost)||!uint(r.seconds)||!r.seconds||r.concealed!==undefined&&typeof r.concealed!=='boolean'||r.knowledge!==undefined&&!label(r.knowledge)||r.requires!==undefined&&!tags(r.requires)||['physical','healthCare','nativePractice','nativeChallenge','social','opportunity','profession','goods','organisation','political'].some(k=>Object.hasOwn(t,k)))throw Error('invalid travel route');
  }
  if(Object.hasOwn(t,'opportunity')){
   const o=t.opportunity;
