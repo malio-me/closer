@@ -18,6 +18,7 @@ import {wildernessBatches} from './starting-world-wilderness.mjs';
 import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,buildIndependentOrder,clandestineBatches} from './starting-world-faiths.mjs';
 import {regionalMarketBatch} from './starting-world-markets.mjs';
 import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './starting-world-powers.mjs';
+import {initializeCharacter,validateCreation} from './starting-character.mjs';
 import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
 export {WORLD_EDITION};
 const link=(kind,id)=>({kind,id});
@@ -157,8 +158,9 @@ function register(s,inputs,tag){
 }
 // Fresh campaign only. Opening treasury balances are genesis assets, not GM
 // patches to existing saves; subsequent finances are governed by the engine.
-export function createStartingWorld({campaignId,playerName,region='valedorn',playerAge=18,seed=123456789}={}){
+export function createStartingWorld({campaignId,playerName,region='valedorn',playerAge=18,seed=123456789,creation}={}){
  if(typeof campaignId!=='string'||typeof playerName!=='string'||!regions.some(r=>r.id===region)||!Number.isSafeInteger(playerAge)||playerAge<1||playerAge>150||!Number.isSafeInteger(seed)||seed<0||seed>4294967295)throw Error('invalid starting identity');
+ validateCreation(creation,region,playerAge,regions);
  let s=fixture(campaignId);s.rng=seed;s.actors.a.location=region+'-capital';s.actors.a.living=ordinaryHuman(playerName);s.targets={};s.world=emptyWorld('gm');
  const base=batch();base.accounts.push('a');base.stocks.a={};base.lifecycles.a={ageSeconds:playerAge*YEAR};
  base.professions={governance:prof(['administration','diplomacy'],'Court assistant','Senior administrator'),scholarship:prof(['research','instruction'],'Scholar','Senior scholar'),'guild-service':prof(['administration','assessment'],'Guild assistant','Senior guild officer')};
@@ -221,7 +223,8 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  {const q={requestId:'foundation-highmere-notice',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:event.npc,facts:[event.info]}};const out=resolve(s,q,'gm');if(out.result.status!=='committed')throw Error(JSON.stringify(out.result));s=out.state;}
  s.actors[event.npc].agency.shareable.push(event.info);
  for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:id.startsWith('market-')?100:10;
+ const opening=initializeCharacter(s,creation,region,playerAge,register);if(creation)s=opening.state;
  // Ordinary local knowledge only; no automatic access to the GM's facts.
- const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy']}};
+ const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy',...(creation?opening.facts:[])]}};
  const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;validate(s);return s;
 }

@@ -530,3 +530,14 @@ test('a trusted conversation discloses only an actual shareable fact and records
  const thanks=()=>{const q={...req(s,'interact',target),inputs:{purpose:'thank',utterance:'Thank you for explaining.'}},r=resolve(s,q,'player');assert.equal(r.result.social.outcome,'acknowledged');s=r.state;validate(s);};
  thanks();assert.equal(s.actors[npc].agency.relationships.a.trust,51);thanks();assert.equal(s.actors[npc].agency.relationships.a.trust,51);
 });
+
+test('fresh player origins preserve actual family transmission without granting office or achieved power',()=>{
+ const options={campaignId:'character-origin-test',playerName:'Iris Aurevane',region:'valedorn',playerAge:18,seed:123456789,creation:{origin:'noble-descendant',house:'house-aurevane',discipline:'arcane',persona:{traits:['curious','reserved'],speech:'Direct',autonomy:'manual'}}};
+ const s=createStartingWorld(options);validate(s);assert.deepEqual(createStartingWorld(options),s);
+ assert.equal(s.actors.a.location,'aurevane-estate');assert.deepEqual(s.kinship.a.parents,['aurevane-head']);assert.equal(s.kinship.a.birthOrder,2);assert.equal(s.actors.a.living.development.constitutions[0].expression,'dormant');assert.equal(s.arcane.a.circle,-1);assert.deepEqual(s.arcane.a.open,[]);assert.equal(s.organisations['house-aurevane'].members.a,undefined);assert.equal(s.actors.a.career,undefined);assert.equal(s.economy.balances.a,12);assert.ok(s.actors.a.knowledge.includes('fact-player-origin'));assert.equal(view(s,'a','player').persona.speech,'Direct');
+ assert.throws(()=>createStartingWorld({...options,region:'lythria'}),/lineage/);assert.throws(()=>createStartingWorld({...options,playerAge:40}),/lineage/);
+});
+test('a prospective scholar starts with an actual public training opportunity rather than invented academic credentials',()=>{
+ let s=createStartingWorld({campaignId:'scholar-origin-test',playerName:'Rin',region:'asteria',creation:{origin:'prospective-scholar',discipline:'runic'}});validate(s);assert.equal(s.actors.a.location,'asteria-capital');assert.equal(s.actors.a.career,undefined);assert.equal(s.runic.a.order,0);assert.deepEqual(s.runic.a.study,{});assert.equal(s.organisations['asteria-academy'].members.a,undefined);
+ const r=resolve(s,req(s,'apprentice','asteria-public-preparation'),'player');assert.equal(r.result.success,true);assert.ok(r.state.actors.a.career.scholarship.skills.includes('research'));validate(r.state);
+});
