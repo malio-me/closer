@@ -42,10 +42,11 @@ export function spatialTraining(h){
 }
 export function spatialAdvancedTraining(s){
  const targets={},l=s.dimensionalLaws[spatial];
- for(const [family,n] of [['facet',12],['pathway',24],['junction',24],['boundary',24],['chamber',1]])for(let i=1;i<=n;i++){
+ for(const [family,n] of [['facet',12],['pathway',48],['anchor',8],['junction',48],['boundary',48],['chamber',3]])for(let i=1;i<=n;i++){
   const subject=family+'-'+i,id='spatial-'+subject;
   if(!Object.hasOwn(s.targets,id)&&Object.hasOwn(l.positions,subject))targets[id]={location:'asteria-capital',progress:0,dimensional:{law:spatial,kind:'open-position',subject,seconds:30,dc:8}};
  }
+ for(const principle of ['containment','navigation','rift'])targets['spatial-study-'+principle]={location:'asteria-capital',progress:0,dimensional:{law:spatial,kind:'study',subject:principle,effort:6,seconds:30,dc:8}};
  const entries=Object.entries(targets),batches=[];for(let i=0;i<entries.length;i+=50)batches.push({targets:Object.fromEntries(entries.slice(i,i+50))});
  return batches;
 }
@@ -120,4 +121,49 @@ export function playerGenesisGarden(s){
   b.targets['genesis-plot-'+key]={location,progress:0,transmutation:{law:genesis,kind,subject:site,seconds:30,dc:8,...extra}};
  }
  return b;
+}
+
+// A real directed natural rift pair, a finite geological resource and a
+// conventional three-city navigation proof. Existing travel, goods and native
+// laws own all movements, resource costs, discoveries and stock transfers.
+const riftHome='asteria-capital',riftFar='glassreach-basin',third='dravaryn-capital';
+const homeAnchor='continental-spatial-anchor-asteria',farAnchor='glassreach-lattice',thirdAnchor='continental-spatial-anchor-dravaryn';
+const outward='glassreach-rift-outward',inward='glassreach-rift-return',ore='glassreach-resonant-quartz',vein='glassreach-quartz-vein';
+const localSurvey=(description,facts,location)=>({location,progress:0,context:{...context(description,30),cost:0,successFacts:facts}});
+const spatialAction=(location,kind,extra={},seconds=30)=>({location,progress:0,dimensional:{law:spatial,kind,seconds,dc:8,...extra}});
+export function spatialRiftFoundation(s,{entity,link}){
+ const entities={},facts={},targets={},dimensionalAnchors={},dimensionalRifts={};
+ const addFact=(id,name,kind,summary,loc)=>{entities[id]=entity(kind,name,summary,loc?[link('entity',loc)]:[]);facts['fact-'+id]={entityId:id,text:summary,kind:'fact',discovery:'resolved'};};
+ addFact(riftFar,'Glassreach Basin','realm','An isolated quartz basin reached by a natural seasonal rift. A sheltered survey camp provides ordinary rest.',null);
+ addFact(farAnchor,'Glassreach lattice landmark','object','A mapped lattice landmark in the Glassreach Basin; local attunement is not granted by knowing its position.',riftFar);
+ addFact(thirdAnchor,'Dravaryn survey landmark','object','A measured anchor on the continental road network.',third);
+ addFact(outward,'Glassreach outward rift','rift','A directed natural passage from Asteria to Glassreach, open for the first 180 days of the survey season.',riftHome);
+ addFact(inward,'Glassreach return rift','rift','A separately mapped return passage. It closes with the same season; return requires knowledge and local attunement.',riftFar);
+ addFact(vein,'Glassreach quartz vein','object','A finite accessible deposit of resonant quartz; extraction removes actual stock.',riftFar);
+ for(const [id,location] of [[farAnchor,riftFar],[thirdAnchor,third]])dimensionalAnchors[id]={law:spatial,location,fact:'fact-'+id};
+ for(const [id,from,to] of [[outward,homeAnchor,farAnchor],[inward,farAnchor,homeAnchor]])dimensionalRifts[id]={law:spatial,from,to,fact:'fact-'+id,opensAt:s.time,closesAt:s.time+180*86400,requires:['walk'],mana:5};
+ targets['spatial-survey-glassreach']=localSurvey('Survey the natural rift and map its distant landmark.', ['fact-'+outward,'fact-'+farAnchor,'fact-'+riftFar],riftHome);
+ targets['spatial-survey-glassreach-return']=localSurvey('Locate the separate return passage and inspect the accessible vein.',['fact-'+inward,'fact-'+vein],riftFar);
+ targets['survey-spatial-dravaryn']=localSurvey('Survey the Dravaryn landmark.',['fact-'+thirdAnchor],third);
+ for(const [loc,suffix,anchor] of [[third,'dravaryn',thirdAnchor],[riftFar,'glassreach',farAnchor]]){
+  targets['spatial-attune-'+suffix]=spatialAction(loc,'attune-anchor',{subject:anchor});
+  targets['spatial-recover-'+suffix]=spatialAction(loc,'recover',{effort:6});
+  targets['spatial-stabilize-'+suffix]=spatialAction(loc,'stabilize',{effort:6});
+ }
+ targets['spatial-navigate-dravaryn']=spatialAction(riftHome,'navigate',{subject:homeAnchor,other:thirdAnchor,routes:['road-asteria-valedorn','road-valedorn-dravaryn']},8);
+ targets['spatial-navigate-asteria']=spatialAction(third,'navigate',{subject:thirdAnchor,other:homeAnchor,routes:['road-dravaryn-valedorn','road-valedorn-asteria']},8);
+ targets['spatial-cross-glassreach']=spatialAction(riftHome,'cross-rift',{subject:outward},6);
+ targets['spatial-return-glassreach']=spatialAction(riftFar,'cross-rift',{subject:inward},6);
+ targets['mana-rest-'+riftFar]={location:riftFar,progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
+ targets['gather-glassreach-quartz']={location:riftFar,progress:0,goods:{kind:'gather',item:ore,vendor:vein,quantity:2,price:0,cost:1,seconds:120,dc:0,uses:12,rift:outward,requiresKnowledge:['fact-'+vein]}};
+ return {entities,facts,targets,dimensionalAnchors,dimensionalRifts,items:{[ore]:{name:'Glassreach resonant quartz',kind:'material',material:{grade:3,rarity:'uncommon',purity:76,condition:100,origin:riftFar,properties:{resonance:35,hardness:20},traits:['spatially resonant'],form:'crystal',unit:'piece'}}},stocks:{[vein]:{[ore]:24}}};
+}
+export function spatialPlayerPocket(s){
+ if(!s.dimensional?.a)return null;
+ const id='spatial-player-pocket',targets={};
+ for(const [loc,suffix,anchor] of [[riftHome,'asteria',homeAnchor],[riftFar,'glassreach',farAnchor]]){
+  if(loc===riftHome)targets['spatial-form-pocket']=spatialAction(loc,'form-pocket',{subject:id,anchor},4);
+  for(const kind of ['store','retrieve'])targets['spatial-'+kind+'-quartz-'+suffix]=spatialAction(loc,kind+'-pocket',{subject:id,anchor,item:ore,amount:2},2);
+ }
+ return {entities:{[id]:{kind:'object',name:'Personal pocket lattice',summary:'An unformed personal pocket identity. It contains no space or items until the native proof succeeds.',links:[{kind:'actor',id:'a'}]}},stocks:{[id]:{}},dimensionalPockets:{[id]:{law:spatial,owner:'a'}},targets};
 }

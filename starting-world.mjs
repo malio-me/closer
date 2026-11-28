@@ -25,7 +25,7 @@ import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,bui
 import {regionalMarketBatch} from './starting-world-markets.mjs';
 import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './starting-world-powers.mjs';
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
-import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden} from './world-native-spatial-life.mjs';
+import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,spatialRiftFoundation,spatialPlayerPocket,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden} from './world-native-spatial-life.mjs';
 import {settlementManaRest} from './world-native-recovery.mjs';
 import {arcaneApexCurriculum,runicApexWorkshop} from './world-native-apex.mjs';
 import {advancedArcaneSpells,arcaneHigherCurriculum,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop,runicHigherWorkshop} from './world-native-integration.mjs';
@@ -229,6 +229,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  s=register(s,settlementManaRest(regions),'settlement-mana-rest');
  s=register(s,spatialTraining({batch,entity,link,fact}),'spatial-training');
  for(const [i,b] of spatialAdvancedTraining(s).entries())s=register(s,b,'spatial-advanced-'+i);
+ s=register(s,spatialRiftFoundation(s,{entity,link}),'spatial-rift-foundation');
  s=register(s,genesisTraining({batch,entity,link}),'genesis-training');
  for(const [i,b] of genesisAdvancedTraining(s).entries())s=register(s,b,'genesis-advanced-'+i);
  s=register(s,regionalMarketBatch({batch,entity,link,fact,person,career}),'regional-markets');
@@ -312,6 +313,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  const partnerKnowledge={requestId:'foundation-genesis-partner-interest',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:partner.actor,facts:[partner.fact]}};
  const partnerResult=resolve(s,partnerKnowledge,'gm');if(partnerResult.result.status!=='committed')throw Error(JSON.stringify(partnerResult.result));s=partnerResult.state;
  s.actors[partner.actor].agency.shareable.push(partner.fact);s.actors[partner.actor].agency.goals.push(...partner.goals);
+ const pocket=spatialPlayerPocket(s);if(pocket)s=register(s,pocket,'spatial-player-pocket');
  const garden=playerGenesisGarden(s);if(garden)s=register(s,garden,'genesis-player-garden');
  const agreement=playerCovenantAgreement(s);
  if(agreement){

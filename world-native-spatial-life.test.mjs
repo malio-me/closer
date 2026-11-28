@@ -99,3 +99,49 @@ test('Genesis world progression offers genuine restoration, adaptation, bilatera
  assert.equal(h.state.transmutation.a.bond,undefined);
  assert.deepEqual(h.state.goods.stocks[site],{});
 });
+
+test('Spatial practitioner earns VIII-X, crosses a mapped natural rift and returns with conserved quartz',()=>{
+ const s=fresh('dimensional','asteria');
+ // Fund only the shared mana fixture for this long trajectory. No native
+ // attainment, lattice structure, knowledge, anchor or SRU is pre-seeded.
+ // Restore ordinary shared mana through the actual settlement rest action.
+ const h=harness(s),m=()=>h.state.dimensional.a,l=s.dimensionalLaws['foundation-dimensional'],step=k=>{while(h.state.actors.a.mana<20)h.step('rest','mana-rest-'+h.state.actors.a.location);return h.step('cultivate-dimensional','spatial-'+k);};
+ const refill=(n=16)=>{if(m().strain>=12)step('stabilize-deep');for(let i=0;m().sru<n&&i<20;i++)step('recover-deep');assert.ok(m().sru>=n);};
+ const opens=(g,n)=>{for(let i=1;i<=n;i++)if(!m().open.includes(g+'-'+i)){refill();step(g+'-'+i);}};
+ const study=k=>{for(let i=0;(m().study[k]??0)<l.study&&i<10;i++){refill();step('study-'+k);}assert.equal(m().study[k],l.study);};
+ const use=k=>{refill();return h.step('attempt','spatial-'+k);};
+ step('awaken');opens('axis',6);opens('facet',6);study('orientation');use('orient');assert.equal(m().proofs.length,2);
+ opens('pathway',6);opens('anchor',4);study('anchoring');h.step('attempt','survey-spatial-asteria');refill();step('attune-asteria');assert.equal(m().proofs.length,3);
+ opens('facet',12);opens('pathway',12);opens('junction',6);study('fabric');use('weave-asteria');assert.equal(m().proofs.length,4);
+ opens('junction',12);opens('boundary',6);study('folding');use('fold-asteria');assert.equal(m().proofs.length,5);
+ opens('boundary',12);opens('chamber',1);study('passage');
+ assert.equal(h.act('cultivate-dimensional','spatial-passage-asteria').status,'rejected');
+ h.step('move','road-asteria-valedorn');h.step('attempt','survey-spatial-valedorn');
+ if(m().strain>=12)step('stabilize-valedorn');while(m().sru<16)step('recover-valedorn');step('attune-valedorn');
+ const before=h.state.time,passage=step('passage-valedorn');
+ assert.equal(passage.dimensional.destination,'asteria-capital');assert.equal(h.state.actors.a.location,'asteria-capital');assert.equal(h.state.time-before,30);assert.equal(m().proofs.length,6);
+ opens('pathway',24);opens('junction',24);opens('boundary',24);study('boundary');refill();step('boundary-asteria');
+ assert.equal(m().proofs.length,7);
+ const pocket='spatial-player-pocket',ore='glassreach-resonant-quartz',vein='glassreach-quartz-vein',far='glassreach-basin';
+ assert.deepEqual(h.state.goods.stocks[pocket],{});assert.equal(m().pocket,undefined);
+ assert.equal(h.act('cultivate-dimensional','spatial-form-pocket').status,'rejected');
+ step('release-boundary-asteria');
+ opens('pathway',30);opens('junction',30);opens('boundary',30);opens('chamber',2);study('containment');refill(26);step('boundary-asteria');step('form-pocket');assert.equal(m().proofs.length,8);
+ assert.deepEqual(h.state.goods.stocks[pocket],{});
+ opens('pathway',36);opens('anchor',8);opens('junction',36);study('navigation');
+ assert.equal(h.act('cultivate-dimensional','spatial-navigate-dravaryn').status,'rejected');
+ h.step('move','road-asteria-valedorn');h.step('move','road-valedorn-dravaryn');h.step('attempt','survey-spatial-dravaryn');
+ const recoverAt=suffix=>{while(h.state.actors.a.mana<30)h.step('rest','mana-rest-'+h.state.actors.a.location);if(m().strain>0||m().integrity<l.integrity)step('stabilize-'+suffix);while(m().sru<30)step('recover-'+suffix);};
+ recoverAt('dravaryn');step('attune-dravaryn');recoverAt('dravaryn');step('navigate-asteria');assert.equal(m().proofs.length,9);assert.equal(h.state.actors.a.location,'asteria-capital');
+ opens('pathway',48);opens('junction',48);opens('boundary',48);opens('chamber',3);study('rift');refill(26);
+ assert.equal(h.act('cultivate-dimensional','spatial-cross-glassreach').status,'rejected');
+ h.step('attempt','spatial-survey-glassreach');refill(26);const cross=step('cross-glassreach');assert.equal(cross.dimensional.destination,far);assert.equal(m().proofs.length,10);
+ assert.equal(h.state.actors.a.location,far);assert.ok(m().riftHistory.includes('glassreach-rift-outward'));assert.equal(m().anchors.includes('glassreach-lattice'),false);
+ assert.equal(h.act('cultivate-dimensional','spatial-return-glassreach').status,'rejected');
+ h.step('attempt','spatial-survey-glassreach-return');recoverAt('glassreach');step('attune-glassreach');
+ const stock=h.state.goods.stocks[vein][ore];h.step('gather','gather-glassreach-quartz');assert.equal(h.state.goods.stocks[vein][ore],stock-2);assert.equal(h.state.goods.stocks.a[ore],2);
+ recoverAt('glassreach');step('store-quartz-glassreach');assert.equal(h.state.goods.stocks.a[ore],undefined);assert.equal(h.state.goods.stocks[pocket][ore],2);
+ recoverAt('glassreach');step('return-glassreach');assert.equal(h.state.actors.a.location,'asteria-capital');assert.ok(m().riftHistory.includes('glassreach-rift-return'));
+ refill();step('retrieve-quartz-asteria');assert.equal(h.state.goods.stocks.a[ore],2);assert.deepEqual(h.state.goods.stocks[pocket],{});assert.equal(h.state.goods.items[ore].material.origin,far);assert.equal(h.state.goods.stocks[vein][ore]+h.state.goods.stocks.a[ore],stock);
+ assert.equal(m().proofs.length,10);validate(h.state);
+});
