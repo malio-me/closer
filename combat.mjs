@@ -5,14 +5,14 @@ const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const live=(s,a)=>!!s.actors[a]?.living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death&&!s.reincarnations?.[a];
 const modes=['evade','brace'],WINDOW=30;
-const native=['martialUse','martialIntentUse','arcaneUse','runicUse','soulAccess','dimensionalUse','transmutationUse'];
+const native=['martialUse','martialIntentUse','arcaneUse','runicUse','soulAccess','dimensionalUse','transmutationUse','covenantUse','mysticismUse','godhoodUse'];
 const basic=['location','progress','secret','context','combat'];
 export function validateCombat(s){
  for(const [id,t] of Object.entries(s.targets)){if(!own(t,'combat'))continue;const c=t.combat,a=t.context?.actorId;
   if(!rec(c)||!t.context||!s.actors[a]?.living||!only(t,[...basic,...native])||native.filter(k=>own(t,k)).length>1)throw Error('invalid combat target');
   if(c.kind==='guard'){if(!only(c,['kind','mode','requires'])||!modes.includes(c.mode)||native.some(k=>own(t,k))||!int(t.context.cost,1)||t.context.seconds>WINDOW)throw Error('invalid combat guard');validatePhysical({physical:{requires:c.requires}});continue;}
   if(c.kind!=='strike'||!only(c,['kind','opponent','damage','damageKind','fatal','injury','requires','scaling'])||c.opponent===a||!own(s.actors,c.opponent)||!s.actors[c.opponent].living||!int(c.damage,1)||!['kinetic','magical','spiritual'].includes(c.damageKind)||c.fatal===true&&!own(s.lifecycles,c.opponent))throw Error('invalid combat strike');
-  if(own(c,'scaling')&&(c.scaling!=='native'||!offensiveSystem(t)))throw Error('invalid native combat scaling');
+  if(own(c,'scaling')&&(!['native','patronage'].includes(c.scaling)||!offensiveSystem(t)||c.scaling==='patronage'&&native.some(k=>own(t,k)))||['covenantUse','mysticismUse','godhoodUse'].some(k=>own(t,k))&&c.scaling!=='native')throw Error('invalid native combat scaling');
   validatePhysical({physical:{requires:c.requires,onSuccess:effect(c)}});
  }
  for(const [a,actor] of Object.entries(s.actors)){if(!own(actor,'combatGuard'))continue;const g=actor.combatGuard,t=s.targets[g?.targetId];
@@ -26,7 +26,7 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  if(c.kind==='guard')return activeCombatGuard(s,a)||s.time>Number.MAX_SAFE_INTEGER-seconds-WINDOW?bad:{kind:'guard',mode:c.mode};
  const b=c.opponent,x=s.actors[b];if(!live(s,b)||x.location!==t.location)return {reason:'combat-opponent-unavailable'};
  const guard=activeCombatGuard(s,b,seconds),dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0));if(!int(dc,1))return {reason:'overflow'};
- const offense=c.scaling==='native'?nativeOffense(s,a,t,plans):null;if(offense?.reason)return offense;
+ const offense=c.scaling?nativeOffense(s,a,t,plans):null;if(offense?.reason)return offense;
  const physical=preparePhysical(x,{physical:{onSuccess:effect({...c,damage:offense?.potentialDamage??c.damage})}},s.revision,q.targetId);if(physical.reason)return physical;
  return {kind:'strike',opponent:b,dc,physical,guard:guard?.mode??null,...(offense?{offense}:{})};
 }

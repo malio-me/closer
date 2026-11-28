@@ -24,3 +24,12 @@ test('remote recipient, expired offer, dead patron and invalid state do not enab
 test('no Mysticism migration for legacy worlds, and malformed law, site or combined target rejected',()=>{validateMysticism({actors:{},targets:{}});const s=setup();assert.throws(()=>registerMysticism(s,{mysticismLaws:{bad:{...candidateMysticismLaw(),maxConsecration:18}}}),/invalid Mysticism law/);assert.throws(()=>validateMysticismTarget(s,{...t('assess'),context:{}}),/invalid Mysticism target/);assert.throws(()=>validateMysticismTarget(s,{...use,mysticismUse:{law:'my',site:'missing'}}),/invalid Mysticism use/);});
 test('petitions are visible only to the applicant and addressed divine actor',()=>{const s=setup();act(s,petition('communion'));assert.equal(mysticismView(s,g).mysticismPetitions[0].petitioner,a);assert.equal(mysticismView(s,'other').mysticismPetitions,undefined);assert.equal(mysticismView(s,b).mysticismPetitions,undefined);act(s,answer(),g);assert.equal(mysticismView(s,g).mysticismPetitions,undefined);});
 test('recipient refusal closes offer without advancing source or refunding paid charge',()=>{const s=bless(setup());charge(s);approve(s,'intercession',b);act(s,t('offer-intercession'));const before=m(s).charge;act(s,t('decline-intercession'),b);assert.equal(grade(s),3);assert.equal(m(s).charge,before);assert.equal(s.mysticismBlessings.b.status,'declined');assert.equal(mysticismView(s,b).mysticBlessing,undefined);assert.ok(plan(s,t('accept-intercession'),b).reason);});
+
+import {validateCombat,prepareCombat,incomingCombat} from './combat.mjs';
+import {applyPhysical} from './physical-health.mjs';
+test('a prepaid sacred blessing powers one registered attack and is consumed even on a miss',()=>{
+ const s=bless(setup());s.revision=0;s.actors[b].attribute=10;s.actors[b].proficiency=0;s.actors[b].living.health={hp:100,maxHp:100,injuries:[]};
+ const strike={...structuredClone(use),combat:{kind:'strike',opponent:b,damage:10,damageKind:'magical',scaling:'native'}};s.targets.strike=strike;validateCombat(s);validateMysticismTarget(s,strike);
+ const p=plan(s,strike),q={actorId:a,targetId:'strike',intent:'attempt'},c=prepareCombat(s,q,strike,5,{mysticism:p});assert.equal(c.reason,undefined);assert.equal(c.offense.system,'mysticism');assert.ok(c.offense.potentialDamage>10);
+ const reserve=m(s).charge;act(s,strike,a,false);assert.equal(incomingCombat(s,c,false),null);assert.equal(m(s).charge,reserve);assert.equal(s.actors[b].living.health.hp,100);assert.equal(s.mysticismBlessings[a].status,'spent');assert.ok(plan(s,strike).reason);
+});

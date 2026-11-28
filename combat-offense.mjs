@@ -7,9 +7,12 @@ const motor={F:100,E:108,D:118,C:132,B:150,A:175,S:210,SS:260};
 const resonance={F:100,E:105,D:112,C:125,B:145,A:170,S:205,SS:250};
 const forms=['projection','incarnation','split','domain','world','primordial'];
 const max=BigInt(Number.MAX_SAFE_INTEGER),n=BigInt,positive=x=>Number.isSafeInteger(x)&&x>0;
+// Exact integer square root: divine energy has a distinct scale from mortal MU/SU.
+function root(x){if(x<2n)return x;let a=x,b=(a+x/a)/2n;while(b<a){a=b;b=(a+x/a)/2n;}return a;}
 // A registered application explicitly authorizes its offensive use; mere perception
 // or remote/knowledge-only access is not a local spiritual attack.
 export function offensiveSystem(t){
+ if(t.combat?.scaling==='patronage')return 'patronage';
  if(t.combat?.scaling!=='native')return null;
  if((own(t,'martialUse')||own(t,'martialIntentUse'))&&t.combat.damageKind==='kinetic')return 'martial';
  if(own(t,'arcaneUse')&&t.combat.damageKind==='magical')return 'arcane';
@@ -17,6 +20,9 @@ export function offensiveSystem(t){
  if(own(t,'runicUse')&&t.combat.damageKind==='magical'&&!t.runicUse?.relay)return 'runic';
  if(own(t,'dimensionalUse')&&t.combat.damageKind==='magical'&&['weave','fold'].includes(t.dimensionalUse?.application))return 'dimensional';
  if(own(t,'transmutationUse')&&t.combat.damageKind==='kinetic'&&t.transmutationUse?.application==='metamorphic')return 'transmutation';
+ if(own(t,'covenantUse')&&t.combat.damageKind==='spiritual'&&[undefined,'cooperative','projection','embodiment','network'].includes(t.covenantUse?.mode))return 'covenant';
+ if(own(t,'mysticismUse')&&['spiritual','magical'].includes(t.combat.damageKind)&&[undefined,'manifestation','legate','sanctified','domain','mandate','incarnation','sovereign','sanctum','concord','theophany'].includes(t.mysticismUse?.mode))return 'mysticism';
+ if(own(t,'godhoodUse')&&['spiritual','magical'].includes(t.combat.damageKind)&&['domain','anchor','authority','manifestation','delegated','jurisdiction','kingdom','personal-law'].includes(t.godhoodUse?.mode))return 'godhood';
  return null;
 }
 export function nativeOffense(s,a,t,plans={}){
@@ -85,6 +91,54 @@ export function nativeOffense(s,a,t,plans={}){
   const condition=50n+50n*n(h.hp)/n(h.maxHp),regulation=100n-50n*n(m.strain)/n(l.strain);
   const energy=n(Math.max(6,p.gcu))+2n*n(p.metabolic);
   bonus=energy*reinforcement*condition*regulation/1000000n+2n*n(Math.max(0,p.modifier));
+ }else if(system==='covenant'){
+  const u=t.covenantUse,p=plans.covenant,m=s.covenant?.[a],l=s.covenantLaws?.[m?.law];
+  if(!m||!l||p?.kind!=='channel-harmony'||!positive(p.cru))return bad;
+  // Only a successfully prepared pact or per-mission consented network may deliver power.
+  const ids=u.mode==='network'?s.covenantNetworks?.[u.network]?.pacts:[u.pact];
+  if(!ids?.length||(u.mode==='network'?!p.networkUse:!p.pactId))return bad;
+  const peers=ids.map(k=>s.covenantPacts[k]?.spirit);
+  if(peers.some(k=>!s.covenant?.[k]))return bad;
+  const links=m.open.filter(k=>k.startsWith('link-')).length,nodes=m.open.filter(k=>k.startsWith('node-')).length;
+  const nominal=({cooperative:10,projection:14,embodiment:18,network:28})[u.mode]??8;
+  const energy=n(Math.max(nominal,p.cru));
+  const harmony=100n+8n*n(m.study.harmony??0)+n(links)+n(nodes)/2n+12n*n(peers.length);
+  // Actual formed peer nexuses contribute, not an assumed consent or second drain.
+  const peerStrength=peers.reduce((v,k)=>v+n(Math.min(30,s.covenant[k].open.length)),0n);
+  const regulation=100n-50n*n(m.strain)/n(l.maxStrain);
+  bonus=energy*(harmony+peerStrength)*regulation/10000n+2n*n(Math.max(0,p.modifier));
+ }else if(system==='mysticism'){
+  const p=plans.mysticism,u=t.mysticismUse,kind='use-'+(u.mode??'blessing');
+  if(!p||p.kind!==kind)return bad;
+  const source=p.source??(kind==='use-blessing'?s.mysticismBlessings?.[a]?.source:a),m=s.mysticism?.[source];
+  if(!m)return bad;
+  // Charges were either prepaid in finite sacred permissions or paid now.
+  // Domain/manifestation/permission use is consumed by the existing rite resolver.
+  const vessel={blessing:4,manifestation:6,legate:8,sanctified:5,domain:10,mandate:12,incarnation:16,sovereign:20,sanctum:12,concord:24,theophany:32}[u.mode??'blessing'];
+  if(!positive(vessel))return bad;
+  const mode=u.mode??'blessing',channel=100n+(m.vessel&&mode!=='blessing'?15n:0n)+(['manifestation','legate','incarnation','sovereign'].includes(mode)?10n:0n)+(['domain','mandate','incarnation','sovereign','sanctum','concord','theophany'].includes(mode)?20n:0n)+(['incarnation','sovereign','theophany'].includes(mode)?25n:0n);
+  const energy=n(Math.max(vessel,p.charge));
+  bonus=energy*channel/100n+2n*n(Math.max(0,p.modifier));
+ }else if(system==='godhood'){
+  const p=plans.godhood,u=t.godhoodUse;
+  if(!p||p.kind!=='use-'+u.mode)return bad;
+  const source=p.source??a,m=s.divineFirmaments?.[source],d=s.divineDomains?.[u.domain];
+  if(!m||!d||d.location!==t.location)return bad;
+  const paid=n(p.deu??0)+n(p.sourceDeu??0)+n(p.reserveSpent??0);
+  if(paid<=0n)return bad;
+  // Divine Essence has its own order of magnitude. A square-root conversion
+  // allows genuinely advanced divine expenditure without linear DEU-to-HP inflation.
+  const nominal=({domain:1000,anchor:2000,authority:25000,manifestation:5000,delegated:5000,jurisdiction:1000000,kingdom:25000,'personal-law':30100000})[u.mode];
+  const energy=paid>n(nominal)?paid:n(nominal);
+  const formed=m.open.filter(k=>k.startsWith('node-')||k.startsWith('interface-')||k.startsWith('anchor-')).length;
+  const authority=100n+n(formed)/2n+(m.anchor?20n:0n)+(m.personalLaw?50n:0n);
+  bonus=root(energy/10n)*authority/100n+3n*n(Math.max(0,p.modifier));
+ }else if(system==='patronage'){
+  const p=plans.patronageEffect;
+  // Fate and Fortune were paid by the patron and independently accepted for
+  // this exact mission; an Aegis is a protection, never an offensive resource.
+  if(!p||!['fate','fortune'].includes(p.effect))return {reason:'patronage-blessing-required'};
+  bonus=n(p.effect==='fortune'?12:6)+(p.array?4n:0n);
  }
  const total=n(t.combat.damage)+bonus;
  if(total>max||bonus>max)return {reason:'overflow'};
