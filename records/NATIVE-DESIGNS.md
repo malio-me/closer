@@ -238,3 +238,7 @@ Eight correlated aptitude families, 56 graded heritage definitions, eight Suprem
 ## DA-01 spatial infrastructure candidates
 
 Directed institution-operated prepaid spatial gates reuse the actual travel transaction, shared treasury and Runic enterprise warehouses. No separate actor resource ownership; ordinary consumers need not be cultivators. Evolved resonance and authority gain additional distinct applications. Opt-in law; provisional balancing, no campaign migration.
+
+## Living Transmutation early executable reconciliation
+
+Recovered A-CON-04 reconstructed candidate names: Biological Perception; Vital Attunement; Cellular Manipulation; Tissue Reconstruction; Organ Restoration; Organ Modification; System Integration; Adaptive Physiology; Constitution Refinement; Hereditary Manipulation; Symbiotic Integration; Biological Metamorphosis; Living Architecture; Species Reconstruction; Life Dominion; Genesis Formation; Primordial Life Architecture. Twelve axes: Cellular, Skeletal, Muscular, Circulatory, Respiratory, Neural, Endocrine, Immune, Metabolic, Regenerative, Hereditary, Integrative. 602 positions; Genesis Sanctuary reserved. New provisional 50 positions per axis plus two central positions. Native GCU, metabolic reserve, biological substrate stock, regulatory strain and optional existing VU conversion. First five capability proofs executable; exact original topology and thresholds not recovered. No Beastbound canon or campaign migration.
