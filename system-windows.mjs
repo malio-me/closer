@@ -20,12 +20,13 @@ const systems=[
 ];
 export function statusWindows(v){
  const out=[],h=v.living?.health;
- if(v.living)out.push(panel('character',v.living.name,[row('Origin',label(v.living.origin)),row('Race',v.living.race?.name),row('Location',label(v.location)),row('Status',v.lifecycle?.status),row('Age',num(v.lifecycle?.ageSeconds)?Math.floor(v.lifecycle.ageSeconds/31536000):undefined,'years'),row('Mana',v.mana),row('Coins',v.coins),row('Injuries',h?.injuries?.length)],[meter('Health',h?.hp,h?.maxHp,'HP')]));
+ if(v.living)out.push(panel('character',v.living.name,[row('Origin',label(v.living.origin)),row('Race',v.living.race?.name),row('Subtype',v.living.race?.subtypeName),row('Location',label(v.location)),row('Status',v.lifecycle?.status),row('Age',num(v.lifecycle?.ageSeconds)?Math.floor(v.lifecycle.ageSeconds/31536000):undefined,'years'),row('Mana',v.mana),row('Coins',v.coins),row('Injuries',h?.injuries?.length)],[meter('Health',h?.hp,h?.maxHp,'HP')]));
  for(const [key,title,field,rankLabel,meters,rows] of systems){
   const x=v[key];if(!rec(x))continue;
   out.push(panel(key,title,[row(rankLabel,rank(x[field])),row('Next',x[field]?.next),row('Assessed potential',typeof x.potential==='string'?x.potential:undefined),...rows(x)],meters(x)));
  }
  if(v.martial)out.push(panel('martial','Martial',[row('Awakening',typeof v.martial.awake==='boolean'?(v.martial.awake?'Awakened':'Unawakened'):undefined),row('Opened pathways',v.martial.open?.length),row('Assessed potential',typeof v.martial.potential==='string'?v.martial.potential:undefined)],[]));
+ if(v.biologicalForm)out.push(panel('biological-form',v.biologicalForm.name,[row('Natural attack bonus',v.biologicalForm.naturalAttackBonus)]));
  if(v.divine)out.push(panel('divinity','Divine legacy',[row('Origin',label(v.divine.origin)),row('Divinity points',v.divine.dp,'DP'),row('Daily income',v.patronage?.rate?.total,'DP/day'),row('Recognition',v.patronage?.status)]));
  if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
  if(v.career?.length)out.push(panel('career','Professions',v.career.map(x=>row(x.title,x.cp,'CP'))));
@@ -56,6 +57,7 @@ export function actionWindows(r){
   if(typeof x.kind==='string')changes.unshift(row('Action',label(x.kind)));
   if(changes.length)out.push(panel(key,title,changes));
  }
+ if(r.evolution)out.push(panel('evolution',r.evolution.name,[row('Maximum health',signed(r.evolution.maxHpDelta),'HP'),row('Natural attack bonus',r.evolution.naturalAttackBonus)]));
  if(r.justice)out.push(panel('justice','Judicial update',[row('Status',r.justice.status),row('Fine',r.justice.fine,'coins')]));
  for(const x of r.worldEvents??[])out.push(panel('event','World event',[row('Event',label(x.id)),row('Status',x.status)]));
  return {revision:r.revision,elapsed:r.elapsed,windows:out};

@@ -1,4 +1,4 @@
-import {racialProfile} from './species.mjs';
+import {racialProfile,validSubtype} from './species.mjs';
 import {houseHeritages} from './starting-world-heritage.mjs';
 import {transmitNewDescendants} from './families.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -7,7 +7,7 @@ const disciplines=['none','arcane','runic'];
 function drawGrade(s){let x;do{s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;x=s.rng;}while(x>=4294967000);let n=x%1000;for(const [grade,weight] of [['F',400],['E',250],['D',150],['C',100],['B',60],['A',30],['S',9],['SS',1]]){if(n<weight)return grade;n-=weight;}}
 export function validateCreation(creation,region,age,regions){
  if(creation===undefined)return;
- if(!rec(creation)||Object.keys(creation).some(k=>!['origin','house','discipline','persona','race'].includes(k))||creation.race!==undefined&&!racialProfile(creation.race)||!origins.includes(creation.origin)||creation.discipline!==undefined&&!disciplines.includes(creation.discipline))throw Error('invalid character creation');
+ if(!rec(creation)||Object.keys(creation).some(k=>!['origin','house','discipline','persona','race','subtype'].includes(k))||creation.race!==undefined&&!racialProfile(creation.race)||creation.subtype!==undefined&&!validSubtype(creation.race,creation.subtype)||!origins.includes(creation.origin)||creation.discipline!==undefined&&!disciplines.includes(creation.discipline))throw Error('invalid character creation');
  if(creation.origin==='noble-descendant'){
   if(creation.race!==undefined&&creation.race!=='human'||!regions.find(r=>r.id===region)?.houses.some(h=>'house-'+h[0]===creation.house)||age>27)throw Error('invalid starting lineage or parental age');
  }else if(own(creation,'house'))throw Error('family requires noble origin');

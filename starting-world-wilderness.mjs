@@ -1,3 +1,4 @@
+import {biologicalForm} from './biological-evolution.mjs';
 // Opening wilderness geography and living populations. No Beastbound canon.
 export const wildRegions=[
  ['valedorn','Willowfen March','Mara Fenwick','reedhart','Reedhart','ungulate','fen-reed','Fen silverreed','plant','reedhart-hide','Reedhart hide',38,80,90],
@@ -44,6 +45,11 @@ export function wildernessBatches(h){
    b.targets[scope+'-strike-'+hunter]=attack(hunter,creature,18,[animalFact]);
    b.targets[scope+'-retaliate-'+hunter]=attack(creature,hunter,damage,[]);
    beast.agency.goals.push({id:'defend-'+hunter,intent:'attempt',targetId:scope+'-retaliate-'+hunter,motive:'survival',priority:95,repeat:true,done:false,cooldown:5});
+  }
+  const form=animal==='glasswing'?'prismatic-glasswing':animal==='frostmaw'?'rimefang':null;
+  if(form){const f=biologicalForm(form),tag={actor:creature,form};for(const [i,capability] of f.proofs.entries()){
+   const targetId=scope+'-biology-'+capability;b.targets[targetId]={location:place,progress:0,biologicalTrial:tag,nativeChallenge:{kind:'demonstrate',law:'guided-practice-v1',discipline:'biology-'+form,capability,minimumCP:0,cost:3,seconds:120,dc:8,prerequisites:i?[f.proofs[0]]:[]},physical:{onFailure:{damage:5,damageKind:'environment'}}};beast.agency.goals.push({id:'biology-'+capability,intent:'demonstrate',targetId,motive:'growth',priority:60,repeat:false,done:false});}
+   const targetId=scope+'-evolve';b.targets[targetId]={location:place,progress:0,biologicalEvolution:tag,context:{actorId:creature,description:'Undergo a capability-earned biological transformation.',dc:8,cost:f.cost,seconds:f.seconds,uses:1,requiresKnowledge:[],successFacts:[]},physical:{onFailure:{damage:8,damageKind:'environment'}}};beast.agency.goals.push({id:'evolve',intent:'attempt',targetId,motive:'growth',priority:65,repeat:false,done:false});
   }
   const trophy='trophy-'+animal;b.items[trophy]={name:'Verified '+animalName+' trophy',kind:'material'};
   b.targets[scope+'-recover-trophy']={location:place,progress:0,goods:{kind:'gather',cost:0,seconds:60,dc:0,uses:1,item:trophy,quantity:1,carcass:{actor:creature,species:sp},requiresKnowledge:[animalFact]}};
