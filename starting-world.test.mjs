@@ -43,32 +43,33 @@ test('founding hereditary houses use native transmission and correlated potentia
  assert.deepEqual(start(),s);
 });
 test('a native hereditary awakening follows a paid resolved action and remains private to its actual owner',()=>{
- let s=start();const actorId='ardent-heir',item=houseHeritages.ardent.trait;
- const q={...req(s,'cultivate-runic','ardent-awaken'),actorId};
+ let s=start();s.time=3600;const actorId='ardent-heir',item=houseHeritages.ardent.trait;
+ const q={...req(s,'npc-turn',actorId),actorId};
  const r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);
  assert.equal(r.state.actors[actorId].living.development.constitutions.find(c=>c.id===item).expression,'expressed');
  assert.equal(view(r.state,actorId,'world').inheritances[0].id,item);
  assert.equal(view(r.state,'a','player').inheritances,undefined);
  assert.deepEqual(resolve(r.state,q,'world').result,r.result);
- assert.equal(r.state.runic[actorId].order,0);
+ assert.equal(r.state.runic[actorId].order,0);assert.equal(r.result.npcAction.targetId,'ardent-awaken');
  const no=resolve(r.state,{...req(r.state,'cultivate-runic','ardent-awaken'),actorId},'world');assert.equal(no.result.status,'rejected');
 });
 
 import {EXAM_EDITION,EXAM_FACT} from './starting-world-academics.mjs';
 test('expanded academy has individual faculty and students; academic talent affects actual apprenticeship mastery',()=>{
  let s=start('asteria');assert.equal(s.actors['asteria-student-3'].living.name,'Tessa Vale');assert.equal(s.organisations['asteria-academy'].members['asteria-faculty-2'].role,'assistant');
- const actorId='asteria-student-3',q={...req(s,'apprentice','asteria-research-apprentice'),actorId};
+ const actorId='asteria-student-3';s.time=3600;s.actors[actorId].agency.goals=[{id:'test-apprentice',intent:'apprentice',targetId:'asteria-research-apprentice',motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actorId),actorId};
  const r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);assert.equal(r.state.actors[actorId].career.scholarship.mastery.research,28);assert.equal(r.result.occupation.coinDelta,-1);
  assert.deepEqual(resolve(r.state,q,'world').result,r.result);
 });
 test('real examinations require local enrolment, age, knowledge, mastery and time; marks persist and are only locally published',()=>{
  let s=start('asteria'),actorId='asteria-student-3';
- const action=(state,intent,targetId,who=actorId,principal='world')=>resolve(state,{...req(state,intent,targetId),actorId:who},principal);
- assert.equal(action(s,'qualify','asteria-research-exam').result.status,'rejected');
- s=action(s,'apprentice','asteria-research-apprentice').state;s.time=86400;
- const q={...req(s,'qualify','asteria-research-exam'),actorId},r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);s=r.state;
+ const goal=(intent,targetId)=>({id:'test-academic-goal',intent,targetId,motive:'growth',priority:100,repeat:false,done:false});
+ const turn=state=>resolve(state,{...req(state,'npc-turn',actorId),actorId},'world');
+ s.time=3600;s.actors[actorId].agency.goals=[goal('qualify','asteria-research-exam')];assert.equal(turn(s).result.reason,'no-feasible-goal');
+ s.actors[actorId].agency.goals=[goal('apprentice','asteria-research-apprentice')];const learned=turn(s);assert.equal(learned.result.success,true);s=learned.state;s.time=86400;s.actors[actorId].agency.goals=[goal('qualify','asteria-research-exam')];
+ const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);s=r.state;
  assert.equal(r.result.occupation.assessment.score,28);assert.equal(r.result.occupation.assessment.edition,EXAM_EDITION);assert.equal(r.result.occupation.qualification,'concord-742-research');
- assert.equal(action(s,'qualify','asteria-research-exam').result.reason,'assessment-completed');assert.deepEqual(resolve(s,q,'world').result,r.result);
+ const repeat=structuredClone(s);repeat.time+=3600;repeat.actors[actorId].agency.goals=[goal('qualify','asteria-research-exam')];assert.equal(turn(repeat).result.reason,'no-feasible-goal');assert.deepEqual(resolve(s,q,'world').result,r.result);
  assert.equal(view(s,actorId,'world').academicBoards[0].entries[0].name,'Tessa Vale');assert.equal(view(s,'a','player').academicBoards,undefined);
  assert.equal(view(s,'asteria-student-1','world').academicBoards[0].entries[0].score,28);
  const other=structuredClone(s);other.actors[actorId].location='valedorn-academy';assert.equal(view(other,actorId,'world').academicAssessments[0].score,28);
