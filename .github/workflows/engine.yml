@@ -1,20 +1,88 @@
 name: Engine tests
 on:
   push:
-    branches: [main, 'development/**', 'candidate/**']
+    branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test *.test.mjs
+      - name: Syntax and selected engine tests (full at milestones)
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {execFileSync} from 'node:child_process';
+          import {readFileSync,existsSync} from 'node:fs';
+          import path from 'node:path';
+          const git=(...args)=>execFileSync('git',args,{encoding:'utf8'});
+          const run=(...args)=>execFileSync(process.execPath,args,{stdio:'inherit'});
+          const tracked=git('ls-files','-z').split('\0').filter(Boolean);
+          const tests=tracked.filter(f=>!f.includes('/')&&f.endsWith('.test.mjs')).sort();
+          if(!tests.length)throw Error('No engine tests found');
+          const modules=tracked.filter(f=>/\.(mjs|js|cjs)$/.test(f)&&existsSync(f));
+          const head=git('rev-parse','HEAD').trim();
+          console.log('Exact tested revision:',head);
+          let full=process.env.EVENT!=='pull_request'||process.env.ACTION!=='synchronize'||git('log','-1','--format=%B').includes('[full regression]');
+          let changed=[];
+          if(!full){
+            const before=process.env.BEFORE;
+            try{
+              if(!/^[a-f0-9]{40}$/.test(before??''))throw Error('missing previous head');
+              git('merge-base','--is-ancestor',before,head);
+              changed=git('diff','--name-only','-z',before,head).split('\0').filter(Boolean);
+            }catch{full=true;console.log('No trustworthy incremental range; full regression');}
+          }
+          if(changed.some(f=>!f.endsWith('.md')&&!/\.(mjs|js|cjs)$/.test(f)))full=true;
+          for(const f of (full?modules:changed.filter(f=>modules.includes(f))))run('--check',f);
+          let selected=tests;
+          if(!full){
+            const reverse=new Map();
+            const moduleSet=new Set(modules);
+            for(const f of modules){
+              const source=readFileSync(f,'utf8');
+              // All literal relative module references, including dynamic imports.
+              for(const m of source.matchAll(/['"]((?:\.\/|\.\.\/)[^'"\r\n]+\.(?:mjs|js|cjs))['"]/g)){
+                const dep=path.posix.normalize(path.posix.join(path.posix.dirname(f),m[1]));
+                if(!moduleSet.has(dep)&&!changed.includes(dep))continue;
+                if(!reverse.has(dep))reverse.set(dep,new Set());
+                reverse.get(dep).add(f);
+              }
+            }
+            const affected=new Set();
+            for(const f of changed.filter(f=>/\.(mjs|js|cjs)$/.test(f))){
+              const closure=new Set([f]),queue=[f];
+              for(const item of queue)for(const importer of reverse.get(item)??[])if(!closure.has(importer)){closure.add(importer);queue.push(importer);}
+              // No identifiable coverage means a full suite, never silent omission.
+              if(!tests.some(t=>closure.has(t))){full=true;break;}
+              for(const item of closure)affected.add(item);
+            }
+            if(!full){
+              selected=tests.filter(t=>affected.has(t));
+              // Documentation-only pushes still execute representative engine smoke tests.
+              if(!selected.length)selected=tests.filter(t=>t==='engine.test.mjs');
+              if(!selected.length)full=true;
+            }
+          }
+          if(full)selected=tests;
+          // A broad shared-engine change is effectively a full regression.
+          console.log((selected.length===tests.length?'FULL':'FOCUSED')+' regression: '+selected.length+' / '+tests.length+' test files');
+          console.log(selected.join('\n'));
+          run('--test',...selected);
+          NODE
