@@ -3,7 +3,7 @@ import {recurringCombat} from './combat-routine.mjs';
 import {recoveryDefinition,relevantRecovery,recoveryUrgency,ownedCostPressure} from './combat-endurance.mjs';
 import {tempoProfile,activeRecovery} from './combat-timing.mjs';
 const observed=new Set(['attacked-hit','attacked-miss']);
-const outgoing=new Set(['combat-hit','combat-miss','combat-countered','combat-staggered','combat-defeated']);
+const outgoing=new Set(['combat-hit','combat-miss','combat-countered','combat-suppressed','combat-staggered','combat-defeated']);
 const horizon=90;
 const present=(s,a,b)=>b!==a&&s.actors[b]?.location===s.actors[a].location;
 const recent=(s,e)=>s.time-e.time<=horizon;
@@ -68,9 +68,10 @@ export function tacticalAdjustment(s,a,g,p,awareness){
   }
   const recentAttempt=awareness.history.find(e=>e.opponent===c.opponent&&e.kind===c.damageKind);
   if(recentAttempt?.outcome==='combat-countered')score-=35-12*((c.investment??1)-1);
+  if(recentAttempt?.outcome==='combat-suppressed')score-=40-8*((c.investment??1)-1);
   // Known alternative channels are considered from one's own observed results,
   // never a target's private susceptibility or current resource balance.
-  if(awareness.history.some(e=>e.opponent===c.opponent&&e.kind!==c.damageKind&&e.outcome==='combat-countered')&&!recentAttempt)score+=12;
+  if(awareness.history.some(e=>e.opponent===c.opponent&&e.kind!==c.damageKind&&['combat-countered','combat-suppressed'].includes(e.outcome))&&!recentAttempt)score+=12;
   if(recentAttempt?.outcome==='combat-miss')score-=15;
   if(recentAttempt?.outcome==='combat-hit')score+=8;
   if(awareness.history.some(e=>e.opponent===c.opponent&&e.outcome==='combat-staggered'&&e.time+4>=s.time+p.action.seconds))score+=20;
@@ -84,7 +85,7 @@ export function tacticalAdjustment(s,a,g,p,awareness){
 export function tacticalOutcome(result){
  const c=result.combat;
  if(c?.kind!=='strike')return null;
- if(!c.hit)return 'combat-miss';
+ if(!c.hit)return c.authorityContest?.outcome==='suppressed'?'combat-suppressed':'combat-miss';
  if(c.incapacitated)return 'combat-defeated';
  if(c.staggered)return 'combat-staggered';
  // Compare actual intercepted output with delivered output, not HP lost.
