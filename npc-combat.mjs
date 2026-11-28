@@ -29,13 +29,22 @@ export function tacticalAllowed(s,a,g,awareness){
 }
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const costPressure=ownedCostPressure;
+ // Repeated observed failures against a present foe are evidence of danger,
+ // not a measurement of its hidden rank. Count only the most recent attempts.
+ function failedResistance(awareness){
+  return Math.max(0,...[...awareness.threats.keys()].map(id=>{
+   const attempts=awareness.history.filter(e=>e.opponent===id).slice(0,3);
+   return attempts.filter(e=>['combat-countered','combat-suppressed','combat-miss'].includes(e.outcome)).length;
+  }));
+ }
+
 export function tacticalAdjustment(s,a,g,p,awareness){
  const actor=s.actors[a],n=actor.agency,h=actor.living.health,c=s.targets[g.targetId].combat,traits=n.personality;
  const hurt=Math.floor(100*(h.maxHp-h.hp)/h.maxHp),threat=awareness.threats.size>0;
  const fear=Math.max(0,...[...awareness.threats.keys()].map(k=>n.relationships[k]?.fear??0));
  const caution=traits.caution,stress=Math.floor((hurt+caution+fear)/3);
  let score=0;
- if(g.tactic==='retreat')return 2*hurt+caution+fear-70-Math.min(20,p.action.seconds)-costPressure(s,a,p);
+ if(g.tactic==='retreat')return 2*hurt+caution+fear-70+failedResistance(awareness)*Math.floor(caution/3)-Math.min(20,p.action.seconds)-costPressure(s,a,p);
  if(!c){
   const d=recoveryDefinition(s,a,s.targets[g.targetId]);
   if(threat&&d&&relevantRecovery(s,a,d,awareness.threats)){
@@ -116,6 +125,17 @@ export function reactiveCombatGoals(s,a){
   const d=recoveryDefinition(s,a,t);
   if(!d||!relevantRecovery(s,a,d,observed.threats)||n.goals.some(g=>g.targetId===targetId&&g.intent===d.intent))continue;
   actions.push({id:targetId,source:'combat',targetId,intent:d.intent,motive:'survival',priority:20,repeat:true,done:false});
+ }
+ // Self-preservation does not require a pre-authored retreat goal. A cautious
+ // combatant may consider an already known local route, not an invented safe
+ // destination. The shared movement planner still determines feasibility.
+ const h=actor.living.health,caution=n.personality.caution;
+ if(observed.threats.size&&caution>=60&&(h.hp<=Math.floor(h.maxHp*0.4)||failedResistance(observed)>=2)){
+  for(const [targetId,t] of Object.entries(s.targets)){
+   const route=t.travel;
+   if(!route||t.secret||t.location!==actor.location||route.to===actor.location||!route.knowledge||!actor.knowledge.includes(route.knowledge)||n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='move'))continue;
+   actions.push({id:targetId,source:'combat',targetId,intent:'move',tactic:'retreat',motive:'survival',priority:20,repeat:true,done:false});
+  }
  }
  return actions;
 }
