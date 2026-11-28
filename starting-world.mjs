@@ -220,7 +220,16 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  // packages are available for trusted campaign authoring, not player choice.
  const chosenHeritages={...(!detailedWildlife?{'wildlife-elaris':'moonroot-thornstag'}:{}),...beastHeritages};
  s=register(s,divineFoundation(helpers),'divine-foundation');
- for(const f of faiths)s=register(s,attachDivineTradition(buildFaith(f,helpers),f,helpers),'faith-'+f[0]);
+ for(const f of faiths){
+  const faith=attachDivineTradition(buildFaith(f,helpers),f,helpers),publicActions={targets:{}};
+  // Actor agency requires its goal targets to exist during registration.
+  // Keep those in the first atomic batch and register optional public actions
+  // after their institutions, sites, actors and facts are established.
+  const required=new Set(Object.values(faith.actors).flatMap(a=>(a.agency?.goals??[]).map(g=>g.targetId)));
+  for(const [id,t] of Object.entries(faith.targets))if(!required.has(id)){publicActions.targets[id]=t;delete faith.targets[id];}
+  s=register(s,faith,'faith-'+f[0]);
+  if(Object.keys(publicActions.targets).length)s=register(s,publicActions,'faith-'+f[0]+'-public-actions');
+ }
  for(const f of independentOrders)s=register(s,buildIndependentOrder(f,helpers),'order-'+f[0]);
  for(const b of clandestineBatches(helpers))s=register(s,b,Object.keys(b.organisations)[0]);
  // Normal campaigns do not simulate wildlife demographics or feeding.

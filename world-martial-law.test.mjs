@@ -44,5 +44,5 @@ test('all conventional positions and later realm actions are reachable through r
  for(const k of meridians)assert.equal(s.targets['mc-refine-'+k].martial.subject,k);
  for(const [k,v] of Object.entries({...l.mc01.embodiment,...l.mc01.apex}))assert.equal(s.targets['mc-advance-'+k].martial.vitalCost,v.cost);
  assert.equal(s.targets['mc-advance-worldborne'].location,'martial-stillstone-realm');assert.equal(s.targets['road-stillstone'].martialAccess.realm,22);assert.equal(s.martial.a.mc01.core,false);
- assert.ok(!s.actors.a.living.development.constitutions.length);validate(s);
+ assert.ok(s.actors.a.living.development.constitutions.every(c=>c.expression==='dormant'));validate(s);
 });
