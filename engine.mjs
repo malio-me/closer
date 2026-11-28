@@ -13,6 +13,8 @@ import {applyGrandAccess} from './runic-grand.mjs';
 import {prepareUtilityAccess,applyUtilityAccess} from './runic-infrastructure.mjs';
 import {runicIntent,validateRunic,prepareRunic,applyRunic,prepareRunicUse,applyRunicUse,runicView,prepareRunicFormationAccess,advanceRunicMachinery} from './runic.mjs';
 import {remoteArcaneAction} from './arcane-apex.mjs';
+import {applyManaBarrier} from './arcane-refinement.mjs';
+import {prepareArcaneExperiment,applyExperiment} from './arcane.mjs';
 import {arcaneIntent,validateArcane,prepareArcane,applyArcane,prepareArcaneUse,applyArcaneUse,arcaneView} from './arcane.mjs';
 import {expressionRetainedAction} from './soul-expressions.mjs';
 import {cycleRenewalAllowed} from './soul-origin.mjs';
@@ -99,7 +101,7 @@ export function resolve(s,q,principal) {
   if(npc)return reject('npc-autonomous');
   planned=planAction(s,q,principal);if(planned.reason)return reject(planned.reason);
  }
- const {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,runic,runicAction,runicUse,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection}=planned;
+ const {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection}=planned;
  const n=structuredClone(s);
  let roll=null,total=null;
  if(!certain){
@@ -136,10 +138,12 @@ export function resolve(s,q,principal) {
  const biological=applyBiologicalProtection(n,q.actorId,biologicalProtection,ward.plan,success);
  const divineProtection=applyPatronageEffect(n,patronageEffect,biological.plan,success);
  const spiritualWard=applySpiritualWard(n,q.actorId,t,divineProtection.plan,success);
- const effectivePhysical=spiritualWard.plan;
+ const manaBarrier=applyManaBarrier(n,q.actorId,t,spiritualWard.plan,success);
+ const effectivePhysical=manaBarrier.plan;
  const health=care?applyCare(n,q.targetId,care):physical?applyPhysical(n.actors[q.actorId],effectivePhysical,success):null;
  const soulDamage=soulAfter(n,q.actorId,t,effectivePhysical,success,health);if(soulDamage)health.soulDamage=soulDamage;
  if(health&&spiritualWard.report)health.spiritualWard=spiritualWard.report;
+ if(health&&manaBarrier.report)health.manaBarrier=manaBarrier.report;
  if(health&&biological.report)health.biologicalProtection=biological.report;
  if(health&&ward.report)health.dimensionalWard=ward.report;
  if(health&&supreme?.absorbed)health.supremeProtection=supreme.effects;
@@ -155,6 +159,7 @@ export function resolve(s,q,principal) {
  const transit=movement&&gateTravel?applyGateTravel(n,q.actorId,gateTravel):null;
  const occupation=profession?applyProfession(n,q,profession,success):null;
  const discovery=context?applyContext(n,q,context,success):null;
+ const formulaInsight=applyExperiment(n,q,arcaneExperiment,success);
  if(soulUse&&discovery?.learned.length){const imprint=engraveDiscovery(n,q.actorId,discovery.learned);if(imprint){soulUse.imprint=imprint;soulUse.suDelta+=imprint.suDelta;}}
  const publicService=utility?applyUtilityAccess(n,q,utility):null;
  if(publicService&&support)publicService.nativeSupport=supportReport(support);
@@ -170,7 +175,7 @@ export function resolve(s,q,principal) {
  const spiritualInsight=applySoulInsight(n,q,soulInsight,success);
  const survivingSoul=retainSoul(n,q.actorId,death);
  const survivingSpirit=retainCovenantSpirit(n,q.actorId,death,survivingSoul);
- const result={status:'committed',revision:n.revision,roll,total,dc:action.dc,success,manaDelta:n.actors[q.actorId].mana-a.mana,elapsed:action.seconds,observedProgress:success?1:0,...(certain?{resolution:'certain'}:{}),...(development?{development}:{}),...(health?{health}:{}),...(interaction?{social:interaction}:{}),...(movement?{movement}:{}),...(transit?{transit}:{}),...(occupation?{occupation}:{}),...(discovery?{discovery}:{}),...(inventory?{inventory}:{}),...(publicService?{publicService}:{}),...(formationEffect?.report?{formation:formationEffect.report}:{}),...(institution?{institution}:{}),...(political?{political}:{}),...(legacy?{legacy}:{}),...(death?{death}:{}),...(survivingSoul?{survivingSoul}:{}),...(survivingSpirit?{survivingSpirit}:{}),...(divine?{divine}:{}),...(cultivation?{cultivation}:{}),...(martialConditioning?{martialConditioning}:{}),...(martialMastery?{martialMastery}:{}),...(arcaneCultivation?{arcaneCultivation}:{}),...(spellUse?{spellUse}:{}),...(runicCultivation?{runicCultivation}:{}),...(dimensionalResult?{dimensional:dimensionalResult}:{}),...(transmutationResult?{transmutation:transmutationResult}:{}),...(covenantResult?{covenant:covenantResult}:{}),...(mysticismResult?{mysticism:mysticismResult}:{}),...(godhoodResult?{godhood:godhoodResult}:{}),...(patronageResult?{patronage:patronageResult}:{}),...(divineProtection.report?{patronageEffect:divineProtection.report}:{}),...(runeUse?{runeUse}:{}),...(soulCultivation?{soulCultivation}:{}),...(spiritualInsight?{spiritualInsight}:{}),...(soulUse?{soulUse}:{}),...(techniqueUse?{techniqueUse}:{}),...(goal?{npcAction:{intent:q.intent,targetId:q.targetId}}:{})};
+ const result={status:'committed',revision:n.revision,roll,total,dc:action.dc,success,manaDelta:n.actors[q.actorId].mana-a.mana,elapsed:action.seconds,observedProgress:success?1:0,...(certain?{resolution:'certain'}:{}),...(development?{development}:{}),...(health?{health}:{}),...(interaction?{social:interaction}:{}),...(movement?{movement}:{}),...(transit?{transit}:{}),...(occupation?{occupation}:{}),...(discovery?{discovery}:{}),...(inventory?{inventory}:{}),...(publicService?{publicService}:{}),...(formationEffect?.report?{formation:formationEffect.report}:{}),...(institution?{institution}:{}),...(political?{political}:{}),...(legacy?{legacy}:{}),...(death?{death}:{}),...(survivingSoul?{survivingSoul}:{}),...(survivingSpirit?{survivingSpirit}:{}),...(divine?{divine}:{}),...(cultivation?{cultivation}:{}),...(martialConditioning?{martialConditioning}:{}),...(martialMastery?{martialMastery}:{}),...(arcaneCultivation?{arcaneCultivation}:{}),...(spellUse?{spellUse}:{}),...(formulaInsight?{formulaInsight}:{}),...(runicCultivation?{runicCultivation}:{}),...(dimensionalResult?{dimensional:dimensionalResult}:{}),...(transmutationResult?{transmutation:transmutationResult}:{}),...(covenantResult?{covenant:covenantResult}:{}),...(mysticismResult?{mysticism:mysticismResult}:{}),...(godhoodResult?{godhood:godhoodResult}:{}),...(patronageResult?{patronage:patronageResult}:{}),...(divineProtection.report?{patronageEffect:divineProtection.report}:{}),...(runeUse?{runeUse}:{}),...(soulCultivation?{soulCultivation}:{}),...(spiritualInsight?{spiritualInsight}:{}),...(soulUse?{soulUse}:{}),...(techniqueUse?{techniqueUse}:{}),...(goal?{npcAction:{intent:q.intent,targetId:q.targetId}}:{})};
  if(affiliation&&q.intent!=='request-care'&&achieved(result))result.affiliation=applyAffiliation(n,q.actorId,affiliation);
  if(t.opportunity&&q.intent===t.opportunity.intent&&achieved(result))n.targets[q.targetId].opportunity.uses--;
  if(goal)finishGoal(n,q.actorId,goal,q.targetId,q.intent,result,traveling);
@@ -234,6 +239,7 @@ function planAction(s,q,principal){
  const runicUse=prepareRunicUse(s,q,t);if(runicUse?.reason)return fail(runicUse.reason);
  const arcane=arcaneAction?prepareArcane(s,q,t):null;if(arcane?.reason)return fail(arcane.reason);
  const arcaneUse=prepareArcaneUse(s,q,t);if(arcaneUse?.reason)return fail(arcaneUse.reason);
+ const arcaneExperiment=prepareArcaneExperiment(s,q,t);if(arcaneExperiment?.reason)return fail(arcaneExperiment.reason);
  const soul=soulAction?prepareSoul(s,q,t):null;if(soul?.reason)return fail(soul.reason);
  const soulAccess=prepareSoulAccess(s,q,t);if(soulAccess?.reason)return fail(soulAccess.reason);
  const martial=martialAction?prepareMartial(s,q,t):null;if(martial?.reason)return fail(martial.reason);
@@ -292,7 +298,7 @@ function planAction(s,q,principal){
  if(!Number.isSafeInteger(modifier+20))return fail('overflow');
  if((challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction)&&action.dc!==0&&modifier+20<action.dc)return fail('capability');
  const certain=patronageAction&&action.dc===0||ascensionIntent||estateIntent||politicsIntent||organisationIntent||(runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction)&&action.dc===0||goodsIntent&&action.dc===0||moveIntent||socialIntent||careIntent||(challengeIntent||professionIntent||contextIntent||goodsIntent||martialAction||soulAction||arcaneAction||runicAction||dimensionalAction||transmutationAction||covenantAction||mysticismAction||godhoodAction||patronageAction)&&modifier+1>=action.dc;
- return {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,runic,runicAction,runicUse,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection};
+ return {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection};
 }
 // Shared selection for explicit turns and the trusted scheduling query.
 function selectNpc(s,q,principal){
