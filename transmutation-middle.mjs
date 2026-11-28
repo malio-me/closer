@@ -61,12 +61,12 @@ export function applyIntermediateTransmutation(m,p){
 }
 // Every passive effect requires that the modified organ remains functional.
 export function biologicalEffects(s,a,m){const h=s.actors[a].living.health,has=k=>m.modifications?.includes(k)&&!h.injuries.some(i=>i.site===k),pair=(p)=>integrated(m,p)&&p.every(has);
- return {nutrition:(has('lung')?1:0)+(m.refinement==='endurance'&&pair(refinements.endurance)?2:0),
- charge:(has('heart')?1:0)+(m.refinement==='endurance'&&pair(refinements.endurance)?2:0),
- regulation:(has('immune')?1:0)+(m.refinement==='regulation'&&pair(refinements.regulation)?2:0),
+ return {nutrition:(has('lung')?1:0)+(m.refinement==='endurance'&&pair(refinements.endurance)?2:0)+(m.hereditary==='endurance'&&pair(refinements.endurance)?2:0),
+ charge:(has('heart')?1:0)+(m.refinement==='endurance'&&pair(refinements.endurance)?2:0)+(m.hereditary==='endurance'&&pair(refinements.endurance)?2:0),
+ regulation:(has('immune')?1:0)+(m.refinement==='regulation'&&pair(refinements.regulation)?2:0)+(m.hereditary==='regulation'&&pair(refinements.regulation)?2:0),
  comprehension:has('brain')?2:0,heal:(has('muscle')?2:0),kinetic:has('bone')?2:0,
  metabolicDiscount:pair(refinements.endurance)?1:0,regulatoryDiscount:pair(refinements.regulation)?1:0,
- resilience:m.refinement==='resilience'&&pair(refinements.resilience)?4:0};}
+ resilience:(m.refinement==='resilience'&&pair(refinements.resilience)?4:0)+(m.hereditary==='resilience'&&pair(refinements.resilience)?4:0)};}
 export function prepareBiologicalProtection(s,a,t,seconds){const m=s.transmutation?.[a],l=m&&s.transmutationLaws[m.law];
  if(!l||l.maxStage<9||!s.actors[a]?.living||s.actors[a].living.health.hp===0||s.actors[a].location!==t.location)return null;
  const x=m.adaptation,adapt=x&&x.uses>0&&x.until>s.time&&seconds<=x.until-s.time&&modes[x.mode].every(k=>!s.actors[a].living.health.injuries.some(i=>i.site===k))&&m.gcu>=2&&m.metabolic>=1&&m.strain<l.strain?x.mode:null;
