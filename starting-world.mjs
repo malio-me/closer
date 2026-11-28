@@ -2,6 +2,7 @@ import {fixture,resolve,validate} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {regions,guilds,registerDefinitions,YEAR,WORLD_EDITION} from './starting-world-data.mjs';
+import {circleData} from './starting-world-circles.mjs';
 import {regionalSponsorships} from './starting-world-sponsorships.mjs';
 import {ARENA_FACT,addFoundationArena} from './starting-world-arenas.mjs';
 import {academyPolicies} from './starting-world-academy-prestige.mjs';
@@ -95,6 +96,7 @@ function academyBatch(r){
  b.organisations[academy].open=true;b.organisations[academy].academy=structuredClone(academyPolicies[id]);
  addAcademyPaths(b,id,academy,students);
  addFoundationArena(b,id,academy,students,professor);
+ const circles=circleBatch(r);for(const k of ['entities','facts','actors','targets','stocks','organisations','lifecycles','backgrounds'])Object.assign(b[k],circles[k]);b.accounts.push(...circles.accounts);for(const a of Object.keys(circles.actors))b.organisations[academy].members[a]={role:'member'};
  work(b,id+'-lecture-duty',academy,academy,'scholarship','instruction',['leader','assistant']);
  work(b,id+'-study-duty',academy,academy,'scholarship','research',['member']);
  b.targets[id+'-research-apprentice']={location:academy,progress:0,profession:{kind:'apprentice',profession:'scholarship',minimumCP:0,cost:1,seconds:3600,dc:8,cp:1,uses:100,requiresSkills:[],requiresQualifications:[],skill:'research',wage:0,fee:1,employer:academy,reputation:0,development:{skills:['research'],challenge:40}},affiliation:{id:academy,roles:['member'],standing:1}};
@@ -103,6 +105,24 @@ function academyBatch(r){
  b.targets['leave-'+academy]={location:academy,progress:0,organisation:{id:academy,kind:'leave',seconds:1800,cost:0,uses:100}};
  b.targets['join-'+academy]={location:academy,progress:0,organisation:{id:academy,kind:'join',seconds:1800,cost:0,uses:50}};
  b.targets['road-'+id+'-academy']=route(capital,academy,900);b.targets['road-'+id+'-academy-return']=route(academy,capital,900);
+ return b;
+}
+function circleBatch(r){
+ const b=batch(),id=r.id,academy=id+'-academy',house='house-'+r.houses[0][0];
+ for(const [i,[name,leaderName,story]] of circleData[id].entries()){
+  const circle=id+'-circle-'+(i===0?'patron':'free'),leader=circle+'-leader',info='fact-'+circle;
+  b.entities[circle]=entity('student-circle',name,story,[link('entity',academy),...(i===0?[link('entity',house)]:[]),link('actor',leader)]);
+  b.facts[info]=fact(circle,story+' Voluntary membership; students may join only one circle at this academy.');
+  person(b,{id:leader,name:leaderName,location:academy,age:20,story:leaderName+' is an upper-year student and the elected founding convenor of '+name+'.',traits:i===0?[85,79,63,49,80]:[66,83,52,86,74],job:career('scholarship',['research'],10,12),org:circle,goal:circle+'-project',share:[info]});
+  b.accounts.push(circle);b.stocks[circle]={};b.organisations[circle]=institution(leaderRoles('Circle convenor','Circle member'),[[leader,'leader']]);
+  b.organisations[circle].open=true;b.organisations[circle].circle={academy,...(i===0?{sponsor:house}:{}),capacity:8,minimumStanding:i===0?2:0,fact:info};
+  b.organisations[circle].objectives.project={description:i===0?'Prepare a patron-facing practical project':'Prepare a shared student resource survey',required:12,progress:0};
+  work(b,circle+'-project',academy,circle,'scholarship','research',['leader','member']);
+  b.targets[circle+'-project'].affiliation={id:circle,roles:['leader','member'],standing:1,objective:'project',progress:1};
+  b.targets['join-'+circle]={location:academy,progress:0,organisation:{id:circle,kind:'join',seconds:300,cost:0,uses:50}};
+  b.targets['leave-'+circle]={location:academy,progress:0,organisation:{id:circle,kind:'leave',seconds:300,cost:0,uses:50}};
+  b.targets['read-'+circle]={location:academy,progress:0,social:{npc:leader,kind:'request-knowledge',topic:info,seconds:300}};
+ }
  return b;
 }
 function guildBatch(g){
@@ -135,9 +155,9 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  base.calendars={common:{name:'Common calendar',era:'Concord Era',year:742,day:120,second:28800,weekday:1,weekdays:['Firstday','Secondday','Thirdday','Fourthday','Fifthday','Sixthday','Seventhday'],months:['Frostwane','Thaw','Seedrise','Bloom','Sunreach','Highsun','Goldleaf','Harvest','Mistfall','Duskwane','Longnight','Yearsend'].map((name,i)=>({name,days:i===11?35:30,season:['winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter','winter'][i]}))}};
  Object.assign(base,heritageFoundation(),academyNativeFoundation());
  s=register(s,base,'base');
- for(const r of regions){const politics=politicalBatch(r),roads={targets:{}};for(const [id,t] of Object.entries(politics.targets))if(t.travel){roads.targets[id]=t;delete politics.targets[id];}s=register(s,politics,r.id+'-politics');s=register(s,roads,r.id+'-local-roads');const academy=academyBatch(r),extra={targets:{}};for(const [key,t] of Object.entries(academy.targets))if(t.travel||t.social?.kind==='request-knowledge'||key.includes('-arcane-alternate-')||key.includes('-honours-')||key.endsWith('-public-preparation')||key.endsWith('-research-apprentice')){extra.targets[key]=t;delete academy.targets[key];}s=register(s,academy,r.id+'-academy');s=register(s,extra,r.id+'-academy-facilities');}
+ for(const r of regions){const politics=politicalBatch(r),roads={targets:{}};for(const [id,t] of Object.entries(politics.targets))if(t.travel){roads.targets[id]=t;delete politics.targets[id];}s=register(s,politics,r.id+'-politics');s=register(s,roads,r.id+'-local-roads');const academy=academyBatch(r),extra={targets:{}};for(const [key,t] of Object.entries(academy.targets))if(t.travel||t.social||key.startsWith('join-')||key.startsWith('leave-')||key.includes('-arcane-alternate-')||key.includes('-honours-')||key.endsWith('-public-preparation')||key.endsWith('-research-apprentice')||key.endsWith('-research-exam')===false&&key.endsWith('-public-preparation')){extra.targets[key]=t;delete academy.targets[key];}s=register(s,academy,r.id+'-academy');s=register(s,extra,r.id+'-academy-facilities');}
  for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
- for(const r of regions)s=register(s,regionalSponsorships(r),r.id+'-sponsorships');
+ for(const r of regions){const grants=regionalSponsorships(r),id=r.id,academy=id+'-academy',house='house-'+r.houses[0][0],source=s.targets[id+'-arcane-alternate-essence'];grants.targets[id+'-patron-training']={...structuredClone(source),arcane:{...source.arcane,effort:4},sponsorshipAccess:{academy,sponsor:house}};s=register(s,grants,id+'-sponsorships');}
  const roads={targets:{}};
  for(const [a,b,seconds] of [['valedorn','asteria',172800],['valedorn','dravaryn',259200],['valedorn','lythria',172800],['asteria','elaris',172800],['lythria','elaris',259200]]){
   roads.targets['road-'+a+'-'+b]=route(a+'-capital',b+'-capital',seconds);roads.targets['road-'+b+'-'+a]=route(b+'-capital',a+'-capital',seconds);

@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,69);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,28);
- assert.equal(Object.keys(s.lifecycles).length,69);assert.equal(Object.keys(s.backgrounds).length,68);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,79);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,38);
+ assert.equal(Object.keys(s.lifecycles).length,79);assert.equal(Object.keys(s.backgrounds).length,78);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -106,7 +106,7 @@ test('elite admission requires earned capability, tuition and a free place; entr
  s=action(s,'move','road-asteria-academy-return').state;
  for(let i=0;i<12;i++){r=action(s,'apprentice','asteria-public-preparation');assert.equal(r.result.success,true);s=r.state;}
  s=action(s,'move','road-asteria-academy').state;
- const full=structuredClone(s);full.organisations['asteria-academy'].academy.capacity=4;assert.equal(action(full,'join','join-asteria-academy').result.reason,'academy-full');
+ const full=structuredClone(s);full.organisations['asteria-academy'].academy.capacity=6;assert.equal(action(full,'join','join-asteria-academy').result.reason,'academy-full');
  const poor=structuredClone(s);poor.economy.balances.a=7;assert.equal(action(poor,'join','join-asteria-academy').result.reason,'funds');
  const before=s.economy.balances['asteria-academy'],q=req(s,'join','join-asteria-academy');r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);assert.equal(r.result.institution.admission.path,'professional');assert.equal(r.state.economy.balances.a,4);assert.equal(r.state.economy.balances['asteria-academy'],before+8);assert.deepEqual(resolve(r.state,q,'player').result,r.result);
  const other=start('lythria');const arrived=action(other,'move','road-lythria-academy').state;const joined=action(arrived,'join','join-lythria-academy');assert.equal(joined.result.status,'committed');assert.equal(joined.result.institution.admission.path,'open');assert.equal(joined.state.economy.balances.a,11);
@@ -192,4 +192,29 @@ test('withdrawal does not fabricate allegiance or reclaim funds; unfunded offers
  const cash=s.economy.balances[x.sponsor];s.economy.balances[x.sponsor]=0;assert.equal(turn(student,x.actions.accept).reason,'no-feasible-goal');s.economy.balances[x.sponsor]=cash;
  assert.equal(turn(student,x.actions.accept).sponsorship.amount,7);const before=structuredClone(s.economy.balances);assert.equal(turn(student,x.actions.withdraw).sponsorship.status,'withdrawn');assert.deepEqual(s.economy.balances,before);
  assert.equal(turn(student,x.actions.claim).reason,'no-feasible-goal');assert.equal(s.organisations[x.academy].members[student].role,'member');
+});
+
+import {prepareSponsoredTraining} from './academy-sponsorship.mjs';
+test('student circles have real competing membership, voluntary entry, collective projects and independent academy membership',()=>{
+ let s=start('lythria'),academy='lythria-academy',free='lythria-circle-free',patron='lythria-circle-patron';
+ const action=(intent,target)=>{const q=req(s,intent,target),r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;};
+ assert.equal(action('move','road-lythria-academy').status,'committed');assert.equal(action('join','join-'+academy).status,'committed');
+ assert.equal(action('join','join-'+free).reason,'circle-eligibility');
+ const learn={requestId:'circle-info',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+free,'fact-'+patron]}};
+ s=resolve(s,learn,'gm').state;validate(s);
+ assert.equal(action('join','join-'+patron).reason,'circle-eligibility');assert.equal(action('join','join-'+free).status,'committed');
+ assert.equal(view(s,'a','player').studentCircles.find(v=>v.id===free).role,'member');
+ assert.equal(action('leave','leave-'+academy).reason,'circle-membership-active');assert.equal(action('leave','leave-'+free).status,'committed');assert.equal(action('leave','leave-'+academy).status,'committed');
+ const leader=free+'-leader';s.time=Math.max(s.time,s.actors[leader].agency.routine.nextAt);
+ const before=s.economy.balances[free],q={...req(s,'npc-turn',leader),actorId:leader},r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);assert.equal(r.state.organisations[free].objectives.project.progress,1);assert.equal(r.state.economy.balances[free],before-1);
+});
+test('sponsored native training requires the right signed contract and remains independent of circle membership',()=>{
+ let s=start('valedorn'),x=s.academySponsorships['valedorn-grant-house'],a=x.student,t=s.targets['valedorn-patron-training'];
+ assert.equal(prepareSponsoredTraining(s,a,t,300).reason,'sponsorship-access');
+ const turn=(actor,targetId,intent='attempt')=>{s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-access',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actor),actorId:actor},'world');s=r.state;validate(s);return r.result;};
+ for(let i=0;i<2;i++)assert.equal(turn(a,'valedorn-study-duty','work').success,true);
+ for(let i=0;i<3&&!s.academySponsorships['valedorn-grant-house'].receipts.issue;i++)assert.equal(turn(x.issuer,x.actions.issue).status,'committed');
+ assert.equal(turn(a,x.actions.accept).sponsorship.status,'active');
+ assert.equal(prepareSponsoredTraining(s,a,t,300),null);assert.equal(s.organisations['valedorn-circle-patron'].members[a],undefined);
+ assert.equal(turn(a,x.actions.withdraw).sponsorship.status,'withdrawn');assert.equal(prepareSponsoredTraining(s,a,t,300).reason,'sponsorship-access');
 });

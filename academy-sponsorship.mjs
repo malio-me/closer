@@ -69,6 +69,14 @@ export function applySponsorship(s,q,p,success){
  x.receipts[p.kind]=q.requestId;
  return {...p,amount,status:status(s,x),sponsor:x.sponsor,student:x.student};
 }
+export function validateSponsoredTraining(s){
+ for(const t of Object.values(s.targets)){const x=t.sponsorshipAccess;if(x===undefined)continue;if(!only(x,['academy','sponsor'])||!s.organisations?.[x.academy]?.academy||!s.organisations?.[x.sponsor]||t.location!==x.academy||t.affiliation?.id!==x.academy||!t.arcane&&!t.runic)throw Error('invalid sponsored training');}
+}
+export function prepareSponsoredTraining(s,a,t,seconds){
+ const x=t.sponsorshipAccess;if(!x)return null;
+ const grant=Object.values(s.academySponsorships??{}).find(v=>v.student===a&&v.academy===x.academy&&v.sponsor===x.sponsor&&['active','fulfilled'].includes(status(s,v))&&s.time+seconds<=v.endsAt&&member(s,v));
+ return grant?null:{reason:'sponsorship-access'};
+}
 export function sponsorshipView(s,a){
  const rows=Object.entries(s.academySponsorships??{}).filter(([,x])=>x.issuer===a||x.student===a&&x.receipts.issue).map(([id,x])=>({id,sponsor:x.sponsor,sponsorName:s.world.entities[x.sponsor].name,student:x.student,academy:x.academy,purpose:x.purpose,initial:x.initial,award:x.award,minimumStanding:x.minimumStanding,milestoneGain:x.milestoneGain,offerUntil:x.offerUntil,endsAt:x.endsAt,status:status(s,x),...(x.receipts.accept?{baseline:s.history[x.receipts.accept].result.sponsorship.baseline}:{}),actions:Object.fromEntries(kinds.filter(k=>isIssuer(k)===(x.issuer===a)).map(k=>[k,x.actions[k]]))}));
  return rows.length?{sponsorships:rows}:{};
