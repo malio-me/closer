@@ -7,7 +7,7 @@ export function installBeastPowers(b,{actor,species,scope,place,opponents,attack
  function ability(key,p,priority){
   for(const opponent of opponents){
    const targetId=scope+'-ability-'+key+'-'+opponent,t=attack(actor,opponent,p.damage,[]);
-   t.context.cost=p.cost;t.combat={...t.combat,damageKind:p.channel,requires:[p.part],naturalForm:key};b.targets[targetId]=t;
+   t.context.cost=p.cost;t.combat={...t.combat,damageKind:p.channel,requires:[p.part],naturalForm:key,...(p.injury?{injury:structuredClone(p.injury)}:{})};b.targets[targetId]=t;
    beast.agency.goals.push({id:'ability-'+key+'-'+opponent,intent:'attempt',targetId,motive:'survival',priority,repeat:true,done:false,cooldown:p.recovery});
   }
  }

@@ -1,3 +1,4 @@
+import {greatBestiary} from './starting-world-bestiary.mjs';
 import {griffinHighlands} from './starting-world-highlands.mjs';
 import {dragonTerritory} from './starting-world-dragons.mjs';
 import {mortalBody,racialProfile} from './species.mjs';
@@ -203,6 +204,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const b of wildernessBatches({...helpers,route,detailedWildlife,beastHeritages:chosenHeritages}))s=register(s,habitat(b),'wilderness-'+Object.keys(b.worldScopes)[0]);
  s=register(s,habitat(dragonTerritory({...helpers,route})),'auroral-dragon-territory');
  s=register(s,habitat(griffinHighlands({...helpers,route,detailedWildlife,beastHeritages:chosenHeritages})),'crownwind-highlands');
+ s=register(s,greatBestiary({...helpers,route,detailedWildlife}),'great-bestiary');
  for(const b of archaeologyBatches({...helpers,route}))s=register(s,b,'archaeology-'+Object.keys(b.actors)[0]);
  // Resolve the short pre-opening ancestral events using actual NPC requests.
  for(const slug of Object.keys(ancestralLegacies)){

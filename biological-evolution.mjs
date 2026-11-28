@@ -6,6 +6,15 @@ import {utilitySpec,validateBeastUtility,prepareBeastUtility,utilityOutcome,util
 import {inheritedSpec,inheritedKey,heritageResistance,heritageHazards,heritageView} from './beast-heritage.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x)),id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const forms={
+ "stonevein-basilisk":{"species":"species-ashglass-basilisk","name":"Stonevein Basilisk","proofs":["scale-mineralization","gaze-focus"],"hp":26,"attack":5,"minimumHp":62,"cost":12,"seconds":900,"ability":{"name":"Stonevein Gaze","damage":32,"channel":"magical","cost":9,"recovery":40,"part":"eyes","injury":{"site":"legs","description":"Stone-stiffened joints","blocks":["walk"]}},"resistance":25},
+ "monolith-basilisk":{"species":"species-ashglass-basilisk","parent":"stonevein-basilisk","name":"Monolith Basilisk","proofs":["deep-mineral-core","sustained-stone-gaze"],"hp":42,"attack":8,"minimumHp":85,"cost":19,"seconds":1500,"ability":{"name":"Monolith Curse","damage":48,"channel":"magical","cost":14,"recovery":60,"part":"eyes","injury":{"site":"legs","description":"Mineralized leg joints","blocks":["walk"]}},"resistance":40},
+ "venomcrown-manticore":{"species":"species-redspire-manticore","name":"Venomcrown Manticore","proofs":["venom-concentration","tail-precision"],"hp":18,"attack":6,"minimumHp":75,"cost":13,"seconds":900,"ability":{"name":"Venomcrown Sting","damage":36,"channel":"kinetic","cost":8,"recovery":35,"part":"tail","injury":{"site":"arm","description":"Envenomed arm wound","blocks":["grip"]}}},
+ "dreadspine-manticore":{"species":"species-redspire-manticore","parent":"venomcrown-manticore","name":"Dreadspine Manticore","proofs":["venom-stability","piercing-tail-load"],"hp":26,"attack":10,"minimumHp":90,"cost":20,"seconds":1500,"ability":{"name":"Dreadspine Impale","damage":54,"channel":"kinetic","cost":12,"recovery":50,"part":"tail","injury":{"site":"arm","description":"Deep venomous puncture","blocks":["grip"]}}},
+ "galeclaw-manticore":{"species":"species-redspire-manticore","name":"Galeclaw Manticore","proofs":["wing-torsion","aerial-claw-control"],"hp":30,"attack":8,"minimumHp":75,"cost":15,"seconds":1200,"ability":{"name":"Galeclaw Rake","damage":42,"channel":"kinetic","cost":9,"recovery":30,"part":"claws"},"environment":20},
+ "heartwood-warden":{"species":"species-elderwood-treant","name":"Heartwood Warden","proofs":["root-anchoring","heartwood-resonance"],"hp":48,"attack":6,"minimumHp":105,"cost":15,"seconds":1200,"ability":{"name":"Heartwood Rebuke","damage":35,"channel":"spiritual","cost":10,"recovery":45,"part":"branches"},"resistance":30},
+ "ancient-grovekeeper":{"species":"species-elderwood-treant","parent":"heartwood-warden","name":"Ancient Grovekeeper","proofs":["deep-root-memory","canopy-resonance"],"hp":72,"attack":10,"minimumHp":145,"cost":22,"seconds":2100,"ability":{"name":"Grovekeeper Judgement","damage":58,"channel":"spiritual","cost":16,"recovery":70,"part":"branches"},"resistance":45},
+ "abyssal-leviathan":{"species":"species-tidevault-leviathan","name":"Abyssal Leviathan","proofs":["pressure-core","current-resonance"],"hp":80,"attack":12,"minimumHp":180,"cost":22,"seconds":1800,"ability":{"name":"Abyssal Undertow","damage":70,"channel":"magical","cost":18,"recovery":65,"part":"fins"},"environment":40},
+ "worldtide-leviathan":{"species":"species-tidevault-leviathan","parent":"abyssal-leviathan","name":"Worldtide Leviathan","proofs":["deep-pressure-mastery","sustained-tide-core"],"hp":110,"attack":20,"minimumHp":250,"cost":32,"seconds":2700,"ability":{"name":"Worldtide Rupture","damage":96,"channel":"magical","cost":26,"recovery":90,"part":"fins"},"environment":55},
  'prismatic-glasswing':{species:'species-glasswing',name:'Prismatic Glasswing',proofs:['wing-load','scale-resonance'],hp:24,attack:5,minimumHp:50,cost:12,seconds:900,ability:{name:'Prism Discharge',damage:26,channel:'magical',cost:8,recovery:45,part:'scales'}},
  'rimefang':{species:'species-frostmaw',name:'Rimefang Wolf',proofs:['cold-endurance','predatory-control'],hp:18,attack:4,minimumHp:45,cost:10,seconds:600,ability:{name:'Rime Pulse',damage:22,channel:'magical',cost:7,recovery:30,part:'jaws'}},
  'basalt-glasswing':{species:'species-glasswing',name:'Basalt Glasswing',proofs:['impact-bracing','scale-density'],hp:40,attack:2,minimumHp:55,cost:14,seconds:1200,resistance:20,ability:{name:'Basalt Ram',damage:24,channel:'kinetic',cost:5,recovery:20,part:'scales'}},
@@ -34,6 +43,10 @@ const forms={
 // Native abilities exist before any morph. They occupy the same natural
 // recovery slot as evolved abilities, rather than adding another resource.
 const innate={
+ "innate-ashglass-basilisk":{"species":"species-ashglass-basilisk","ability":{"name":"Ashglass Gaze","damage":23,"channel":"magical","cost":7,"recovery":40,"part":"eyes","injury":{"site":"legs","description":"Stone-stiffened joints","blocks":["walk"]}}},
+ "innate-redspire-manticore":{"species":"species-redspire-manticore","ability":{"name":"Redspire Sting","damage":27,"channel":"kinetic","cost":6,"recovery":30,"part":"tail","injury":{"site":"arm","description":"Venomous puncture","blocks":["grip"]}}},
+ "innate-elderwood-treant":{"species":"species-elderwood-treant","ability":{"name":"Rootspirit Rebuke","damage":24,"channel":"spiritual","cost":6,"recovery":35,"part":"branches"}},
+ "innate-tidevault-leviathan":{"species":"species-tidevault-leviathan","ability":{"name":"Tidevault Surge","damage":48,"channel":"magical","cost":12,"recovery":55,"part":"fins"}},
  'innate-reedhart':{species:'species-reedhart',ability:{name:'Reedveil Pulse',damage:14,channel:'magical',cost:4,recovery:25,part:'antlers'}},
  'innate-glasswing':{species:'species-glasswing',ability:{name:'Glasswind Shard',damage:20,channel:'magical',cost:6,recovery:30,part:'scales'}},
  'innate-frostmaw':{species:'species-frostmaw',ability:{name:'Frostbite Howl',damage:19,channel:'magical',cost:5,recovery:25,part:'jaws'}},
@@ -49,6 +62,15 @@ const naturalAllowed=(s,a,key)=>!!key&&(activeNatural(s,a)===key||inheritedKey(s
 // Threat dimensions are authored per attained morph, not a fixed increase
 // per stage. Physical defence and magical range can produce different ranks.
 const morphHazards={
+ "stonevein-basilisk":[4,2,5,4,3],
+ "monolith-basilisk":[5,2,6,5,4],
+ "venomcrown-manticore":[5,4,5,4,3],
+ "dreadspine-manticore":[6,4,6,5,4],
+ "galeclaw-manticore":[5,6,3,4,3],
+ "heartwood-warden":[5,1,5,1,3],
+ "ancient-grovekeeper":[6,1,7,1,5],
+ "abyssal-leviathan":[7,5,7,5,6],
+ "worldtide-leviathan":[8,6,8,5,7],
  'prismatic-glasswing':[3,4,5,3,3],'basalt-glasswing':[5,3,3,3,1],
  'aurora-glasswing':[4,5,6,3,4],'obsidian-glasswing':[6,3,3,4,2],
  'rimefang':[3,3,4,3,2],'shadowfang':[4,4,2,4,2],
@@ -69,6 +91,12 @@ export function beastThreat(s,a){
  return {rank:threatRank(p),assessment:w.heritage?'individual-heritage':h?'attained-form':'typical-species',hazards:{...p.hazards}};
 }
 const potential={
+ "basilisk-stone":{"species":"species-ashglass-basilisk","forms":["stonevein-basilisk"]},
+ "manticore-versatile":{"species":"species-redspire-manticore","forms":["venomcrown-manticore","galeclaw-manticore"]},
+ "manticore-venom":{"species":"species-redspire-manticore","forms":["venomcrown-manticore"]},
+ "manticore-gale":{"species":"species-redspire-manticore","forms":["galeclaw-manticore"]},
+ "treant-heartwood":{"species":"species-elderwood-treant","forms":["heartwood-warden"]},
+ "leviathan-tide":{"species":"species-tidevault-leviathan","forms":["abyssal-leviathan"]},
  'glasswing-versatile':{species:'species-glasswing',forms:['prismatic-glasswing','basalt-glasswing']},
  'glasswing-resonant':{species:'species-glasswing',forms:['prismatic-glasswing']},
  'glasswing-dense':{species:'species-glasswing',forms:['basalt-glasswing']},
@@ -98,7 +126,7 @@ const proved=(s,a,key,cap)=>s.actors[a].living.evidence?.some(x=>x.kind==='demon
 export function validateEvolution(s){
  for(const [target,t] of Object.entries(s.targets)){
   validateBeastUtility(s,t);
-  if(own(t.combat,'naturalForm')){const key=t.combat.naturalForm,f=naturalSpec(key),x=f?.ability,a=t.context?.actorId;if(!f||!x||!matches(s,a,f)||inheritedSpec(key)&&inheritedKey(s.actors[a].wildlife)!==key||!s.actors[a].wildlife.anatomy.includes(x.part)||t.combat.kind!=='strike'||t.combat.damage!==x.damage||t.combat.damageKind!==x.channel||t.context.cost!==x.cost||t.context.seconds!==5||!t.combat.repeatable||t.combat.scaling||t.combat.weapon||!t.combat.requires?.includes(x.part))throw Error('invalid evolved ability');}
+  if(own(t.combat,'naturalForm')){const key=t.combat.naturalForm,f=naturalSpec(key),x=f?.ability,a=t.context?.actorId;if(!f||!x||!matches(s,a,f)||inheritedSpec(key)&&inheritedKey(s.actors[a].wildlife)!==key||!s.actors[a].wildlife.anatomy.includes(x.part)||t.combat.kind!=='strike'||t.combat.damage!==x.damage||t.combat.damageKind!==x.channel||JSON.stringify(t.combat.injury??null)!==JSON.stringify(x.injury??null)||t.context.cost!==x.cost||t.context.seconds!==5||!t.combat.repeatable||t.combat.scaling||t.combat.weapon||!t.combat.requires?.includes(x.part))throw Error('invalid evolved ability');}
   if(!own(t,'biologicalTrial')&&!own(t,'biologicalEvolution'))continue;
   const trial=own(t,'biologicalTrial'),z=t[trial?'biologicalTrial':'biologicalEvolution'],f=forms[z?.form];
   if(!only(z,['actor','form'])||!id(z.actor)||!own(forms,z.form)||!matches(s,z.actor,f)||own(t,trial?'biologicalEvolution':'biologicalTrial')||['combat','goods','ascension','opportunity','nativePractice','healthCare','travel','profession','social','martial','arcane','soul','runic','dimensional','transmutation','covenant','mysticism','godhood','patronage'].some(k=>own(t,k)))throw Error('invalid biological target');

@@ -1,6 +1,10 @@
 // Native utility powers reuse existing action planners and the shared natural
 // recovery receipt. No timed ecology, second health owner or status engine.
 const catalog={
+ 'ashglass-hide':{species:'species-ashglass-basilisk',name:'Ashglass Hide',kind:'guard',part:'scales',cost:5,seconds:5,recovery:45,mode:'brace'},
+ 'manticore-windguard':{species:'species-redspire-manticore',name:'Manticore Windguard',kind:'guard',part:'wings',cost:6,seconds:5,recovery:35,mode:'evade'},
+ 'heartwood-mending':{species:'species-elderwood-treant',name:'Heartwood Mending',kind:'rest',part:'roots',cost:9,seconds:30,recovery:90,hp:35},
+ 'abyssal-pressure-shield':{species:'species-tidevault-leviathan',name:'Abyssal Pressure Shield',kind:'guard',part:'scales',cost:10,seconds:5,recovery:60,mode:'brace'},
  'reedveil-renewal':{species:'species-reedhart',name:'Reedveil Renewal',kind:'rest',part:'antlers',cost:5,seconds:20,recovery:60,hp:16},
  'prism-barrier':{species:'species-glasswing',name:'Prism Barrier',kind:'guard',part:'scales',cost:6,seconds:5,recovery:45,mode:'brace'},
  'whitefang-scent':{species:'species-frostmaw',name:'Whitefang Scent',kind:'sense',part:'head',cost:3,seconds:15,recovery:30,fact:'fact-frostmaw-scent-trail'},
