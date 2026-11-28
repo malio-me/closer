@@ -76,3 +76,26 @@ test('Spatial practitioner earns Passage and Boundary through local lattice proo
  assert.ok(hit.combat.damage>0);assert.equal(m().sru,reserve-sru(amplified));
  assert.equal(h.act('attempt','wild-asteria-native-weave').status,'rejected');
 });
+
+test('Genesis world progression offers genuine restoration, adaptation, bilateral research and an empty owned growth site',()=>{
+ const s=fresh('transmutation','elaris'),h=harness(s),a='power-grovekeepers-worker',site='genesis-player-plot';
+ validate(s);assert.deepEqual(s.transmutation[a].proofs,[]);assert.equal(s.transmutation[a].bond,undefined);
+ assert.ok(s.actors[a].agency.goals.some(g=>g.targetId==='genesis-eira-perceive'));
+ assert.ok(s.actors[a].agency.goals.some(g=>g.targetId==='genesis-symbiosis-accept'));
+ assert.equal(s.genesisSites[site].owner,'a');assert.equal(s.genesisSites[site].growth,undefined);
+ assert.deepEqual(s.goods.stocks[site],{});
+ for(const k of ['heart','lung','bone','muscle','brain','immune'])assert.equal(s.targets['genesis-restore-'+k].transmutation.organ,k);
+ for(const k of ['kinetic','environment','magical']){const t=s.targets['genesis-adaptation-trial-'+k+'-1'];assert.equal(t.physical.onSuccess.damageKind,k);assert.equal(t.physical.onSuccess.fatal,undefined);assert.equal(t.physical.onSuccess.injury,undefined);}
+ assert.equal(h.act('cultivate-transmutation','genesis-restore-heart').status,'rejected');
+ assert.equal(h.act('cultivate-transmutation','genesis-symbiosis-offer').status,'rejected');
+ assert.equal(h.act('cultivate-transmutation','genesis-symbiosis-accept').status,'rejected');
+ assert.equal(h.act('cultivate-transmutation','genesis-symbiosis-share').status,'rejected');
+ assert.equal(h.act('cultivate-transmutation','genesis-form-endurance').status,'rejected');
+ assert.equal(h.act('attempt','genesis-metamorphic-proof').status,'rejected');
+ assert.equal(h.act('cultivate-transmutation','genesis-plot-grow').status,'rejected');
+ h.step('attempt','genesis-survey-plot');
+ assert.equal(h.act('cultivate-transmutation','genesis-plot-grow').status,'rejected');
+ assert.equal(h.state.transmutation.a.proofs.length,0);
+ assert.equal(h.state.transmutation.a.bond,undefined);
+ assert.deepEqual(h.state.goods.stocks[site],{});
+});
