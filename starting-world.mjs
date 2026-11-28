@@ -27,7 +27,7 @@ import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './star
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
 import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden} from './world-native-spatial-life.mjs';
 import {settlementManaRest} from './world-native-recovery.mjs';
-import {advancedArcaneSpells,arcaneHigherCurriculum,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop} from './world-native-integration.mjs';
+import {advancedArcaneSpells,arcaneHigherCurriculum,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop,runicHigherWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {nativeFieldBatches} from './world-native-combat.mjs';
 import {expandedFieldBatches,sacredFieldDefinitions,sacredFieldActions,divineDefences} from './world-native-field-expansion.mjs';
@@ -206,6 +206,9 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const [i,b] of arcaneHigherCurriculum(s).entries())s=register(s,b,'arcane-higher-curriculum-'+i);
  for(const g of guilds)s=register(s,guildBatch(g),'guild-'+g[0]);
  s=register(s,runicWorkshop({batch,entity,link}),'continental-runic-workshop');
+ s=register(s,runicHigherWorkshop({entity,link,route}),'continental-runic-higher-workshop');
+ s.actors['guild-artificers-leader'].agency.goals.push({id:'accept-proven-portable',intent:'cultivate-runic',targetId:'continental-runic-accept-portable',motive:'duty',priority:100,repeat:false,done:false});
+ s.actors['guild-artificers-leader'].agency.goals.push({id:'demonstrate-portable',intent:'attempt',targetId:'continental-runic-recipient-portable-use',motive:'duty',priority:99,repeat:false,done:false});
  const soulStudent='elaris-student-1';
  s=register(s,{soulEnroll:{[soulStudent]:{law:'foundation-soul',talent:{group:'soul',disciplines:['soul'],profile:'A'}}}},'soul-student');
  for(const [key,priority,repeat] of [['awaken',92,false],['facet-1',89,false],['facet-2',88,false],['study-perception',85,true],['perceive',84,false],['meditate',80,true]])s.actors[soulStudent].agency.goals.push({id:'soul-'+key,intent:'cultivate-soul',targetId:'elaris-soul-'+key,motive:'growth',priority,repeat,done:false,...(repeat?{cooldown:3600}:{})});

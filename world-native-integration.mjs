@@ -142,3 +142,29 @@ export function soulApexCurriculum(s){
  for(let i=0;i<entries.length;i+=60)batches.push({targets:Object.fromEntries(entries.slice(i,i+60))});
  return batches;
 }
+
+export function runicHigherWorkshop(h){
+ const {entity,link,route}=h,location='asteria-capital',annex='continental-runic-annex',law='foundation-runic',material='continental-inscription-plate',core='continental-inscription-core',recipient='guild-artificers-leader';
+ const entities={[annex]:entity('realm','Inscription testing chamber','A bounded workshop chamber with a short ordinary threshold for testing inscription reach.',[link('entity',location)])},targets={},runicPatterns={},runicSites={};
+ const add=(key,kind,subject,extra={},loc=location)=>{targets['continental-runic-'+key]={location:loc,progress:0,runic:{law,kind,subject,seconds:120,dc:8,...extra}};};
+ const use=(key,site,application,extra={},loc=location,seconds=2,actorId='a')=>{targets['continental-runic-'+key]={location:loc,progress:0,context:{actorId,description:'Demonstrate the working inscription through '+application+'.',dc:8,cost:0,seconds,uses:1,requiresKnowledge:[],successFacts:[]},runicUse:{site,application,...extra}};};
+ const site=(key,pattern,portable=false)=>{const id='continental-runic-site-'+key;entities[id]=entity('object','Runic '+key+' apparatus','An initially empty inscription substrate.',[link('entity',location)]);runicSites[id]={location,pattern,...(portable?{portable:true}:{})};return id;};
+ const portable=site('portable','continental-warm-pattern-4',true);
+ add('build-portable','inscribe',portable);add('charge-portable','charge-core',portable,{amount:20});use('prove-portable',portable,'warm');
+ add('offer-portable','offer-artifact',portable,{other:recipient});add('accept-portable','accept-artifact',portable);
+ use('recipient-portable-use',portable,'warm',{},location,2,recipient);
+ const donor='continental-inscription-bench-4',receiver='continental-inscription-bench-5';
+ add('link-benches','link-core',receiver,{other:donor});add('transfer-benches','transfer-charge',receiver,{other:donor,amount:3});use('prove-network',receiver,'warm',{network:true});
+ targets['road-runic-annex']=route(location,annex,5);targets['road-runic-annex-return']=route(annex,location,5);
+ for(const [key,glyphs,powered] of [['extended',['light-illuminate','range-1','duration-1'],false],['expanded',['thermal-warm','thermal-cool','light-illuminate','capacity-1'],true]]){
+  const pattern='continental-runic-pattern-'+key,id=site(key,pattern);
+  runicPatterns[pattern]={law,name:'Continental '+key+' circuit',glyphs,material,...(powered?{core}:{})};
+  for(const g of glyphs)if(!['thermal-warm','light-illuminate'].includes(g))add('study-'+g,'study-glyph',g);
+  add('draft-'+key,'draft-pattern',pattern);add('practice-'+key,'practice-pattern',pattern);add('build-'+key,'inscribe',id);
+  add('repair-'+key,'repair-artifact',id);
+  if(powered){add('charge-expanded','charge-core',id,{amount:90});use('prove-expanded',id,'warm');add('link-expanded','link-core',id,{other:donor});use('prove-expanded-network',id,'cool',{network:true});}
+  else use('prove-extended',id,'illuminate',{},annex,4);
+ }
+ for(let i=6;i<=10;i++)add('order-'+i,'advance-order',i);
+ return {entities,targets,runicPatterns,runicSites};
+}

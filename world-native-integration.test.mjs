@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createStartingWorld} from './starting-world.mjs';
 import {resolve,validate,view} from './engine.mjs';
 const fresh=(discipline,region='asteria')=>createStartingWorld({campaignId:'native-world-'+discipline,playerName:'Mira',region,creation:{origin:'commoner',discipline}});
-function harness(s){s.actors.a.attribute=100;return {get state(){return s;},learn(facts){const q={requestId:'native-learn-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts}};const r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;},act(intent,targetId){const q={requestId:'native-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId};const r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;},step(intent,targetId){const r=this.act(intent,targetId);assert.equal(r.status,'committed',JSON.stringify(r));assert.equal(r.success,true,JSON.stringify(r));return r;}};}
+function harness(s){s.actors.a.attribute=100;return {get state(){return s;},npc(actorId){const q={requestId:'native-npc-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId,intent:'npc-turn',targetId:actorId};const r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true,JSON.stringify(r.result));s=r.state;validate(s);return r.result;},learn(facts){const q={requestId:'native-learn-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts}};const r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;},act(intent,targetId){const q={requestId:'native-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId};const r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;},step(intent,targetId){const r=this.act(intent,targetId);assert.equal(r.status,'committed',JSON.stringify(r));assert.equal(r.success,true,JSON.stringify(r));return r;}};}
 test('normal fresh world activates prior Arcane and Runic refinement, without granting attained power',()=>{
  const s=fresh('arcane');validate(s);
  assert.equal(s.arcaneLaws['foundation-arcane'].refinementLaw.version,1);assert.equal(s.runicLaws['foundation-runic'].refinementLaw.version,1);
@@ -151,7 +151,7 @@ test('complete Arcane Circle V curriculum uses earned formula proof and higher l
  ctx.diagnostic('Native comparison '+JSON.stringify([base,high].map(x=>({targetId:x.targetId,delivery:x.delivery,expenditure:x.expenditure,seconds:x.seconds,funding:x.funding}))));
 });
 
-test('Runic Order V requires paid proof, actual purchased cores, and renewable rest before stronger field delivery',ctx=>{
+function earnRunicV(){
  const s=fresh('runic');
  // Fixture endows only ordinary money for the multiple purchases; no native
  // rank, material, pattern, glyph or energy is pre-seeded.
@@ -171,6 +171,10 @@ test('Runic Order V requires paid proof, actual purchased cores, and renewable r
   if(i>=4){assert.equal(h.state.goods.stocks.a['continental-inscription-core'],undefined);assert.equal(h.act('attempt','continental-runic-prove-'+i).status,'rejected');step('charge-'+i);}
   rest();h.step('attempt','continental-runic-prove-'+i);step('order-'+i);assert.equal(m().order,i);
  }
+ return h;
+}
+test('Runic Order V requires paid proof, actual purchased cores, and renewable rest before stronger field delivery',ctx=>{
+ const h=earnRunicV(),m=()=>h.state.runic.a,l=h.state.runicLaws['foundation-runic'];
  // Field artifact is separate from the laboratory proofs; it must be built.
  for(let i=0;i<3;i++)h.step('buy','buy-continental-plate');h.step('buy','buy-continental-core');
  while(h.state.actors.a.mana<100)h.step('rest','mana-rest-asteria-capital');
