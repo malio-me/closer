@@ -29,7 +29,7 @@ import {prepareTechniqueUse,applyTechniqueUse} from './martial-depth.mjs';
 import {martialCapacity,martialIntent,validateMartial,prepareMartial,applyMartial,martialView,prepareMartialAccess} from './martial.mjs';
 import {validateImmersion,calendarAllows,reflect,immersionView} from './immersion.mjs';
 import {validateBackgrounds,backgroundView} from './character-history.mjs';
-import {seaSoulAction} from './sea-of-souls.mjs';
+import {seaSoulAction,completeSeaAscension} from './sea-of-souls.mjs';
 import {patronageIntent,validatePatronage,preparePatronage,applyPatronage,advancePatronage,awardPatronage,patronageView,preparePatronageEffect,applyPatronageEffect} from './patronage.mjs';
 import {divineIntents,validateDivinities,prepareAscension,applyAscension,divineView} from './divine-identity.mjs';
 import {deceased,estateIntents,validateLifecycles,prepareEstate,applyEstate,recordDeath,lifecycleView} from './lifecycle.mjs';
@@ -157,6 +157,7 @@ export function resolve(s,q,principal) {
  const political=politics?applyPolitics(n,q,politics):null;
  const legacy=estate?applyEstate(n,q,estate):null;
  const divine=ascension?applyAscension(n,q,ascension):null;
+ if(divine)completeSeaAscension(n,q);
  const death=recordDeath(n,q.actorId,q.targetId,health);
  const survivingSoul=retainSoul(n,q.actorId,death);
  const survivingSpirit=retainCovenantSpirit(n,q.actorId,death,survivingSoul);
