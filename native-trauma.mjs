@@ -1,0 +1,40 @@
+// Architecture wounds are ordinary, persistent health injuries, not new
+// cultivation levels or another resource. Only explicit native wound sites
+// invoke these effects; ordinary arm wounds remain ordinary wounds.
+const sites=Object.freeze({martial:['meridian','dantian'],arcane:['mana-circuit','mana-core'],soul:['soul-anchor','soul-core'],dimensional:['spatial-lattice','spatial-nucleus'],transmutation:['genesis-core']});
+const owners={martial:['martial','martialLaws'],arcane:['arcane','arcaneLaws'],soul:['souls','soulLaws'],dimensional:['dimensional','dimensionalLaws'],transmutation:['transmutation','transmutationLaws']};
+const channels={martial:'kinetic',arcane:'magical',soul:'spiritual',dimensional:'magical',transmutation:'kinetic'};
+function native(s,a,system){
+ const [key,laws]=owners[system]??[],m=s[key]?.[a],l=s[laws]?.[m?.law];
+ if(!l?.refinementLaw||!m)return null;
+ if(system==='arcane'?m.circle<0:system==='martial'?!m.awake:!m.proofs?.length)return null;
+ return {m,l};
+}
+export function architectureCondition(s,a,system){
+ if(!native(s,a,system))return 100;
+ const injuries=s.actors[a]?.living?.health.injuries??[];
+ return Math.max(40,100-20*injuries.filter(i=>sites[system].includes(i.site)).length);
+}
+export function architectureWoundView(s,a){
+ return Object.keys(sites).flatMap(system=>{
+  const condition=architectureCondition(s,a,system);
+  return condition===100?[]:[{system,condition,injuries:s.actors[a].living.health.injuries.filter(i=>sites[system].includes(i.site)).map(i=>i.id)}];
+ });
+}
+// Commit only after every existing protection and actual HP application.
+// Soul loss is already owned by soulAfter, never charged a second time.
+export function applyArchitectureTrauma(s,a,t,plan,success,health){
+ const e=success?plan?.onSuccess:plan?.onFailure;
+ if(!t.combatImpact||!health?.injuryId||!(health.hpDelta<0)||!e?.injury)return null;
+ const system=Object.keys(sites).find(k=>channels[k]===e.damageKind&&sites[k].includes(e.injury.site));
+ const pair=system&&native(s,a,system);if(!pair)return null;
+ const {m,l}=pair,loss=Math.max(1,Math.floor(-health.hpDelta/4)),report={system,injuryId:health.injuryId};
+ if(system==='arcane'){
+  const n=Math.min(m.stability,loss);m.stability-=n;report.stabilityDelta=-n;
+ }else if(system==='dimensional'){
+  const n=Math.min(m.integrity,loss);m.integrity-=n;report.integrityDelta=-n;
+ }else if(system==='transmutation'){
+  const n=Math.min(l.strain-m.strain,loss);m.strain+=n;report.strainDelta=n;
+ }
+ return report;
+}
