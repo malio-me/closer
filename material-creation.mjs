@@ -10,22 +10,31 @@ const properties=x=>rec(x)&&Object.entries(x).every(([k,v])=>id(k)&&int(v));
 export function validateMaterial(s,item){
  const m=item.material;
  if(m===undefined)return;
- if(!only(m,['grade','rarity','purity','condition','origin','properties','traits','form'])||!int(m.grade,1)||!label(m.rarity)||!int(m.purity,1,100)||!int(m.condition,1,100)||!label(m.origin)||!label(m.form)||!properties(m.properties)||!Array.isArray(m.traits)||!m.traits.every(label)||new Set(m.traits).size!==m.traits.length)throw Error('invalid material profile');
+ if(!only(m,['grade','rarity','purity','condition','origin','properties','traits','form','unit'])||!int(m.grade,1)||!label(m.rarity)||!int(m.purity,1,100)||!int(m.condition,1,100)||!label(m.origin)||!label(m.form)||m.unit!==undefined&&!id(m.unit)||!properties(m.properties)||!Array.isArray(m.traits)||!m.traits.every(label)||new Set(m.traits).size!==m.traits.length)throw Error('invalid material profile');
 }
 export function validateCreation(s,r){
  const d=r.creation;if(d===undefined)return;
- const profession=s.economy?.professions[d?.profession],out=Object.entries(r.outputs);
- if(!only(d,['profession','skills','properties','knowledge','challenge'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(k=>id(k)&&own(s.world?.facts,k)))||!rec(d.properties)||!Object.keys(d.properties).length||out.length!==1||out[0][1]!==1||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
- for(const [prop,sources] of Object.entries(d.properties)){
+ const profession=s.economy?.professions[d?.profession],out=Object.entries(r.outputs),process=d?.process;
+ if(!only(d,['profession','skills','properties','knowledge','challenge','process'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(k=>id(k)&&own(s.world?.facts,k)))||out.length!==1||(!process&&(!rec(d.properties)||!Object.keys(d.properties).length||out[0][1]!==1))||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
+ if(process!==undefined){
+  const inputs=Object.keys(r.inputs).map(k=>s.goods.items[k].material),template=s.goods.items[out[0][0]];
+  if(!only(process,['purity','recovery'])||!int(process.purity,1,100)||!int(process.recovery,1,100)||d.properties!==undefined||template.kind!=='material'||!template.material||inputs.some(m=>!m||!m.unit||m.unit!==template.material.unit)||Object.keys(r.failure).some(k=>s.goods.items[k].material))throw Error('invalid material process');
+  return;
+ }
+ for(const [prop,sources] of Object.entries(d.properties??{})){
   if(!id(prop)||!Array.isArray(sources)||!sources.length||new Set(sources).size!==sources.length||sources.some(k=>!own(r.inputs,k)||!own(s.goods.items[k].material?.properties,prop)))throw Error('invalid creation property sources');
  }
 }
 export function validateCreatedItem(s,k,item){
  const x=item.creationRecord;if(x===undefined)return;
- if(!only(x,['design','maker','revision','quality','properties','components','grade'])||!own(s.actors,x.maker)||!own(s.goods.recipes,x.design)||!int(x.revision,1,s.revision)||k!==`crafted-${x.revision}`||!int(x.quality,1,100)||!int(x.grade,1)||!properties(x.properties)||!rec(x.components))throw Error('invalid crafted item');
+ if(!only(x,['design','maker','revision','quality','properties','components','grade','quantity'])||!own(s.actors,x.maker)||!own(s.goods.recipes,x.design)||!int(x.revision,1,s.revision)||k!==`crafted-${x.revision}`||!int(x.quality,1,100)||!int(x.grade,1)||!properties(x.properties)||!rec(x.components))throw Error('invalid crafted item');
  const r=s.goods.recipes[x.design],d=r.creation;
- if(!d||JSON.stringify(x.components)!==JSON.stringify(r.inputs)||Object.keys(x.properties).length!==Object.keys(d.properties).length||Object.keys(x.properties).some(p=>!own(d.properties,p))||item.kind!==s.goods.items[Object.keys(r.outputs)[0]].kind)throw Error('invalid crafted item provenance');
- let count=0;for(const stock of Object.values(s.goods.stocks)){count+=stock[k]??0;if(count>1)throw Error('duplicate crafted item');}
+ if(!d||JSON.stringify(x.components)!==JSON.stringify(r.inputs)||item.kind!==s.goods.items[Object.keys(r.outputs)[0]].kind)throw Error('invalid crafted item provenance');
+ if(d.process){
+  const expected=processedProfile(s,r,x.quality);
+  if(!expected.quantity||x.quantity!==expected.quantity||JSON.stringify(item.material)!==JSON.stringify(expected.material)||JSON.stringify(x.properties)!==JSON.stringify(expected.material.properties)||x.grade!==expected.material.grade)throw Error('invalid processed material provenance');
+ }else if(x.quantity!==undefined||item.material!==undefined||Object.keys(x.properties).length!==Object.keys(d.properties).length||Object.keys(x.properties).some(p=>!own(d.properties,p)))throw Error('invalid crafted item provenance');
+ let count=0n;for(const stock of Object.values(s.goods.stocks)){count+=BigInt(stock[k]??0);if(count>BigInt(x.quantity??1))throw Error('duplicate crafted item');}
 }
 export function prepareCreation(s,a,recipe){
  const r=s.goods.recipes[recipe],d=r.creation;if(!d)return null;
@@ -38,26 +47,49 @@ export function prepareCreation(s,a,recipe){
  const adjustment=Math.floor((competency-d.challenge)/10);
  return {recipe,competency,adjustment};
 }
+// All inputs are expressed in a common registered unit (e.g. gram).
+// Recoverable pure content is conserved; missing properties dilute blends.
+function processedProfile(s,r,quality){
+ const d=r.creation,template=s.goods.items[Object.keys(r.outputs)[0]].material;
+ const inputs=Object.entries(r.inputs).map(([k,v])=>({m:s.goods.items[k].material,n:BigInt(v)}));
+ const mass=inputs.reduce((n,x)=>n+x.n,0n),pure=inputs.reduce((n,x)=>n+x.n*BigInt(x.m.purity),0n);
+ const base=Number(pure/mass),purity=Math.max(1,base+Math.trunc((d.process.purity-base)*quality/100));
+ const recovery=BigInt(d.process.recovery)*BigInt(100+quality);
+ const recovered=pure*recovery/20000n;
+ const cap=BigInt(Object.values(r.outputs)[0]),available=recovered/BigInt(purity);
+ const quantity=Number([mass,cap,available].reduce((a,b)=>a<b?a:b));
+ const props={};
+ for(const k of new Set(inputs.flatMap(x=>Object.keys(x.m.properties)))){
+  const weighted=inputs.reduce((n,x)=>n+x.n*BigInt(x.m.purity)*BigInt(x.m.properties[k]??0),0n);
+  props[k]=Number(weighted/pure);
+ }
+ const traits=inputs[0].m.traits.filter(t=>inputs.every(x=>x.m.traits.includes(t)));
+ const grade=Number(inputs.reduce((n,x)=>n+x.n*BigInt(x.m.purity)*BigInt(x.m.grade),0n)/pure);
+ const condition=Math.min(...inputs.map(x=>x.m.condition));
+ return {quantity,material:{grade,rarity:template.rarity,purity,condition,origin:[...new Set(inputs.map(x=>x.m.origin))].join(' + '),form:template.form,unit:template.unit,properties:props,traits}};
+}
 export function finishCreation(s,a,plan,total,dc,modifier){
  const r=s.goods.recipes[plan.recipe],d=r.creation,template=s.goods.items[Object.keys(r.outputs)[0]];
  const margin=Math.max(0,(total??(modifier+1))-dc);
  const quality=Math.min(100,Math.max(1,50+Math.floor(plan.competency/2)+Math.min(20,margin)-Math.floor(d.challenge/4)));
- const derived={};
+ const processed=d.process?processedProfile(s,r,quality):null;
+ if(processed&&!processed.quantity)return {quantity:0,quality,growth:{}};
+ const derived=processed?processed.material.properties:{};
  // A design identifies the components that actually bear each property.
  // The weakest selected component limits a shared path; unrelated parts do not.
- for(const [prop,sources] of Object.entries(d.properties)){
+ for(const [prop,sources] of Object.entries(d.properties??{})){
   const effective=sources.map(k=>{const m=s.goods.items[k].material;return BigInt(m.properties[prop])*BigInt(m.purity)*BigInt(m.condition)/10000n;});
   const base=effective.reduce((a,b)=>a<b?a:b);
   derived[prop]=Number(base*BigInt(quality)/100n);
  }
  const ceiling=Math.max(1,...Object.keys(r.inputs).map(k=>s.goods.items[k].material?.grade??1));
  // A high-grade constituent does not guarantee a high-grade finished item.
- const grade=Math.max(1,Number(BigInt(ceiling)*BigInt(quality)/100n));
+ const grade=processed?processed.material.grade:Math.max(1,Number(BigInt(ceiling)*BigInt(quality)/100n));
  const key=`crafted-${s.revision}`;
- const creationRecord={design:plan.recipe,maker:a,revision:s.revision,quality,properties:derived,components:{...r.inputs},grade};
- s.goods.items[key]={name:template.name,kind:template.kind,creationRecord};
+ const creationRecord={design:plan.recipe,maker:a,revision:s.revision,quality,properties:derived,components:{...r.inputs},grade,...(processed?{quantity:processed.quantity}:{})};
+ s.goods.items[key]={name:template.name,kind:template.kind,creationRecord,...(processed?{material:processed.material}:{})};
  const career=s.actors[a].career[d.profession],mastery=career.mastery??={},growth={};
  // Repetition below attained competence does not award further mastery.
  for(const k of d.skills){const before=mastery[k]??10,after=Math.min(100,before+(d.challenge>before?Math.min(3,d.challenge-before):0));if(after>before){mastery[k]=after;growth[k]={before,after};}}
- return {key,record:creationRecord,growth};
+ return {key,record:creationRecord,growth,quantity:processed?.quantity??1};
 }
