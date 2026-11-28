@@ -1,3 +1,4 @@
+import {strategicAdjustment} from './military-strategy.mjs';
 import {advanceMilitary} from './military-logistics.mjs';
 import {validateWarfare,prepareWarfare,applyWarfare,settleMilitaryTruces,warfareView} from './warfare.mjs';
 import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView} from './combat.mjs';
@@ -318,12 +319,13 @@ function planAction(s,q,principal){
 }
 // Shared selection for explicit turns and the trusted scheduling query.
 function selectNpc(s,q,principal){
- const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,awareness=tactical?combatAwareness(s,q.actorId):null;
+ const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,strategic=!!a.agency.militaryStrategy,awareness=tactical?combatAwareness(s,q.actorId):null;
  let best=null,bestScore=-Infinity;
- const consider=candidate=>{const score=goalScore(s,q.actorId,candidate.goal)+tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness);if(score>bestScore){bestScore=score;best=candidate;}};
+ const consider=candidate=>{const score=goalScore(s,q.actorId,candidate.goal)+(tactical?tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness):0)+strategicAdjustment(s,q.actorId,candidate.goal,candidate.planned);if(score>bestScore){bestScore=score;best=candidate;}};
  for(const goal of rankedGoals(s,q.actorId)){
   if(tactical&&!tacticalAllowed(s,q.actorId,goal,awareness))continue;
   const t=s.targets[goal.targetId],destination=targetLocation(s,t);
+  if(strategic&&t.warfare&&destination!==a.location)continue;
   if(t.opportunity&&(!opportunityAvailable(s,a,t)||!opportunityIntent(t,goal.intent)))continue;
   const remote=destination!==a.location&&!remoteSoulAction(s,{...q,intent:goal.intent},t)&&!remoteArcaneAction(s,{...q,intent:goal.intent},t);
   const hypothetical=remote?{...s,actors:{...s.actors,[q.actorId]:{...a,location:destination}}}:s;
@@ -332,10 +334,11 @@ function selectNpc(s,q,principal){
    intent='request-care';selected={...selected,intent};planned=planAction(hypothetical,selected,principal);
   }
   if(planned.reason)continue;
-  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected};if(!tactical)return candidate;consider(candidate);}continue;}
+  if(goal.source==='military'&&strategicAdjustment(s,q.actorId,goal,planned)<=0)continue;
+  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected};if(!tactical&&!strategic)return candidate;consider(candidate);}continue;}
   for(const targetId of routeToward(s,a,destination)){
    const step={...q,intent:'move',targetId},leg=planAction(s,step,principal);
-   if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time)){const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical)return candidate;consider(candidate);break;}
+   if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time)){const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic)return candidate;consider(candidate);break;}
   }
  }
  return best;

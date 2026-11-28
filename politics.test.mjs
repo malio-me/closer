@@ -76,3 +76,16 @@ test('combined fantasy formations require independent assembly, preserve all ros
  const breach=turn(s,'b','attempt','breach');assert.equal(breach.result.status,'committed',JSON.stringify(breach.result));s=breach.state;assert.equal(s.militaryFronts.front.fortification,breach.result.success?92:100);
  for(const u of Object.values(s.militaryUnits))assert.equal(u.reserve+u.active+u.wounded+u.dead+u.deserted,u.capacity);validate(s);
 });
+
+test('strategic commander independently prioritises recurrent supply and reconnaissance without hidden enemy intelligence',()=>{
+ let s=setup();s.economy.balances.east=1000;s.goods={items:{rations:{name:'Rations',kind:'food'}},recipes:{},stocks:{east:{rations:300}}};
+ const order=(warfare,repeat=false)=>({location:'yard',progress:0,context:{actorId:'b',description:'Campaign order',dc:1,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},warfare:{campaign:'war',unit:'eastUnit',...warfare},...(repeat?{militaryRoutine:true}:{})});
+ const r=author(s,{militaryCampaigns:{war:{name:'Border campaign',sides:['east','west']}},militaryUnits:{eastUnit:{org:'east',commander:'b',name:'East Guard',kind:'infantry',location:'yard',capacity:100,training:50,supplyItem:'rations'}},militaryFronts:{front:{campaign:'war',location:'yard',terrain:'plain',owner:'west'}},targets:{declare:{...order({kind:'declare',org:'east'}),warfare:{campaign:'war',kind:'declare',org:'east'}},muster:order({kind:'muster',count:100,coins:100},true),supply:order({kind:'resupply',amount:20},true),recon:order({kind:'recon',front:'front'},true)}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;s=npcStep(s,'b','declare-rivalry','rival');s=npcStep(s,'b','attempt','declare');s=npcStep(s,'b','attempt','muster');
+ s.actors.b.agency.goals=[];s.actors.b.agency.militaryStrategy={campaigns:['war'],objective:'defend'};
+ function automatic(state){state.actors.b.agency.routine.nextAt=state.time;const q=nextNpcTurn(state,'world');assert.equal(q.actorId,'b');const out=resolve(state,q,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));return out;}
+ let out=automatic(s);assert.equal(out.result.military.kind,'resupply');s=out.state;assert.equal(s.militaryUnits.eastUnit.supplies,20);assert.equal(s.targets.supply.context.uses,1);
+ // The actor may independently choose a second paid supply order before scouting.
+ for(let i=0;i<5&&!s.militaryUnits.eastUnit.intel;i++){out=automatic(s);s=out.state;}
+ assert.equal(s.militaryUnits.eastUnit.intel.estimate,'none');assert.equal(s.militaryUnits.eastUnit.intel.front,'front');assert.equal(s.targets.recon.context.uses,1);assert.equal(view(s,'a','player').military,undefined);validate(s);
+});
