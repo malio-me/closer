@@ -254,3 +254,7 @@ VI–IX implement functional acquired organ modification, paired biological inte
 ## Living Transmutation advanced executable reconciliation
 
 X–XIII: acquired hereditary imprint (not automatic transmission), explicit independently accepted and revocable practitioner symbiosis, paid contextual metamorphosis, material-backed living sites with shared goods. These are candidate mechanisms supporting future species/ecosystem/world/realm scope operations; numerical costs and limits provisional. No campaign migration. Apex stages must address user-directed world/realm-destroyer-comparable scale through actual persistent consequences, rather than inflated personal HP.
+
+## Living Transmutation apex executable reconciliation
+
+XIV–XVII complete candidate native proofs through registered wild-species conversion, contested Life Dominion, world biosphere formation and multi-world primordial genesis. A shared region/world/realm hierarchy derives aggregates from regional population owners and supplies ecological consequences for food gathering and living architecture. World/realm unmaking removes registered wild populations, not named actors, physical geography or reality itself. This is a first executable world/realm-scale ecological capability; physical realm destruction and broader world-scale combat and consequences remain outstanding. Full Genesis Sanctuary remains open beyond its Matrix seed prerequisite. Scope capacities, costs, contest values and thresholds are provisional engineering choices, not recovered original canon.
