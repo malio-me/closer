@@ -140,6 +140,7 @@ test('supervised academy bouts need independent entry by both students, then use
  const hp=s.actors[b].living.health.hp,mana=s.actors[a].mana,hit=turn(a,'strike');
  assert.equal(hit.status,'committed');assert.equal(hit.arena.damage,hit.combat.damage);assert.equal(s.actors[b].living.health.hp,hp-hit.combat.damage);assert.equal(s.actors[a].mana,mana-1);
  assert.equal(turn(a,'strike').reason,'no-feasible-goal');const second=turn(b,'strike');assert.equal(second.arena.status,'complete');assert.equal(second.arena.winner,hit.combat.damage===second.combat.damage?'draw':hit.combat.damage>second.combat.damage?a:b);
+ for(const actor of [a,b])assert.equal(s.organisations[m.academy].members[actor].standing,second.arena.winner==='draw'?2:second.arena.winner===actor?5:1);
  const board=view(s,a,'world').arenaRanking;assert.equal(board.length,2);assert.equal(board.reduce((sum,r)=>sum+r.damage,0),hit.combat.damage+second.combat.damage);assert.equal(board.reduce((sum,r)=>sum+r.points,0),second.arena.winner==='draw'?2:3);assert.equal(view(s,'a','player').arenaRanking,undefined);
  const bad=structuredClone(s);bad.arenaMatches[id].exchanges[a].damage=9;assert.throws(()=>validate(bad),/invalid arena match/);
 });
@@ -150,4 +151,14 @@ test('academy bout cancellation and absent faculty prevent combat, while an auto
  assert.equal(turn(a,'accept').arena.status,'offered');assert.equal(turn(b,'accept').arena.status,'ready');
  s.actors[b].living.health.hp=12;assert.equal(turn(a,'strike').reason,'no-feasible-goal');
  assert.equal(turn(b,'withdraw').arena.status,'cancelled');assert.equal(turn(a,'strike').reason,'no-feasible-goal');assert.deepEqual(view(s,a,'world').arenaRanking,[]);
+});
+
+test('institutional honours training requires earned standing without inventing a cultivation rank',()=>{
+ let s=start('lythria');const actorId='lythria-student-4',academy='lythria-academy';s.time=3600;
+ const turn=targetId=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);s.actors[actorId].agency.goals=[{id:'honours-test',intent:'cultivate-arcane',targetId,motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actorId),actorId},'world');s=r.state;validate(s);return r.result;};
+ assert.equal(turn('lythria-arcane-ignite').success,true);
+ assert.equal(turn('lythria-honours-arcane').reason,'no-feasible-goal');
+ for(let i=0;i<4;i++){s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);s.actors[actorId].agency.goals=[{id:'honours-service',intent:'work',targetId:'lythria-study-duty',motive:'duty',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actorId),actorId},'world');assert.equal(r.result.success,true,JSON.stringify(r.result));s=r.state;validate(s);}
+ assert.equal(s.organisations[academy].members[actorId].standing,5);
+ const learned=turn('lythria-honours-arcane');assert.equal(learned.success,true,JSON.stringify(learned));assert.equal(learned.npcAction.targetId,'lythria-honours-arcane');assert.equal(s.arcane[actorId].circle,0);
 });

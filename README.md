@@ -965,3 +965,5 @@ Foundation IV follow-through: professional admission routes support distinct pro
 
 ## World Foundation V — supervised student arena competition
 Foundation IV passed all 1326 tests at 0f0bf8c. New reusable arena match definitions, explicit acceptance/withdrawal and actual two independent combat exchanges via shared combat/health/time/agency. Completed matches publish local points and rankings, with history-backed receipt validation, finite season, faculty supervision and bounded damage. Five founding bouts, ten participant NPCs, two integration tests (expected 1328). Faculty and ordinary training activities remain independent. Initial format is unarmed, not a complete tournament or all-native combat league. No campaign migration. CI pending.
+
+Foundation V follow-through: finished bouts grant actual membership standing and season-separated boards. Shared affiliation supports optional minimum standing; five academies have honours native training access at standing 5, with an increased Arcane practice effort. Standing can also be earned by institutional service. Added honours access test (expected 1329 tests). CI pending.

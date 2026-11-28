@@ -40,7 +40,7 @@ export function validateOrganisations(s){
   }
   if(own(t,'affiliation')){
    const f=t.affiliation,o=orgs?.[f?.id];
-   if(!keys(f,['id','roles','objective','progress','standing'])||!own(orgs,f.id)||!Array.isArray(f.roles)||!f.roles.length||!f.roles.every(r=>own(o.roles,r))||new Set(f.roles).size!==f.roles.length||own(t,'organisation')||!Number.isSafeInteger(f.standing??0)||Math.abs(f.standing??0)>100)throw Error('invalid affiliation requirement');
+   if(!keys(f,['id','roles','objective','progress','standing','minimumStanding'])||!own(orgs,f.id)||!Array.isArray(f.roles)||!f.roles.length||!f.roles.every(r=>own(o.roles,r))||new Set(f.roles).size!==f.roles.length||own(t,'organisation')||!Number.isSafeInteger(f.standing??0)||Math.abs(f.standing??0)>100||f.minimumStanding!==undefined&&(!Number.isSafeInteger(f.minimumStanding)||Math.abs(f.minimumStanding)>100))throw Error('invalid affiliation requirement');
    if(own(f,'objective')?(!own(o.objectives,f.objective)||!positive(f.progress)):own(f,'progress'))throw Error('invalid objective contribution');
   }
  }
@@ -59,6 +59,7 @@ export function registerOrganisations(s,inputs){
 export function prepareAffiliation(s,t,actorId){
  const f=t.affiliation;if(!f)return null;const o=s.organisations[f.id],m=member(o,actorId);
  if(!m||!f.roles.includes(m.role))return {reason:'organisation-access'};
+ if(m.standing<(f.minimumStanding??-100))return {reason:'organisation-standing'};
  if(f.objective&&o.objectives[f.objective].progress===o.objectives[f.objective].required)return {reason:'objective-complete'};
  return f;
 }

@@ -62,13 +62,16 @@ export function applyArena(s,q,p,combat,success){
  if(p.kind==='accept'&&success)m.accepted[p.actor]=q.requestId;
  if(p.kind==='withdraw'&&success)m.withdrawn={actor:p.actor,receipt:q.requestId};
  if(p.kind==='strike')m.exchanges[p.actor]={receipt:q.requestId,damage:combat.damage};
- return {match:p.id,actor:p.actor,kind:p.kind,status:status(m),...(p.kind==='strike'?{damage:combat.damage}:{}),...(status(m)==='complete'?{winner:outcome(m)}:{})};
+ const standings={};
+ if(p.kind==='strike'&&status(m)==='complete'){const winner=outcome(m),o=s.organisations[m.academy];for(const a of m.participants){const member=o.members[a],before=member.standing;member.standing=Math.min(100,before+(winner==='draw'?2:winner===a?5:1));standings[a]=member.standing-before;}}
+ return {match:p.id,actor:p.actor,kind:p.kind,status:status(m),...(p.kind==='strike'?{damage:combat.damage}:{}),...(status(m)==='complete'?{winner:outcome(m),standingAwards:standings}:{})};
 }
 export function arenaView(s,a){
  const actor=s.actors[a],matches=Object.entries(s.arenaMatches??{}).filter(([,m])=>actor.knowledge.includes(m.fact)&&actor.location===m.academy);
  if(!matches.length)return {};
  const contests=matches.map(([id,m])=>({id,season:m.season,participants:m.participants.map(a=>({id:a,name:s.actors[a].living.name})),status:status(m)==='offered'||status(m)==='ready'?s.time>=m.closesAt?'expired':status(m):status(m),...(status(m)==='complete'?{winner:outcome(m)}:{}),...(m.participants.includes(a)?{actions:{...m.actions[a]},accepted:own(m.accepted,a),exchanged:own(m.exchanges,a)}:{})}));
- const rows=new Map();
- for(const [,m] of matches)if(status(m)==='complete')for(const a of m.participants){const r=rows.get(a)??{actor:a,name:s.actors[a].living.name,wins:0,draws:0,losses:0,damage:0,points:0};const w=outcome(m);if(w==='draw'){r.draws++;r.points++;}else if(w===a){r.wins++;r.points+=3;}else r.losses++;r.damage+=m.exchanges[a].damage;rows.set(a,r);}
- return {arenaContests:contests,arenaRanking:[...rows.values()].sort((a,b)=>b.points-a.points||b.damage-a.damage||(a.actor<b.actor?-1:1)).map((r,i)=>({...r,rank:i+1}))};
+ const boards=[];for(const season of new Set(matches.map(([,m])=>m.season))){const rows=new Map();
+ for(const [,m] of matches)if(m.season===season&&status(m)==='complete')for(const a of m.participants){const r=rows.get(a)??{actor:a,name:s.actors[a].living.name,wins:0,draws:0,losses:0,damage:0,points:0};const w=outcome(m);if(w==='draw'){r.draws++;r.points++;}else if(w===a){r.wins++;r.points+=3;}else r.losses++;r.damage+=m.exchanges[a].damage;rows.set(a,r);}
+ boards.push({season,entries:[...rows.values()].sort((a,b)=>b.points-a.points||b.damage-a.damage||(a.actor<b.actor?-1:1)).map((r,i)=>({...r,rank:i+1}))});}
+ return {arenaContests:contests,arenaBoards:boards,...(boards.length===1?{arenaRanking:boards[0].entries}:{})};
 }
