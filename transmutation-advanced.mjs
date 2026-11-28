@@ -1,3 +1,4 @@
+import {ecologyDepleted} from './world-scope.mjs';
 // Advanced Genesis laws: acquired imprint, mutually agreed symbiosis, metamorphosis, living sites.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b,MAX=Number.MAX_SAFE_INTEGER;
@@ -73,11 +74,11 @@ export function prepareAdvancedTransmutation(s,q,t,l,m,plan,spend,ready,consume)
  return spend(24,6,8,{form:{kind:p.subject,until:s.time+p.seconds+120,remaining:3},action:{...plan.action,cost:10}});}
  const x=site(s,p.subject,a,m),stored=x&&stock(s,p.subject);if(!x||!stored||x.location!==t.location||!s.actors[a].knowledge.includes(x.fact))return bad;
  if(k==='grow-architecture'){
- if(!gate(13)||x.growth||Object.keys(stored).length)return bad;
+ if(!gate(13)||x.growth||Object.keys(stored).length||ecologyDepleted(s,x.location))return bad;
  const item=consume(l.substrate,12);return !item?{reason:'substrate'}:spend(40,8,12,{consume:item,grow:p.subject,proof:r===12?'architecture':null,action:{...plan.action,cost:18}});}
  if(r<13||!x.growth)return bad;
  if(k==='cultivate-architecture'){
- if(x.growth.cycles===MAX||(stored[x.output]??0)>18)return bad;
+ if(x.growth.cycles===MAX||(stored[x.output]??0)>18||ecologyDepleted(s,x.location))return bad;
  const item=consume(l.substrate,4);return !item?{reason:'substrate'}:spend(14,4,4,{consume:item,cultivate:p.subject,action:{...plan.action,cost:6}});}
  if(k==='harvest-architecture'){
  if(!stock(s,a)||(stored[x.output]??0)<p.amount||(stock(s,a)[x.output]??0)>MAX-p.amount)return {reason:'stock'};
