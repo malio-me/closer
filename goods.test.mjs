@@ -296,3 +296,29 @@ test('native compatible crafted focus augments an earned spell but cannot replac
  const base=a.result.combat.offense.potentialDamage;assert.equal(b.result.combat.offense.potentialDamage,base);assert.equal(b.result.combat.weapon.bonus,Math.min(base,Math.floor(s.goods.items[blade].creationRecord.properties.hardness/10)));assert.equal(b.result.manaDelta,a.result.manaDelta);assert.ok(b.result.combat.damage>=a.result.combat.damage);
  const forged=structuredClone(s);forged.goods.items[blade].creationRecord.properties.hardness++;assert.throws(()=>validate(forged),/crafted item provenance/);
 });
+
+test('wear follows the crafted object, reduces delivery, survives transfer and can be restored only by paid skilled repair',()=>{
+ let {s,blade}=equipmentFixture();
+ s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:20,wear:2};
+ s=step(s,'equip','readyBlade');const initial=view(s,'a','player').equipment.weapon;
+ const strike=structuredClone(s.targets.strike);s.targets.secondStrike=structuredClone(strike);
+ const first=act(s,'attempt','strike');assert.equal(first.result.success,true);validate(first.state);s=first.state;
+ assert.equal(first.result.combat.weapon.integrity.remaining,initial.integrity.maximum-2);assert.ok(view(s,'a','player').equipment.weapon.capacity<initial.capacity);
+ const second=act(s,'attempt','secondStrike');assert.equal(second.result.success,true);s=second.state;validate(s);
+ const remaining=view(s,'a','player').equipment.weapon.integrity.remaining;assert.equal(remaining,Math.max(0,initial.integrity.maximum-4));
+ const o=author(s,{targets:{repairBlade:target('repair',{item:blade,dc:10,cost:2,repair:{profession:'smith',skill:'forging',minimumMastery:70,challenge:80,material:'riftMetal',quantity:1,restore:2,tool:'hammer'}})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ reject(s,'repair','repairBlade','materials-or-tools');s=step(s,'gather','metal');
+ const novice=structuredClone(s);novice.actors.a.career.smith.mastery.forging=69;reject(novice,'repair','repairBlade','professional-capability');
+ const q=req(s,'repair','repairBlade'),r=resolve(s,q,'player');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(r.result.inventory.repair.remaining,Math.min(initial.integrity.maximum,remaining+2));assert.equal(r.state.goods.stocks.a.riftMetal,1);assert.equal(r.state.goods.stocks.a.hammer,1);assert.deepEqual(resolve(r.state,q,'player').result,r.result);
+ s=step(r.state,'sell','sellBlade');assert.equal(s.goods.wear[blade],initial.integrity.maximum-r.result.inventory.repair.remaining);assert.equal(s.goods.stocks.shop[blade],1);validate(s);
+});
+test('a missed weapon attempt still wears the object; broken weapons cannot provide further delivery',()=>{
+ let {s,blade}=equipmentFixture();s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:1000,wear:1};
+ s=step(s,'equip','readyBlade');s.actors.a.attribute=10;s.actors.a.proficiency=0;s.actors.b.attribute=100;
+ s.targets.secondStrike=structuredClone(s.targets.strike);
+ const r=act(s,'attempt','strike');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,false);validate(r.state);
+ assert.equal(r.result.combat.weapon.integrity.broken,true);assert.equal(r.state.goods.stocks.a[blade],1);reject(r.state,'attempt','secondStrike','equipment-capability');
+ const forged=structuredClone(r.state);forged.goods.wear[blade]=2;assert.throws(()=>validate(forged),/equipment wear/);
+});

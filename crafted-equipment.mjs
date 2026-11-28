@@ -8,18 +8,25 @@ const channels=['kinetic','magical','spiritual'];
 const systems=['martial','arcane','soul','runic','dimensional','transmutation','covenant','mysticism','godhood'];
 export function validEquipmentDesign(d,kind){
  const e=d.equipment;if(e===undefined)return true;
- if(d.process||!only(e,['slot','channel','system','property','divisor','precision'])||!channels.includes(e.channel)||!own(d.properties,e.property)||!int(e.divisor)||e.system!==undefined&&!systems.includes(e.system))return false;
+ if(d.process||!only(e,['slot','channel','system','property','divisor','precision','durability'])||!channels.includes(e.channel)||!own(d.properties,e.property)||!int(e.divisor)||e.system!==undefined&&!systems.includes(e.system))return false;
+ if(e.durability!==undefined&&(!only(e.durability,['property','divisor','wear'])||!own(d.properties,e.durability.property)||!int(e.durability.divisor)||!int(e.durability.wear)))return false;
  if(e.slot==='weapon')return kind==='weapon'&&(e.precision===undefined||only(e.precision,['property','divisor','maximum'])&&own(d.properties,e.precision.property)&&int(e.precision.divisor)&&int(e.precision.maximum,0,30));
  return e.slot==='armor'&&['armor','armour'].includes(kind)&&e.system===undefined&&e.precision===undefined;
 }
 function profile(s,item){
  const x=s.goods?.items[item]?.creationRecord,d=x&&s.goods.recipes[x.design]?.creation,e=d?.equipment;
- return e?{item,...e,capacity:Math.floor((x.properties[e.property]??0)/e.divisor),accuracy:e.precision?Math.min(e.precision.maximum,Math.floor((x.properties[e.precision.property]??0)/e.precision.divisor)):0}:null;
+ if(!e)return null;
+ const maximum=e.durability?Math.max(1,Math.floor(x.properties[e.durability.property]/e.durability.divisor)):null;
+ const remaining=maximum===null?null:Math.max(0,maximum-(s.goods.wear?.[item]??0));
+ const effective=v=>maximum===null?v:Number(BigInt(v)*BigInt(remaining)/BigInt(maximum));
+ return {item,...e,capacity:effective(Math.floor(x.properties[e.property]/e.divisor)),accuracy:effective(e.precision?Math.min(e.precision.maximum,Math.floor(x.properties[e.precision.property]/e.precision.divisor)):0),...(maximum!==null?{integrity:{remaining,maximum}}:{})};
 }
 function active(s,a,slot){
  const item=s.goods?.equipment?.[a]?.[slot];return item&&(s.goods.stocks[a]?.[item]??0)>0?profile(s,item):null;
 }
 export function validateEquipment(s){
+ const wear=s.goods?.wear;
+ if(wear!==undefined&&(!rec(wear)||Object.entries(wear).some(([item,v])=>!int(v)||!profile(s,item)?.integrity||v>profile(s,item).integrity.maximum)))throw Error('invalid equipment wear');
  const eq=s.goods?.equipment;if(eq===undefined)return;
  if(!rec(eq))throw Error('invalid equipment ledger');
  for(const [a,slots] of Object.entries(eq))if(!s.actors[a]?.living||!only(slots,['weapon','armor'])||!Object.keys(slots).length||Object.entries(slots).some(([slot,item])=>typeof item!=='string'||profile(s,item)?.slot!==slot||!(s.goods.stocks[a]?.[item]>0)))throw Error('invalid equipped item');
@@ -37,7 +44,7 @@ export function validEquipmentTarget(s,p){
 }
 export function prepareEquipment(s,a,p){
  const e=profile(s,p.item),slots=s.goods.equipment?.[a]??{};
- if(!e||!(s.goods.stocks[a]?.[p.item]>0))return {reason:'equipment-unavailable'};
+ if(!e||!(s.goods.stocks[a]?.[p.item]>0)||p.kind==='equip'&&e.integrity?.remaining===0)return {reason:'equipment-unavailable'};
  if(p.kind==='equip'&&slots[e.slot]===p.item||p.kind==='unequip'&&slots[e.slot]!==p.item)return {reason:'equipment-state'};
  return {equipment:{item:p.item,slot:e.slot,kind:p.kind}};
 }
@@ -48,20 +55,46 @@ export function applyEquipment(s,a,p){
  return {...p};
 }
 export function equipmentView(s,a){
- const eq=s.goods?.equipment?.[a];return eq?{equipment:Object.fromEntries(Object.keys(eq).map(slot=>{const p=active(s,a,slot);return [slot,{item:p.item,channel:p.channel,capacity:p.capacity,accuracy:p.accuracy,...(p.system?{system:p.system}:{})}];}))}:{};
+ const eq=s.goods?.equipment?.[a];return eq?{equipment:Object.fromEntries(Object.keys(eq).map(slot=>{const p=active(s,a,slot);return [slot,{item:p.item,channel:p.channel,capacity:p.capacity,accuracy:p.accuracy,...(p.system?{system:p.system}:{}),...(p.integrity?{integrity:{...p.integrity}}:{})}];}))}:{};
 }
 export function weaponDelivery(s,a,t,offense){
  if(!t.combat.weapon)return null;
  const p=active(s,a,'weapon'),system=offense?.system;
- if(!p||p.channel!==t.combat.damageKind||(p.system??null)!==(system??null))return {reason:'equipment-capability'};
+ if(!p||p.integrity?.remaining===0||p.channel!==t.combat.damageKind||(p.system??null)!==(system??null))return {reason:'equipment-capability'};
  // A native weapon shapes the output of a real, already authorised native
  // action. It cannot supply native output where none exists.
  const base=offense?.potentialDamage??t.combat.damage,bonus=system?Math.min(p.capacity,base):p.capacity;
  if(!Number.isSafeInteger(base+bonus))return {reason:'overflow'};
- return {item:p.item,bonus,precision:p.accuracy,damage:base+bonus};
+ return {item:p.item,bonus,precision:p.accuracy,damage:base+bonus,...(p.integrity?{wear:Math.min(p.integrity.remaining,p.durability.wear)}:{})};
 }
 export function armorDelivery(s,a,channel,damage){
  const p=active(s,a,'armor');
- if(!p||p.channel!==channel||!damage)return null;
- return {item:p.item,absorbed:Math.min(damage,p.capacity)};
+ if(!p||p.channel!==channel||!damage||!p.capacity)return null;
+ return {item:p.item,absorbed:Math.min(damage,p.capacity),...(p.integrity?{wear:Math.min(p.integrity.remaining,p.durability.wear)}:{})};
+}
+
+export function equipmentCondition(s,item){const p=profile(s,item);return p?.integrity?{...p.integrity}:null;}
+// Wear follows the unique object across owners, not the actor or equipped slot.
+export function spendEquipmentWear(s,p){
+ if(!p?.wear)return null;
+ const before=profile(s,p.item).integrity,delta=Math.min(before.remaining,p.wear),remaining=before.remaining-delta;
+ if(delta)(s.goods.wear??={})[p.item]=before.maximum-remaining;
+ return {item:p.item,wear:delta,remaining,maximum:before.maximum,broken:remaining===0};
+}
+export function validRepair(s,p){
+ const r=p.repair,d=s.economy?.professions?.[r?.profession],e=profile(s,p.item);
+ return !!e?.integrity&&p.dc>0&&!p.institution&&p.vendor===undefined&&p.quantity===undefined&&p.price===undefined&&p.recipe===undefined&&only(r,['profession','skill','minimumMastery','challenge','material','quantity','restore','tool'])&&!!d&&d.skills.includes(r.skill)&&int(r.minimumMastery,10,100)&&int(r.challenge,10,100)&&int(r.quantity)&&int(r.restore)&&r.material!==p.item&&s.goods.items[r.material]?.kind==='material'&&!!s.goods.items[r.material].material&&(r.tool===undefined||s.goods.items[r.tool]?.kind==='tool');
+}
+export function prepareRepair(s,a,p){
+ const e=profile(s,p.item),r=p.repair,actor=s.actors[a],c=actor.career?.[r.profession],m=s.goods.stocks[a],mastery=c?.mastery?.[r.skill]??10;
+ if(!(m[p.item]>0))return {reason:'equipment-unavailable'};
+ if(e.integrity.remaining===e.integrity.maximum)return {reason:'repair-unneeded'};
+ if(!(m[r.material]>=r.quantity)||r.tool&&!(m[r.tool]>0))return {reason:'materials-or-tools'};
+ if(!c?.skills.includes(r.skill)||mastery<r.minimumMastery)return {reason:'professional-capability'};
+ return {repair:{...r,item:p.item,adjustment:Math.floor((mastery-r.challenge)/10),restore:Math.min(r.restore,e.integrity.maximum-e.integrity.remaining)},success:{[r.material]:-r.quantity},failure:{[r.material]:-r.quantity}};
+}
+export function restoreEquipment(s,p){
+ const before=profile(s,p.item).integrity,remaining=Math.min(before.maximum,before.remaining+p.restore),wear=before.maximum-remaining;
+ if(wear)s.goods.wear[p.item]=wear;else delete s.goods.wear[p.item];
+ return {item:p.item,restored:remaining-before.remaining,remaining,maximum:before.maximum};
 }
