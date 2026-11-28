@@ -600,3 +600,30 @@ test('refined native delivery precision follows actual channel condition, not th
  const cp=()=>deliveryPrecision(covenant,'a',{covenantUse:{mode:'network'}},'covenant',{});
  const coordinated=cp();assert.ok(coordinated>0);cm.strain=50;assert.equal(cp(),Math.floor(coordinated/2));
 });
+
+import {combatRenewal,combatCatalogue} from './combat-options.mjs';
+test('recurring combat distinguishes owned endurance from renewed independent supernatural consent',()=>{
+ const cases=[
+  [{covenantUse:{mode:'projection'}},['pact-permission']],
+  [{covenantUse:{mode:'network'}},['network-permissions']],
+  [{mysticismUse:{mode:'theophany'}},['sacred-request','concord-consent']],
+  [{mysticismUse:{mode:'domain'}},[]],
+  [{godhoodUse:{mode:'delegated'}},['divine-grant']],
+  [{godhoodUse:{mode:'kingdom'}},['divine-grant']],
+  [{godhoodUse:{mode:'personal-law'}},[]],
+  [{combat:{scaling:'patronage'}},['patronage-blessing']]
+ ];
+ for(const [t,r] of cases)assert.deepEqual(combatRenewal(t),r);
+ const s=setup();
+ s.covenant={a:{law:'co',cru:100,strain:0}};s.covenantLaws={co:{maxStrain:20}};
+ s.mysticism={a:{domain:{remaining:5},incarnation:{remaining:2},charge:50}};
+ s.divineFirmaments={a:{deu:100000,manifestation:{remaining:2},network:{balance:100000}},b:{deu:1000000}};
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},covenant:{cru:10,strain:4,consumePermission:true}}),{scope:'owned-reserves-only',uses:5,limitedBy:[{resource:'covenant-strain'}]});
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},mysticism:{kind:'use-incarnation',charge:0,combatUses:2}}),{scope:'owned-reserves-only',uses:1,limitedBy:[{resource:'sacred-incarnation-uses'}]});
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},mysticism:{kind:'use-theophany',charge:16,domainUses:2}}),{scope:'owned-reserves-only',uses:2,limitedBy:[{resource:'sacred-domain-uses'}]});
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-manifestation',deu:10000,combatUses:2}}),{scope:'owned-reserves-only',uses:1,limitedBy:[{resource:'divine-manifestation-uses'}]});
+ assert.equal(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-delegated',source:'b',sourceDeu:5000}}),null);
+ target(s,'pledged','a',{kind:'strike',opponent:'b',damage:10,damageKind:'spiritual',scaling:'native',repeatable:true},{covenantUse:{mode:'projection'}});
+ const [option]=combatCatalogue(s,'a',()=>({reason:'covenant-capability'}));
+ assert.equal(option.ready,false);assert.deepEqual(option.renewalRequired,['pact-permission']);assert.equal(option.funding,undefined);
+});
