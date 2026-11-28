@@ -73,7 +73,7 @@ test('reusable combat actions remain paid, respect recovery, retain receipt owne
  target(s,'brace','b',{kind:'guard',mode:'brace',repeatable:true});s.targets.brace.context.seconds=2;
  target(s,'recover','a',{kind:'recover',repeatable:true});Object.assign(s.targets.recover.context,{cost:0,seconds:2});
  s.actors.a.attribute=200;
- const initial=view(s,'a','player').combatOptions;assert.equal(initial.find(x=>x.targetId==='repeat').ready,true);assert.deepEqual(initial.find(x=>x.targetId==='repeat').expenditure,[{resource:'mana',amount:3,owner:'actor'}]);assert.equal(initial.some(x=>x.targetId==='brace'),false);
+ const initial=view(s,'a','player').combatOptions;assert.equal(initial.find(x=>x.targetId==='repeat').ready,true);assert.deepEqual(initial.find(x=>x.targetId==='repeat').expenditure,[{resource:'mana',amount:3,owner:'actor'}]);assert.deepEqual(initial.find(x=>x.targetId==='repeat').funding,{scope:'owned-reserves-only',uses:33,limitedBy:[{resource:'mana'}]});assert.equal(initial.some(x=>x.targetId==='brace'),false);
  const guard=act(s,'brace','b');s=commit(guard);assert.equal(s.targets.brace.context.uses,1);
  const request=req(s,'repeat'),first=resolve(s,request,'player');s=commit(first);assert.equal(s.targets.repeat.context.uses,1);assert.equal(first.result.combat.damage,7);assert.deepEqual(first.result.combat.execution.expenditure,[{resource:'mana',amount:3,owner:'actor'}]);assert.equal(view(s,'a','player').combatOptions.find(x=>x.targetId==='repeat').ready,false);assert.equal(s.actors.a.mana,97);assert.deepEqual(resolve(s,request,'player').result,first.result);
  assert.equal(act(s,'repeat').result.reason,'combat-recovering');
@@ -182,7 +182,7 @@ test('an exhausted tactical caster independently restores native mana then resum
 });
 
 
-import {recoveryDefinition,relevantRecovery,recoveryUrgency,recoveryCatalogue} from './combat-endurance.mjs';
+import {recoveryDefinition,relevantRecovery,recoveryUrgency,recoveryCatalogue,fundingCeiling,ownedCostPressure} from './combat-endurance.mjs';
 test('native endurance recognises the existing nine recovery laws without authorising secret, foreign or irrelevant reserves',()=>{
  const a={location:'yard',mana:0,knowledge:['source-known'],living:{health:{hp:100,maxHp:100}}};
  const s={actors:{a},targets:{},divineEssenceSources:{known:{fact:'source-known'},unknown:{fact:'source-secret'}},runicArtifacts:{own:{owner:'a',charge:2},foreign:{owner:'b',charge:2}}};
@@ -217,4 +217,17 @@ test('native endurance recognises the existing nine recovery laws without author
  }
  assert.equal(recoveryDefinition(s,'a',{location:'yard',godhood:{law:'l',kind:'draw-essence',subject:'unknown'}}),null);
  assert.equal(recoveryDefinition(s,'a',{location:'yard',runic:{law:'l',kind:'charge-core',subject:'foreign'}}),null);
+});
+
+test('repeatable funding bounds aggregate actual owned debits and never read delegated or foreign reserves',()=>{
+ const s={actors:{a:{mana:90},b:{mana:1}},martial:{a:{vital:20}},souls:{a:{su:100,coherence:50}},transmutation:{a:{law:'g',gcu:100,metabolic:50,strain:4,form:{remaining:3}}},transmutationLaws:{g:{strain:10}},divineFirmaments:{a:{deu:200,network:{balance:80}},b:{deu:1,network:{balance:1},manifestation:{remaining:1}}},runicArtifacts:{r:{owner:'a',charge:100,integrity:20},foreign:{owner:'b',charge:1,integrity:1}}};
+ const p={action:{cost:3},technique:{cost:4},transmutation:{vital:6,gcu:5,metabolic:3,strain:2,metamorph:true},runicUse:{site:'r',charge:4,wear:1,donor:'foreign',donorCharge:1},godhood:{kind:'use-delegated',source:'b',sourceDeu:100}};
+ assert.deepEqual(fundingCeiling(s,'a',p),{scope:'owned-reserves-only',uses:2,limitedBy:[{resource:'vital'}]});
+ assert.equal(ownedCostPressure(s,'a',p),18);
+ s.divineFirmaments.b.deu=100000;s.runicArtifacts.foreign.charge=10000;
+ assert.equal(fundingCeiling(s,'a',p).uses,2);
+ assert.equal(ownedCostPressure(s,'a',p),18);
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-delegated',source:'b',sourceDeu:100}}),null);
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-personal-law',deu:10,reserveSpent:40}}),{scope:'owned-reserves-only',uses:2,limitedBy:[{resource:'divine-network-reserve'}]});
+ assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},runicUse:{apex:true,costs:[{site:'r',charge:40,wear:2},{site:'r',charge:20,wear:2},{site:'foreign',charge:1000,wear:10}]}}),{scope:'owned-reserves-only',uses:1,limitedBy:[{resource:'runic-charge',site:'r'}]});
 });
