@@ -33,6 +33,9 @@ export function greatBestiary(h){
   b.targets['notice-'+key]={location:capital,progress:0,context:{actorId:'a',description:'Read the local adventurers’ encounter notice.',dc:1,cost:0,seconds:30,uses:1,requiresKnowledge:[],successFacts:[info,spFact,warning]}};
   b.targets['road-'+key]={...route(capital,place,x.travel)};b.targets['road-'+key].travel.knowledge=warning;
   b.targets['road-'+key+'-return']=route(place,capital,x.travel);
+  // A surviving visitor with stiffened legs can withdraw slowly by crawling.
+  // It is not an injury cure; the ordinary route still requires walking.
+  if(key==='ashglass')b.targets['road-ashglass-crawl']={location:place,progress:0,travel:{to:capital,cost:4,seconds:x.travel*3,requires:['grip']}};
   const attack=(actorId,opponent,damage,knowledge=[])=>({location:place,progress:0,context:{actorId,description:'A direct encounter with '+x.name+'.',dc:1,cost:2,seconds:5,uses:1,requiresKnowledge:knowledge,successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',fatal:true,repeatable:true}});
   b.targets[key+'-strike']=attack('a',actor,18,[spFact]);b.targets[key+'-retaliate']=attack(actor,'a',x.damage);b.targets[key+'-retaliate'].combat.requires=x.parts;
   a.agency.goals.push({id:'defend-player',intent:'attempt',targetId:key+'-retaliate',motive:'survival',priority:95,repeat:true,done:false,cooldown:5});

@@ -16,6 +16,7 @@ test('Ashglass gaze causes actual movement-blocking injury and consumes the natu
  assert.equal(h.act('move','road-ashglass').reason,'route-unknown');assert.equal(h.act('attempt','notice-ashglass').status,'committed');assert.equal(h.act('move','road-ashglass').status,'committed');
  const mana=h.state.actors[a].mana,r=h.turn('ashglass-ability-innate-ashglass-basilisk-a');assert.equal(r.success,true,JSON.stringify(r));assert.equal(r.evolvedAbility.name,'Ashglass Gaze');assert.equal(h.state.actors[a].mana,mana-7);assert.ok(h.state.actors.a.living.health.injuries.some(i=>i.blocks?.includes('walk')));
  assert.equal(h.act('move','road-ashglass-return').reason,'physical-capability');assert.equal(h.turn('ashglass-ability-innate-ashglass-basilisk-a').status,'rejected');
+ const escape=h.act('move','road-ashglass-crawl');assert.equal(escape.status,'committed',JSON.stringify(escape));assert.equal(escape.elapsed,16200);assert.ok(h.state.actors.a.living.health.injuries.some(i=>i.blocks?.includes('walk')));
 });
 test('Basilisk advances through two capability-earned forms rather than a generic rank ladder',()=>{
  const a='wildlife-ashglass',h=harness(fresh(),a);h.state.actors[a].attribute=40;
