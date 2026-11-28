@@ -10,7 +10,7 @@ export const advancedPositions={
 };
 const ready=(m,r)=>Object.entries(advancedPositions).filter(([,z])=>z[0]<=r).every(([k])=>m.open.includes(k));
 export function withAdvancedGodhood(l){if(l.maxRank!==8||own(l,'advanced'))throw Error('invalid Godhood advanced builder');return {...structuredClone(l),name:'Divine Firmament advanced candidate',maxRank:12,sourceDrawMax:100000000,advanced:{networkCapacity:2000000,grantSeconds:180}};}
-export function validAdvancedLaw(l){return l.maxRank!==12?!own(l,'advanced'):only(l.advanced,['networkCapacity','grantSeconds'])&&int(l.advanced.networkCapacity,200000,100000000)&&int(l.advanced.grantSeconds,10,3600);}
+export function validAdvancedLaw(l){return ![12,16].includes(l.maxRank)?!own(l,'advanced'):only(l.advanced,['networkCapacity','grantSeconds'])&&int(l.advanced.networkCapacity,200000,100000000)&&int(l.advanced.grantSeconds,10,3600);}
 export const advancedKinds=['petition-jurisdiction','acknowledge-jurisdiction','decline-jurisdiction','form-network','deposit-network','withdraw-network','route-essence','found-kingdom','grant-kingdom','revoke-kingdom'];
 export const advancedModes=['jurisdiction','kingdom','personal-law'];
 const compatible=(s,m,k)=>{const a=domain(s,m?.domain),b=domain(s,k);return !!a&&!!b&&a.law===b.law&&a.concept===b.concept&&a.location!==b.location;};
