@@ -46,3 +46,12 @@ test('species aptitude limits coherent branch eligibility without assigning any 
  const q={requestId:'ineligible-proof',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:a,intent:'npc-turn',targetId:a};assert.equal(resolve(s,q,'world').result.status,'rejected');assert.equal(s.actors[a].living.evidence,undefined);
  const bad=structuredClone(s);bad.actors[a].wildlife.potential='frostmaw-stalker';assert.throws(()=>validate(bad),/individual wildlife/);
 });
+
+test('Shadowfang evolves through distinct predatory proofs and uses a paid pounce, not a Frostmaw magical ability',()=>{
+ let s=createStartingWorld({campaignId:'shadowfang-branch',playerName:'Mira',region:'dravaryn'}),a='wildlife-dravaryn',scope='wild-dravaryn';
+ function turn(targetId,intent){s.actors[a].agency.goals=[{id:'test',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];s.actors[a].agency.routine.nextAt=s.time;const q={requestId:'wolf-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:a,intent:'npc-turn',targetId:a};const r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);}return r.result;}
+ assert.equal(turn(scope+'-biology-silent-pursuit','demonstrate').success,true);assert.equal(turn(scope+'-biology-precision-bite','demonstrate').success,true);
+ assert.equal(turn(scope+'-evolve-shadowfang','attempt').evolution.form,'shadowfang');assert.equal(s.actors[a].living.health.maxHp,68);assert.equal(evolvedAttack(s,a,s.targets[scope+'-retaliate-a']),9);
+ const move={requestId:'enter-wolf',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent:'move',targetId:'road-'+scope};s=resolve(s,move,'player').state;
+ assert.equal(turn(scope+'-ability-rimefang-a','attempt').status,'rejected');const before=s.actors[a].mana,r=turn(scope+'-ability-shadowfang-a','attempt');assert.equal(r.evolvedAbility.name,'Shadowfang Pounce');assert.equal(s.actors[a].mana,before-6);assert.equal(r.evolvedAbility.readyAt,s.time+25);
+});
