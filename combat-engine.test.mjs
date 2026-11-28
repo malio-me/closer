@@ -180,3 +180,41 @@ test('an exhausted tactical caster independently restores native mana then resum
  assert.equal(view(s,'b','defender').combatOptions.find(x=>x.targetId==='retaliate').ready,true);
  const attack=act(s,'b','b','npc-turn');s=commit(attack);assert.equal(attack.result.npcAction.targetId,'retaliate');assert.ok(attack.result.combat.damage>0);assert.ok(s.actors.b.mana<r.state.actors.b.mana);
 });
+
+
+import {recoveryDefinition,relevantRecovery,recoveryUrgency,recoveryCatalogue} from './combat-endurance.mjs';
+test('native endurance recognises the existing nine recovery laws without authorising secret, foreign or irrelevant reserves',()=>{
+ const a={location:'yard',mana:0,knowledge:['source-known'],living:{health:{hp:100,maxHp:100}}};
+ const s={actors:{a},targets:{},divineEssenceSources:{known:{fact:'source-known'},unknown:{fact:'source-secret'}},runicArtifacts:{own:{owner:'a',charge:2},foreign:{owner:'b',charge:2}}};
+ const variants=[
+  ['martial','martial','circulate','vital','vital','gain','martialUse'],
+  ['arcane','arcane','circulate','mana','mana','gain','arcaneUse'],
+  ['soul','souls','meditate','SU','su','gain','soulAccess'],
+  ['runic','runic','charge-core','runic-charge','charge','amount','runicUse'],
+  ['dimensional','dimensional','recover','SRU','sru','gain','dimensionalUse'],
+  ['transmutation','transmutation','generate-charge','GCU','gcu','chargeGain','transmutationUse'],
+  ['covenant','covenant','resonate','CRU','cru','gain','covenantUse'],
+  ['mysticism','mysticism','prepare-rite','sacred-charge','charge','gain','mysticismUse'],
+  ['godhood','divineFirmaments','draw-essence','DEU','deu','gain','godhoodUse']
+ ];
+ for(const [system,state,kind,resource,field,gainField,use] of variants){
+  s[state]={a:{law:'l',[field]:0}};
+  const p={law:'l',kind,seconds:2,...(system==='runic'?{subject:'own',amount:10}:system==='godhood'?{subject:'known'}:{})};
+  const t={location:'yard',[system]:p};
+  s.targets={[system]:t,attack:{location:'yard',context:{actorId:'a',cost:1,requiresKnowledge:[]},combat:{kind:'strike',opponent:'b',repeatable:true},[use]:system==='runic'?{site:'own'}:{}}};
+  const d=recoveryDefinition(s,'a',t);
+  assert.equal(d.resource,resource);assert.equal(d.intent,'cultivate-'+system);
+  assert.equal(relevantRecovery(s,'a',d,new Map()),false);
+  assert.equal(relevantRecovery(s,'a',d,new Map([['b',{}]])),true);
+  assert.ok(recoveryUrgency(s,'a',d,{[system]:system==='runic'?{p}:{[gainField]:10}})>70);
+  assert.equal(recoveryDefinition(s,'a',{...t,secret:'hidden'}),null);
+  assert.equal(recoveryDefinition(s,'a',{...t,location:'elsewhere'}),null);
+  assert.equal(recoveryDefinition(s,'a',{...t,[system]:{...p,law:'foreign'}}),null);
+  const options=recoveryCatalogue(s,'a',()=>({action:{seconds:2,cost:1}}));
+  assert.equal(options.length,1);assert.equal(options[0].resource,resource);
+  s.targets.attack.context.requiresKnowledge=['unknown-combat'];
+  assert.equal(relevantRecovery(s,'a',d,new Map([['b',{}]])),false);
+ }
+ assert.equal(recoveryDefinition(s,'a',{location:'yard',godhood:{law:'l',kind:'draw-essence',subject:'unknown'}}),null);
+ assert.equal(recoveryDefinition(s,'a',{location:'yard',runic:{law:'l',kind:'charge-core',subject:'foreign'}}),null);
+});
