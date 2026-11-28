@@ -31,12 +31,12 @@ export function prepareNativeSupport(s,q,t,utility,plans){
   return {application:app,manaSaved:saved,arcaneCost:p.cost-saved,modifier:0};
  }
  if(app==='martial-balance'){
-  const p=plans.technique;if(!p||p.reason||p.technique!==t.martialUse.technique||!Number.isSafeInteger(p.cost)||p.cost<1||s.martial?.[q.actorId]?.vital<p.cost)return {reason:'vital-force'};
+  const p=plans.technique;if(!p||p.reason||p.technique!==t.martialUse.technique||!Number.isSafeInteger(p.cost)||p.cost<1||!(s.martial?.[q.actorId]?.vital>=p.cost))return {reason:'vital-force'};
   const saved=Math.min(2,Math.floor(p.cost/3),p.cost-1);
   return {application:app,vitalSaved:saved,techniqueCost:p.cost-saved,modifier:0};
  }
  if(app==='soul-clarity'){
-  const p=plans.soulAccess;if(!p||p.reason||p.su<1||s.souls?.[q.actorId]?.su<p.su)return {reason:'soul-units'};
+  const p=plans.soulAccess;if(!p||p.reason||p.su<1||!(s.souls?.[q.actorId]?.su>=p.su))return {reason:'soul-units'};
   return {application:app,modifier:3};
  }
  if(!plans.profession||plans.profession.reason)return {reason:'professional-capability'};
