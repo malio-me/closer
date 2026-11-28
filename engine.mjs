@@ -140,7 +140,7 @@ export function resolve(s,q,principal) {
    death=recordDeath(n,b,q.targetId,harm);const soul=retainSoul(n,b,death);retainCovenantSpirit(n,b,death,soul);
   }
   observeCombat(n,b,q.actorId,q.targetId,success,harm);
-  combatResult={kind:'strike',opponent:b,hit:success,guard:combat.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})};
+  combatResult={kind:'strike',opponent:b,hit:success,guard:combat.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(combat.offense?{offense:combat.offense}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})};
  }
  const interaction=social?applyInteraction(n,q,social):null;
  const movement=travel&&(!(dimensional?.travel||covenant?.travel)||success)?{from:a.location,to:travel.to}:null;
@@ -273,7 +273,7 @@ function planAction(s,q,principal){
  let action=patronage?patronage.action:godhood?godhood.action:mysticism?mysticism.action:covenant?covenant.action:transmutation?transmutation.action:dimensional?dimensional.action:runicAction?runic.action:arcaneAction?arcane.action:soulAction?soul.action:martialAction?martial.action:ascensionIntent?ascension.action:estateIntent?estate.action:politicsIntent?politics.action:organisationIntent?organisation.action:goodsIntent?goods.action:contextIntent?context.action:professionIntent?profession.action:moveIntent?travel.action:socialIntent?social.action:careIntent?care.action:challengeIntent?native.action:actions[q.intent];
  if(runicUse)action={...action,cost:runicUse.cost};
  if(arcaneUse)action={...action,cost:arcaneUse.cost};
- const combat=prepareCombat(s,q,t,action.seconds);if(combat?.reason)return fail(combat.reason);
+ const combat=prepareCombat(s,q,t,action.seconds,{technique,arcaneUse,soulAccess});if(combat?.reason)return fail(combat.reason);
  if(combat?.kind==='strike'){combat.ward=prepareDimensionalWard(s,combat.opponent,{location:t.location},action.seconds);combat.biological=prepareBiologicalProtection(s,combat.opponent,{location:t.location},action.seconds);action={...action,dc:Math.max(action.dc,combat.dc)};}
  const biologicalProtection=physical?prepareBiologicalProtection(s,q.actorId,t,action.seconds):null;
  const dimensionalWard=physical?prepareDimensionalWard(s,q.actorId,t,action.seconds):null;
