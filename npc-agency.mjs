@@ -88,3 +88,6 @@ export function applyInteraction(s,q,p){
  remember(s,n,q.actorId,q.targetId,q.intent,p.outcome);
  return {npcId:p.npcId,outcome:p.outcome,...(p.topic?{topic:p.topic}:{})};
 }
+
+// An observed assault changes the defender's own disposition, not its decisions.
+export function observeCombat(s,defender,attacker,targetId,hit,health){const n=s.actors[defender]?.agency;if(!n)return;adjust(n,attacker,{trust:-5,resentment:hit?8:3,...(health?.hpDelta<0?{fear:3}:{})});remember(s,n,attacker,targetId,'attempt',hit?'attacked-hit':'attacked-miss');}
