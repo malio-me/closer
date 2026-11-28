@@ -152,7 +152,7 @@ test('institutional production validates affiliation and separates labour author
 
 import {marketPrice} from './goods.mjs';
 test('local market prices react to finite stock and settlement demand through actual paid transactions',()=>{
- let s=livelihoodFixture();delete s.actors.b.agency;s.economy.balances.b=40;
+ let s=livelihoodFixture();delete s.actors.b.agency;for(const [id,t] of Object.entries(s.targets))if(t.social?.npc==='b')delete s.targets[id];s.economy.balances.b=40;
  s.targets.purchase={location:'yard',progress:0,goods:{kind:'buy',vendor:'mill',item:'fiber',quantity:2,price:10,cost:1,seconds:2,dc:0,uses:2,market:{stockTarget:4,minPercent:50,maxPercent:200}}};
  const p=s.targets.purchase.goods;assert.equal(marketPrice(s,p),10);assert.equal(marketPrice(s,p,'upper'),20);assert.equal(marketPrice(s,p,'lower'),5);
  const buy=()=>{const req=q(s,'buy','purchase','b'),r=resolve(s,req,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);assert.deepEqual(resolve(r.state,req,'world').result,r.result);s=r.state;return r.result.inventory;};
@@ -187,7 +187,7 @@ test('commercial travel does not inspect remote buyer funds and does not sell ca
 });
 
 test('reversing a same-market lot purchase cannot profit from the scarcity created by that purchase',()=>{
- let s=livelihoodFixture();delete s.actors.b.agency;s.economy.balances.b=20;
+ let s=livelihoodFixture();delete s.actors.b.agency;for(const [id,t] of Object.entries(s.targets))if(t.social?.npc==='b')delete s.targets[id];s.economy.balances.b=20;
  const terms={vendor:'mill',item:'fiber',quantity:2,price:10,cost:1,seconds:2,dc:0,uses:1,market:{stockTarget:4,minPercent:50,maxPercent:200}};
  s.targets.purchase={location:'yard',progress:0,goods:{kind:'buy',...structuredClone(terms)}};
  s.targets.resale={location:'yard',progress:0,goods:{kind:'sell',...structuredClone(terms)}};
