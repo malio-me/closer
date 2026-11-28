@@ -36,7 +36,8 @@ test('founding hereditary houses use native transmission and correlated potentia
   const inherited=heir.living.development.constitutions.find(x=>x.id===h.trait);
   if(h.chance===10000)assert.ok(inherited);if(inherited){assert.equal(inherited.lineage,d.lineage);assert.equal(inherited.expression,'dormant');}
   assert.equal(heir.living.development.potential.find(x=>x.disciplines.includes(h.system)).profile,h.child);
-  assert.equal(s[h.system][slug+'-heir'][h.system==='arcane'?'circle':'order'],h.system==='arcane'?-1:0);
+  const native=h.system==='soul'?s.souls[slug+'-heir']:s[h.system][slug+'-heir'];
+  if(h.system==='arcane')assert.equal(native.circle,-1);else if(h.system==='runic')assert.equal(native.order,0);else{assert.equal(native.proofs.length,0);assert.equal(native[h.system==='soul'?'su':'vital'],0);}
   assert.ok(!view(s,'a','player').knowledge.includes('fact-'+slug+'-ancestral-archive'));
   assert.equal(view(s,slug+'-heir','world').inheritances,undefined);
  }
