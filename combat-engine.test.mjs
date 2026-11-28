@@ -88,3 +88,66 @@ test('advanced funded defence and established spiritual anatomy stop weaker hits
  assert.equal(applyIntrinsicDurability(s,'b',{},plan,true).plan,plan);const r=applyIntrinsicDurability(s,'b',{combatImpact:true},plan,true);assert.equal(r.plan.onSuccess.damage,0);assert.equal(r.plan.onSuccess.injury,undefined);assert.equal(r.plan.onSuccess.fatal,false);assert.equal(s.actors.b.living.health.hp,100);assert.equal(s.souls.b.coherence,100);
  assert.equal(fundedInterception(10,50,30,true),10);assert.equal(fundedInterception(100,50,30,true),30);assert.equal(fundedInterception(10,50,30,false),5);assert.equal(fundedInterception(Number.MAX_SAFE_INTEGER,50,10,true),10);
 });
+
+
+import {refinedNative,deliveryPrecision,scaleNativeBonus} from './native-combat-delivery.mjs';
+import {intrinsicDurability} from './native-durability.mjs';
+import {dimensionalHeritage} from './dimensional-identity.mjs';
+import {genesisHeritage} from './transmutation-identity.mjs';
+import {covenantHeritage} from './covenant-identity.mjs';
+import {mysticismHeritage} from './mysticism-identity.mjs';
+import {godhoodHeritage} from './godhood-identity.mjs';
+import {arcaneHeritage} from './arcane-identity.mjs';
+import {soulHeritage} from './soul-identity.mjs';
+// These isolated delivery calculations use real native identity definitions.
+// Native progression validation and permission/payment remain the engine's job.
+const deliveryActor=()=>({living:{health:{hp:100,maxHp:100},development:{potential:[],constitutions:[]}}});
+function deliveryFixture(stateKey,lawKey,identity){
+ const law={refinementLaw:{version:1},identity:{traits:identity.traits},positions:{}};
+ return {actors:{a:deliveryActor(),b:deliveryActor()},[stateKey]:{a:{law:'l',open:[],proofs:[]},b:{law:'l',open:[],proofs:[]}},[lawKey]:{l:law},inheritanceCatalog:identity.inheritanceCatalog};
+}
+const setGift=(s,a,id,expression='expressed')=>{s.actors[a].living.development.constitutions=[{id,nativeLaw:s.inheritanceCatalog[id].nativeLaw,origin:'inherited',expression}];};
+for(const v of [
+ {system:'dimensional',state:'dimensional',laws:'dimensionalLaws',catalog:dimensionalHeritage(),id:'infinite-lattice-body',lesser:'dimensional-lattice-divine',evolution:'architecture',target:{dimensionalUse:{application:'fold'}},unrelated:{dimensionalUse:{application:'fold',authority:true}}},
+ {system:'transmutation',state:'transmutation',laws:'transmutationLaws',catalog:genesisHeritage(),id:'primordial-adaptive-bloodline',lesser:'genesis-adaptation-divine',evolution:'evolutions',target:{transmutationUse:{application:'metamorphic'}}},
+ {system:'covenant',state:'covenant',laws:'covenantLaws',catalog:covenantHeritage(),id:'throne-of-ten-thousand-spirits',lesser:'covenant-network-divine',evolution:'evolutions',target:{covenantUse:{mode:'network'}},unrelated:{covenantUse:{mode:'projection'}}},
+ {system:'mysticism',state:'mysticism',laws:'mysticismLaws',catalog:mysticismHeritage(),id:'seraphic-incarnation-bloodline',lesser:'mysticism-manifestation-divine',evolution:'evolutions',target:{mysticismUse:{mode:'incarnation'}},unrelated:{mysticismUse:{mode:'sanctum'}},plans:{mysticism:{source:'b'}}},
+ {system:'godhood',state:'divineFirmaments',laws:'divineFirmamentLaws',catalog:godhoodHeritage(),id:'blood-of-celestial-dynasty',lesser:'godhood-legacy-divine',evolution:'evolutions',target:{godhoodUse:{mode:'delegated'}},unrelated:{godhoodUse:{mode:'authority'}},plans:{godhood:{source:'b'}}}
+]){
+ test(v.system+' supreme inheritance is distinct, matching, earned and owned by the actual source',()=>{
+  const s=deliveryFixture(v.state,v.laws,v.catalog),source=v.plans?'b':'a',m=s[v.state][source];
+  const profile=(target=v.target)=>refinedNative(s,'a',target,v.system,v.plans??{});
+  const ordinary=profile();assert.equal(ordinary.heritage,0);
+  setGift(s,source,v.lesser);assert.equal(profile().heritage,56);
+  setGift(s,source,v.id,'dormant');assert.equal(profile().heritage,0);
+  setGift(s,source,v.id);assert.equal(profile().heritage,96);
+  const innate=scaleNativeBonus(100n,profile());assert.ok(innate>scaleNativeBonus(100n,ordinary));
+  const trait=v.catalog.traits[v.id];m[v.evolution]={[v.id]:[trait.stages[0].proof??trait.stages[0].name]};
+  assert.equal(profile().heritage,144);assert.ok(scaleNativeBonus(100n,profile())>innate);
+  if(v.unrelated)assert.equal(profile(v.unrelated).heritage,0);
+  if(v.plans){setGift(s,'a',v.id);s.actors[source].living.development.constitutions=[];assert.equal(profile().heritage,0);}
+ });
+}
+test('Arcane supreme control improves precision without inventing energy or granting unmatched affinity',()=>{
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a,l=s.arcaneLaws.l;
+ Object.assign(m,{circle:3,architecture:{}});l.principles={fire:{kind:'essence'},ice:{kind:'essence'}};s.arcaneSpells={fire:{components:['fire']},ice:{components:['ice']}};
+ const t={arcaneUse:{spell:'fire'}},plans={arcaneUse:{}},p=()=>refinedNative(s,'a',t,'arcane',plans),accuracy=()=>deliveryPrecision(s,'a',t,'arcane',plans);
+ const initial=accuracy(),raw=scaleNativeBonus(100n,p());setGift(s,'a','heavens-perfect-circuit','dormant');assert.equal(accuracy(),initial);
+ setGift(s,'a','heavens-perfect-circuit');assert.equal(accuracy(),initial+3);assert.equal(scaleNativeBonus(100n,p()),raw);
+ m.architecture['heavens-perfect-circuit']=2;assert.equal(accuracy(),initial+9);
+ setGift(s,'a','myriad-element-origin');m.attunedEssence='ice';assert.equal(p().heritage,0);
+ m.attunedEssence='fire';assert.equal(p().heritage,50);m.architecture['myriad-element-origin']=2;assert.equal(p().heritage,80);
+ assert.equal(refinedNative(s,'a',{arcaneUse:{spell:'ice'}},'arcane',plans).heritage,0);
+});
+test('high-grade Soul resistance uses its real correlated adaptation family and expressed trait',()=>{
+ const h=soulHeritage(),s=deliveryFixture('souls','soulLaws',h);
+ const m=s.souls.a;Object.assign(m,{proofs:Array(9).fill('proof'),coherence:100,integrity:100,consciousness:100});
+ s.soulLaws.l.traits=h.traits;
+ const dev=s.actors.a.living.development;
+ dev.potential=[{disciplines:['soul'],profile:'F'},{disciplines:['soul-spiritual-adaptation'],profile:'SS'}];
+ assert.equal(intrinsicDurability(s,'a').spiritual,6);
+ setGift(s,'a','soul-heritage-adaptation-rare','dormant');assert.equal(intrinsicDurability(s,'a').spiritual,6);
+ setGift(s,'a','soul-heritage-adaptation-rare');assert.equal(intrinsicDurability(s,'a').spiritual,15);
+ m.integrity=50;assert.equal(intrinsicDurability(s,'a').spiritual,7);
+ assert.equal(intrinsicDurability(s,'a').kinetic,0);
+});
