@@ -122,7 +122,7 @@ for(const v of [
   setGift(s,source,v.id,'dormant');assert.equal(profile().heritage,0);
   setGift(s,source,v.id);assert.equal(profile().heritage,96);
   const innate=scaleNativeBonus(100n,profile());assert.ok(innate>scaleNativeBonus(100n,ordinary));
-  const trait=v.catalog.traits[v.id];m[v.evolution]={[v.id]:[trait.stages[0].proof??trait.stages[0].name]};
+  const trait=v.catalog.traits[v.id];m[v.evolution]={[v.id]:['mysticism','godhood'].includes(v.system)?1:[trait.stages[0].proof]};
   assert.equal(profile().heritage,144);assert.ok(scaleNativeBonus(100n,profile())>innate);
   if(v.unrelated)assert.equal(profile(v.unrelated).heritage,0);
   if(v.plans){setGift(s,'a',v.id);s.actors[source].living.development.constitutions=[];assert.equal(profile().heritage,0);}
