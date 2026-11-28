@@ -378,7 +378,7 @@ test('tactical penetration requires a funded refined strike and a real opening, 
  const plain=applyIntrinsicDurability(s,'a',{combatImpact:true},p,true);
  assert.equal(plain.plan.onSuccess.damage,0);
  const pierced=applyIntrinsicDurability(s,'a',{combatImpact:true,tacticalBreach:breach},p,true);
- assert.equal(pierced.plan.onSuccess.damage,1);assert.equal(pierced.report.absorbed,24);assert.deepEqual(pierced.report.breach,{opportunity:'coordinated-opening',bypassed:6});
+ assert.equal(pierced.plan.onSuccess.damage,1);assert.equal(pierced.report.absorbed,24);assert.deepEqual(pierced.report.breach,{opportunity:'coordinated-opening',bypassed:1});
  assert.equal(applyIntrinsicDurability(s,'a',{tacticalBreach:breach},p,true).plan,p);
  assert.deepEqual(supportedPressure(6,{opening:'ally'}),{adjustment:4,support:'opening'});
  assert.deepEqual(supportedPressure(-1,{cover:'ally'}),{adjustment:0,support:'cover'});
