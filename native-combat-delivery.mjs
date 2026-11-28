@@ -7,7 +7,16 @@ const expressed=(s,a,native)=> (s.actors[a]?.living?.development?.constitutions?
 const stage=x=>Array.isArray(x)?x.length:Number.isSafeInteger(x)&&x>0?x:0;
 const max=(xs)=>Math.max(0,...xs);
 function familyInheritance(s,a,l,m,native,family){
- return max(expressed(s,a,native).map(c=>{const t=l.identity?.traits[c.id];return t?.family===family?(t.strength??0)+2*stage(m.evolutions?.[c.id]??m.architecture?.[c.id]):0;}));
+ return max(expressed(s,a,native).map(c=>{
+  const t=l.identity?.traits[c.id];
+  if(t?.family!==family)return 0;
+  const earned=stage(m.evolutions?.[c.id]??m.architecture?.[c.id]);
+  const catalog=s.inheritanceCatalog?.[c.id];
+  // Supreme family gifts are authored without ordinary strength in several
+  // native laws. Their unique expression is not a zero-strength lesser trait.
+  const supreme=c.origin==='inherited'&&catalog?.grade==='supreme'&&catalog.nativeLaw===native;
+  return supreme?Math.max(12,t.strength??0)+6*earned:(t.strength??0)+2*earned;
+ }));
 }
 function specialty(s,a,l,m,native,family){
  return max(expressed(s,a,native).map(c=>{const t=(l.identity?.traits??l.traits??{})[c.id];return (t?.specialties?.[family]??0)+ (t?.specialties?.[family]?4*stage(m.architecture?.[c.id]):0);}));
@@ -29,7 +38,7 @@ function pair(s,system,a,t,plans){
 export function refinedNative(s,a,t,system,plans={}){
  const [m,laws,source=a]=pair(s,system,a,t,plans),l=laws?.[m?.law];
  if(!l?.refinementLaw)return null;
- let architecture=100,talent=100,heritage=0;
+ let architecture=100,talent=100,heritage=0,precisionGift=0;
  if(system==='martial'){
   // Proven tissues, connected gates and actual reservoir construction.
   architecture+=12*proofCount(m)+6*(m.mc01?.chambers?.length??0)+(m.mc01?.core?60:0)+(m.depth?.sea?25:0);
@@ -45,6 +54,16 @@ export function refinedNative(s,a,t,system,plans={}){
   // Only an actual completed constitution architecture aligned to this cast.
   if(essence.length===1&&m.attunedEssence===essence[0])heritage+=25;
   if(plans.arcaneUse.origin)heritage+=50;
+  // The inherited circuit and eyes improve handling, not raw mana output.
+  // Element-origin architecture only amplifies its actually attuned essence.
+  for(const c of expressed(s,a,'arcane-v1')){
+   const trait=l.identity?.traits[c.id],catalog=s.inheritanceCatalog?.[c.id];
+   if(c.origin!=='inherited'||catalog?.grade!=='supreme'||catalog.nativeLaw!=='arcane-v1')continue;
+   const earned=stage(m.architecture?.[c.id]);
+   if(trait?.gift==='circuit')precisionGift=Math.max(precisionGift,3+3*earned);
+   if(trait?.gift==='eyes')precisionGift=Math.max(precisionGift,2+2*earned);
+   if(trait?.gift==='elements'&&essence.length===1&&m.attunedEssence===essence[0])heritage+=25+15*earned;
+  }
  }else if(system==='soul'){
   const form=t.soulAccess.form,depth={projection:20,incarnation:45,split:65,domain:100,world:180,primordial:300}[form]??0;
   architecture+=depth+7*proofCount(m)+Math.floor(count(m,k=>k.startsWith('anchor-'))/2);
@@ -83,7 +102,7 @@ export function refinedNative(s,a,t,system,plans={}){
  }
  // Bounded calculation from validated native anatomy. No dormant trait,
  // unproven form or stored-but-unspent resource adds delivery.
- return {architecture:Math.min(2000,architecture),talent,heritage:Math.min(400,heritage)};
+ return {architecture:Math.min(2000,architecture),talent,heritage:Math.min(400,heritage),...(precisionGift?{precisionGift}:{})};
 }
 export function scaleNativeBonus(bonus,profile){
  return profile?bonus*BigInt(profile.architecture+profile.heritage)*BigInt(profile.talent)/10000n:bonus;
@@ -94,7 +113,7 @@ export function deliveryPrecision(s,a,t,system,plans){
  if(!p)return 0;
  // Accuracy and energy are separate: additional investment does not grant
  // automatic accuracy. Control, manifested structure and lineage do.
- return Math.min(30,Math.floor((p.architecture-100)/30)+Math.floor((p.talent-100)/40)+Math.floor(p.heritage/40));
+ return Math.min(30,Math.floor((p.architecture-100)/30)+Math.floor((p.talent-100)/40)+Math.floor(p.heritage/40)+(p.precisionGift??0));
 }
 export function nativeEvasion(s,a,kind){
  const hp=s.actors[a]?.living?.health;if(!hp?.hp)return 0;
