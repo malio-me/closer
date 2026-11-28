@@ -1,3 +1,4 @@
+import {mysticConcordCost} from './mysticism-identity.mjs';
 // Candidate final Consecrations: shared concord and patron-participatory theophany.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
 const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b,MAX=Number.MAX_SAFE_INTEGER;
@@ -38,7 +39,7 @@ export function prepareTranscendent(s,q,t,m,l,plan,spend,certain,approved){const
  const r=s.mysticismRequests?.[a],o=m.concordOffer;
  if(k==='offer-concord'){const mode=target(s,p.mission)?.mysticismUse?.mode;return transcendentPurposes.includes(mode)&&transcendentPetition(s,a,m,l,{site:p.site,mission:p.mission,purpose:mode})&&approved(mode)&&r.mission===p.mission&&linked(s,m,p.site,seconds)&&m.domain.until-s.time>seconds&&peerReady(s,m,p.partner,p.site)&&p.partner!==a&&p.partner!==m.patron&&!offerActive(s,m,o,0)&&s.time<=MAX-seconds-l.transcendent.consentSeconds?{...plan,action:{...plan.action,cost:2}}:bad;}
  if(t.mysticismUse?.mode){const mode=p.mode;if(t.context.actorId!==a||!transcendentPetition(s,a,m,l,{site:p.site,mission:q.targetId,purpose:mode})||!approved(mode)||r.mission!==q.targetId||!offerActive(s,m,o,seconds)||o.mission!==q.targetId||o.status!=='accepted'||!peerReady(s,m,o.partner,p.site)||mode==='theophany'&&(!o.sealed||m.domain.remaining<2))return bad;
-  return spend(mode==='theophany'?18:16,{kind:'use-'+mode,modifier:mode==='theophany'?14:12,partner:o.partner,domainUses:mode==='theophany'?2:1});}
+  return spend(mysticConcordCost(s,a,l,m,mode==='theophany'?18:16),{kind:'use-'+mode,modifier:mode==='theophany'?14:12,partner:o.partner,domainUses:mode==='theophany'?2:1});}
  return bad;
 }
 export function applyTranscendent(s,q,plan,success,earn){const a=q.actorId,m=mFor(s,a),l=s.mysticismLaws?.[m?.law],{p,kind}=plan;
