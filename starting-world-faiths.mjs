@@ -1,5 +1,10 @@
 import {buildRegionalPower} from './starting-world-powers.mjs';
 import {candidateCovenantLaw} from './covenant.mjs';
+import {withIntermediateCovenant} from './covenant-middle.mjs';
+import {withAdvancedCovenant} from './covenant-advanced.mjs';
+import {withApexCovenant} from './covenant-apex.mjs';
+import {withCovenantIdentity} from './covenant-identity.mjs';
+import {withCovenantRefinement} from './covenant-refinement.mjs';
 // Local traditions are authored beliefs, not assertions that their revered
 // beings exist or that ceremonial service grants native supernatural power.
 export const faiths=[
@@ -23,7 +28,7 @@ export function faithProfessions(prof){
   d[id]=prof([skill],first,next);d[id].qualifications=[id+'-competency'];d[id].levels[1].recognition.qualifications=[id+'-competency'];
  }return d;
 }
-export function faithFoundation(){return {covenantLaws:{'foundation-covenant':{...candidateCovenantLaw(),name:'Continental Spirit Covenant Arts'}}};}
+export function faithFoundation(){return {covenantLaws:{'foundation-covenant':{...withCovenantRefinement(withCovenantIdentity(withApexCovenant(withAdvancedCovenant(withIntermediateCovenant(candidateCovenantLaw()))))),name:'Continental Spirit Covenant Arts'}}};}
 export function buildFaith(spec,h){
  const b=buildRegionalPower(spec,h),id='power-'+spec[0];
  b.facts['fact-'+id+'-doctrine']={entityId:id,text:spec[14],kind:'belief',discovery:'narrative'};
@@ -79,6 +84,11 @@ export function buildRootSpirit(h){
  b.targets['root-perceive']=target('perceive-spirit',{subject:spirit});
  b.targets['root-resonate']=target('resonate',{amount:2});b.targets['root-regulate']=target('regulate',{amount:2});
  b.targets['root-communication']=target('study',{subject:'communication',effort:6});
+ b.targets['root-assess']=target('assess');
+ b.targets['root-resonance-study']=target('study',{subject:'resonance',effort:6});
+ b.targets['root-attune']=target('attune-spirit',{subject:spirit});
+ for(let i=1;i<=8;i++)b.targets['root-axis-'+i]=target('open-position',{subject:'axis-'+i});
+ for(const i of [1,2,3,4,5,6,7,8,13])b.targets['root-channel-'+i]=target('open-position',{subject:'channel-'+i});
  for(let i=1;i<=8;i++)b.targets['root-facet-'+i]=target('open-position',{subject:'facet-'+i});
  b.targets['root-offer-song']=target('offer-communion',{subject:practitioner,fact:song});b.targets['root-receive-song']=target('receive-communion',{subject:spirit});
  // Same shared actor and native proof ownership. No automatic communion.

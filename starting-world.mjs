@@ -24,6 +24,7 @@ import {wildernessBatches} from './starting-world-wilderness.mjs';
 import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,buildIndependentOrder,clandestineBatches} from './starting-world-faiths.mjs';
 import {regionalMarketBatch} from './starting-world-markets.mjs';
 import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './starting-world-powers.mjs';
+import {spatialLifeFoundation,spatialTraining,genesisTraining} from './world-native-spatial-life.mjs';
 import {soulFoundation,nativeAcademyExtension,soulTraining,runicWorkshop} from './world-native-integration.mjs';
 import {initializeCharacter,validateCreation} from './starting-character.mjs';
 import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
@@ -181,6 +182,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  base.calendars={common:{name:'Common calendar',era:'Concord Era',year:742,day:120,second:28800,weekday:1,weekdays:['Firstday','Secondday','Thirdday','Fourthday','Fifthday','Sixthday','Seventhday'],months:['Frostwane','Thaw','Seedrise','Bloom','Sunreach','Highsun','Goldleaf','Harvest','Mistfall','Duskwane','Longnight','Yearsend'].map((name,i)=>({name,days:i===11?35:30,season:['winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter','winter'][i]}))}};
  Object.assign(base,heritageFoundation(),academyNativeFoundation(),faithFoundation());
  s=register(s,base,'base');
+ s=register(s,spatialLifeFoundation(),'spatial-life-laws');
  for(const [i,b] of soulFoundation().entries())s=register(s,b,'soul-foundation-'+i);
  s=register(s,{arcaneSpells:{'academy-focused-lance':{law:'foundation-arcane',name:'Focused Flame Lance',components:['flame','lance','focus'],seconds:3}}},'refined-arcane-spell');
  for(const r of regions){for(const politics of politicalBatches(r))s=register(s,politics,r.id+'-politics-'+Object.keys(politics.families)[0]);const academy=academyBatch(r),extra={targets:{}};for(const [key,t] of Object.entries(academy.targets))if(t.travel||t.social||key.startsWith('join-')||key.startsWith('leave-')||key.includes('-arcane-alternate-')||key.includes('-honours-')||key.endsWith('-public-preparation')||key.endsWith('-research-apprentice')||key.endsWith('-research-exam')===false&&key.endsWith('-public-preparation')){extra.targets[key]=t;delete academy.targets[key];}s=register(s,academy,r.id+'-academy');s=register(s,extra,r.id+'-academy-facilities');}
@@ -199,6 +201,8 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
   roads.targets['road-'+a+'-'+b]=route(a+'-capital',b+'-capital',seconds);roads.targets['road-'+b+'-'+a]=route(b+'-capital',a+'-capital',seconds);
  }
  s=register(s,roads,'roads');
+ s=register(s,spatialTraining({batch,entity,link,fact}),'spatial-training');
+ s=register(s,genesisTraining({batch,entity,link}),'genesis-training');
  s=register(s,regionalMarketBatch({batch,entity,link,fact,person,career}),'regional-markets');
  const helpers={batch,entity,link,fact,person,career,institution,leaderRoles,work,relation};
  if(!beastHeritages||typeof beastHeritages!=='object'||Array.isArray(beastHeritages)||Object.keys(beastHeritages).some(k=>!['wildlife-valedorn','wildlife-asteria','wildlife-dravaryn','wildlife-lythria','wildlife-elaris','wildlife-crownwind'].includes(k)))throw Error('invalid beast heritage selection');
