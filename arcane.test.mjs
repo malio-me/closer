@@ -199,6 +199,17 @@ test('earned Arcane Domain authority opposes a local magical assault through a r
  assert.equal(after.state.actors.a.mana,paid);validate(after.state);
  // Advance time through ordinary paid actions, not a forged clock or new domain.
  s=after.state;
+ // A second independent actor pays for a precise opening against the
+ // established field. It reduces pressure but does not destroy the domain.
+ s.actors.c={...combatDummy(),controller:'helper',attribute:200};
+ s.targets.supported=attack('magical',3);
+ s.targets.supportOpening={location:'yard',progress:0,context:{actorId:'c',description:'Distract the sovereign',dc:1,cost:3,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'team',mode:'opening',mission:'supported'}};
+ const help=resolve(s,{...q(s,'supportOpening','attempt'),actorId:'c'},'helper');
+ assert.equal(help.result.status,'committed',JSON.stringify(help.result));assert.equal(help.result.success,true);s=help.state;validate(s);
+ const supported=hit('supported');assert.equal(supported.result.status,'committed',JSON.stringify(supported.result));
+ assert.equal(supported.result.combat.authoritySupport,'opening');assert.equal(supported.result.combat.coordination.opening,'c');
+ assert.equal(supported.result.combat.authorityPressure,'suppressed');
+ s=supported.state;validate(s);assert.equal(s.actors.c.combatTeam,undefined);assert.equal(s.actors.c.mana,97);assert.equal(s.actors.b.mana,88);
  const expires=s.arcane.a.advanced.domain.until;
  for(let i=0;s.time<expires;i++){assert.ok(i<100);s.targets['wait-'+i]=attack('kinetic',1);s.targets['wait-'+i].context.seconds=5;s.targets['wait-'+i].context.cost=1;
  const tick=hit('wait-'+i);assert.equal(tick.result.status,'committed',JSON.stringify(tick.result));s=tick.state;}
