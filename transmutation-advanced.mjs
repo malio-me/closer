@@ -78,9 +78,11 @@ export function prepareAdvancedTransmutation(s,q,t,l,m,plan,spend,ready,consume)
  const item=consume(l.substrate,12);return !item?{reason:'substrate'}:spend(40,8,12,{consume:item,grow:p.subject,proof:r===12?'architecture':null,action:{...plan.action,cost:18}});}
  if(r<13||!x.growth)return bad;
  if(k==='cultivate-architecture'){
+ if(s.genesisEnterprises?.[p.subject]&&!s.organisations?.[s.genesisEnterprises[p.subject].organisation]?.roles?.[s.organisations[s.genesisEnterprises[p.subject].organisation].members?.[a]?.role]?.permissions.includes('treasury'))return bad;
  if(x.growth.cycles===MAX||(stored[x.output]??0)>18||ecologyDepleted(s,x.location))return bad;
  const item=consume(l.substrate,4);return !item?{reason:'substrate'}:spend(14,4,4,{consume:item,cultivate:p.subject,action:{...plan.action,cost:6}});}
  if(k==='harvest-architecture'){
+ if(own(s.genesisEnterprises,p.subject))return bad;
  if(!stock(s,a)||(stored[x.output]??0)<p.amount||(stock(s,a)[x.output]??0)>MAX-p.amount)return {reason:'stock'};
  return {...plan,harvest:{site:p.subject,amount:p.amount},action:{...plan.action,dc:0}};}
  return bad;
