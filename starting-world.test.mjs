@@ -111,3 +111,21 @@ test('elite admission requires earned capability, tuition and a free place; entr
  const before=s.economy.balances['asteria-academy'],q=req(s,'join','join-asteria-academy');r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);assert.equal(r.result.institution.admission.path,'professional');assert.equal(r.state.economy.balances.a,4);assert.equal(r.state.economy.balances['asteria-academy'],before+8);assert.deepEqual(resolve(r.state,q,'player').result,r.result);
  const other=start('lythria');const arrived=action(other,'move','road-lythria-academy').state;const joined=action(arrived,'join','join-lythria-academy');assert.equal(joined.result.status,'committed');assert.equal(joined.result.institution.admission.path,'open');assert.equal(joined.state.economy.balances.a,11);
 });
+
+import {prepareAcademyAdmission} from './academy-admission.mjs';
+test('elite native entry requires both independently studied glyphs; a lower-ranked academy can develop qualifying specialists',()=>{
+ let s=start('lythria'),actorId='lythria-student-2';
+ const goal=targetId=>({id:'test-glyph',intent:'cultivate-runic',targetId,motive:'growth',priority:100,repeat:false,done:false});
+ const study=targetId=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);s.actors[actorId].agency.goals=[goal(targetId)];const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.success,true,JSON.stringify(r.result));s=r.state;validate(s);};
+ const law=s.runicLaws['foundation-runic'];
+ while((s.runic[actorId].study['structure-bind']??0)<law.glyphs['structure-bind'].study)study('lythria-runic-study');
+ // Model the candidate leaving before applying elsewhere, via the existing
+ // independent membership action rather than a direct membership mutation.
+ s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);s.actors[actorId].agency.goals=[{id:'test-depart',intent:'leave',targetId:'leave-lythria-academy',motive:'growth',priority:100,repeat:false,done:false}];
+ const departed=resolve(s,{...req(s,'npc-turn',actorId),actorId},'world');assert.equal(departed.result.success,true,JSON.stringify(departed.result));validate(departed.state);
+ assert.equal(prepareAcademyAdmission(departed.state,actorId,'asteria-academy').reason,'academy-admission-capability');
+ assert.equal(prepareAcademyAdmission(departed.state,actorId,'dravaryn-academy').path,'runic');
+ while((s.runic[actorId].study['light-illuminate']??0)<law.glyphs['light-illuminate'].study)study('lythria-runic-light');
+ s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);s.actors[actorId].agency.goals=[{id:'test-depart',intent:'leave',targetId:'leave-lythria-academy',motive:'growth',priority:100,repeat:false,done:false}];
+ const final=resolve(s,{...req(s,'npc-turn',actorId),actorId},'world');assert.equal(final.result.success,true);validate(final.state);assert.equal(prepareAcademyAdmission(final.state,actorId,'asteria-academy').path,'runic');
+});

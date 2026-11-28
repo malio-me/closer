@@ -10,20 +10,20 @@ export function validateAcademy(s,id,o){
  if(s.world.entities[id]?.kind!=='academy'||!only(x,['audit','capacity','tuition','paths'])||!only(x.audit,Object.keys(auditWeights))||!Object.keys(auditWeights).every(k=>int(x.audit[k],0,100))||!int(x.capacity,1,100000)||!int(x.tuition,0,1000000)||!Array.isArray(x.paths)||!x.paths.length||x.paths.length>8)throw Error('invalid academy policy');
  const seen=new Set();
  for(const p of x.paths){
-  if(!only(p,['kind','subject','minimum'])||seen.has(p.kind))throw Error('invalid academy admission path');seen.add(p.kind);
+  const key=JSON.stringify([p.kind,p.profession??null,p.subject??null]);if(!only(p,['kind','subject','minimum','profession','law','additional'])||seen.has(key))throw Error('invalid academy admission path');seen.add(key);
   if(p.kind==='open'){if(Object.keys(p).length!==1)throw Error('invalid open admission');}
-  else if(p.kind==='professional'){const d=s.economy.professions.scholarship;if(!d?.skills.includes(p.subject)||!int(p.minimum,10,100))throw Error('invalid academy professional path');}
-  else if(p.kind==='arcane'){if(!own(s.arcaneSpells,p.subject)||p.minimum!==undefined)throw Error('invalid academy arcane path');}
-  else if(p.kind==='runic'){const l=s.runicLaws?.['foundation-runic'];if(!l?.glyphs[p.subject]||p.minimum!==undefined)throw Error('invalid academy runic path');}
+  else if(p.kind==='professional'){const d=s.economy.professions[p.profession];if(!only(p,['kind','subject','minimum','profession'])||!own(s.economy.professions,p.profession)||!d?.skills.includes(p.subject)||!int(p.minimum,10,100))throw Error('invalid academy professional path');}
+  else if(p.kind==='arcane'){if(!only(p,['kind','subject','additional'])||!own(s.arcaneSpells,p.subject)||p.additional!==undefined&&(!Array.isArray(p.additional)||!p.additional.length||p.additional.length>4||new Set([p.subject,...p.additional]).size!==p.additional.length+1||!p.additional.every(k=>own(s.arcaneSpells,k)&&s.arcaneSpells[k].law===s.arcaneSpells[p.subject].law)))throw Error('invalid academy arcane path');}
+  else if(p.kind==='runic'){const l=s.runicLaws?.[p.law];if(!only(p,['kind','law','subject','additional'])||!own(s.runicLaws,p.law)||!own(l?.glyphs,p.subject)||p.additional!==undefined&&(!Array.isArray(p.additional)||!p.additional.length||p.additional.length>4||new Set([p.subject,...p.additional]).size!==p.additional.length+1||!p.additional.every(k=>own(l.glyphs,k))))throw Error('invalid academy runic path');}
   else throw Error('invalid academy admission path');
  }
  if(Object.values(o.members).filter(m=>m.role===o.entryRole).length>x.capacity)throw Error('academy capacity exceeded');
 }
 function meets(s,a,p){
  if(p.kind==='open')return true;
- if(p.kind==='professional')return !!s.actors[a].career?.scholarship?.skills.includes(p.subject)&&(s.actors[a].career.scholarship.mastery?.[p.subject]??10)>=p.minimum;
- if(p.kind==='arcane'){const m=s.arcane?.[a];return !!m&&m.law===s.arcaneSpells[p.subject].law&&m.stability>0&&m.spells[p.subject]?.proven===true;}
- const m=s.runic?.[a],l=s.runicLaws?.[m?.law],g=l?.glyphs[p.subject];return !!g&&(m.study[p.subject]??0)>=g.study;
+ if(p.kind==='professional'){const c=s.actors[a].career?.[p.profession];return !!c?.skills.includes(p.subject)&&(c.mastery?.[p.subject]??10)>=p.minimum;}
+ if(p.kind==='arcane'){const m=s.arcane?.[a];return !!m&&m.law===s.arcaneSpells[p.subject].law&&m.stability>0&&[p.subject,...(p.additional??[])].every(k=>m.spells[k]?.proven===true);}
+ const m=s.runic?.[a],l=s.runicLaws?.[m?.law];return !!m&&m.law===p.law&&[p.subject,...(p.additional??[])].every(k=>(m.study[k]??0)>=l.glyphs[k].study);
 }
 export function prepareAcademyAdmission(s,a,id){
  const o=s.organisations[id],x=o.academy;if(!x)return null;
