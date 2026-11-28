@@ -32,6 +32,7 @@ export function territoryConsent(s,q,npcId){
 function arrival(s,who,loc){return Object.values(s.history).filter(h=>h.result.departure?.actorId===who&&h.result.movement?.to===loc).map(h=>h.result.departure.time).reduce((m,t)=>Math.max(m,t),-1);}
 export function prepareCreatureTerritory(s,q,t){
  const p=s.creatureTerritories?.[q.actorId];if(!p||t.combat?.kind!=='strike')return null;
+ if(t.location!==p.location)return {reason:'creature-territory'};
  const who=t.combat.opponent;if(!hostile(s,q.actorId,who)){
   if(passageActive(s,q.actorId,who))return {reason:'creature-safe-conduct'};
   const at=arrival(s,who,p.location);if(at<0||s.time-at<p.grace)return {reason:'creature-warning-period'};

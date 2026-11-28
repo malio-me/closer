@@ -578,3 +578,19 @@ test('intelligent dragon independently grants safe conduct and respects it until
  const before=s.actors.a.living.health.hp,attack=turn();assert.equal(attack.npcAction.targetId,'auroral-breath-player');assert.equal(attack.naturalAttack.kind,'auroral-breath');assert.equal(s.actors[a].mana,mana-12);assert.equal(s.actors.a.living.health.hp,before-attack.combat.damage);assert.equal(s.biospheres['auroral-reach'].populations['species-auroral-dragon'],1);
  const tampered=structuredClone(s);delete tampered.history[tampered.creaturePassages[a].a.receipt];assert.throws(()=>validate(tampered),/passage receipt/);
 });
+
+import {passageActive,prepareCreatureTerritory} from './creature-territory.mjs';
+test('dragon warnings allow departure or diplomacy, while uninvited lingering and expired conduct permit territorial defence',()=>{
+ let s=start('asteria'),a='dragon-veyrath',breath='auroral-breath-player',claws='auroral-claws-player';
+ const act=(intent,targetId)=>{const r=resolve(s,req(s,intent,targetId),'player');s=r.state;validate(s);return r.result;};
+ const turn=()=>{const q={...req(s,'npc-turn',a),actorId:a},r=resolve(s,q,'world');s=r.state;validate(s);return r.result;};
+ act('move','road-auroral-reach');act('attempt','read-auroral-warning');assert.equal(turn().status,'rejected');
+ const q={requestId:'know-conduct-rule',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-auroral-conduct']}};
+ s=resolve(s,q,'gm').state;assert.equal(passageActive(s,a,'a'),false);
+ act('interact','greet-'+a);const grant=act('interact','request-auroral-conduct');assert.equal(grant.social.outcome,'shared');assert.equal(passageActive(s,a,'a'),true);
+ clock(s,grant.creaturePassage.until);assert.equal(passageActive(s,a,'a'),false);
+ const before=s.actors[a].mana,r=turn();assert.equal(r.npcAction.targetId,breath);assert.equal(s.actors[a].mana,before-12);
+ const qBreath={actorId:a,targetId:breath,intent:'attempt'};assert.equal(prepareCreatureTerritory(s,qBreath,s.targets[breath]).reason,'natural-recovery');assert.equal(prepareCreatureTerritory(s,{...qBreath,targetId:claws},s.targets[claws]),null);
+ clock(s,r.naturalAttack.readyAt);assert.equal(prepareCreatureTerritory(s,qBreath,s.targets[breath]),null);
+ const fake=structuredClone(s);delete fake.history[fake.creatureBreaths[a].receipt];assert.throws(()=>validate(fake),/breath receipt/);
+});
