@@ -48,7 +48,8 @@ function policyGoals(s,a,owner,p){
  // Earn enough for the cheapest known needed purchase while preserving
  // savings. Do not inspect remote sellers' stock or wealth.
  const prices=eligible.map(([id])=>s.targets[id].goods).filter(x=>x?.kind==='buy'&&x.uses&&shortage(x.item)>0).map(x=>x.price);
- const cashTarget=Math.min(Number.MAX_SAFE_INTEGER,p.coinReserve+(prices.length?Math.min(...prices):0)),cash=coins<cashTarget;
+ const wages=institutional?eligible.map(([id])=>s.targets[id].goods).filter(x=>x?.kind==='craft'&&x.uses&&Object.keys(s.goods.recipes[x.recipe].outputs).some(k=>deficit(k)>0)).map(x=>x.institution.wage):[];
+ const cashTarget=Math.min(Number.MAX_SAFE_INTEGER,p.coinReserve+(prices.length?Math.min(...prices):0)+(wages.length?Math.min(...wages):0)),cash=coins<cashTarget;
  const urgency=(missing,desired)=>Math.floor(30*missing/Math.max(1,desired));
  const out=[];
  for(const [targetId,knowledge] of Object.entries(p.opportunities)){
@@ -63,7 +64,7 @@ function policyGoals(s,a,owner,p){
    const x=t.goods;
    if(!x.uses)continue;
    if(k==='sell'){
-    if(!cash||have(x.item)-wanted(x.item)<x.quantity)continue;
+    if(!cash||have(x.item)-(required[x.item]??0)<x.quantity)continue;
     priority=40+urgency(cashTarget-coins,cashTarget);motive='survival';
    }else if(k==='craft'){
     const r=s.goods.recipes[x.recipe];
