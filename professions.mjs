@@ -18,7 +18,7 @@ export function validateProfessions(s){
  for(const [actorId,a] of Object.entries(s.actors))if(own(a,'career')){
   if(!a.living||!rec(a.career)||!own(e?.balances,actorId))throw Error('invalid career');
   for(const [k,c] of Object.entries(a.career)){
-   const d=e.professions[k];if(!own(e.professions,k)||!rec(c)||!uint(c.cp)||!list(c.skills)||!list(c.qualifications)||!Number.isSafeInteger(c.reputation)||Math.abs(c.reputation)>100||c.skills.some(x=>!d.skills.includes(x))||c.qualifications.some(x=>!d.qualifications.includes(x)))throw Error('invalid career record');
+   const d=e.professions[k];if(!own(e.professions,k)||!rec(c)||!uint(c.cp)||!list(c.skills)||!list(c.qualifications)||!Number.isSafeInteger(c.reputation)||Math.abs(c.reputation)>100||c.skills.some(x=>!d.skills.includes(x))||c.qualifications.some(x=>!d.qualifications.includes(x))||c.mastery!==undefined&&(!rec(c.mastery)||Object.entries(c.mastery).some(([k,v])=>!c.skills.includes(k)||!uint(v)||v<10||v>100)))throw Error('invalid career record');
   }
  }
  for(const t of Object.values(s.targets))if(own(t,'profession')){
@@ -56,6 +56,6 @@ export function validateCredential(s,r){
 export function hasCredential(a,r){return own(a.career,r.profession)&&a.career[r.profession].qualifications.includes(r.qualification);}
 export function careerView(s,actorId){
  if(!own(s.economy?.balances,actorId))return {};
- const career=Object.entries(s.actors[actorId].career??{}).map(([profession,c])=>{const levels=s.economy.professions[profession].levels;const index=levels.findLastIndex(l=>l.cp<=c.cp);return {profession,cp:c.cp,level:index+1,title:levels[index].title,nextCP:levels[index+1]?.cp??null,skills:[...c.skills],qualifications:[...c.qualifications],reputation:c.reputation};});
+ const career=Object.entries(s.actors[actorId].career??{}).map(([profession,c])=>{const levels=s.economy.professions[profession].levels;const index=levels.findLastIndex(l=>l.cp<=c.cp);return {profession,cp:c.cp,level:index+1,title:levels[index].title,nextCP:levels[index+1]?.cp??null,skills:[...c.skills],qualifications:[...c.qualifications],reputation:c.reputation,...(c.mastery?{mastery:{...c.mastery}}:{})};});
  return {coins:s.economy.balances[actorId],career};
 }
