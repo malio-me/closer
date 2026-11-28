@@ -4,7 +4,7 @@ const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b,MAX=Number.MAX_SAFE_INTEGER;
 const id=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
 const live=(s,a)=>!!s.actors[a]?.living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death;
-const linked=(s,a)=>Object.entries(s.divinities??{}).some(([k,d])=>k===a||d.mortal===a);
+const linked=(s,a)=>!!s.reincarnations?.[a]||Object.entries(s.divinities??{}).some(([k,d])=>k===a||d.mortal===a);
 const mFor=(s,a)=>s.covenant?.[a],law=(s,a)=>s.covenantLaws?.[mFor(s,a)?.law],rank=(s,a)=>mFor(s,a)?.proofs.length??0;
 const known=(s,a,f)=>s.actors[a]?.knowledge.includes(f);
 const local=(s,a,b)=>live(s,a)&&live(s,b)&&s.actors[a].location===s.actors[b].location;
