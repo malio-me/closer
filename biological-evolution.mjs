@@ -2,10 +2,12 @@
 // retains the original species, actor, ecological reservation and history.
 import {advanceHealth} from './living-actor.mjs';
 import {threatRank} from './wildlife-field-guide.mjs';
+import {supernaturalForms,supernaturalInnate,supernaturalPotential,supernaturalHazards,creatureNature} from './supernatural-creatures.mjs';
 import {utilitySpec,validateBeastUtility,prepareBeastUtility,utilityOutcome,utilityReceipt,utilityView} from './beast-utility.mjs';
 import {inheritedSpec,inheritedKey,heritageResistance,heritageHazards,heritageView} from './beast-heritage.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x)),id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const forms={
+ ...supernaturalForms,
  "stonevein-basilisk":{"species":"species-ashglass-basilisk","name":"Stonevein Basilisk","proofs":["scale-mineralization","gaze-focus"],"hp":26,"attack":5,"minimumHp":62,"cost":12,"seconds":900,"ability":{"name":"Stonevein Gaze","damage":32,"channel":"magical","cost":9,"recovery":40,"part":"eyes","injury":{"site":"legs","description":"Stone-stiffened joints","blocks":["walk"]}},"resistance":25},
  "monolith-basilisk":{"species":"species-ashglass-basilisk","parent":"stonevein-basilisk","name":"Monolith Basilisk","proofs":["deep-mineral-core","sustained-stone-gaze"],"hp":42,"attack":8,"minimumHp":85,"cost":19,"seconds":1500,"ability":{"name":"Monolith Curse","damage":48,"channel":"magical","cost":14,"recovery":60,"part":"eyes","injury":{"site":"legs","description":"Mineralized leg joints","blocks":["walk"]}},"resistance":40},
  "venomcrown-manticore":{"species":"species-redspire-manticore","name":"Venomcrown Manticore","proofs":["venom-concentration","tail-precision"],"hp":18,"attack":6,"minimumHp":75,"cost":13,"seconds":900,"ability":{"name":"Venomcrown Sting","damage":36,"channel":"kinetic","cost":8,"recovery":35,"part":"tail","injury":{"site":"arm","description":"Envenomed arm wound","blocks":["grip"]}}},
@@ -43,6 +45,7 @@ const forms={
 // Native abilities exist before any morph. They occupy the same natural
 // recovery slot as evolved abilities, rather than adding another resource.
 const innate={
+ ...supernaturalInnate,
  "innate-ashglass-basilisk":{"species":"species-ashglass-basilisk","ability":{"name":"Ashglass Gaze","damage":23,"channel":"magical","cost":7,"recovery":40,"part":"eyes","injury":{"site":"legs","description":"Stone-stiffened joints","blocks":["walk"]}}},
  "innate-redspire-manticore":{"species":"species-redspire-manticore","ability":{"name":"Redspire Sting","damage":27,"channel":"kinetic","cost":6,"recovery":30,"part":"tail","injury":{"site":"arm","description":"Venomous puncture","blocks":["grip"]}}},
  "innate-elderwood-treant":{"species":"species-elderwood-treant","ability":{"name":"Rootspirit Rebuke","damage":24,"channel":"spiritual","cost":6,"recovery":35,"part":"branches"}},
@@ -62,6 +65,7 @@ const naturalAllowed=(s,a,key)=>!!key&&(activeNatural(s,a)===key||inheritedKey(s
 // Threat dimensions are authored per attained morph, not a fixed increase
 // per stage. Physical defence and magical range can produce different ranks.
 const morphHazards={
+ ...supernaturalHazards,
  "stonevein-basilisk":[4,2,5,4,3],
  "monolith-basilisk":[5,2,6,5,4],
  "venomcrown-manticore":[5,4,5,4,3],
@@ -91,6 +95,7 @@ export function beastThreat(s,a){
  return {rank:threatRank(p),assessment:w.heritage?'individual-heritage':h?'attained-form':'typical-species',hazards:{...p.hazards}};
 }
 const potential={
+ ...supernaturalPotential,
  "basilisk-stone":{"species":"species-ashglass-basilisk","forms":["stonevein-basilisk"]},
  "manticore-versatile":{"species":"species-redspire-manticore","forms":["venomcrown-manticore","galeclaw-manticore"]},
  "manticore-venom":{"species":"species-redspire-manticore","forms":["venomcrown-manticore"]},
@@ -168,5 +173,15 @@ export function evolvedAttack(s,a,t){
  return f&&s.actors[a].wildlife&&t.combat?.kind==='strike'&&!t.combat.naturalForm&&t.combat.damageKind==='kinetic'&&!t.combat.scaling&&!t.combat.weapon&&t.context?.actorId===a?f.attack:0;
 }
 export function applyEvolvedAbility(s,q,t,result){const key=t.beastUtility?.key??t.combat?.naturalForm,u=utilitySpec(key),f=naturalSpec(key);if(!key||(u?!utilityOutcome(u,result):result.combat?.kind!=='strike'))return;const p=u??f.ability,x={receipt:q.requestId,at:s.time,readyAt:s.time+p.recovery};(s.evolvedAbilities??={})[q.actorId]=x;result.evolvedAbility={actor:q.actorId,form:key,name:p.name,readyAt:x.readyAt,...(u?{utility:u.kind}:{})};}
-export function evolvedProtection(s,a,plan,success){const f=forms[s.biologicalForms?.[a]?.form],key=success?'onSuccess':'onFailure',x=plan?.[key];const morph=x?.damageKind==='kinetic'?f?.resistance:x?.damageKind==='environment'?f?.environment:0;const heritage=heritageResistance(s.actors[a]?.wildlife,x?.damageKind),rate=Math.max(morph??0,heritage);if(!rate||!Number.isSafeInteger(x.damage)||x.damage<=1)return {plan};const absorbed=Math.min(x.damage-1,Number(BigInt(x.damage)*BigInt(rate)/100n));return absorbed?{plan:{...plan,[key]:{...x,damage:x.damage-absorbed}},report:{...(s.biologicalForms?.[a]?{form:s.biologicalForms[a].form}:{}),...(heritage>=rate&&heritage?{heritage:s.actors[a].wildlife.heritage}:{}),absorbed}}:{plan};}
-export function evolutionView(s,a){const w=s.actors[a]?.wildlife,x=s.biologicalForms?.[a],p=w?.potential;const aptitude=p?{biologicalPotential:{profile:p,possibleForms:[...potential[p].forms]}}:{};const spec=naturalSpec(activeNatural(s,a)),threat=beastThreat(s,a),heritage=heritageView(w),profile=w?{beastPower:{species:w.species,stage:x?forms[x.form].name:s.world?.entities[w.species]?.name??w.species,utilities:utilityView(s,a),...(heritage?{heritage:{...heritage,ability:{...heritage.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}}:{}),...(threat?{threat}:{}),...(spec?{ability:{...spec.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}:{})}}:{};if(!x)return {...aptitude,...profile};const f=forms[x.form];return {...aptitude,...profile,biologicalForm:{id:x.form,name:f.name,naturalAttackBonus:f.attack,...(f.resistance?{kineticResistance:f.resistance}:{}),...(f.environment?{environmentResistance:f.environment}:{}),...(x.prior?{previousForm:forms[x.prior.form].name}:{}),nextForms:speciesBiologicalForms(f.species).filter(k=>forms[k].parent===x.form),ability:{...f.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}};}
+export function evolvedProtection(s,a,plan,success){
+ const f=forms[s.biologicalForms?.[a]?.form],key=success?'onSuccess':'onFailure',x=plan?.[key],w=s.actors[a]?.wildlife,nature=creatureNature(w?.species);
+ const morph=x?.damageKind==='kinetic'?f?.resistance:x?.damageKind==='environment'?f?.environment:0,heritage=heritageResistance(w,x?.damageKind),innate=nature?.resistances[x?.damageKind]??0,weak=nature?.vulnerabilities[x?.damageKind]??0,rate=Math.max(morph??0,heritage,innate);
+ if(!Number.isSafeInteger(x?.damage)||x.damage<=0)return {plan};
+ // Nature is intrinsic to the manifested body, even after transformation.
+ // Same-channel resistances use the strongest, not additive stacking.
+ if(weak){const amplified=Math.min(Number.MAX_SAFE_INTEGER-x.damage,Number(BigInt(x.damage)*BigInt(weak)/100n));return amplified?{plan:{...plan,[key]:{...x,damage:x.damage+amplified}},report:{nature:nature.existence,amplified,channel:x.damageKind}}:{plan};}
+ if(!rate||x.damage<=1)return {plan};
+ const absorbed=Math.min(x.damage-1,Number(BigInt(x.damage)*BigInt(rate)/100n));
+ return absorbed?{plan:{...plan,[key]:{...x,damage:x.damage-absorbed}},report:{...(s.biologicalForms?.[a]?{form:s.biologicalForms[a].form}:{}),...(heritage>=rate&&heritage?{heritage:w.heritage}:{}),...(innate>=rate&&innate?{nature:nature.existence,channel:x.damageKind}:{}),absorbed}}:{plan};
+}
+export function evolutionView(s,a){const w=s.actors[a]?.wildlife,x=s.biologicalForms?.[a],p=w?.potential;const aptitude=p?{biologicalPotential:{profile:p,possibleForms:[...potential[p].forms]}}:{};const spec=naturalSpec(activeNatural(s,a)),threat=beastThreat(s,a),heritage=heritageView(w),profile=w?{beastPower:{species:w.species,stage:x?forms[x.form].name:s.world?.entities[w.species]?.name??w.species,utilities:utilityView(s,a),...(creatureNature(w.species)?{nature:creatureNature(w.species)}:{}),...(heritage?{heritage:{...heritage,ability:{...heritage.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}}:{}),...(threat?{threat}:{}),...(spec?{ability:{...spec.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}:{})}}:{};if(!x)return {...aptitude,...profile};const f=forms[x.form];return {...aptitude,...profile,biologicalForm:{id:x.form,name:f.name,naturalAttackBonus:f.attack,...(f.resistance?{kineticResistance:f.resistance}:{}),...(f.environment?{environmentResistance:f.environment}:{}),...(x.prior?{previousForm:forms[x.prior.form].name}:{}),nextForms:speciesBiologicalForms(f.species).filter(k=>forms[k].parent===x.form),ability:{...f.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}};}

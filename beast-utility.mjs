@@ -1,6 +1,8 @@
 // Native utility powers reuse existing action planners and the shared natural
 // recovery receipt. No timed ecology, second health owner or status engine.
+import {supernaturalUtilities} from './supernatural-creatures.mjs';
 const catalog={
+ ...supernaturalUtilities,
  'ashglass-hide':{species:'species-ashglass-basilisk',name:'Ashglass Hide',kind:'guard',part:'scales',cost:5,seconds:5,recovery:45,mode:'brace'},
  'manticore-windguard':{species:'species-redspire-manticore',name:'Manticore Windguard',kind:'guard',part:'wings',cost:6,seconds:5,recovery:35,mode:'evade'},
  'heartwood-mending':{species:'species-elderwood-treant',name:'Heartwood Mending',kind:'rest',part:'roots',cost:9,seconds:30,recovery:90,hp:35},
