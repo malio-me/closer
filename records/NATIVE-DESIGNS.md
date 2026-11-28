@@ -210,3 +210,7 @@ Living Codex synthesis combines complementary proven designs while retaining exi
 ## RA-01 native interoperability
 
 Optional Runic support services extend the existing institutional utility law. Arcane focus and Martial balance reduce actual native resource expenditure only after ordinary eligibility and affordability; Soul clarity and professional precision improve the shared roll without owning knowledge, qualifications or progression. Explicit compatible local targets, prepaid utility units, existing shared clock and action journal. No alternate native resource ownership or campaign migration.
+
+## RA-01 autonomous machinery
+
+Opt-in fixed institutional construct schedules use the shared action chronology and warehouse. Production is deterministic for approved non-credentialed recipes and spends native charge/wear with masterwork compatibility; self-maintenance consumes charge and physical substrate. Manager/engineer programming and independent NPC goals remain ordinary actor actions. At most one due cycle per machine per time-advancing commit, no retroactive catch-up or new actor/clock/RNG. Private operational views and persisted last outcome. No campaign migration.
