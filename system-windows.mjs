@@ -27,6 +27,7 @@ export function statusWindows(v){
  }
  if(v.martial)out.push(panel('martial','Martial',[row('Awakening',typeof v.martial.awake==='boolean'?(v.martial.awake?'Awakened':'Unawakened'):undefined),row('Opened pathways',v.martial.open?.length),row('Assessed potential',typeof v.martial.potential==='string'?v.martial.potential:undefined)],[]));
  if(v.biologicalForm)out.push(panel('biological-form',v.biologicalForm.name,[row('Natural attack bonus',v.biologicalForm.naturalAttackBonus),row('Kinetic resistance',v.biologicalForm.kineticResistance,'%'),row('Environmental resistance',v.biologicalForm.environmentResistance,'%'),row('Previous form',v.biologicalForm.previousForm),row('Natural ability',v.biologicalForm.ability?.name),row('Ability ready at',v.biologicalForm.ability?.readyAt)]));
+ if(v.fieldGuide?.length)out.push(panel('field-guide','Known creature assessments',v.fieldGuide.map(x=>row(x.name,x.rank+' · '+x.niche))));
  if(v.divine)out.push(panel('divinity','Divine legacy',[row('Origin',label(v.divine.origin)),row('Divinity points',v.divine.dp,'DP'),row('Daily income',v.patronage?.rate?.total,'DP/day'),row('Recognition',v.patronage?.status)]));
  if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
  if(v.career?.length)out.push(panel('career','Professions',v.career.map(x=>row(x.title,x.cp,'CP'))));

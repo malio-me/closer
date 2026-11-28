@@ -1,4 +1,5 @@
 import {biologicalForm,speciesBiologicalForms} from './biological-evolution.mjs';
+import {fieldProfile} from './wildlife-field-guide.mjs';
 // Opening wilderness geography and living populations. No Beastbound canon.
 export const wildRegions=[
  ['valedorn','Willowfen March','Mara Fenwick','reedhart','Reedhart','ungulate','fen-reed','Fen silverreed','plant','reedhart-hide','Reedhart hide',38,80,90],
@@ -15,6 +16,13 @@ const anatomy={
  tideclaw:[50,16,2,11,['carapace','claws','legs'],false],
  thornstag:[68,19,3,13,['head','torso','legs','antlers'],false]
 };
+const fieldProfiles={
+ reedhart:fieldProfile('grazer','herd',1,2,1,0,0),
+ glasswing:fieldProfile('predator','solitary',3,4,3,3,1),
+ frostmaw:fieldProfile('predator','pack',3,3,2,3,2),
+ tideclaw:fieldProfile('omnivore','colony',2,1,1,0,1),
+ thornstag:fieldProfile('grazer','herd',2,2,2,0,1)
+};
 export function wildernessBatches(h){
  const {batch,entity,link,fact,person,career,route}=h;
  const empty=()=>({...batch(),items:{},worldScopes:{},wildSpecies:{},biospheres:{}});let b=empty();const batches=[b];
@@ -29,7 +37,7 @@ export function wildernessBatches(h){
   b.entities[place]=entity('wilderness',name+' trail','A known access route into the wilderness district.',[link('entity',scope)]);
   b.facts[info]=fact(scope,'The '+name+' trail provides access to local wilderness resources and the neighbouring ruin. Population numbers are not automatically public.');
   for(const [species,label,fam,description] of [[animal,animalName,family,'A local wild animal; hunting depends on a viable population.'],[plant,plantName,plantFamily,'A local living plant resource; collection removes actual specimens.']]){
-   const id='species-'+species,f='fact-'+id;b.entities[id]=entity('species',label,description,[link('entity',scope)]);b.facts[f]=fact(id,label+': '+description);b.wildSpecies[id]={fact:f,family:fam};
+   const id='species-'+species,f='fact-'+id;b.entities[id]=entity('species',label,description,[link('entity',scope)]);b.facts[f]=fact(id,label+': '+description);b.wildSpecies[id]={fact:f,family:fam,...(fieldProfiles[species]?{fieldProfile:fieldProfiles[species]}:{})};
   }
   b.worldScopes[scope]={kind:'region',parent:'elyndra-world',locations:[place,region+'-ruin'],fact:info,resistance:2};
   b.biospheres[scope]={capacity:n+m+cap,populations:{['species-'+animal]:n,['species-'+plant]:m},reproduction:{['species-'+animal]:1,['species-'+plant]:2}};

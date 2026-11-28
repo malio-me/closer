@@ -1,3 +1,4 @@
+import {fieldProfile} from './wildlife-field-guide.mjs';
 // A distinct intelligent creature, not a tamed companion or mortal dynasty.
 export function dragonTerritory(h){
  const {batch,entity,link,fact,person,route}=h,b=batch(),region='auroral-reach',place='auroral-roost',dragon='dragon-veyrath',species='species-auroral-dragon',prey='species-cloud-ibex',plant='species-star-thistle',warning='fact-auroral-warning',permission='fact-auroral-conduct',request='request-auroral-conduct',breath='auroral-breath-player';
@@ -11,7 +12,7 @@ export function dragonTerritory(h){
  for(const [id,name,family] of [[species,'Auroral dragon','dragon'],[prey,'Cloud ibex','ungulate']]){
   b.entities[id]=entity('species',name,'A native species of the highlands.',[link('entity',region)]);
   b.facts['fact-'+id]=fact(id,name+' inhabits the highlands of Auroral Reach.');
-  b.wildSpecies[id]={fact:'fact-'+id,family};
+  b.wildSpecies[id]={fact:'fact-'+id,family,...(id===species?{fieldProfile:fieldProfile('territorial','solitary',5,5,6,3,5)}:{})};
  }
  b.biospheres={[region]:{capacity:180,populations:{[species]:1,[prey]:32,[plant]:100},reproduction:{[prey]:2,[plant]:4},diet:{[species]:{prey,daily:1},[prey]:{prey:plant,daily:2}}}};
  person(b,{id:dragon,name:'Veyrath of the Auroral Reach',location:place,age:190,story:'Veyrath is an independently minded auroral dragon who guards the highland roost and negotiates temporary access with visitors.',traits:[62,72,60,55,45],share:[warning,permission,'fact-'+species]});
