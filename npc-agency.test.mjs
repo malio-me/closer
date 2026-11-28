@@ -175,8 +175,8 @@ test('independent merchant buys a real lot, carries it along a known route and s
  const step=id=>{const req=q(s,'npc-turn','b','b'),r=resolve(s,req,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,id);validate(r.state);assert.deepEqual(resolve(r.state,req,'world').result,r.result);s=r.state;return r.result;};
  assert.equal(step('buyLot').inventory.price,4);assert.equal(s.goods.stocks.b.fiber,3);assert.equal(s.economy.balances.b,11);
  assert.equal(step('eastRoad').elapsed,6);assert.equal(s.actors.b.location,'east');assert.equal(s.goods.stocks.b.fiber,3);
- assert.equal(step('sellLot').inventory.price,24);assert.equal(s.goods.stocks.b.fiber,1);assert.equal(s.goods.stocks.market.fiber,2);assert.equal(s.economy.balances.b,35);
- assert.equal(s.economy.balances.mill,34);assert.equal(s.economy.balances.market,6);assert.equal(s.time,10);assert.equal(turn(s).result.status,'rejected');
+ assert.equal(step('sellLot').inventory.price,18);assert.equal(s.goods.stocks.b.fiber,1);assert.equal(s.goods.stocks.market.fiber,2);assert.equal(s.economy.balances.b,29);
+ assert.equal(s.economy.balances.mill,34);assert.equal(s.economy.balances.market,12);assert.equal(s.time,10);assert.equal(turn(s).result.status,'rejected');
 });
 test('commercial travel does not inspect remote buyer funds and does not sell cargo when the buyer cannot pay',()=>{
  let s=merchantFixture();s.economy.balances.market=0;
@@ -184,4 +184,14 @@ test('commercial travel does not inspect remote buyer funds and does not sell ca
  r=turn(s);assert.equal(r.result.npcAction.targetId,'eastRoad');s=r.state;
  assert.equal(s.actors.b.location,'east');assert.equal(turn(s).result.status,'rejected');assert.equal(s.goods.stocks.b.fiber,3);assert.equal(s.economy.balances.b,11);
  const unknown=merchantFixture();unknown.actors.b.knowledge=unknown.actors.b.knowledge.filter(k=>k!=='destination-market');assert.equal(turn(unknown).result.status,'rejected');
+});
+
+test('reversing a same-market lot purchase cannot profit from the scarcity created by that purchase',()=>{
+ let s=livelihoodFixture();delete s.actors.b.agency;s.economy.balances.b=20;
+ const terms={vendor:'mill',item:'fiber',quantity:2,price:10,cost:1,seconds:2,dc:0,uses:1,market:{stockTarget:4,minPercent:50,maxPercent:200}};
+ s.targets.purchase={location:'yard',progress:0,goods:{kind:'buy',...structuredClone(terms)}};
+ s.targets.resale={location:'yard',progress:0,goods:{kind:'sell',...structuredClone(terms)}};
+ const b=act(s,'buy','purchase','b','world');assert.equal(b.result.inventory.price,10);s=b.state;
+ const x=act(s,'sell','resale','b','world');assert.equal(x.result.inventory.price,10);s=x.state;validate(s);
+ assert.equal(s.economy.balances.b,20);assert.equal(s.economy.balances.mill,30);assert.equal(s.goods.stocks.mill.fiber,4);assert.equal(s.goods.stocks.b.fiber,undefined);
 });
