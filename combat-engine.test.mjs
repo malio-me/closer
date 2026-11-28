@@ -577,3 +577,26 @@ test('funding estimate excludes the final functional unit of spiritual coherence
  s.souls.a.coherence=13;assert.equal(fundingCeiling(s,'a',p).uses,3);
  s.souls.a.coherence=4;assert.equal(fundingCeiling(s,'a',p).uses,0);
 });
+
+test('refined native delivery precision follows actual channel condition, not the wielder of an artifact or an unrelated rank',()=>{
+ const soul=deliveryFixture('souls','soulLaws',soulHeritage()),sm=soul.souls.a;
+ Object.assign(sm,{proofs:Array(12).fill('proof'),coherence:100,integrity:100,consciousness:100});
+ const sp=()=>deliveryPrecision(soul,'a',{soulAccess:{form:'domain'}},'soul',{});
+ const sound=sp();assert.ok(sound>0);sm.integrity=50;assert.equal(sp(),Math.floor(sound/2));
+ const space=deliveryFixture('dimensional','dimensionalLaws',dimensionalHeritage()),dm=space.dimensional.a,dl=space.dimensionalLaws.l;
+ Object.assign(dm,{integrity:100,strain:0});Object.assign(dl,{integrity:100,strain:100,positions:{j:{group:'junction'}}});
+ dm.open=Array(30).fill('j');
+ const dp=()=>deliveryPrecision(space,'a',{dimensionalUse:{application:'fold'}},'dimensional',{});
+ const stable=dp();assert.equal(stable,3);dm.integrity=50;dm.strain=50;assert.equal(dp(),Math.floor(stable/4));
+ const runic={actors:{a:deliveryActor()},runicSites:{r:{pattern:'p'}},runicPatterns:{p:{law:'l',material:'metal'}},runicLaws:{l:{refinementLaw:{version:1},materials:{metal:{durability:100}}}},runicArtifacts:{r:{integrity:100,calibration:{level:4}}}};
+ const rp=()=>deliveryPrecision(runic,'a',{runicUse:{site:'r',authority:true}},'runic',{});
+ const pristine=rp();assert.ok(pristine>0);runic.actors.a.living.health.hp=1;assert.equal(rp(),pristine);runic.runicArtifacts.r.integrity=50;assert.equal(rp(),Math.floor(pristine/2));
+ const genesis=deliveryFixture('transmutation','transmutationLaws',genesisHeritage()),gm=genesis.transmutation.a;
+ gm.proofs=Array(15).fill('proof');gm.strain=0;genesis.transmutationLaws.l.strain=100;
+ const gp=()=>deliveryPrecision(genesis,'a',{transmutationUse:{application:'metamorphic'}},'transmutation',{});
+ const healthy=gp();assert.ok(healthy>0);genesis.actors.a.living.health.hp=50;gm.strain=50;assert.equal(gp(),Math.floor(healthy/4));
+ const covenant=deliveryFixture('covenant','covenantLaws',covenantHeritage()),cm=covenant.covenant.a;
+ cm.proofs=Array(12).fill('proof');cm.strain=0;covenant.covenantLaws.l.maxStrain=100;
+ const cp=()=>deliveryPrecision(covenant,'a',{covenantUse:{mode:'network'}},'covenant',{});
+ const coordinated=cp();assert.ok(coordinated>0);cm.strain=50;assert.equal(cp(),Math.floor(coordinated/2));
+});
