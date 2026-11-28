@@ -9,6 +9,7 @@ import {ARENA_FACT,addFoundationArena} from './starting-world-arenas.mjs';
 import {academyPolicies} from './starting-world-academy-prestige.mjs';
 import {academyPaths,academyNativeFoundation,addAcademyPaths} from './starting-world-academy-paths.mjs';
 import {academyExpansion,EXAM_EDITION,EXAM_FACT,EXAM_CLOSE} from './starting-world-academics.mjs';
+import {divineFoundation,attachDivineTradition} from './starting-world-divine.mjs';
 import {archaeologyBatches} from './starting-world-archaeology.mjs';
 import {wildernessBatches} from './starting-world-wilderness.mjs';
 import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,buildIndependentOrder,clandestineBatches} from './starting-world-faiths.mjs';
@@ -178,7 +179,8 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  s=register(s,roads,'roads');
  s=register(s,regionalMarketBatch({batch,entity,link,fact,person,career}),'regional-markets');
  const helpers={batch,entity,link,fact,person,career,institution,leaderRoles,work,relation};
- for(const f of faiths)s=register(s,buildFaith(f,helpers),'faith-'+f[0]);
+ s=register(s,divineFoundation(helpers),'divine-foundation');
+ for(const f of faiths)s=register(s,attachDivineTradition(buildFaith(f,helpers),f,helpers),'faith-'+f[0]);
  for(const f of independentOrders)s=register(s,buildIndependentOrder(f,helpers),'order-'+f[0]);
  for(const b of clandestineBatches(helpers))s=register(s,b,Object.keys(b.organisations)[0]);
  for(const b of wildernessBatches({...helpers,route}))s=register(s,b,'wilderness-'+Object.keys(b.worldScopes)[0]);

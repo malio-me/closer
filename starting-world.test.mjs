@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,136);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,57);
- assert.equal(Object.keys(s.lifecycles).length,136);assert.equal(Object.keys(s.backgrounds).length,129);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,142);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,60);
+ assert.equal(Object.keys(s.lifecycles).length,142);assert.equal(Object.keys(s.backgrounds).length,129);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -297,7 +297,7 @@ test('independent merchant buys finite goods, travels on actual road, and sells 
 
 import {faiths,independentOrders} from './starting-world-faiths.mjs';
 test('religious traditions are recorded as beliefs, and clerical careers do not grant native magic',()=>{
- const s=start();for(const [slug] of faiths){const id='power-'+slug,actor=id+'-worker';assert.equal(s.world.facts['fact-'+id+'-doctrine'].kind,'belief');assert.ok(s.organisations[id].members[actor]);assert.equal(s.mysticism?.[actor],undefined);assert.equal(s.divinities?.[actor],undefined);}
+ const s=start();for(const [slug] of faiths){const id='power-'+slug,actor=id+'-worker';assert.equal(s.world.facts['fact-'+id+'-doctrine'].kind,'belief');assert.ok(s.organisations[id].members[actor]);assert.equal(s.mysticism?.[actor]?.proofs.length??0,0);assert.equal(s.divinities?.[actor],undefined);}
  for(const [slug] of independentOrders){const actor='power-'+slug+'-worker';assert.equal(s[slug==='mirror'?'arcane':'runic'][actor][slug==='mirror'?'circle':'order'],slug==='mirror'?-1:0);}
  validate(s);
 });
@@ -391,4 +391,27 @@ test('archaeologists independently acquire access, traverse the chamber and reco
  let s=start(),actorId='archaeologist-valedorn',ruin='valedorn-ruin',relic='crownfall-seal';const actions=[];
  for(let i=0;i<10&&s.goods.stocks['valedorn-academy'][relic]!==1;i++){s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));actions.push(r.result.npcAction.targetId);s=r.state;validate(s);}
  assert.ok(actions.includes(ruin+'-'+actorId+'-careful'));assert.ok(actions.includes(ruin+'-enter'));assert.ok(actions.includes(ruin+'-recover'));assert.equal(s.goods.stocks['valedorn-academy'][relic],1);assert.ok(!s.actors.a.knowledge.includes('fact-'+ruin+'-chamber-access'));
+});
+
+import {divineTraditions} from './starting-world-divine.mjs';
+import {incomeRate} from './patronage.mjs';
+test('traditional divine identities have finite essence, no fabricated proofs or faith, and unratified councils',()=>{
+ const s=start();for(const slug of Object.keys(divineTraditions)){const g='deity-'+slug;assert.equal(s.divinities[g].origin,'traditional');assert.equal(s.divinities[g].dp,0);assert.deepEqual(s.divineFirmaments[g].proofs,[]);assert.equal(s.divineEssenceSources['essence-'+slug].remaining,1000000);assert.equal(s.patronages[g].status,'unrecognised');assert.equal(incomeRate(s,g).total,0);assert.equal(s.divinePantheons['pantheon-'+slug].status,'unchartered');assert.equal(s.actors[g].location,'divine-heavens');}validate(s);
+});
+test('independent divine offer, mortal officer recognition and voluntary faith precede daily divinity income',()=>{
+ let s=start(),g='deity-hearth',leader='power-hearth-leader',worker='power-hearth-worker';
+ const turn=(actorId)=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);return r.result;};
+ assert.equal(turn(g).npcAction.targetId,'hearth-offer');assert.equal(s.patronages[g].status,'offered');assert.equal(incomeRate(s,g).total,0);
+ assert.equal(turn(leader).npcAction.targetId,'hearth-recognise');assert.equal(s.patronages[g].status,'recognised');assert.equal(turn(worker).npcAction.targetId,'hearth-faith');assert.equal(s.patronageFaith[worker],g);assert.equal(incomeRate(s,g).total,1);
+ const q=req(s,'move','road-valedorn-asteria'),r=resolve(s,q,'player');assert.equal(r.result.status,'committed');assert.equal(r.state.divinities[g].dp,2);validate(r.state);
+});
+test('a divine inhabitant earns its first native rank from finite essence rather than opening divinity points',()=>{
+ let s=start(),g='deity-stars';const turn=()=>{s.time=Math.max(s.time,s.actors[g].agency.routine.nextAt);const q={...req(s,'npc-turn',g),actorId:g},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);return r.result;};
+ assert.equal(turn().npcAction.targetId,'stars-offer');assert.equal(turn().npcAction.targetId,'stars-draw');assert.ok(s.divineFirmaments[g].deu>0);assert.ok(s.divineEssenceSources['essence-stars'].remaining<1000000);assert.equal(turn().npcAction.targetId,'stars-ignite');assert.equal(s.divineFirmaments[g].proofs.length,1);assert.equal(s.divinities[g].dp,0);
+});
+test('postmortem ascension can declare a genuine family legacy without registering a living person as a god',()=>{
+ const s=start(),mortal='aurevane-head',family='house-aurevane',key='test-lineage-ascension',proof={law:'guided-practice-v1',discipline:'soul',capability:'stability'};
+ const q={requestId:key,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs:{targets:{[key]:{location:s.actors[mortal].location,progress:0,ascension:{mortal,divineId:'aurevane-patron',mode:'postmortem',name:'Aurevane Patron',realm:'divine-heavens',maxHp:100,seconds:30,cost:0,proof,legacy:{family,organisation:family,location:s.actors[mortal].location,fact:'fact-'+family}}}}}};
+ const registered=resolve(s,q,'gm');assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));assert.equal(registered.state.divinities['aurevane-patron'],undefined);const a=registered.state;
+ const attempt={...req(a,'ascend',key),actorId:mortal};assert.equal(resolve(a,attempt,'world').result.reason,'ascension-state');validate(a);
 });

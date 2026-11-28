@@ -57,7 +57,7 @@ import {martialCapacity,martialIntent,validateMartial,prepareMartial,applyMartia
 import {validateImmersion,calendarAllows,reflect,immersionView} from './immersion.mjs';
 import {validateBackgrounds,backgroundView} from './character-history.mjs';
 import {seaSoulAction,completeSeaAscension} from './sea-of-souls.mjs';
-import {patronageIntent,validatePatronage,preparePatronage,applyPatronage,advancePatronage,awardPatronage,patronageView,preparePatronageEffect,applyPatronageEffect} from './patronage.mjs';
+import {registerPatronage,patronageIntent,validatePatronage,preparePatronage,applyPatronage,advancePatronage,awardPatronage,patronageView,preparePatronageEffect,applyPatronageEffect} from './patronage.mjs';
 import {divineIntents,validateDivinities,prepareAscension,applyAscension,divineView} from './divine-identity.mjs';
 import {deceased,estateIntents,validateLifecycles,prepareEstate,applyEstate,recordDeath,lifecycleView} from './lifecycle.mjs';
 import {validateFamilies,prepareKinship,familyView} from './families.mjs';
@@ -200,7 +200,7 @@ export function resolve(s,q,principal) {
  const endedWars=political?settleMilitaryTruces(n):[];if(endedWars.length)political.endedWars=endedWars;
  const legacy=estate?applyEstate(n,q,estate):null;
  const divine=ascension?applyAscension(n,q,ascension):null;
- if(divine)completeSeaAscension(n,q);
+ if(divine){completeSeaAscension(n,q);if(ascension.p.legacy)registerPatronage(n,{patronages:{[divine.divineId]:ascension.p.legacy}});}
  const death=recordDeath(n,q.actorId,q.targetId,health);if(death)removeWildDeath(n,q.actorId);
  const martialConditioning=applyMartialFeat(n,q,martialFeat,success);
  const martialMastery=applyMasteryTrial(n,q,martialTrial,success);

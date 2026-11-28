@@ -1014,3 +1014,8 @@ The completed Book XII CI (run 46177804857) passed 1315 and failed 33 tests, all
 ## World Foundation XIV — archaeological expeditions
 
 Five existing ruins now have concealed chambers, resolved-only entrance and historical knowledge, distinct survey risks, a safer survey alternative, one finite relic per cache, academy acquisition payments and an autonomous archaeologist per kingdom. All use shared travel, contextual attempts, injuries, knowledge and goods; the finite cache is contested by player and NPC. Authored interpretation distinguishes evidence from speculative historical claims. Relics are ordinary archaeological objects, not automatically native inheritances. Four tests added; CI pending. No campaign migration.
+
+
+## World Foundation XV — Divine Heavens
+
+Three authored traditional deity patrons and three independent divine custodians inhabit a shared divine realm. Each tradition has finite divine essence, unawakened native Firmament enrollment, a proposed domain, sacred site, voluntary recognition and faith, an explicitly enrolled mortal Mysticism initiate, and a proposed unratified council. Native capability, separate custodian decisions, daily DP and DEU ownership remain independent. No ascended ancestral identity is fabricated. Optional postmortem ascension legacy declarations bind a proven ascension to a real existing family, institutional charter and known fact; successful ascension registers an unrecognised zero-DP account and retains only that explicit legacy fact, not private mortal memories. Four tests added; CI pending. No save migration.
