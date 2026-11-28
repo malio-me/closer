@@ -42,14 +42,14 @@ export function prepareApexTransmutation(s,q,t,l,m,plan,spend,ready,consume){
  const item=consume(l.substrate,16);return !item?{reason:'substrate'}:spend(48,10,14,extra(24,{consume:item,scopeEffect:{kind:k,scope:p.subject,from:p.from,to:p.to,affected:tot.species[p.from]},proof:r===13?'species':null}));}
  if(k==='assert-life-dominion'){
  if(!gate(15)||r<level[x.kind]||x.kind!=='region'&&r<15||s.lifeDominions?.[p.subject]?.owner===a||r===14&&x.kind!=='region')return bad;
- return spend(40,8,10,extra(20,{claim:p.subject,displace:c.conflicts,proof:r===14?'dominion':null}));}
+ return spend(40,8,10,extra(20,{claim:p.subject,displace:c.conflicts.filter(j=>scopeLeaves(s,j).every(k=>leaves.includes(k))),proof:r===14?'dominion':null}));}
  if(k==='form-biosphere'||k==='unify-primordial'){
  const primordial=k==='unify-primordial',n=primordial?17:16;
  if(!gate(n)||x.kind!==(primordial?'realm':'world')||!known(s,a,s.wildSpecies[p.species].fact)||tot.population>=tot.capacity||!claim(s,a,primordial?m.genesisProof:p.subject)||primordial&&!scopeLeaves(s,m.genesisProof).every(j=>leaves.includes(j)))return bad;
  // A realm must actually contain multiple worlds, not a renamed single region.
  if(primordial&&Object.values(s.worldScopes).filter(j=>j.parent===p.subject&&j.kind==='world').length<2)return bad;
  const units=primordial?32:24,item=consume(l.substrate,units);
- return !item?{reason:'substrate'}:spend(primordial?72:60,12,18,extra(primordial?44:32,{consume:item,scopeEffect:{kind:k,scope:p.subject,species:p.species,affected:tot.capacity-tot.population},...(primordial?{claim:p.subject,displace:c.conflicts}:{}),proof:r===n-1?(primordial?'primordial':'genesis'):null}));}
+ return !item?{reason:'substrate'}:spend(primordial?72:60,12,18,extra(primordial?44:32,{consume:item,scopeEffect:{kind:k,scope:p.subject,species:p.species,affected:tot.capacity-tot.population},...(primordial?{claim:p.subject,displace:c.conflicts.filter(j=>scopeLeaves(s,j).every(k=>leaves.includes(k)))}:{}),proof:r===n-1?(primordial?'primordial':'genesis'):null}));}
  if(k==='unmake-biosphere'){
  if(r<16||r<level[x.kind]||x.kind==='region'||!claim(s,a,p.subject)||!tot.population)return bad;
  return spend(x.kind==='realm'?80:64,14,20,extra(x.kind==='realm'?50:36,{scopeEffect:{kind:k,scope:p.subject,affected:tot.population}}));}
@@ -57,7 +57,7 @@ export function prepareApexTransmutation(s,q,t,l,m,plan,spend,ready,consume){
 }
 export function applyApexTransmutation(s,a,m,p){
  if(p.release)delete s.lifeDominions[p.release];
- if(p.claim){const d=s.lifeDominions??={};for(const k of p.displace??[])delete d[k];d[p.claim]={owner:a};}
+ if(p.claim){const d=s.lifeDominions??={};const affected=new Set(scopeLeaves(s,p.claim));for(const k of p.displace??[])if(scopeLeaves(s,k).every(x=>affected.has(x)))delete d[k];d[p.claim]={owner:a};}
  const e=p.scopeEffect;if(e)for(const j of scopeLeaves(s,e.scope)){const b=s.biospheres[j],v=b.populations;
  if(e.kind==='reconstruct-species'){v[e.to]=(v[e.to]??0)+v[e.from];delete v[e.from];}
  else if(e.kind==='unmake-biosphere')b.populations={};
