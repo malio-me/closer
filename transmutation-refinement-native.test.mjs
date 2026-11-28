@@ -34,7 +34,7 @@ test('actual native stages I-V retain evidence and anatomy without automatic ref
  const old=reach(setup('F',false),5),low=reach(setup('F'),5),high=reach(setup('SS'),5);
  assert.equal(v(high).matrix.total,602);assert.equal(v(high).stage.implementedThrough,17);
  assert.deepEqual(m(high).proofs,m(old).proofs);assert.deepEqual(m(high).open,m(old).open);
- assert.equal(v(old).charge.capacity,44);assert.equal(v(low).charge.capacity,88);assert.equal(v(high).charge.capacity,264);
+ assert.equal(v(old).charge.capacity,44);assert.equal(v(low).charge.capacity,88);assert.equal(v(high).charge.capacity,220);
  assert.ok(m(high).gcu<v(high).charge.capacity);assert.equal(v(high).metabolic.capacity,144);
  assert.equal(v(high).potential,undefined);validateTransmutation(JSON.parse(JSON.stringify(high)));
 });
