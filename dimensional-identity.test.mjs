@@ -108,3 +108,12 @@ test('Riftborn Traveller discounts real Rift actions after native prerequisites'
 test('World Seed reduces actual material-backed creation without producing free substrate',()=>{const k='primordial-world-seed',s=heritage(apex(),k);prepareXV(s);awaken(s,k);renewDominion(s);s.goods.stocks.a.ore=6;assert.equal(plan(s,formWorld(s)).reason,'materials-or-tools');s.goods.stocks.a.ore=7;const p=plan(s,formWorld(s));assert.equal(p.consume,7);assert.equal(p.sru,35);act(s,formWorld(s));assert.equal(s.goods.stocks.a.ore,undefined);assert.equal(v(s).attainment.number,15);});
 test('First Space Sigil boosts actual authority channel with positive cost and no automatic progression',()=>{const k='first-space-sigil',s=heritage(apex(),k);reachAdv(s,13);awaken(s,k);ascend(s,k,1);refill(s);if(m(s).authority.until<=s.time)act(s,sovereign(s,'west'));const x=channel(s),p=plan(s,x),plain=plan(s,use('weave','west'));assert.equal(p.modifier,plain.modifier+8);assert.equal(p.sru,plain.sru+2);act(s,x);assert.equal(v(s).attainment.number,13);});
 test('all 19 native attainments remain reachable with correlated potential and evolved inheritance',()=>{const s=heritage(apex(),'infinite-lattice-body');reachApex(s,19);fully(s,'infinite-lattice-body');assert.equal(v(s).attainment.number,19);assert.equal(m(s).open.length,473);assert.equal(v(s).constitutions[0].stage,2);validateDimensional(s);validateInheritance(s);});
+
+import {withDimensionalRefinement} from './dimensional-refinement.mjs';
+test('attained spatial lattice reconstruction spends resonance and strain and removes only the selected wound',()=>{
+ const s=reachMid(extended(),10);refill(s);s.dimensionalLaws.da=withDimensionalRefinement(l(s));
+ const h=s.actors.a.living.health;h.injuries.push({id:'fracture',site:'spatial-lattice',description:'Lattice fracture'},{id:'other',site:'arm',description:'Cut'});
+ const x=here(s,'restore-lattice',{subject:'fracture',seconds:8}),p=plan(s,x);
+ assert.equal(p.reason,undefined,JSON.stringify(p));const before=m(s).sru;act(s,x,false);assert.equal(m(s).sru,before-p.sru);assert.ok(h.injuries.some(i=>i.id==='fracture'));
+ refill(s);const r=act(s,x);assert.equal(r.restoredInjury,'fracture');assert.deepEqual(h.injuries.map(i=>i.id),['other']);assert.equal(m(s).proofs.length,10);assert.equal(plan(s,x).reason,'dimensional-capability');
+});
