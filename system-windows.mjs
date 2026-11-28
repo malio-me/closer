@@ -36,6 +36,8 @@ export function statusWindows(v){
  if(v.divine)out.push(panel('divinity','Divine legacy',[row('Origin',label(v.divine.origin)),row('Divinity points',v.divine.dp,'DP'),row('Daily income',v.patronage?.rate?.total,'DP/day'),row('Recognition',v.patronage?.status)]));
  if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
  if(v.inheritanceTraining?.length)out.push(panel('inheritance-training','Available inherited training',v.inheritanceTraining.map(x=>row(x.label,x.targetId))));
+ const nativeCombat=(v.combatOptions??[]).filter(x=>x.system&&x.ready);
+ if(nativeCombat.length)out.push(panel('native-combat','Ready native combat applications',nativeCombat.map(x=>row(x.description,[x.delivery?x.delivery.amount+' '+label(x.delivery.kind):null,x.seconds+'s',...(x.expenditure??[]).map(e=>e.amount+' '+label(e.resource))].filter(Boolean).join(' · '))),[],{options:nativeCombat.map(x=>({targetId:x.targetId,intent:'attempt',system:x.system,...(x.delivery?{delivery:x.delivery}:{}),...(x.funding?{funding:x.funding}:{}),...(x.renewalRequired?{renewalRequired:x.renewalRequired}:{})}))}));
  if(v.career?.length)out.push(panel('career','Professions',v.career.map(x=>row(x.title,x.cp,'CP'))));
  if(v.inventory?.length)out.push(panel('inventory','Inventory',v.inventory.map(x=>row(x.name,x.quantity))));
  if(v.portableItems?.length)out.push(panel('portable-items','Carried item actions',v.portableItems.map(x=>row(x.name,label(x.intent)+(x.injury?' · '+x.injury:x.hp?' · '+x.hp+' HP':'')))));

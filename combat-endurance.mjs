@@ -111,6 +111,7 @@ export function ownedCombatCosts(s,a,p){
  add('covenant-strain',p.covenant?.strain,headroom(s.covenantLaws?.[covenant?.law]?.maxStrain,covenant?.strain));
  add('sacred-charge',p.mysticism?.charge,sacred?.charge);
  const rites=p.mysticism;
+ if(rites?.kind==='use-blessing')add('sacred-blessing-uses',1,s.mysticismBlessings?.[a]?.status==='ready'?1:0);
  if(rites&&(rites.source===undefined||rites.source===a)){
   const fields={'use-manifestation':['manifestation'],'use-legate':['manifestation'],'use-sanctified':['sanctification'],'use-domain':['domain'],'use-mandate':['domain'],'use-incarnation':['incarnation','domain'],'use-sovereign':['incarnation','domain'],'use-sanctum':['domain']};
   for(const k of fields[rites.kind]??[])add('sacred-'+k+'-uses',rites.combatUses??1,sacred?.[k]?.remaining);

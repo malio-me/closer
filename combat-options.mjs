@@ -16,6 +16,7 @@ export function combatExpenditure(p){
  add('GCU',p.transmutation?.gcu);add('metabolic',p.transmutation?.metabolic);add('regulatory-strain',p.transmutation?.strain);add('vital',p.transmutation?.vital);
  if(p.transmutation?.metamorph)add('metamorphic-uses',1);
  add('CRU',p.covenant?.cru);add('covenant-strain',p.covenant?.strain);
+ if(p.covenant?.channel)add('pact-harmony',1,p.covenant.pactId);
  if(p.covenant?.consumePermission)add('pact-permission',1,p.covenant.pactId);
  if(p.covenant?.networkUse)add('network-permission-set',1,p.covenant.networkId);
  const sacred=p.mysticism;
@@ -52,6 +53,14 @@ export function combatRenewal(t){
  if(t.combat?.scaling==='patronage')requirements.push('patronage-blessing');
  return requirements;
 }
+// Pre-mitigation output is an actor-owned capability, not a hit prediction.
+// Area delivery is the single aggregate output, never the full output per foe.
+export function combatDelivery(plan){
+ const c=plan.combat;
+ if(c?.offense&&positive(c.offense.potentialDamage)&&['strike','area'].includes(c.kind))return {kind:c.kind==='area'?'aggregate-output':'output',amount:c.offense.potentialDamage,scope:'before-defence'};
+ if(c?.kind==='guard'&&positive(c.counter?.capacity))return {kind:'counter-capacity',amount:c.counter.capacity,scope:'before-channel-limit'};
+ return null;
+}
 export function combatCatalogue(s,a,prepare){
  const actor=s.actors[a],options=[];
  if(!actor.living||!actor.living.health.hp)return options;
@@ -61,8 +70,8 @@ export function combatCatalogue(s,a,prepare){
   if(!x.uses&&!c.repeatable)continue;
   const system=c.kind==='track'?(t.arcaneUse?'arcane':'soul'):c.kind==='guard'&&c.mode==='counter'?counterDefinition(t)?.system:offensiveSystem(t)??(c.scaling==='native'&&c.kind==='battlefield'&&c.mode==='protect'?counterDefinition({...t,combat:{kind:'guard',mode:'counter',against:c.damageKind,scaling:c.scaling}})?.system:null);
   const plan=prepare(targetId),ready=!plan.reason;
-  const funding=ready&&c.repeatable?fundingCeiling(s,a,plan):null,renewal=c.repeatable?combatRenewal(t):[];
-  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{}),...(funding?{funding}: {}),...(renewal.length?{renewalRequired:renewal}:{})});
+  const funding=ready&&c.repeatable?fundingCeiling(s,a,plan):null,renewal=c.repeatable?combatRenewal(t):[],delivery=ready?combatDelivery(plan):null;
+  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{}),...(delivery?{delivery}:{}),...(funding?{funding}: {}),...(renewal.length?{renewalRequired:renewal}:{})});
  }
  return options.sort((x,y)=>x.targetId<y.targetId?-1:x.targetId>y.targetId?1:0);
 }

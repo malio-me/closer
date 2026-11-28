@@ -30,6 +30,7 @@ import {soulFoundation,nativeAcademyExtension,soulTraining,runicWorkshop} from '
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {nativeFieldBatches} from './world-native-combat.mjs';
 import {expandedFieldBatches,sacredFieldDefinitions,sacredFieldActions,divineDefences} from './world-native-field-expansion.mjs';
+import {covenantCurriculum,playerCovenantAgreement} from './world-covenant-combat.mjs';
 import {continentalCatalogueBatches,continentalPools,continentalBirthRegions} from './world-inheritance.mjs';
 import {initializeCharacter,validateCreation} from './starting-character.mjs';
 import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
@@ -233,6 +234,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
   s=register(s,faith,'faith-'+f[0]);
   if(Object.keys(publicActions.targets).length)s=register(s,publicActions,'faith-'+f[0]+'-public-actions');
  }
+ for(const [i,b] of covenantCurriculum(s).entries())s=register(s,b,'covenant-curriculum-'+i);
  for(const f of independentOrders)s=register(s,buildIndependentOrder(f,helpers),'order-'+f[0]);
  for(const b of clandestineBatches(helpers))s=register(s,b,Object.keys(b.organisations)[0]);
  // Normal campaigns do not simulate wildlife demographics or feeding.
@@ -291,6 +293,13 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:id.startsWith('market-')?100:10;
  s=register(s,divineDefences(s),'native-divine-defences');
  const opening=initializeCharacter(s,creation,region,playerAge,register);if(creation)s=opening.state;
+ const agreement=playerCovenantAgreement(s);
+ if(agreement){
+  s=register(s,agreement.batch,'player-covenant-agreement');
+  const q={requestId:'foundation-player-covenant-terms',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:agreement.spirit,facts:[agreement.fact]}};
+  const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;
+  const spirit=s.actors[agreement.spirit];spirit.agency.shareable.push(agreement.fact);spirit.agency.goals.push(...agreement.goals);
+ }
  const inheritedTraining=inheritanceTrainingTargets(s,Object.keys(s.actors));if(Object.keys(inheritedTraining).length)s=register(s,{targets:inheritedTraining},'inherited-training');
  // Ordinary local knowledge only; no automatic access to the GM's facts.
  const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy',...(creation?opening.facts:[])]}};

@@ -24,3 +24,14 @@ test('Covenant player can perceive a real spirit but cannot claim unoffered comm
  assert.equal(h.act('cultivate-covenant','root-receive-song').status,'rejected');assert.equal(h.act('cultivate-covenant','root-attune').status,'rejected');assert.equal(h.act('cultivate-covenant','root-offer-player-song').status,'rejected');
  assert.ok(h.state.actors['root-echo'].agency.goals.some(g=>g.targetId==='root-offer-player-song'));assert.equal(h.state.spiritMessages?.a,undefined);
 });
+
+test('Rootwater mutual defence requires separately paid and accepted terms and does not seed a usable counter',()=>{
+ const s=fresh('covenant','elaris'),p=s.covenantPacts['root-player-pact'];validate(s);
+ assert.equal(p.initiator,'a');assert.equal(p.spirit,'root-echo');assert.equal(p.state,undefined);
+ assert.ok(s.actors[p.spirit].agency.goals.some(x=>x.targetId==='root-player-accept'));
+ assert.ok(s.actors[p.spirit].knowledge.includes(p.fact));assert.ok(!s.actors.a.knowledge.includes(p.fact));
+ const h=harness(s);assert.equal(h.act('cultivate-covenant','root-player-seal').status,'rejected');
+ assert.equal(h.act('attempt','root-player-harmony-counter').status,'rejected');
+ assert.equal(h.act('attempt','root-player-cooperative-counter').status,'rejected');
+ assert.equal(h.state.covenant.a.cru,0);assert.equal(h.state.covenant.a.proofs.length,0);
+});
