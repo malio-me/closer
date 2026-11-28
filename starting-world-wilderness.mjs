@@ -6,6 +6,14 @@ export const wildRegions=[
  ['lythria','Saltglass Coast','Iona Gull','tideclaw','Tideclaw crab','crustacean','salt-kelp','Salt kelp','plant','tideclaw-shell','Tideclaw shell',44,90,100],
  ['elaris','Elderroot Wilds','Sera Ashleaf','thornstag','Thornstag','ungulate','moonleaf','Moonleaf','plant','thornstag-antler','Thornstag antler',30,100,110]
 ];
+// HP, attribute, proficiency, attack damage, anatomy, aggression.
+const anatomy={
+ reedhart:[45,14,2,9,['head','torso','legs','antlers'],false],
+ glasswing:[72,22,4,16,['head','torso','wings','tail','scales'],true],
+ frostmaw:[60,20,3,14,['head','torso','legs','jaws'],true],
+ tideclaw:[50,16,2,11,['carapace','claws','legs'],false],
+ thornstag:[68,19,3,13,['head','torso','legs','antlers'],false]
+};
 export function wildernessBatch(h){
  const {batch,entity,link,fact,person,career,route}=h,b=batch();b.items={};b.worldScopes={};b.wildSpecies={};b.biospheres={};
  for(const [id,name,kind,parent] of [['elyndra-realm','Mortal Realm','realm'],['elyndra-world','Elyndra','world','elyndra-realm']]){
@@ -22,6 +30,22 @@ export function wildernessBatch(h){
   }
   b.worldScopes[scope]={kind:'region',parent:'elyndra-world',locations:[place,region+'-ruin'],fact:info,resistance:2};
   b.biospheres[scope]={capacity:n+m+cap,populations:{['species-'+animal]:n,['species-'+plant]:m},reproduction:{['species-'+animal]:1,['species-'+plant]:2}};
+  const sp='species-'+animal,plantSp='species-'+plant,creature='wildlife-'+region,prey=region==='asteria'?'species-glass-hare':region==='dravaryn'?'species-snow-hare':plantSp;
+  if(prey!==plantSp){const label=region==='asteria'?'Glass hare':'Snow hare',f='fact-'+prey;b.entities[prey]=entity('species',label,'Small native prey animal.',[link('entity',scope)]);b.facts[f]=fact(prey,label+' is a local prey species.');b.wildSpecies[prey]={fact:f,family:'hare'};b.biospheres[scope].populations[prey]=12;b.biospheres[scope].reproduction[prey]=2;b.biospheres[scope].diet={[prey]:{prey:plantSp,daily:1}};}
+  b.biospheres[scope].diet={...b.biospheres[scope].diet,[sp]:{prey,daily:1}};
+  const [hp,attribute,proficiency,damage,parts,aggressive]=anatomy[animal];
+  person(b,{id:creature,name:animalName+' of '+name,location:place,age:4,story:'An individually embodied '+animalName+' inhabiting '+name+'.',traits:[45,65,80,30,15],share:[animalFact]});
+  const beast=b.actors[creature];beast.living.origin='wildlife';beast.living.health={hp,maxHp:hp,injuries:[]};beast.attribute=attribute;beast.proficiency=proficiency;beast.wildlife={species:sp,region:scope,anatomy:parts,aggressive};
+  delete b.targets['greet-'+creature];beast.agency.shareable=[];beast.agency.carePolicy='never';
+  const attack=(actorId,opponent,damage,knowledge)=>({location:place,progress:0,context:{actorId,description:'A direct strike during a wilderness encounter.',dc:1,cost:2,seconds:5,uses:1,requiresKnowledge:knowledge,successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',fatal:true,repeatable:true}});
+  for(const hunter of ['a',guideId]){
+   b.targets[scope+'-strike-'+hunter]=attack(hunter,creature,18,[animalFact]);
+   b.targets[scope+'-retaliate-'+hunter]=attack(creature,hunter,damage,[]);
+   beast.agency.goals.push({id:'defend-'+hunter,intent:'attempt',targetId:scope+'-retaliate-'+hunter,motive:'survival',priority:95,repeat:true,done:false,cooldown:5});
+  }
+  const trophy='trophy-'+animal;b.items[trophy]={name:'Verified '+animalName+' trophy',kind:'material'};
+  b.targets[scope+'-recover-trophy']={location:place,progress:0,goods:{kind:'gather',cost:0,seconds:60,dc:0,uses:1,item:trophy,quantity:1,carcass:{actor:creature,species:sp},requiresKnowledge:[animalFact]}};
+  b.targets[scope+'-contract']={location:capital,progress:0,goods:{kind:'sell',cost:0,seconds:300,dc:0,uses:1,item:trophy,quantity:1,vendor:'guild-adventurers',price:12,requiresKnowledge:[animalFact]}};
   b.items[drop]={name:dropName,kind:'material'};b.items[plant]={name:plantName,kind:'material'};
   const harvest=(id,species,item,dc)=>({location:place,progress:0,goods:{kind:'gather',cost:2,seconds:1800,dc,uses:100,item,quantity:1,harvest:{species:'species-'+species,individuals:1},requiresKnowledge:['fact-species-'+species]}});
   b.targets[scope+'-hunt']=harvest(scope+'-hunt',animal,drop,12);b.targets[scope+'-forage']=harvest(scope+'-forage',plant,plant,8);

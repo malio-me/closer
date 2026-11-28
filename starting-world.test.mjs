@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,126);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,57);
- assert.equal(Object.keys(s.lifecycles).length,126);assert.equal(Object.keys(s.backgrounds).length,124);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,131);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,57);
+ assert.equal(Object.keys(s.lifecycles).length,131);assert.equal(Object.keys(s.backgrounds).length,124);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -325,7 +325,7 @@ test('a religious initiate actually perceives an independent spirit through the 
 import {wildRegions} from './starting-world-wilderness.mjs';
 import {scopeTotals,advanceNaturalEcology} from './world-scope.mjs';
 test('five wilderness districts share the authoritative regional ecology, and aggregate totals do not duplicate life',()=>{
- const s=start();assert.equal(Object.keys(s.biospheres).length,5);assert.equal(Object.keys(s.wildSpecies).length,10);assert.equal(scopeTotals(s,'elyndra-world').population,Object.values(s.biospheres).reduce((sum,b)=>sum+Object.values(b.populations).reduce((x,y)=>x+y,0),0));
+ const s=start();assert.equal(Object.keys(s.biospheres).length,5);assert.equal(Object.keys(s.wildSpecies).length,12);assert.equal(scopeTotals(s,'elyndra-world').population,Object.values(s.biospheres).reduce((sum,b)=>sum+Object.values(b.populations).reduce((x,y)=>x+y,0),0));
  for(const [region,,,,,,,,,,] of wildRegions){assert.ok(s.targets['road-wild-'+region]);assert.ok(s.targets['road-wild-'+region+'-ruin']);assert.ok(s.actors['guide-'+region]);}validate(s);
 });
 test('successful actual harvest transfers living resources into inventory once; exhausted species cannot be harvested',()=>{
@@ -335,15 +335,35 @@ test('successful actual harvest transfers living resources into inventory once; 
  const learn={requestId:'wild-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-species-reedhart']}};
  s=resolve(s,learn,'gm').state;validate(s);s.actors.a.attribute=100;
  const before=s.biospheres[id].populations[sp],result=act('gather',target);assert.equal(result.success,true);assert.equal(s.biospheres[id].populations[sp],before-1);assert.equal(s.goods.stocks.a['reedhart-hide'],1);assert.equal(result.inventory.harvest.individuals,1);
- delete s.biospheres[id].populations[sp];validate(s);assert.equal(act('gather',target).reason,'wild-population');
+ s.biospheres[id].populations[sp]=1;validate(s);assert.equal(act('gather',target).reason,'wild-population');
 });
 test('natural ecology respects daily capacity and does not resurrect extinct species',()=>{
- let s=start(),b=s.biospheres['wild-valedorn'];b.capacity=120;delete b.populations['species-reedhart'];b.populations['species-fen-reed']=119;validate(s);
- s.time=86400;advanceNaturalEcology(s,0);assert.equal(b.populations['species-fen-reed'],120);assert.equal(b.populations['species-reedhart'],undefined);validate(s);
+ let s=start(),b=s.biospheres['wild-valedorn'];b.capacity=120;b.populations['species-reedhart']=1;b.populations['species-fen-reed']=119;delete b.diet;validate(s);
+ s.time=86400;advanceNaturalEcology(s,0);assert.equal(Object.values(b.populations).reduce((a,b)=>a+b,0),120);assert.equal(b.populations['species-reedhart'],1);validate(s);
 });
 test('a wilderness guide independently travels, harvests a real population, and sells the recovered material',()=>{
  let s=start(),actorId='guide-valedorn',scope='wild-valedorn',species='species-reedhart',before=s.biospheres[scope].populations[species];
  const act=()=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);return r.result;};
  assert.equal(act().npcAction.targetId,'road-'+scope);assert.equal(act().npcAction.targetId,scope+'-hunt');assert.equal(s.biospheres[scope].populations[species],before-1);assert.equal(s.goods.stocks[actorId]['reedhart-hide'],1);
  assert.equal(act().npcAction.targetId,'road-'+scope+'-return');assert.equal(act().npcAction.targetId,scope+'-sell-hide');assert.equal(s.goods.stocks[actorId]['reedhart-hide'],undefined);assert.equal(s.goods.stocks['market-valedorn']['reedhart-hide'],1);assert.equal(s.economy.balances[actorId],15);
+});
+
+test('individual wildlife is reserved in its shared population and actual lethal combat settles death, trophy and guild payment once',()=>{
+ let s=start(),scope='wild-valedorn',creature='wildlife-valedorn',sp='species-reedhart';const before=s.biospheres[scope].populations[sp];
+ const act=(intent,targetId)=>{const q=req(s,intent,targetId),r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;};
+ const q={requestId:'hunt-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-species-reedhart']}};
+ s=resolve(s,q,'gm').state;s.actors.a.attribute=100;assert.equal(act('move','road-'+scope).status,'committed');assert.equal(act('gather',scope+'-recover-trophy').reason,'carcass-access');
+ for(let i=0;i<3;i++){const result=act('attempt',scope+'-strike-a');assert.equal(result.success,true);}
+ assert.ok(s.lifecycles[creature].death);assert.equal(s.actors[creature].living.health.hp,0);assert.equal(s.biospheres[scope].populations[sp],before-1);assert.equal(act('attempt',scope+'-strike-a').status,'rejected');
+ assert.equal(act('gather',scope+'-recover-trophy').success,true);assert.equal(s.goods.stocks.a['trophy-reedhart'],1);assert.equal(act('gather',scope+'-recover-trophy').status,'rejected');assert.equal(s.biospheres[scope].populations[sp],before-1);
+ act('move','road-'+scope+'-return');const budget=s.economy.balances['guild-adventurers'];assert.equal(act('sell',scope+'-contract').success,true);assert.equal(s.economy.balances['guild-adventurers'],budget-12);assert.equal(s.goods.stocks.a['trophy-reedhart'],undefined);assert.equal(act('sell',scope+'-contract').status,'rejected');
+});
+test('diet limits renewal and reserves embodied wildlife from abstract population predation',()=>{
+ let s=start('dravaryn'),b=s.biospheres['wild-dravaryn'];b.populations['species-snow-hare']=1;b.reproduction={};s.time=86400;advanceNaturalEcology(s,0);assert.equal(b.populations['species-snow-hare'],undefined);assert.equal(b.populations['species-winter-moss'],79);assert.equal(b.populations['species-frostmaw'],24);validate(s);
+});
+test('predatory wildlife chooses a local attack independently; passive wildlife does not attack an unprovoking visitor',()=>{
+ for(const [region,aggressive] of [['dravaryn',true],['valedorn',false]]){
+  let s=start(region),actorId='wildlife-'+region;const move=resolve(s,req(s,'move','road-wild-'+region),'player');s=move.state;s.time=3600;const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');
+  if(aggressive){assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'wild-'+region+'-retaliate-a');validate(r.state);}else assert.equal(r.result.reason,'no-feasible-goal');
+ }
 });

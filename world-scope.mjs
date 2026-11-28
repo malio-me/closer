@@ -19,7 +19,9 @@ export function validateWorldScopes(s){
  if(x.kind==='region'){if(!Array.isArray(x.locations)||!x.locations.length||x.locations.some(loc=>!id(loc)||locations.has(loc)||(locations.add(loc),false))||!own(bios,k))throw Error('invalid regional locations');}
  else if(own(x,'locations')||own(bios,k))throw Error('invalid parent ecology');
  }
- for(const [k,b] of Object.entries(bios)){if(scopes[k]?.kind!=='region'||!only(b,['capacity','populations','reproduction'])||!int(b.capacity,1,1000000000000)||!rec(b.populations)||Object.entries(b.populations).some(([i,n])=>!own(species,i)||!int(n,1,b.capacity))||Object.values(b.populations).reduce((n,x)=>n+x,0)>b.capacity||b.reproduction!==undefined&&(!rec(b.reproduction)||Object.entries(b.reproduction).some(([i,n])=>!own(species,i)||!int(n,1,1000))))throw Error('invalid biosphere');}
+ for(const [k,b] of Object.entries(bios)){if(scopes[k]?.kind!=='region'||!only(b,['capacity','populations','reproduction','diet'])||!int(b.capacity,1,1000000000000)||!rec(b.populations)||Object.entries(b.populations).some(([i,n])=>!own(species,i)||!int(n,1,b.capacity))||Object.values(b.populations).reduce((n,x)=>n+x,0)>b.capacity||b.reproduction!==undefined&&(!rec(b.reproduction)||Object.entries(b.reproduction).some(([i,n])=>!own(species,i)||!int(n,1,1000))))throw Error('invalid biosphere');
+ if(b.diet!==undefined&&(!rec(b.diet)||Object.entries(b.diet).some(([predator,d])=>!own(species,predator)||!only(d,['prey','daily'])||!own(species,d.prey)||predator===d.prey||!int(d.daily,1,100))))throw Error('invalid ecological diet');}
+ const reserved={};for(const [a,x] of Object.entries(s.actors??{})){if(!own(x,'wildlife'))continue;const w=x.wildlife;if(!only(w,['species','region','anatomy','aggressive'])||!own(species,w.species)||!own(bios,w.region)||!scopeContains(s,w.region,x.location)||!Array.isArray(w.anatomy)||!w.anatomy.length||w.anatomy.some(k=>!id(k))||new Set(w.anatomy).size!==w.anatomy.length||typeof w.aggressive!=='boolean'||!x.living||!x.agency||!own(s.lifecycles,a))throw Error('invalid individual wildlife');if(!s.lifecycles[a].death){const k=w.region+'|'+w.species;reserved[k]=(reserved[k]??0)+1;if(reserved[k]>(bios[w.region].populations[w.species]??0))throw Error('wildlife exceeds population');}}
 }
 export function registerWorldScopes(s,inputs){
  for(const k of ['worldScopes','wildSpecies','biospheres'])if(own(inputs,k)){const d=s[k]??={};for(const [i,v] of Object.entries(inputs[k])){if(!id(i)||own(d,i))throw Error('duplicate scope identity');if(k==='biospheres'&&!own(inputs.worldScopes,i))throw Error('biosphere requires new scope');if(k==='worldScopes'){let parent=v.parent;for(let depth=0;parent&&depth<3;depth++){if(own(s.lifeDominions,parent))throw Error('cannot extend claimed scope');parent=(d[parent]??inputs.worldScopes?.[parent])?.parent;}}d[i]=structuredClone(v);}}
@@ -31,11 +33,34 @@ export function scopeView(s,a){const knowledge=s.actors[a]?.knowledge??[];return
 // before the action's own effects. Extinct populations never respawn.
 export function advanceNaturalEcology(s,from){
  const days=Math.floor(s.time/86400)-Math.floor(from/86400);if(days<=0)return;
- for(const b of Object.values(s.biospheres??{})){
+ for(const [region,b] of Object.entries(s.biospheres??{})){
+  const fed=new Set();for(const [predator,d] of Object.entries(b.diet??{}).sort(([a],[b])=>a.localeCompare(b))){if(!b.populations[predator])continue;const available=untrackedPopulation(s,region,d.prey),consumed=Math.min(available,days*d.daily);if(consumed){const left=b.populations[d.prey]-consumed;if(left)b.populations[d.prey]=left;else delete b.populations[d.prey];}if(consumed>=Math.min(days*d.daily,Number.MAX_SAFE_INTEGER))fed.add(predator);}
   let room=b.capacity-Object.values(b.populations).reduce((sum,n)=>sum+n,0);
   for(const [species,rate] of Object.entries(b.reproduction??{}).sort(([a],[b])=>a.localeCompare(b))){
-   if(!room||!b.populations[species])continue;
+   if(!room||!b.populations[species]||b.diet?.[species]&&!fed.has(species))continue;
    const growth=Math.min(room,days*rate);b.populations[species]+=growth;room-=growth;
   }
+ }
+}
+
+// Individually embodied wildlife is a subset, not an additional population.
+export function untrackedPopulation(s,region,species){
+ const count=s.biospheres?.[region]?.populations[species]??0;
+ const reserved=Object.entries(s.actors??{}).filter(([id,a])=>a.wildlife?.region===region&&a.wildlife.species===species&&!s.lifecycles?.[id]?.death).length;
+ return Math.max(0,count-reserved);
+}
+export function removeWildDeath(s,a){
+ const w=s.actors[a]?.wildlife;if(!w)return;
+ const p=s.biospheres[w.region].populations,n=p[w.species]??0;if(n>1)p[w.species]=n-1;else delete p[w.species];
+}
+// Native mass effects already modify the aggregate. Reconcile its embodied
+// subset without decrementing that population a second time.
+export function reconcileWildScope(s,e,targetId){
+ if(!e||!['unmake-biosphere','reconstruct-species'].includes(e.kind))return;
+ const leaves=scopeLeaves(s,e.scope);
+ for(const [id,a] of Object.entries(s.actors)){
+  const w=a.wildlife;if(!w||s.lifecycles[id].death||!leaves.includes(w.region))continue;
+  if(e.kind==='reconstruct-species'&&w.species===e.from)w.species=e.to;
+  if(e.kind==='unmake-biosphere'){a.living.health.hp=0;delete a.combatGuard;delete a.combatRecovery;s.lifecycles[id].death={time:s.time,revision:s.revision,targetId};}
  }
 }
