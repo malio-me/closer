@@ -131,9 +131,12 @@ test('elite native entry requires both independently studied glyphs; a lower-ran
 });
 
 import {ARENA_FACT} from './starting-world-arenas.mjs';
+// These focused tests isolate a chosen arena/credential/contract from other
+// autonomous opportunities. Dedicated circle tests exercise recruitment.
+const isolateRecruitment=(s,actor)=>{const a=s.actors[actor];a.knowledge=a.knowledge.filter(k=>k!==CIRCLE_CONTEST_FACT);a.agency.shareable=a.agency.shareable.filter(k=>k!==CIRCLE_CONTEST_FACT);};
 test('supervised academy bouts need independent entry by both students, then use real combat damage and journal each exchange once',()=>{
  let s=start('valedorn');const id='valedorn-opening-bout',m=s.arenaMatches[id],[a,b]=m.participants;
- function turn(actor,kind){s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-arena',intent:'attempt',targetId:m.actions[actor][kind],motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actor),actorId:actor};const r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;}
+ function turn(actor,kind){s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);isolateRecruitment(s,actor);s.actors[actor].agency.goals=[{id:'test-arena',intent:'attempt',targetId:m.actions[actor][kind],motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actor),actorId:actor};const r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;}
  assert.equal(turn(a,'strike').reason,'no-feasible-goal');
  assert.equal(turn(a,'accept').arena.status,'offered');assert.equal(turn(a,'strike').reason,'no-feasible-goal');
  assert.equal(turn(b,'accept').arena.status,'ready');
@@ -146,7 +149,7 @@ test('supervised academy bouts need independent entry by both students, then use
 });
 test('academy bout cancellation and absent faculty prevent combat, while an autonomous participant may withdraw',()=>{
  let s=start('lythria'),m=s.arenaMatches['lythria-opening-bout'],[a,b]=m.participants;s.time=3600;
- const turn=(actor,kind)=>{s.time=Math.max(s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-arena',intent:'attempt',targetId:m.actions[actor][kind],motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actor),actorId:actor},'world');s=r.state;validate(s);return r.result;};
+ const turn=(actor,kind)=>{s.time=Math.max(s.time,s.actors[actor].agency.routine.nextAt);isolateRecruitment(s,actor);s.actors[actor].agency.goals=[{id:'test-arena',intent:'attempt',targetId:m.actions[actor][kind],motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actor),actorId:actor},'world');s=r.state;validate(s);return r.result;};
  s.actors[m.supervisor].location='lythria-capital';assert.equal(turn(a,'accept').reason,'no-feasible-goal');s.actors[m.supervisor].location=m.academy;
  assert.equal(turn(a,'accept').arena.status,'offered');assert.equal(turn(b,'accept').arena.status,'ready');
  s.actors[b].living.health.hp=12;assert.equal(turn(a,'strike').reason,'no-feasible-goal');
@@ -155,10 +158,10 @@ test('academy bout cancellation and absent faculty prevent combat, while an auto
 
 test('institutional honours training requires earned standing without inventing a cultivation rank',()=>{
  let s=start('lythria');const actorId='lythria-student-4',academy='lythria-academy';s.time=3600;
- const turn=targetId=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);s.actors[actorId].agency.goals=[{id:'honours-test',intent:'cultivate-arcane',targetId,motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actorId),actorId},'world');s=r.state;validate(s);return r.result;};
+ const turn=targetId=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);isolateRecruitment(s,actorId);s.actors[actorId].agency.goals=[{id:'honours-test',intent:'cultivate-arcane',targetId,motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actorId),actorId},'world');s=r.state;validate(s);return r.result;};
  assert.equal(turn('lythria-arcane-ignite').success,true);
  assert.equal(turn('lythria-honours-arcane').reason,'no-feasible-goal');
- for(let i=0;i<4;i++){s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);s.actors[actorId].agency.goals=[{id:'honours-service',intent:'work',targetId:'lythria-study-duty',motive:'duty',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actorId),actorId},'world');assert.equal(r.result.success,true,JSON.stringify(r.result));s=r.state;validate(s);}
+ for(let i=0;i<4;i++){s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);isolateRecruitment(s,actorId);s.actors[actorId].agency.goals=[{id:'honours-service',intent:'work',targetId:'lythria-study-duty',motive:'duty',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actorId),actorId},'world');assert.equal(r.result.success,true,JSON.stringify(r.result));s=r.state;validate(s);}
  assert.equal(s.organisations[academy].members[actorId].standing,5);
  const learned=turn('lythria-honours-arcane');assert.equal(learned.success,true,JSON.stringify(learned));assert.equal(learned.npcAction.targetId,'lythria-honours-arcane');assert.equal(s.arcane[actorId].circle,0);
 });
@@ -166,7 +169,7 @@ test('institutional honours training requires earned standing without inventing 
 import {prepareSponsorship} from './academy-sponsorship.mjs';
 test('academy and noble sponsors issue independent competing offers, pay only on acceptance and honour a real earned milestone',()=>{
  let s=start('valedorn');const house='valedorn-grant-house',school='valedorn-grant-independent',h=s.academySponsorships[house],c=s.academySponsorships[school],student=h.student;
- const turn=(actor,targetId,intent='attempt')=>{s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-sponsor',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actor),actorId:actor},r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;};
+ const turn=(actor,targetId,intent='attempt')=>{s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);isolateRecruitment(s,actor);s.actors[actor].agency.goals=[{id:'test-sponsor',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const q={...req(s,'npc-turn',actor),actorId:actor},r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;};
  assert.equal(view(s,student,'world').sponsorships,undefined);
  assert.equal(turn(student,h.actions.accept).reason,'no-feasible-goal');
  for(let i=0;i<2;i++)assert.equal(turn(student,'valedorn-study-duty','work').success,true);
@@ -187,7 +190,7 @@ test('academy and noble sponsors issue independent competing offers, pay only on
 });
 test('withdrawal does not fabricate allegiance or reclaim funds; unfunded offers cannot transfer coins',()=>{
  let s=start('lythria'),x=s.academySponsorships['lythria-grant-independent'],student=x.student;
- const turn=(actor,targetId,intent='attempt')=>{s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);s.actors[actor].agency.goals=[{id:'test-grant',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actor),actorId:actor},'world');s=r.state;validate(s);return r.result;};
+ const turn=(actor,targetId,intent='attempt')=>{s.time=Math.max(3600,s.time,s.actors[actor].agency.routine.nextAt);isolateRecruitment(s,actor);s.actors[actor].agency.goals=[{id:'test-grant',intent,targetId,motive:'growth',priority:100,repeat:false,done:false}];const r=resolve(s,{...req(s,'npc-turn',actor),actorId:actor},'world');s=r.state;validate(s);return r.result;};
  assert.equal(turn(student,'lythria-study-duty','work').success,true);assert.equal(turn(x.issuer,x.actions.issue).sponsorship.kind,'issue');
  const cash=s.economy.balances[x.sponsor];s.economy.balances[x.sponsor]=0;assert.equal(turn(student,x.actions.accept).reason,'no-feasible-goal');s.economy.balances[x.sponsor]=cash;
  assert.equal(turn(student,x.actions.accept).sponsorship.amount,7);const before=structuredClone(s.economy.balances);assert.equal(turn(student,x.actions.withdraw).sponsorship.status,'withdrawn');assert.deepEqual(s.economy.balances,before);
