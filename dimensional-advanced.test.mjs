@@ -90,3 +90,15 @@ test('a finite rift deposit requires earned native traversal, matching endpoint 
  assert.equal(s.goods.stocks.a.crystal,4);assert.equal(s.goods.stocks.seam.crystal,undefined);assert.equal(prepareGoods(s,s.actors.a,target,req).reason,'stock');validateGoods(s);validateDimensional(s);
  const invalid=structuredClone(s);invalid.targets.seam.location='east';assert.throws(()=>validateGoods(invalid),/invalid rift resource target/);
 });
+
+import {validConvergence,nativeCreationReady} from './creation-convergence.mjs';
+test('Rift-experienced manufacturing requires actual traversal and learned native fact, not enrollment or generic rank',()=>{
+ const s=advanced(),creation={native:[{system:'dimensional',subject:'rift',minimum:10}]},recipe={creation};
+ assert.equal(validConvergence(s,recipe),true);assert.equal(nativeCreationReady(s,'a',creation),false);
+ reachMid(s,10);assert.equal(nativeCreationReady(s,'a',creation),true);
+ assert.equal(nativeCreationReady(s,'b',creation),false);
+ const noFact=structuredClone(s);noFact.actors.a.knowledge=noFact.actors.a.knowledge.filter(k=>k!=='fact-rift');assert.equal(nativeCreationReady(noFact,'a',creation),false);
+ const damaged=structuredClone(s);damaged.dimensional.a.integrity=0;assert.equal(nativeCreationReady(damaged,'a',creation),false);
+ assert.equal(nativeCreationReady(s,'a',{native:[{...creation.native[0],minimum:11}]}),false);
+ assert.equal(validConvergence(s,{creation:{native:[{system:'dimensional',subject:'rift',minimum:9}]}}),false);
+});

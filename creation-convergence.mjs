@@ -8,8 +8,9 @@ export function validConvergence(s,r){
  const d=r.creation,n=d.native,cs=d.contributors;
  if(n!==undefined&&(!Array.isArray(n)||!n.length||n.length>8||new Set(n.map(x=>x?.system+':'+x?.subject)).size!==n.length||!n.every(x=>{
   if(!only(x,['system','subject','minimum'])||typeof x.subject!=='string')return false;
-  if(x.system==='arcane')return own(s.arcaneSpells,x.subject)&&int(x.minimum,0,16);
+  if(x.system==='arcane')return own(s.arcaneSpells,x.subject)&&int(x.minimum,0,s.arcaneLaws[s.arcaneSpells[x.subject].law].circleCosts.length-1);
   if(x.system==='runic')return own(s.runicPatterns,x.subject)&&int(x.minimum,0,s.runicLaws[s.runicPatterns[x.subject].law].maxOrder);
+  if(x.system==='dimensional'){const r=s.dimensionalRifts?.[x.subject],l=s.dimensionalLaws?.[r?.law];return !!l&&int(x.minimum,10,l.maxAttainment);}
   return false;
  })))return false;
  if(cs!==undefined&&(!rec(cs)||!Object.keys(cs).length||!Object.entries(cs).every(([slot,c])=>own(r.inputs,slot)&&s.goods.items[slot]?.material&&only(c,['design','minimumQuality'])&&s.goods.recipes[c.design]?.creation?.process&&int(c.minimumQuality,1,100))))return false;
@@ -21,6 +22,7 @@ export function nativeCreationReady(s,a,d){
    const m=s.arcane?.[a],p=s.arcaneSpells[x.subject];
    return !!m&&m.law===p.law&&m.circle>=x.minimum&&m.stability>0&&m.spells[x.subject]?.proven===true;
   }
+  if(x.system==='dimensional'){const m=s.dimensional?.[a],r=s.dimensionalRifts[x.subject];return !!m&&m.law===r.law&&m.proofs.length>=x.minimum&&m.integrity>0&&m.riftHistory?.includes(x.subject)&&s.actors[a].knowledge.includes(r.fact);}
   const m=s.runic?.[a],p=s.runicPatterns[x.subject],l=s.runicLaws[p.law];
   return !!m&&m.law===p.law&&m.order>=x.minimum&&m.patterns[x.subject]===l.mastery&&Object.entries(s.runicArtifacts??{}).some(([site,v])=>(v.creator??v.owner)===a&&v.proven&&s.runicSites[site].pattern===x.subject);
  });
