@@ -94,3 +94,22 @@ test('graded sovereign inheritance evolves with earned proofs, no forged evoluti
 test('full identity-enabled fifteen-grade trajectory and all 538 positions remain valid',()=>{const s=heritage(universe(),eye,heart);full(s);wake(s,eye);evolveBoth(s,eye);wake(s,heart);evolveBoth(s,heart);assert.equal(v(s).grade.number,15);assert.equal(m(s).open.length,538);assert.equal(v(s).inheritedArchitectures.length,2);validateInheritance(s);validateCovenant(s);});
 
 test('Throne cannot execute a missing, substituted or exhausted target and cannot transfer another participant reserve',()=>{const s=heritage(universe(),throne);readyXII(s);wake(s,throne);evolveBoth(s,throne);assert.equal(plan(s,s.targets.chorusUse).reason,'covenant-capability');act(s,permit,b);act(s,permit,'fire');assert.equal(getPlan(s,{...s.targets.chorusUse},a,'chorusUse').reason,'covenant-capability');const before=m(s,'fire').cru;act(s,s.targets.chorusUse,a,false);assert.equal(m(s,'fire').cru,before);assert.equal(getPlan(s,s.targets.chorusUse,a,'chorusUse').reason,'covenant-capability');assert.deepEqual(state(s).permissions,{});validateDevelopment(s.actors.a.living.development);});
+
+import {withCovenantRefinement} from './covenant-refinement.mjs';
+import {nativeOffense} from './combat-offense.mjs';
+import {combatExpenditure} from './combat-options.mjs';
+test('attained Covenant projection consumes renewed spirit permission even on a missed native attack',()=>{
+ const s=readyIX(universe());s.covenantLaws.cv=withCovenantRefinement(s.covenantLaws.cv);
+ const strike={...structuredClone(projection),combat:{kind:'strike',opponent:'opponent',damage:10,damageKind:'spiritual',scaling:'native'}};
+ s.targets.strike=strike;s.actors.opponent={location:'grove',mana:100,knowledge:[],living:{health:{hp:100,maxHp:100,injuries:[]}}};
+ assert.ok(getPlan(s,strike,a,'strike').reason);
+ act(s,auth('strike','project-spirit','hill'),b);
+ const p=getPlan(s,strike,a,'strike');assert.equal(p.reason,undefined,JSON.stringify(p));
+ const offense=nativeOffense(s,a,strike,{covenant:p});assert.ok(offense.bonus>0);
+ const before=m(s).cru,spirit=m(s,b).cru;
+ assert.ok(combatExpenditure({action:p.action,covenant:p}).some(x=>x.resource==='pact-permission'));
+ act(s,strike,a,false);assert.equal(m(s).cru,before-p.cru);assert.equal(m(s,b).cru,spirit);
+ assert.equal(s.covenantPacts.pact2.state.permission,undefined);
+ s.targets.strike={...strike,context:{...strike.context,uses:1}};
+ assert.ok(getPlan(s,s.targets.strike,a,'strike').reason);assert.equal(s.actors.opponent.living.health.hp,100);
+});
