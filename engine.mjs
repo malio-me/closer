@@ -14,6 +14,7 @@ import {prepareUtilityAccess,applyUtilityAccess} from './runic-infrastructure.mj
 import {runicIntent,validateRunic,prepareRunic,applyRunic,prepareRunicUse,applyRunicUse,runicView,prepareRunicFormationAccess,advanceRunicMachinery} from './runic.mjs';
 import {remoteArcaneAction} from './arcane-apex.mjs';
 import {arcaneIntent,validateArcane,prepareArcane,applyArcane,prepareArcaneUse,applyArcaneUse,arcaneView} from './arcane.mjs';
+import {expressionRetainedAction} from './soul-expressions.mjs';
 import {cycleRenewalAllowed} from './soul-origin.mjs';
 import {engraveDiscovery} from './soul-architecture.mjs';
 import {retainSoul,disembodiedAction,remoteSoulAction} from './soul-apex.mjs';
@@ -205,7 +206,7 @@ function planAction(s,q,principal){
  if(!Object.hasOwn(s.actors,q.actorId)||!Object.hasOwn(s.targets,q.targetId)||(!Object.hasOwn(actions,q.intent)&&!challengeIntent&&!careIntent&&!socialIntent&&!moveIntent&&!professionIntent&&!contextIntent&&!goodsIntent&&!organisationIntent&&!politicsIntent&&!estateIntent&&!ascensionIntent&&!martialAction&&!soulAction&&!arcaneAction&&!runicAction&&!dimensionalAction&&!transmutationAction&&!covenantAction&&!mysticismAction&&!godhoodAction&&!patronageAction)) return fail('unsupported');
  const a=s.actors[q.actorId],t=s.targets[q.targetId];
  if(s.reincarnations?.[q.actorId])return fail('reincarnated');
- const remoteSoul=remoteSoulAction(s,q,t),disembodied=disembodiedAction(s,q,t)||cycleRenewalAllowed(s,q,t)||disembodiedCovenantAction(s,q,t)||seaSoulAction(s,q,t);
+ const remoteSoul=remoteSoulAction(s,q,t),disembodied=disembodiedAction(s,q,t)||cycleRenewalAllowed(s,q,t)||expressionRetainedAction(s,q,t)||disembodiedCovenantAction(s,q,t)||seaSoulAction(s,q,t);
  if(a.location!==targetLocation(s,t)&&!remoteSoul&&!remoteArcaneAction(s,q,t)) return fail('access');
  if(deceased(s,q.actorId)&&!ascensionIntent&&!disembodied)return fail('deceased');
  if(a.living?.health.hp===0&&!(ascensionIntent&&deceased(s,q.actorId))&&!disembodied)return fail('incapacitated');
