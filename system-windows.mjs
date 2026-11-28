@@ -1,0 +1,62 @@
+// Presentation consumes only authorised views and confirmed action receipts.
+// No rolls, resource changes, inferred ranks or undisclosed talent.
+const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),num=Number.isFinite;
+const label=s=>typeof s==='string'?s.replaceAll('-',' '):s;
+const signed=n=>n>0?'+'+n:String(n);
+function row(label,value,unit){return {label,value,...(unit?{unit}:{})};}
+function meter(label,current,maximum,unit){return num(current)&&num(maximum)?{label,current,maximum,...(unit?{unit}:{})}:null;}
+const panel=(kind,title,rows=[],meters=[],extra={})=>({kind,title,rows:rows.filter(x=>x.value!==undefined&&x.value!==null),meters:meters.filter(Boolean),...extra});
+const rank=(x)=>x?.name??(num(x?.number)?'Unawakened / not attained':undefined);
+const pair=(label,x,unit)=>meter(label,x?.current,x?.capacity,unit);
+const systems=[
+ ['arcane','Arcane','circle','Circle',v=>[meter('Mana',v.mana,v.capacity,'MU'),meter('Stability',v.stability,v.maxStability)],v=>[row('Throughput',v.throughput),row('Control',v.control)]],
+ ['runic','Runic','order','Order',()=>[],v=>[row('Known glyph studies',Object.keys(v.study??{}).length),row('Registered patterns',Object.keys(v.patterns??{}).length)]],
+ ['soul','Soul','transformation','Transformation',v=>[meter('Soul units',v.su,v.capacity,'SU'),meter('Essence',v.essence,v.essenceCapacity),meter('Coherence',v.coherence,v.maxCoherence)],()=>[]],
+ ['dimensional','Dimensional','attainment','Attainment',v=>[pair('Spatial resonance',v.resonance,'SRU'),meter('Strain',v.strain?.current,v.strain?.maximum),meter('Integrity',v.integrity?.current,v.integrity?.maximum)],()=>[]],
+ ['transmutation','Transmutation','stage','Stage',v=>[pair('Genesis charge',v.charge,'GCU'),pair('Metabolic reserve',v.metabolic),meter('Matrix',v.matrix?.open,v.matrix?.total)],()=>[]],
+ ['covenant','Covenant','grade','Grade',v=>[pair('Resonance',v.resonance,'CRU'),meter('Nexus',v.nexus?.open,v.nexus?.total)],()=>[]],
+ ['mysticism','Mysticism','consecration','Consecration',v=>[pair('Sacred charge',v.charge)],()=>[]],
+ ['godhood','Divine Firmament','rank','Divine rank',v=>[pair('Divine essence',v.essence,'DEU'),meter('Firmament',v.firmament?.opened,v.firmament?.total)],()=>[]]
+];
+export function statusWindows(v){
+ const out=[],h=v.living?.health;
+ if(v.living)out.push(panel('character',v.living.name,[row('Origin',label(v.living.origin)),row('Location',label(v.location)),row('Status',v.lifecycle?.status),row('Age',num(v.lifecycle?.ageSeconds)?Math.floor(v.lifecycle.ageSeconds/31536000):undefined,'years'),row('Mana',v.mana),row('Coins',v.coins),row('Injuries',h?.injuries?.length)],[meter('Health',h?.hp,h?.maxHp,'HP')]));
+ for(const [key,title,field,rankLabel,meters,rows] of systems){
+  const x=v[key];if(!rec(x))continue;
+  out.push(panel(key,title,[row(rankLabel,rank(x[field])),row('Next',x[field]?.next),row('Assessed potential',typeof x.potential==='string'?x.potential:undefined),...rows(x)],meters(x)));
+ }
+ if(v.martial)out.push(panel('martial','Martial',[row('Awakening',typeof v.martial.awake==='boolean'?(v.martial.awake?'Awakened':'Unawakened'):undefined),row('Opened pathways',v.martial.open?.length),row('Assessed potential',typeof v.martial.potential==='string'?v.martial.potential:undefined)],[]));
+ if(v.divine)out.push(panel('divinity','Divine legacy',[row('Origin',label(v.divine.origin)),row('Divinity points',v.divine.dp,'DP'),row('Daily income',v.patronage?.rate?.total,'DP/day'),row('Recognition',v.patronage?.status)]));
+ if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
+ if(v.career?.length)out.push(panel('career','Professions',v.career.map(x=>row(x.title,x.cp,'CP'))));
+ if(v.inventory?.length)out.push(panel('inventory','Inventory',v.inventory.map(x=>row(x.name,x.quantity))));
+ if(v.worldEvents?.length)out.push(panel('events','Known world events',v.worldEvents.map(x=>row(x.name,x.status))));
+ if(v.justiceCases?.length)out.push(panel('justice','Known judicial cases',v.justiceCases.map(x=>row(label(x.law),x.status))));
+ return {revision:v.revision,time:v.time,...(v.date?{date:structuredClone(v.date)}:{}),windows:out};
+}
+export function actionWindows(r){
+ if(r.status!=='committed')throw Error('unconfirmed action');
+ const out=[],rows=[];
+ if(num(r.manaDelta)&&r.manaDelta)rows.push(row('Mana',signed(r.manaDelta)));
+ if(num(r.health?.hpDelta)&&r.health.hpDelta)rows.push(row('Health',signed(r.health.hpDelta),'HP'));
+ if(num(r.occupation?.coinDelta)&&r.occupation.coinDelta)rows.push(row('Coins',signed(r.occupation.coinDelta)));
+ if(num(r.occupation?.cpDelta)&&r.occupation.cpDelta)rows.push(row('Professional progress',signed(r.occupation.cpDelta),'CP'));
+ if(r.occupation?.skill)rows.push(row('Skill',label(r.occupation.skill)));
+ if(r.occupation?.qualification)rows.push(row('Qualification',label(r.occupation.qualification)));
+ if(r.movement)rows.push(row('Arrived',label(r.movement.to)));
+ if(r.death)rows.push(row('Condition','Death recorded'));
+ if(r.discovery?.learned?.length)rows.push(row('New facts',r.discovery.learned.length));
+ if(rows.length||r.success===false)out.push(panel('action',r.success===false?'Attempt unsuccessful':'Action resolved',rows,[],{tone:r.success===false?'warning':'neutral'}));
+ if(r.social?.dialogue)out.push(panel('dialogue','Conversation',[],[],{dialogue:structuredClone(r.social.dialogue)}));
+ else if(r.social?.topic)out.push(panel('knowledge','Information shared',[row('Fact',r.social.topic)]));
+ if(r.inventory)out.push(panel('inventory-change','Inventory transaction',[row('Action',label(r.inventory.kind)),row('Coins',num(r.inventory.coinDelta)?signed(r.inventory.coinDelta):undefined)]));
+ for(const [key,title] of [['cultivation','Martial cultivation'],['arcaneCultivation','Arcane cultivation'],['runicCultivation','Runic cultivation'],['soulCultivation','Soul cultivation'],['dimensional','Dimensional cultivation'],['transmutation','Transmutation'],['covenant','Covenant'],['mysticism','Mysticism'],['godhood','Divine Firmament'],['patronage','Divine patronage']]){
+  const x=r[key];if(!rec(x))continue;
+  const changes=Object.entries(x).filter(([k,v])=>k.endsWith('Delta')&&num(v)&&v!==0).map(([k,v])=>row(label(k.replace(/Delta$/,'').replace(/([a-z])([A-Z])/g,'$1 $2')),signed(v)));
+  if(typeof x.kind==='string')changes.unshift(row('Action',label(x.kind)));
+  if(changes.length)out.push(panel(key,title,changes));
+ }
+ if(r.justice)out.push(panel('justice','Judicial update',[row('Status',r.justice.status),row('Fine',r.justice.fine,'coins')]));
+ for(const x of r.worldEvents??[])out.push(panel('event','World event',[row('Event',label(x.id)),row('Status',x.status)]));
+ return {revision:r.revision,elapsed:r.elapsed,windows:out};
+}
