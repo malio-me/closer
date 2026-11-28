@@ -114,3 +114,38 @@ test('competing livelihoods share finite market stock and the same world clock, 
  assert.equal(s.actors.c.agency.memory.length,0);
  assert.equal(s.actors.b.agency.routine.nextAt,s.time+1);
 });
+
+function guildFixture(){
+ const s=livelihoodFixture(),b=s.actors.b;
+ delete b.agency.livelihood;
+ s.world.entities.guild={kind:'organisation',name:'Weavers Guild',summary:'A local guild',links:[],revision:s.revision};
+ s.economy.balances.guild=20;s.goods.stocks.guild={tool:1};
+ s.actors.c={...structuredClone(b),controller:'artisan',living:ordinaryHuman('Guild artisan')};
+ s.economy.balances.c=0;s.goods.stocks.c={};
+ s.organisations={guild:{roles:{member:{title:'Weaver',rank:0,permissions:[]},master:{title:'Master',rank:1,permissions:['appoint','treasury']}},members:{b:{role:'master',joinedAt:s.revision,standing:0},c:{role:'member',joinedAt:s.revision,standing:0}},entryRole:'member',open:true,objectives:{},livelihood:{coinReserve:5,stock:{cloth:2},opportunities:{fiber:'fiber-source',weave:'weaving-method',sellCloth:'cloth-buyer'}}}};
+ for(const id of ['fiber','weave','sellCloth']){
+  const t=s.targets[id];t.goods.institution={id:'guild',wage:id==='weave'?3:0};t.affiliation={id:'guild',roles:['master','member'],standing:1};
+ }
+ return s;
+}
+test('institutional supply, paid production and surplus trade share stock, not personal inventory',()=>{
+ let s=guildFixture();validate(s);
+ const npc=(actor,principal,id)=>{const req=q(s,'npc-turn',actor,actor),r=resolve(s,req,principal);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,id);assert.equal(r.result.success,true);validate(r.state);assert.deepEqual(resolve(r.state,req,principal).result,r.result);s=r.state;return r.result;};
+ assert.equal(resolve(s,q(s,'npc-turn','c','c'),'artisan').result.status,'rejected');
+ npc('b','world','fiber');assert.equal(s.goods.stocks.guild.fiber,2);assert.equal(s.goods.stocks.b.fiber,undefined);assert.equal(s.goods.stocks.mill.fiber,2);
+ const result=npc('c','artisan','weave');assert.equal(result.inventory.institution,'guild');assert.equal(result.inventory.treasuryDelta,-3);assert.equal(result.inventory.coinDelta,3);
+ assert.equal(s.economy.balances.guild,17);assert.equal(s.economy.balances.c,3);assert.equal(s.goods.stocks.guild.cloth,2);assert.equal(s.goods.stocks.guild.tool,1);assert.equal(s.goods.stocks.c.cloth,undefined);
+ assert.equal(turn(s).result.status,'rejected');
+ // Isolate a low-treasury opening scenario with genuine excess stock.
+ s.goods.stocks.guild.cloth=3;s.economy.balances.guild=1;s.economy.balances.market=46;
+ npc('b','world','sellCloth');assert.equal(s.economy.balances.guild,5);assert.equal(s.economy.balances.b,0);assert.equal(s.goods.stocks.guild.cloth,2);assert.equal(s.goods.stocks.market.cloth,1);
+ assert.equal(turn(s).result.status,'rejected');
+});
+test('institutional production validates affiliation and separates labour authority from treasury access',()=>{
+ let s=guildFixture();s.goods.stocks.guild.fiber=2;validate(s);
+ const bad=structuredClone(s);delete bad.targets.weave.affiliation;assert.throws(()=>validate(bad),/invalid institutional goods target/);
+ const mis=structuredClone(s);mis.organisations.guild.livelihood.opportunities.wage='mill-work';assert.throws(()=>validate(mis),/invalid institutional livelihood/);
+ const outsider=act(s,'craft','weave');assert.equal(outsider.result.reason,'organisation-access');assert.equal(outsider.state,s);
+ delete s.actors.c.agency;const blocked=act(s,'gather','fiber','c','artisan');assert.equal(blocked.result.reason,'organisation-authority');assert.equal(blocked.state,s);
+ s.economy.balances.guild=2;const unpaid=act(s,'craft','weave','c','artisan');assert.equal(unpaid.result.reason,'funds');assert.equal(unpaid.state,s);
+});
