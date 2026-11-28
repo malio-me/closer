@@ -6,6 +6,7 @@ import {fixture,resolve,validate,view,worldView,nextNpcTurn} from './engine.mjs'
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {candidateArcaneLaw,circles} from './arcane.mjs';
+import {withArcaneRefinement} from './arcane-refinement.mjs';
 import {prepare,reconcile} from './bridge.mjs';
 import {decode} from './cloud-adapter.mjs';
 const t=(kind,extra={})=>({location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}});
@@ -155,4 +156,22 @@ test('native battlefield casting changes anonymous formations, protects allies, 
  const before=s.actors.a.mana,q1=q(s,'field','attempt'),r=resolve(s,q1,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);s=r.state;
  assert.equal(s.actors.a.mana,before-6);assert.equal(s.actors.b.living.health.hp,100);assert.equal(s.militaryUnits.westUnit.wounded,r.result.combat.disrupted);assert.equal(s.militaryUnits.westUnit.active+s.militaryUnits.westUnit.wounded,100);assert.deepEqual(resolve(s,q1,'player').result,r.result);
  s=step(s,'protection','attempt');assert.equal(s.militaryUnits.eastUnit.nativeWard.power.system,'arcane');s=step(s,'boost','attempt');assert.equal(s.militaryUnits.eastUnit.nativeSupport.power.system,'arcane');assert.equal(s.actors.a.mana,before-18);validate(s);
+});
+
+test('a genuinely attained eighth-circle refined Arcanist disperses weak magical combat but not ordinary kinetic harm',()=>{
+ let s=midReady(8,middleSetup(3));s=step(midProof(s,8),'circle-8');
+ // Use an attained fixture with the complete refined law. This is a test
+ // fixture only; no campaign law is edited by the runtime action.
+ s.arcaneLaws.ac=withArcaneRefinement(s.arcaneLaws.ac);
+ s.actors.b={...combatDummy(),attribute:200};
+ const strike=(damageKind,damage)=>({location:'yard',progress:0,context:{actorId:'b',description:'Test strike',dc:1,cost:3,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage,damageKind}});
+ s.targets.weak=strike('magical',3);s.targets.physical=strike('kinetic',5);s.targets.strong=strike('magical',20);
+ validate(s);
+ const reserve=s.actors.a.mana,resistance=view(s,'a','player').intrinsicDurability.magical;
+ assert.ok(resistance>=3);assert.equal(view(s,'b','defender').intrinsicDurability,undefined);
+ const attack=id=>{const r=resolve(s,{...q(s,id,'attempt'),actorId:'b'},'defender');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);s=r.state;validate(s);return r.result.combat;};
+ const weak=attack('weak');assert.equal(weak.damage,0);assert.equal(weak.intrinsicProtection.system,'arcane');assert.equal(weak.impact.nativeAbsorbed,3);assert.equal(s.actors.a.mana,reserve);
+ assert.equal(attack('physical').damage,5);
+ const strong=attack('strong');assert.equal(strong.damage,20-resistance);assert.equal(strong.impact.nativeAbsorbed,resistance);
+ assert.equal(s.actors.a.living.health.hp,100-5-(20-resistance));assert.equal(s.actors.a.mana,reserve);assert.equal(s.actors.b.mana,91);
 });
