@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {createStartingWorld} from './starting-world.mjs';
 import {resolve,validate,view} from './engine.mjs';
 const actor='wildlife-crownwind',prey='species-sunhorn-ibex',region='crownwind-ridge',place='crownwind-trail';
-function fixture(){return createStartingWorld({campaignId:'instinct-test',playerName:'Mira',region:'asteria',detailedWildlife:true});}
+function fixture(){const s=createStartingWorld({campaignId:'instinct-test',playerName:'Mira',region:'asteria',detailedWildlife:true});
+ // These legacy scenarios isolate survival and territorial action selection.
+ // New independent evolution goals are covered by beast-powers.test.mjs.
+ s.actors[actor].agency.goals=s.actors[actor].agency.goals.filter(g=>g.motive!=='growth');return s;}
 function request(s,intent,targetId,actorId='a'){return {requestId:'instinct-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId,intent,targetId};}
 function turn(s){s.time=Math.max(s.time,s.actors[actor].agency.routine.nextAt);const q=request(s,'npc-turn',actor,actor),r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));validate(r.state);assert.deepEqual(resolve(r.state,q,'world').result,r.result);return r;}
 test('hungry griffin independently retreats, consumes real prey once and returns to its range',()=>{
