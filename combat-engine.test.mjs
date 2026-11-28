@@ -627,3 +627,13 @@ test('recurring combat distinguishes owned endurance from renewed independent su
  const [option]=combatCatalogue(s,'a',()=>({reason:'covenant-capability'}));
  assert.equal(option.ready,false);assert.deepEqual(option.renewalRequired,['pact-permission']);assert.equal(option.funding,undefined);
 });
+
+import {combatExpenditure} from './combat-options.mjs';
+test('combat expenditure accounts for donor wear and one-use sacred and divine authority without charging them again',()=>{
+ const rune= combatExpenditure({action:{cost:0},runicUse:{site:'main',charge:4,wear:2,donor:'donor',donorCharge:3}});
+ assert.deepEqual(rune,[{resource:'runic-charge',amount:4,owner:'main'},{resource:'runic-integrity',amount:2,owner:'main'},{resource:'runic-charge',amount:3,owner:'donor'},{resource:'runic-integrity',amount:1,owner:'donor'}]);
+ const sacred=combatExpenditure({action:{cost:2},mysticism:{kind:'use-theophany',charge:18,domainUses:2}});
+ assert.deepEqual(sacred.map(x=>[x.resource,x.amount]),[['mana',2],['sacred-charge',18],['sacred-domain-uses',2],['sacred-request',1],['concord-consent',1]]);
+ const delegated=combatExpenditure({action:{cost:2},godhood:{kind:'use-delegated',source:'patron',sourceDeu:5000}});
+ assert.deepEqual(delegated,[{resource:'mana',amount:2,owner:'actor'},{resource:'DEU',amount:5000,owner:'patron'},{resource:'divine-manifestation-uses',amount:1,owner:'patron'},{resource:'divine-grant',amount:1,owner:'patron'}]);
+});
