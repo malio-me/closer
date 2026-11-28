@@ -29,6 +29,14 @@ test('normal Martial character earns physiological realms and awakening, not ela
  h.step('mc-open-meridian-primary-1');assert.equal(h.state.martial.a.vital,v-2);
  h.step('mc-open-gate-foundation-1');h.step('mc-refine-meridian-primary-1');assert.equal(h.act('mc-prove-opening').reason,'martial-capability');
  assert.equal(view(h.state,'a','player').martial.realm.number,6);assert.equal(h.state.actors.a.living.development.potential.filter(x=>x.group.startsWith('martial')).length,6);
+ const paid=(id)=>{const cost=h.state.targets[id].martial.vitalCost;while(h.state.martial.a.vital<cost)h.step('mc-circulate');return h.step(id);};
+ for(let i=2;i<=12;i++)paid('mc-open-meridian-primary-'+i);
+ for(let i=2;i<=4;i++)paid('mc-refine-meridian-primary-'+i);
+ for(let i=2;i<48;i++)paid('mc-open-gate-foundation-'+i);
+ assert.equal(h.act('mc-prove-opening').reason,'martial-capability');
+ paid('mc-open-gate-foundation-48');paid('mc-prove-opening');
+ const v7=view(h.state,'a','player').martial;
+ assert.equal(v7.realm.number,7);assert.equal(v7.anatomy.meridians,12);assert.equal(v7.anatomy.gates,48);assert.equal(v7.anatomy.refined,4);assert.equal(h.act('mc-prove-expansion').reason,'martial-capability');
 });
 test('all conventional positions and later realm actions are reachable through registered world targets without grant',()=>{
  const s=fresh(),l=s.martialLaws[martialWorldLaw];
