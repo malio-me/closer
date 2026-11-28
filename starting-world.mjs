@@ -9,6 +9,7 @@ import {ARENA_FACT,addFoundationArena} from './starting-world-arenas.mjs';
 import {academyPolicies} from './starting-world-academy-prestige.mjs';
 import {academyPaths,academyNativeFoundation,addAcademyPaths} from './starting-world-academy-paths.mjs';
 import {academyExpansion,EXAM_EDITION,EXAM_FACT,EXAM_CLOSE} from './starting-world-academics.mjs';
+import {regionalMarketBatch} from './starting-world-markets.mjs';
 import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './starting-world-powers.mjs';
 import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
 export {WORLD_EDITION};
@@ -172,7 +173,8 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
   roads.targets['road-'+a+'-'+b]=route(a+'-capital',b+'-capital',seconds);roads.targets['road-'+b+'-'+a]=route(b+'-capital',a+'-capital',seconds);
  }
  s=register(s,roads,'roads');
- for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:10;
+ s=register(s,regionalMarketBatch({batch,entity,link,fact,person,career}),'regional-markets');
+ for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:id.startsWith('market-')?100:10;
  // Ordinary local knowledge only; no automatic access to the GM's facts.
  const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy']}};
  const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;validate(s);return s;

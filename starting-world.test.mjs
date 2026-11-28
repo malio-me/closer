@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,99);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,48);
- assert.equal(Object.keys(s.lifecycles).length,99);assert.equal(Object.keys(s.backgrounds).length,98);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,102);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,48);
+ assert.equal(Object.keys(s.lifecycles).length,102);assert.equal(Object.keys(s.backgrounds).length,101);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -276,4 +276,21 @@ test('regional members independently train, qualify and contribute using existin
   assert.equal(r.result.status,'committed',JSON.stringify(r.result));actions.push(r.result.npcAction.targetId);s=r.state;validate(s);
  }
  assert.ok(actions.includes(id+'-exam'));assert.ok(actions.includes(id+'-assignment'));assert.equal(s.organisations[id].objectives.charter.progress,1);assert.equal(s.economy.balances[id],before-3);
+});
+
+import {marketRoutes} from './starting-world-markets.mjs';
+test('regional exchanges hold actual finite goods and distinct accounts; ordinary trade does not create inventory or money',()=>{
+ let s=start(),x=marketRoutes[0],source='market-'+x.from,receiver='market-'+x.to;
+ const total=state=>Object.values(state.economy.balances).reduce((a,b)=>a+b,0);
+ const before=total(s),act=(intent,targetId)=>{const q=req(s,intent,targetId),r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);};
+ assert.equal(s.goods.stocks[source][x.item],24);assert.equal(s.goods.stocks[receiver][x.item],undefined);
+ act('buy',x.id+'-buy');assert.equal(s.goods.stocks[source][x.item],22);assert.equal(s.goods.stocks.a[x.item],2);assert.equal(s.economy.balances.a,9);
+ act('move','road-valedorn-dravaryn');act('sell',x.id+'-sell');assert.equal(s.goods.stocks.a[x.item],undefined);assert.equal(s.goods.stocks[receiver][x.item],2);assert.equal(s.economy.balances.a,16);assert.equal(total(s),before);
+});
+test('independent merchant buys finite goods, travels on actual road, and sells without knowing private vendor holdings',()=>{
+ let s=start(),x=marketRoutes[0],actorId='merchant-'+x.id,source='market-'+x.from,dest='market-'+x.to;
+ const act=()=>{s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);return r.result;};
+ const buy=act();assert.equal(buy.npcAction.targetId,x.id+'-buy');assert.equal(s.goods.stocks[actorId][x.item],2);assert.equal(s.goods.stocks[source][x.item],22);
+ const move=act();assert.equal(move.npcAction.targetId,'road-valedorn-dravaryn');assert.equal(move.elapsed,259200);assert.equal(s.actors[actorId].location,'dravaryn-capital');
+ const sell=act();assert.equal(sell.npcAction.targetId,x.id+'-sell');assert.equal(s.goods.stocks[actorId][x.item],undefined);assert.equal(s.goods.stocks[dest][x.item],2);assert.equal(s.economy.balances[actorId],14);
 });
