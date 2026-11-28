@@ -1,0 +1,83 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {candidateCovenantLaw,covenantGrades,nexusCounts,registerCovenant,validateCovenant,validateCovenantTarget,prepareCovenant,applyCovenant,covenantView} from './covenant.mjs';
+const a='a',b='spirit';
+function setup(){
+ const actor=(knowledge)=>({location:'grove',mana:100000,knowledge,living:{health:{hp:100,maxHp:100,injuries:[]}}});
+ const s={time:0,rng:1234,actors:{a:actor(['fact-pact','fact-pact2']),spirit:actor(['fact-spirit','fact-song','fact-private','fact-pact','fact-pact2'])},targets:{},world:{entities:{spirit:{kind:'spirit',links:[{kind:'actor',id:b}]},pact:{kind:'covenant'},pact2:{kind:'covenant'}},facts:{'fact-spirit':{entityId:'spirit',kind:'fact'},'fact-song':{entityId:'spirit',kind:'fact'},'fact-private':{entityId:'spirit',kind:'fact'},'fact-pact':{entityId:'pact',kind:'fact'},'fact-pact2':{entityId:'pact2',kind:'fact'}}}};
+ s.actors.spirit.agency={shareable:['fact-song','fact-spirit']};
+ const pact={law:'cv',initiator:a,spirit:b,fact:'fact-pact',duration:3600,terms:{initiator:3,spirit:4}};
+ registerCovenant(s,{covenantLaws:{cv:withApexCovenant(withAdvancedCovenant(withIntermediateCovenant(candidateCovenantLaw())))},covenantEnroll:{a:{law:'cv',talent:{group:'cv',disciplines:['covenant'],profile:'F'}},spirit:{law:'cv',talent:{group:'spiritual',disciplines:['covenant'],profile:'F'}}},spirits:{spirit:{fact:'fact-spirit',axis:1,nature:'wind'}},covenantPacts:{pact,pact2:{...pact,fact:'fact-pact2'}}});validateCovenant(s);return s;
+}
+const t=(kind,extra={})=>({location:'grove',progress:0,covenant:{law:'cv',kind,seconds:8,dc:1,...extra}});
+const p=(kind,subject='pact')=>t(kind,{subject});
+const use={location:'grove',progress:0,context:{actorId:a,seconds:4,cost:2,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},covenantUse:{law:'cv',pact:'pact'}};
+const m=(s,x=a)=>s.covenant[x],v=(s,x=a)=>covenantView(s,x).covenant,plan=(s,x,who=a)=>prepareCovenant(s,{actorId:who},x);
+function act(s,x,who=a,success=true){validateCovenantTarget(s,x);const q={actorId:who,targetId:Object.keys(s.targets).find(k=>s.targets[k]===x)},p=prepareCovenant(s,q,x);assert.equal(p.reason,undefined,JSON.stringify({target:x,who,p}));assert.ok(s.actors[who].mana>=p.action.cost);s.actors[who].mana-=p.action.cost;s.time+=p.action.seconds;const r=applyCovenant(s,q,p,success);if(success&&p.travel)s.actors[who].location=p.travel.to;if(x.context&&q.targetId)s.targets[q.targetId]={...x,context:{...x.context,uses:x.context.uses-1}};validateCovenant(s);return r;}
+function refill(s,who=a){while(m(s,who).strain)act(s,t('regulate',{amount:Math.min(4,Math.ceil(m(s,who).strain/3))}),who);while(m(s,who).cru<v(s,who).resonance.capacity)act(s,t('resonate',{amount:4}),who);while(m(s,who).strain)act(s,t('regulate',{amount:Math.min(4,Math.ceil(m(s,who).strain/3))}),who);}
+function open(s,k){refill(s);act(s,t('open-position',{subject:k}));}
+function learn(s,k){refill(s);act(s,t('study',{subject:k,effort:6}));}
+function perception(s){act(s,p('perceive-spirit',b));act(s,p('perceive-spirit',b),b);return s;}
+function communionReady(s){perception(s);for(let j=1;j<=8;j++)open(s,'facet-'+j);learn(s,'communication');refill(s);return s;}
+function commune(s){act(s,t('offer-communion',{subject:a,fact:'fact-song'}),b);act(s,p('receive-communion',b));return s;}
+function attuneReady(s){commune(communionReady(s));for(let j=1;j<=8;j++)open(s,'axis-'+j);for(const j of [1,2,3,4,5,6,7,8,13])open(s,'channel-'+j);learn(s,'resonance');refill(s);return s;}
+function bindingReady(s){attuneReady(s);act(s,p('attune-spirit',b));for(const j of [1,2,3,4,5,6,7,8,13])open(s,'node-'+j);open(s,'chamber-1');learn(s,'reciprocity');refill(s);refill(s,b);return s;}
+function accepted(s){act(s,p('offer-pact'));act(s,p('accept-pact'),b);return s;}
+function seal(s){accepted(s);act(s,p('seal-pact'));return s;}
+function harmonyReady(s){seal(bindingReady(s));act(s,p('withdraw-pact'));for(let j=1;j<=8;j++)open(s,'link-'+j);learn(s,'harmony');refill(s);refill(s,b);return s;}
+// Prepare harmony anatomy while first pact is withdrawn; second independent pact proves shared practice.
+function completed(s){harmonyReady(s);act(s,p('offer-pact','pact2'));act(s,p('accept-pact','pact2'),b);act(s,p('seal-pact','pact2'));act(s,p('contribute-resonance','pact2'),b);act(s,p('contribute-resonance','pact2'));return s;}
+const use2={...use,covenantUse:{law:'cv',pact:'pact2'}};
+
+import {withIntermediateCovenant} from './covenant-middle.mjs';
+const amend=k=>p(k,'pact2'),cooperative={...use2,covenantUse:{...use2.covenantUse,mode:'cooperative'}},projection={...use2,covenantUse:{...use2.covenantUse,mode:'projection'}},embodiment={...use2,covenantUse:{...use2.covenantUse,mode:'embodiment'}};
+const auth=(target='cooperative',kind='authorize-technique',loc='grove')=>({...t(kind,{subject:'pact2',target}),location:loc});
+const move={location:'hill',progress:0,travel:{to:'grove',cost:3,seconds:8,knowledge:'fact-route',requires:['walk']}};
+function ext(){const s=setup();s.targets={cooperative,projection,embodiment,route:move};return s;}
+function openOnce(s,k){if(!m(s).open.includes(k))open(s,k);}
+function readyVI(s){harmonyReady(s);for(let j=1;j<=96;j++)openOnce(s,'channel-'+j);for(let j=1;j<=144;j++)openOnce(s,'node-'+j);for(let j=1;j<=264;j++)openOnce(s,'link-'+j);for(let j=9;j<=12;j++)openOnce(s,'facet-'+j);
+ refill(s);refill(s,b);act(s,p('offer-pact','pact2'));act(s,p('accept-pact','pact2'),b);act(s,p('seal-pact','pact2'));act(s,p('contribute-resonance','pact2'),b);act(s,p('contribute-resonance','pact2'));act(s,use2);for(let j=2;j<=12;j++)openOnce(s,'chamber-'+j);learn(s,'specificity');refill(s);refill(s,b);return s;}
+function readyVII(s){readyVI(s);act(s,amend('propose-amendment'));act(s,amend('accept-amendment'),b);act(s,amend('seal-amendment'));learn(s,'coordination');refill(s);refill(s,b);return s;}
+function readyVIII(s){readyVII(s);act(s,auth(),b);act(s,s.targets.cooperative);learn(s,'projection');refill(s);refill(s,b);s.actors.spirit.location='hill';return s;}
+function readyIX(s){readyVIII(s);act(s,auth('projection','project-spirit','hill'),b);act(s,s.targets.projection);learn(s,'embodiment');refill(s);s.actors.spirit.location='grove';refill(s,b);s.actors.spirit.location='hill';s.actors.spirit.knowledge.push('fact-route');return s;}
+function getPlan(s,target,who=a,key){return prepareCovenant(s,{actorId:who,targetId:key},target);}
+const embody={...t('embody-spirit',{subject:'pact2',route:'route'}),location:'hill'};
+
+import {withAdvancedCovenant} from './covenant-advanced.mjs';
+const transform=p('transform-spirit','pact2'),integrate=p('integrate-spirit','pact2');
+const network=k=>t(k,{subject:'chorus'}),permit=t('authorize-network',{subject:'chorus',target:'chorusUse'});
+function cosmic(){const s=ext();s.actors.fire={location:'grove',mana:100000,knowledge:['fact-fire','fact-pact3','fact-chorus'],living:{health:{hp:100,maxHp:100,injuries:[]}}};
+ s.world.entities.fire={kind:'spirit',links:[{kind:'actor',id:'fire'}]};s.world.entities.pact3={kind:'covenant'};s.world.entities.chorus={kind:'covenant'};
+ s.world.facts['fact-fire']={entityId:'fire',kind:'fact'};s.world.facts['fact-pact3']={entityId:'pact3',kind:'fact'};s.world.facts['fact-chorus']={entityId:'chorus',kind:'fact'};
+ s.actors.a.knowledge.push('fact-fire','fact-pact3','fact-chorus');s.actors.spirit.knowledge.push('fact-chorus');
+ registerCovenant(s,{covenantEnroll:{fire:{law:'cv',talent:{group:'fire',disciplines:['covenant'],profile:'F'}}},spirits:{fire:{fact:'fact-fire',axis:2,nature:'fire'}},covenantPacts:{pact3:{law:'cv',initiator:a,spirit:'fire',fact:'fact-pact3',duration:3600,terms:{initiator:2,spirit:2}}},covenantNetworks:{chorus:{law:'cv',owner:a,pacts:['pact2','pact3'],fact:'fact-chorus',location:'grove'}}});
+ s.targets.chorusUse={...use2,context:{...use2.context},covenantUse:{law:'cv',network:'chorus',mode:'network'}};s.targets.fireUse={...use2,context:{...use2.context},covenantUse:{law:'cv',pact:'pact3'}};validateCovenant(s);return s;}
+function readyX(s){readyIX(s);act(s,embody,b);refill(s,b);act(s,auth('embodiment'),b);act(s,embodiment);learn(s,'transformation');refill(s);refill(s,b);return s;}
+function readyXI(s){readyX(s);act(s,transform,b);act(s,integrate);learn(s,'network');refill(s);refill(s,b);act(s,p('perceive-spirit','fire'),'fire');refill(s,'fire');act(s,p('offer-attunement',a),'fire');act(s,p('accept-attunement','fire'));act(s,p('offer-pact','pact3'));act(s,p('accept-pact','pact3'),'fire');act(s,p('seal-pact','pact3'));act(s,p('contribute-resonance','pact3'),'fire');act(s,p('contribute-resonance','pact3'));act(s,s.targets.fireUse);refill(s);refill(s,b);refill(s,'fire');return s;}
+function readyXII(s){readyXI(s);act(s,network('join-network'),b);act(s,network('join-network'),'fire');act(s,network('form-network'));learn(s,'integration');refill(s);refill(s,b);refill(s,'fire');return s;}
+const state=s=>s.covenantNetworks.chorus.state;
+
+import {withApexCovenant,validateCovenantFields,covenantField} from './covenant-apex.mjs';
+import {registerWorldScopes,scopeLeaves,validateWorldScopes} from './world-scope.mjs';
+const fieldAction=(kind,subject)=>t(kind,{network:'chorus',subject,seconds:12});
+const region=fieldAction('assert-spirit-domain','r1'),world=fieldAction('manifest-world-covenant','w1'),realm=fieldAction('manifest-realm-covenant','realm'),unmake=fieldAction('unmake-resonance','realm'),unmakeWorld=fieldAction('unmake-resonance','w1');
+const permitA=target=>t('authorize-sovereignty',{network:'chorus',target});
+function universe(){const s=cosmic(),worldScopes={},biospheres={};
+ for(const [id,kind,parent,locations] of [['realm','realm'],['w1','world','realm'],['w2','world','realm'],['r1','region','w1',['grove']],['r2','region','w1',['hill']],['r3','region','w2',['far']]]){
+ const fact='fact-'+id;s.world.entities[id]={kind};s.world.facts[fact]={entityId:id,kind:'fact'};worldScopes[id]={kind,fact,resistance:0,...(parent?{parent}:{}),...(locations?{locations}:{})};if(kind==='region')biospheres[id]={capacity:1000000000000,populations:{}};for(const actor of Object.values(s.actors))actor.knowledge.push(fact);}
+ registerWorldScopes(s,{worldScopes,biospheres});Object.assign(s.targets,{region,world,realm,unmake,unmakeWorld});validateCovenant(s);return s;}
+function readyXIII(s){readyXII(s);act(s,permit,b);act(s,permit,'fire');act(s,s.targets.chorusUse);learn(s,'sovereignty');refill(s);refill(s,b);refill(s,'fire');return s;}
+function approve(s,key){refill(s,b);refill(s,'fire');act(s,permitA(key),b);act(s,permitA(key),'fire');}
+function readyXIV(s){readyXIII(s);approve(s,'region');act(s,region);learn(s,'world-manifestation');refill(s);return s;}
+function readyXV(s){readyXIV(s);approve(s,'world');act(s,world);open(s,'sovereignty');learn(s,'realm-manifestation');refill(s);return s;}
+function full(s){readyXV(s);approve(s,'realm');act(s,realm);refill(s);return s;}
+test('apex opt-in; shared hierarchy rather than duplicate scope map',()=>{const s=universe();assert.equal(v(s).grade.implementedThrough,15);assert.deepEqual(scopeLeaves(s,'realm'),['r1','r2','r3']);assert.throws(()=>withApexCovenant(s.covenantLaws.cv),/builder/);s.covenantLaws.cv.maxGrade=12;assert.throws(()=>validateCovenantTarget(s,region),/invalid apex Covenant target/);});
+test('regional sovereignty requires independent exact scope permission and paid successful manifestation',()=>{const s=readyXIII(universe());assert.equal(plan(s,region).reason,'covenant-capability');assert.equal(plan(s,permitA('region')).reason,'covenant-capability');act(s,permitA('region'),b);assert.equal(getPlan(s,region,a,'region').reason,'covenant-capability');act(s,permitA('region'),'fire');assert.equal(getPlan(s,region,a,'world').reason,'covenant-capability');const before=m(s).cru;act(s,region,a,false);assert.equal(m(s).cru,before-36);assert.equal(s.covenantFields,undefined);assert.equal(s.covenantSovereignPermissions.chorus,undefined);assert.equal(v(s).grade.number,12);refill(s);approve(s,'region');act(s,region);assert.equal(v(s).grade.number,13);assert.equal(covenantField(s,'grove').mode,'resonant');assert.equal(covenantField(s,'hill'),undefined);});
+test('resonant field changes actual charge generation including lower-grade spirits',()=>{const s=readyXIV(universe());m(s,b).cru=0;m(s,'fire').cru=0;assert.equal(plan(s,t('resonate',{amount:2}),b).gain,16);assert.equal(plan(s,t('resonate',{amount:2}),'fire').gain,12);act(s,t('resonate',{amount:2}),'fire');assert.equal(m(s,'fire').cru,12);});
+test('world manifestation modifies exactly regional descendants and retains actors and ecology',()=>{const s=readyXIV(universe());approve(s,'world');const actors=JSON.stringify(s.actors),bio=JSON.stringify(s.biospheres);const result=act(s,world);assert.equal(v(s).grade.number,14);assert.deepEqual(result.fieldEffect.regions,['r1','r2']);assert.equal(covenantField(s,'hill').scope,'w1');assert.equal(covenantField(s,'far'),undefined);assert.equal(JSON.stringify(s.biospheres),bio);const after=JSON.parse(actors);after.a.mana-=28;assert.deepEqual(s.actors,after);});
+test('realm manifestation requires all 538 positions, prior world and multiple populated scope branches',()=>{const s=readyXV(universe());assert.equal(m(s).open.length,538);approve(s,'realm');const before=m(s).cru;act(s,realm,a,false);assert.equal(v(s).grade.number,14);assert.equal(m(s).cru,before-58);assert.equal(covenantField(s,'far'),undefined);refill(s);approve(s,'realm');act(s,realm);assert.equal(v(s).grade.number,15);assert.equal(covenantField(s,'far').mode,'resonant');assert.equal(v(s).grade.next,null);});
+test('world unmaking at XIV cannot reach realm, suppresses only selected world',()=>{const s=readyXV(universe());approve(s,'unmake');assert.equal(getPlan(s,unmake,a,'unmake').reason,'covenant-capability');act(s,t('revoke-sovereignty',{network:'chorus'}),b);act(s,t('revoke-sovereignty',{network:'chorus'}),'fire');approve(s,'unmakeWorld');act(s,unmakeWorld);assert.equal(covenantField(s,'grove').mode,'silent');assert.equal(covenantField(s,'hill').mode,'silent');assert.equal(covenantField(s,'far'),undefined);});
+test('realm unmaking has persistent actual gameplay impact without killing spirits, contracts or ecology',()=>{const s=full(universe());approve(s,'unmake');const spirit=JSON.stringify(s.actors.spirit),pacts=JSON.stringify(s.covenantPacts),bio=JSON.stringify(s.biospheres);act(s,unmake);assert.equal(v(s).grade.number,15);for(const loc of ['grove','hill','far'])assert.equal(covenantField(s,loc).mode,'silent');m(s,'fire').cru=0;assert.equal(plan(s,t('resonate',{amount:4}),'fire').gain,4);assert.equal(getPlan(s,s.targets.chorusUse,a,'chorusUse').reason,'covenant-silence');assert.equal(JSON.stringify(s.actors.spirit),spirit);assert.equal(JSON.stringify(s.covenantPacts),pacts);assert.equal(JSON.stringify(s.biospheres),bio);act(s,network('leave-network'),b);assert.equal(covenantField(s,'far').mode,'silent');});
+test('fresh independently authorised recovery can restore a single silent region without restoring entire realm',()=>{const s=full(universe());approve(s,'unmake');act(s,unmake);refill(s);approve(s,'region');act(s,region);assert.equal(covenantField(s,'grove').mode,'resonant');assert.equal(covenantField(s,'far').mode,'silent');assert.equal(v(s).grade.number,15);});
+test('permissions expire, can be revoked or invalidated by membership departure',()=>{const s=readyXIII(universe());approve(s,'region');act(s,t('revoke-sovereignty',{network:'chorus'}),b);assert.equal(getPlan(s,region,a,'region').reason,'covenant-capability');refill(s,b);act(s,permitA('region'),b);const until=s.covenantSovereignPermissions.chorus.pact3.until;s.time=until;assert.equal(getPlan(s,region,a,'region').reason,'covenant-capability');act(s,network('leave-network'),'fire');assert.equal(s.covenantSovereignPermissions.chorus,undefined);});
+test('all fifteen grades earned and historical proof cannot reference wrong scope kind',()=>{const s=full(universe());assert.deepEqual(m(s).proofs.slice(-3),['sovereignty','world-manifestation','realm-manifestation']);assert.equal(m(s).open.length,538);m(s).realmManifestation='w1';assert.throws(()=>validateCovenant(s),/invalid Covenant actor/);});
