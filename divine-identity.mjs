@@ -34,6 +34,7 @@ export function registerDivinities(s,inputs){
 export function prepareAscension(s,q,t){
  const p=t.ascension;if(!p||q.intent!=='ascend'||q.actorId!==p.mortal)return {reason:'unsupported'};
  const a=s.actors[q.actorId];
+ if(own(s.seaBodies,p.divineId))return {reason:'incarnation-body-reserved'};
  if(own(s.reincarnations,q.actorId)||linked(s,q.actorId)||own(s.actors,p.divineId))return {reason:'already-ascended'};
  if(deceased(s,q.actorId)!==(p.mode==='postmortem'))return {reason:'ascension-state'};
  if(!a.living.evidence?.some(e=>e.kind==='demonstrate'&&e.law===p.proof.law&&e.discipline===p.proof.discipline&&e.capability===p.proof.capability))return {reason:'ascension-capability'};
