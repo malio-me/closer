@@ -34,6 +34,20 @@ export function combatExpenditure(p){
  if(p.patronageEffect)add('accepted-patronage-blessing',1);
  return entries;
 }
+// The reserve ceiling never promises future consent. Even a fully funded
+// recurring application may require a fresh independent permission per use.
+export function combatRenewal(t){
+ const requirements=[];
+ if(t.covenantUse?.mode==='network')requirements.push('network-permissions');
+ else if(t.covenantUse)requirements.push('pact-permission');
+ const mode=t.mysticismUse?.mode;
+ if(t.mysticismUse&&(!mode||mode==='blessing'))requirements.push('sacred-blessing');
+ if(['mandate','sovereign','concord','theophany'].includes(mode))requirements.push('sacred-request');
+ if(['concord','theophany'].includes(mode))requirements.push('concord-consent');
+ if(['delegated','kingdom'].includes(t.godhoodUse?.mode))requirements.push('divine-grant');
+ if(t.combat?.scaling==='patronage')requirements.push('patronage-blessing');
+ return requirements;
+}
 export function combatCatalogue(s,a,prepare){
  const actor=s.actors[a],options=[];
  if(!actor.living||!actor.living.health.hp)return options;
@@ -43,8 +57,8 @@ export function combatCatalogue(s,a,prepare){
   if(!x.uses&&!c.repeatable)continue;
   const system=c.kind==='track'?(t.arcaneUse?'arcane':'soul'):c.kind==='guard'&&c.mode==='counter'?counterDefinition(t)?.system:offensiveSystem(t)??(c.scaling==='native'&&c.kind==='battlefield'&&c.mode==='protect'?counterDefinition({...t,combat:{kind:'guard',mode:'counter',against:c.damageKind,scaling:c.scaling}})?.system:null);
   const plan=prepare(targetId),ready=!plan.reason;
-  const funding=ready&&c.repeatable?fundingCeiling(s,a,plan):null;
-  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{}),...(funding?{funding}: {})});
+  const funding=ready&&c.repeatable?fundingCeiling(s,a,plan):null,renewal=c.repeatable?combatRenewal(t):[];
+  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{}),...(funding?{funding}: {}),...(renewal.length?{renewalRequired:renewal}:{})});
  }
  return options.sort((x,y)=>x.targetId<y.targetId?-1:x.targetId>y.targetId?1:0);
 }
