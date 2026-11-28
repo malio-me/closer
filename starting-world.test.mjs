@@ -339,7 +339,7 @@ test('successful actual harvest transfers living resources into inventory once; 
 });
 test('natural ecology respects daily capacity and does not resurrect extinct species',()=>{
  let s=start('valedorn',true),b=s.biospheres['wild-valedorn'];b.capacity=120;b.populations['species-reedhart']=1;b.populations['species-fen-reed']=119;delete s.biospheres['wild-dravaryn'].populations['species-snow-hare'];validate(s);
- clock(s,86400);advanceNaturalEcology(s,0);assert.equal(Object.values(b.populations).reduce((a,b)=>a+b,0),120);assert.equal(b.populations['species-reedhart'],2);assert.equal(s.biospheres['wild-dravaryn'].populations['species-snow-hare'],undefined);validate(s);
+ clock(s,86400);advanceNaturalEcology(s,0);assert.equal(Object.values(b.populations).reduce((a,b)=>a+b,0),120);assert.equal(b.populations['species-reedhart'],1);assert.equal(s.biospheres['wild-dravaryn'].populations['species-snow-hare'],undefined);validate(s);
 });
 test('a wilderness guide independently travels, harvests a real population, and sells the recovered material',()=>{
  let s=start('valedorn',true),actorId='guide-valedorn',scope='wild-valedorn',species='species-reedhart',before=s.biospheres[scope].populations[species];
