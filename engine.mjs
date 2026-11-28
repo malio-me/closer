@@ -1,7 +1,7 @@
 import {prepareNativeSupport,supportReport} from './runic-cross-support.mjs';
 import {applyGrandAccess} from './runic-grand.mjs';
 import {prepareUtilityAccess,applyUtilityAccess} from './runic-infrastructure.mjs';
-import {runicIntent,validateRunic,prepareRunic,applyRunic,prepareRunicUse,applyRunicUse,runicView,prepareRunicFormationAccess} from './runic.mjs';
+import {runicIntent,validateRunic,prepareRunic,applyRunic,prepareRunicUse,applyRunicUse,runicView,prepareRunicFormationAccess,advanceRunicMachinery} from './runic.mjs';
 import {remoteArcaneAction} from './arcane-apex.mjs';
 import {arcaneIntent,validateArcane,prepareArcane,applyArcane,prepareArcaneUse,applyArcaneUse,arcaneView} from './arcane.mjs';
 import {cycleRenewalAllowed} from './soul-origin.mjs';
@@ -139,6 +139,7 @@ export function resolve(s,q,principal) {
  if(affiliation&&q.intent!=='request-care'&&achieved(result))result.affiliation=applyAffiliation(n,q.actorId,affiliation);
  if(t.opportunity&&q.intent===t.opportunity.intent&&achieved(result))n.targets[q.targetId].opportunity.uses--;
  if(goal)finishGoal(n,q.actorId,goal,q.targetId,q.intent,result,traveling);
+ const machinery=advanceRunicMachinery(n,s.time,q.actorId);if(machinery.length)result.machinery=machinery;
  n.history[q.requestId]={fingerprint,result};
  return {state:n,result};
 }
