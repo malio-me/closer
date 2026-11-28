@@ -1,5 +1,6 @@
 // Tactical deliberation only reads the actor's own capabilities, goals and observations.
 import {recurringCombat} from './combat-routine.mjs';
+import {pursuitTrails,pursuitContacts} from './combat-pursuit.mjs';
 import {recoveryDefinition,relevantRecovery,recoveryUrgency,ownedCostPressure} from './combat-endurance.mjs';
 import {tempoProfile,activeRecovery} from './combat-timing.mjs';
 const observed=new Set(['attacked-hit','attacked-miss']);
@@ -18,11 +19,13 @@ export function combatAwareness(s,a){
  }
  // A locally observed defeat ends that remembered threat until a later assault.
  for(const [id,t] of threats)if(history.some(e=>e.opponent===id&&e.outcome==='combat-defeated'&&e.time>=t.time))threats.delete(id);
- return {threats,history};
+ for(const e of pursuitContacts(s,a))if(!threats.has(e.actorId))threats.set(e.actorId,{actorId:e.actorId,time:e.time,hit:false});
+ return {threats,history,trails:pursuitTrails(s,a)};
 }
 export function tacticalAllowed(s,a,g,awareness){
  const t=s.targets[g.targetId];
  if(g.tactic==='retreat')return awareness.threats.size>0&&t.location===s.actors[a].location;
+ if(g.tactic==='pursuit')return awareness.trails.some(x=>x.targetId===g.targetId)&&!awareness.threats.size;
  // No remote pursuit based on hidden enemy coordinates.
  if(t.combat&&t.location!==s.actors[a].location)return false;
  return true;
@@ -44,6 +47,7 @@ export function tacticalAdjustment(s,a,g,p,awareness){
  const fear=Math.max(0,...[...awareness.threats.keys()].map(k=>n.relationships[k]?.fear??0));
  const caution=traits.caution,stress=Math.floor((hurt+caution+fear)/3);
  let score=0;
+ if(g.tactic==='pursuit')return traits.ambition-caution-hurt+20-Math.min(20,p.action.seconds)-costPressure(s,a,p);
  if(g.tactic==='retreat')return 2*hurt+caution+fear-70+failedResistance(awareness)*Math.floor(caution/3)-Math.min(20,p.action.seconds)-costPressure(s,a,p);
  if(!c){
   const d=recoveryDefinition(s,a,s.targets[g.targetId]);
@@ -110,7 +114,7 @@ export function reactiveCombatGoals(s,a){
  const actor=s.actors[a],n=actor.agency;
  if(!n.combatTactics)return [];
  const observed= combatAwareness(s,a),recovering=!!activeRecovery(s,a);
- if(!observed.threats.size&&!recovering)return [];
+ if(!observed.threats.size&&!recovering&&!observed.trails.length)return [];
  const actions=Object.entries(s.targets).filter(([id,t])=>{
   if(t.secret||!recurringCombat(t)||t.context.actorId!==a||t.location!==actor.location||t.context.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||n.goals.some(g=>g.targetId===id&&g.intent==='attempt'))return false;
   const c=t.combat;
@@ -135,6 +139,13 @@ export function reactiveCombatGoals(s,a){
    const route=t.travel;
    if(!route||t.secret||t.location!==actor.location||route.to===actor.location||!route.knowledge||!actor.knowledge.includes(route.knowledge)||n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='move'))continue;
    actions.push({id:targetId,source:'combat',targetId,intent:'move',tactic:'retreat',motive:'survival',priority:20,repeat:true,done:false});
+  }
+ }
+ // Pursuit is a choice, never a compelled response to flight.
+ if(!observed.threats.size&&!recovering&&n.personality.ambition>=n.personality.caution+20&&h.hp>Math.floor(h.maxHp/2)){
+  for(const targetId of new Set(observed.trails.map(x=>x.targetId))){
+   if(n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='move'))continue;
+   actions.push({id:targetId,source:'combat',targetId,intent:'move',tactic:'pursuit',motive:'survival',priority:20,repeat:true,done:false});
   }
  }
  return actions;
