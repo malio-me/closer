@@ -29,7 +29,7 @@ export function legacyBatch(slug,s,h){
  b.facts[domainFact]=fact(domain,'Domain authority requires independent acknowledgment and native demonstration.');
  b.facts[siteFact]=fact(site,'A family sanctuary may be funded and constructed from actual materials.');
  b.items={[material]:{name:'Prepared sanctuary stone',kind:'material'}};
- b.divineFirmamentEnroll={[g]:{law,talent:{group:'divine',disciplines:['godhood'],profile:z.profile}}};
+ b.divineFirmamentEnroll={[g]:{law,talent:{group:'divine',disciplines:['godhood'],profile:z.profile},focus:'legacy'}};
  b.divineEssenceSources={[source]:{law,location:realm,fact:sourceFact,capacity:1000000}};
  b.divineDomains={[domain]:{law,location:realm,fact:domainFact,concept:slug,custodian:z.custodian}};
  b.mysticismSites={[site]:{law:mystic,patron:g,location,fact:siteFact}};
@@ -38,7 +38,7 @@ export function legacyBatch(slug,s,h){
  const pat=(id,kind,loc,extra={},seconds=30)=>b.targets[slug+'-legacy-'+id]={location:loc,progress:0,patronage:{kind,patron:g,seconds,...extra}};
  pat('offer','offer-patronage',realm);pat('recognise','recognise-patronage',location);pat('faith','profess-faith',location);pat('fund','fund-shrine',realm,{site});pat('build','build-shrine',location,{site},60);pat('fund-hall','fund-investment',realm,{investment:hall});pat('build-hall','build-investment',location,{investment:hall},120);
  const divine=(id,kind,extra={})=>b.targets[slug+'-legacy-'+id]={location:realm,progress:0,godhood:{law,kind,seconds:30,dc:1,...extra}};
- divine('draw','draw-essence',{subject:source,amount:100000});divine('ignite','ignite-spark');divine('stabilise','stabilize-circulation');divine('petition','petition-domain',{subject:domain});divine('acknowledge','acknowledge-domain',{subject:domain,claimant:g});
+ divine('draw','draw-essence',{subject:source,amount:100000});divine('assess','assess');divine('anchor','anchor-existence',{subject:domain});divine('ignite','ignite-spark');divine('stabilise','stabilize-circulation');divine('petition','petition-domain',{subject:domain});divine('acknowledge','acknowledge-domain',{subject:domain,claimant:g});
  const positions=['axis-identity','axis-essence','channel-1','channel-2','node-1','node-2','essence-1','axis-domain','facet-1','channel-3','node-3'];
  for(const subject of positions)divine('open-'+subject,'open-position',{subject});
  b.targets[slug+'-legacy-prove-domain']={location:realm,progress:0,context:{actorId:g,description:'Demonstrate a bounded native ancestral domain capability.',dc:1,cost:0,seconds:30,uses:1,requiresKnowledge:[domainFact],successFacts:[]},godhoodUse:{law,domain,mode:'domain'}};
@@ -48,7 +48,7 @@ export function legacyBatch(slug,s,h){
  // These are authored initial knowledge records for actual independent actors;
  // no private memories or arbitrary powers are copied from the deceased.
  return {b,knowledge:{[g]:[sourceFact,domainFact,siteFact],[z.custodian]:[domainFact],[head]:[siteFact],[heir]:[siteFact]},material,house,goals:{
- [g]:[['offer','patronage',100],['fund','patronage',99],['fund-hall','patronage',98],['prove-domain','attempt',97],['petition','cultivate-godhood',96,true],['ignite','cultivate-godhood',95],['stabilise','cultivate-godhood',94],...positions.map((p,i)=>['open-'+p,'cultivate-godhood',90-i]),['draw','cultivate-godhood',50,true]],
+ [g]:[['offer','patronage',100],['fund','patronage',99],['fund-hall','patronage',98],['prove-domain','attempt',97],['anchor','cultivate-godhood',97],['petition','cultivate-godhood',96,true],['ignite','cultivate-godhood',95],['stabilise','cultivate-godhood',94],...positions.map((p,i)=>['open-'+p,'cultivate-godhood',90-i]),['draw','cultivate-godhood',50,true]],
  [z.custodian]:[['acknowledge','cultivate-godhood',101,true]],[head]:[['recognise','patronage',100],['build','patronage',99],['build-hall','patronage',98]],[heir]:[['faith','patronage',100],['service','attempt',99]]
  }};
 }
