@@ -1,3 +1,4 @@
+import {refinedAdaptation} from './transmutation-refinement.mjs';
 import {genesisAdaptationBonus} from './transmutation-identity.mjs';
 // Acquired biological architectures. All consequences use the existing actor health and reserves.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
@@ -74,11 +75,14 @@ export function prepareBiologicalProtection(s,a,t,seconds){const m=s.transmutati
  const b=biologicalEffects(s,a,m);return adapt||b.kinetic||b.resilience?{adapt,kinetic:b.kinetic,resilience:b.resilience}:null;
 }
 export function applyBiologicalProtection(s,a,p,physical,success){if(!p||!physical)return {plan:physical};const k=success?'onSuccess':'onFailure',e=physical[k],m=s.transmutation[a],l=s.transmutationLaws[m.law];if(!e?.damage)return {plan:physical};
- let absorb=e.damageKind==='kinetic'?Math.min(e.damage,p.kinetic+p.resilience):0,adapted=false;
+ let absorb=e.damageKind==='kinetic'?Math.min(e.damage,p.kinetic+p.resilience):0,adapted=false,cost={gcu:2,metabolic:1,strain:1};
  if(p.adapt===e.damageKind&&e.damage>absorb&&m.adaptation?.uses>0&&m.adaptation.mode===p.adapt&&m.gcu>=2&&m.metabolic>=1&&m.strain<l.strain){
- absorb+=Math.min(e.damage-absorb,8+genesisAdaptationBonus(s,a,l,m));m.gcu-=2;m.metabolic--;m.strain++;m.adaptation.uses--;adapted=true;
+ const base=8+genesisAdaptationBonus(s,a,l,m),refined=refinedAdaptation(s,a,l,m,e.damage-absorb,base);
+ if(refined&&(!refined.absorbed||m.adaptation.until<s.time||s.lifecycles?.[a]?.death||s.actors[a].living.health.hp<=0))return absorb?{plan:{...physical,[k]:{...e,damage:e.damage-absorb}},report:{absorbed:absorb}}:{plan:physical};
+ if(refined)cost=refined;
+ absorb+=refined?refined.absorbed:Math.min(e.damage-absorb,base);m.gcu-=cost.gcu;m.metabolic-=cost.metabolic;m.strain+=cost.strain;m.adaptation.uses--;adapted=true;
  if(m.proofs.length===7&&intermediateReady(l,m,8)&&m.study.adaptation===l.study){m.proofs.push('adaptation');m.adaptationProof=p.adapt;}
  }
- return absorb?{plan:{...physical,[k]:{...e,damage:e.damage-absorb}},report:{absorbed:absorb,...(adapted?{adaptation:p.adapt,gcuDelta:-2,metabolicDelta:-1,strainDelta:1,remaining:m.adaptation.uses,stage:m.proofs.length}:{})}}:{plan:physical};
+ return absorb?{plan:{...physical,[k]:{...e,damage:e.damage-absorb}},report:{absorbed:absorb,...(adapted?{adaptation:p.adapt,gcuDelta:-cost.gcu,metabolicDelta:-cost.metabolic,strainDelta:cost.strain,remaining:m.adaptation.uses,stage:m.proofs.length}:{})}}:{plan:physical};
 }
 export function intermediateTransmutationView(s,a,l,m){return l.maxStage>=9?{modifications:[...(m.modifications??[])],integrated:[...(m.integrated??[])],...(m.adaptation?{adaptation:{...m.adaptation,active:m.adaptation.until>s.time&&m.adaptation.uses>0}}:{}),...(m.adaptationProof?{adaptationProof:m.adaptationProof}:{}),...(m.refinement?{acquiredRefinement:m.refinement}:{}),biologicalEffects:biologicalEffects(s,a,m)}:{};}

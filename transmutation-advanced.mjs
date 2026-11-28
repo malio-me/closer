@@ -1,3 +1,4 @@
+import {genesisCapacity} from './transmutation-refinement.mjs';
 import {genesisEnterpriseManager} from './transmutation-infrastructure.mjs';
 import {ecologyDepleted} from './world-scope.mjs';
 // Advanced Genesis laws: acquired imprint, mutually agreed symbiosis, metamorphosis, living sites.
@@ -5,7 +6,7 @@ const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b,MAX=Number.MAX_SAFE_INTEGER;
 const id=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
 const live=(s,a)=>!!s.actors[a]?.living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death;
-const capacity=(l,m)=>l.charge+m.proofs.length*l.chargeGain;
+
 const complete=(m,a,n)=>m.open.includes(a+'-axis')&&Array.from({length:4},(_,j)=>a+'-channel-'+(j+1)).every(k=>m.open.includes(k))&&Array.from({length:Math.min(n,12)},(_,j)=>a+'-node-'+(j+1)).every(k=>m.open.includes(k))&&Array.from({length:n},(_,j)=>a+'-locus-'+(j+1)).every(k=>m.open.includes(k));
 const forms={endurance:['heart','lung'],resilience:['bone','muscle'],regulation:['brain','immune']};
 const healthy=(s,a,m)=>forms[m.refinement]?.every(k=>m.integrated.includes(k)&&!s.actors[a].living.health.injuries.some(i=>i.site===k));
@@ -68,7 +69,7 @@ export function prepareAdvancedTransmutation(s,q,t,l,m,plan,spend,ready,consume)
  if(m.bond?.other!==p.subject)return bad;
  return {...plan,withdraw:p.subject,action:{...plan.action,dc:0}};}
  if(k==='share-genesis'){
- const o=s.transmutation?.[p.subject];if(r<10||!gate(11)||!partner(s,a,m,p.subject)||m.bond?.status!=='active'||m.bond.other!==p.subject||o.bond?.other!==a||o.bond.status!=='active'||capacity(l,o)-o.gcu<p.amount)return bad;
+ const o=s.transmutation?.[p.subject];if(r<10||!gate(11)||!partner(s,a,m,p.subject)||m.bond?.status!=='active'||m.bond.other!==p.subject||o.bond?.other!==a||o.bond.status!=='active'||genesisCapacity(s,p.subject,l,o)-o.gcu<p.amount)return bad;
  return spend(p.amount+2,1,2,{share:{other:p.subject,amount:p.amount},proof:r===10?'symbiosis':null});}
  if(k==='activate-metamorphosis'){
  if(!gate(12)||p.subject!==m.refinement||!healthy(s,a,m)||m.form?.until>s.time&&m.form.remaining||s.time>MAX-p.seconds-120)return bad;
