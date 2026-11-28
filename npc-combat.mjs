@@ -85,7 +85,7 @@ export function tacticalAdjustment(s,a,g,p,awareness){
 export function tacticalOutcome(result){
  const c=result.combat;
  if(c?.kind!=='strike')return null;
- if(!c.hit)return c.authorityContest?.outcome==='suppressed'?'combat-suppressed':'combat-miss';
+ if(!c.hit)return (c.authorityContest?.outcome==='suppressed'||c.domainContest?.outcome==='suppressed')?'combat-suppressed':'combat-miss';
  if(c.incapacitated)return 'combat-defeated';
  if(c.staggered)return 'combat-staggered';
  // Compare actual intercepted output with delivered output, not HP lost.
