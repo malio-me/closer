@@ -20,6 +20,7 @@ function civicChange(s,c,trust,grievance){
  const g=c.governance,o=owner(s,c);g.confidence[o]=bounded(confidence(s,c)+trust);g.grievances=bounded(g.grievances+grievance);
 }
 function civicReport(s,c){return c.governance?{authority:owner(s,c),confidence:confidence(s,c),grievances:c.governance.grievances,services:{...c.governance.serviceDays}}:undefined;}
+const stockAmount=(s,k,item)=>s.goods.stocks[k][item]??0;
 function canServe(s,a,p){return own(s.organisations[p.org]?.members,a)&&hasCredential(s.actors[a],p.credential);}
 export function registerCivilians(s,inputs){
  if(!own(inputs,'civilianSettlements'))return;
@@ -70,7 +71,7 @@ export function advanceCivilians(s,n){
   if(remaining)stock[c.food]=remaining;else delete stock[c.food];
   // All fed days precede shortage days under the constant daily net supply.
   // Applying bounded phases yields the same result as daily advancement.
-  if(c.governance){
+  if(c.governance&&c.resident+c.displaced>0){
    const fed=days-shortage,adequate=c.infrastructure>=60&&c.displaced*5<=c.population;
    if(fed)civicChange(n,c,adequate?Math.min(100,fed):-Math.min(100,fed),adequate?-Math.min(100,fed):Math.min(100,fed));
    if(shortage)civicChange(n,c,-Math.min(100,3*shortage),Math.min(100,3*shortage));
@@ -85,7 +86,7 @@ export function civilianPressure(s,front,amount){
  c.infrastructure-=damage;c.stability=Math.max(0,c.stability-damage);c.resident-=moved;c.displaced+=moved;c.revision=s.revision;civicChange(s,c,-damage,damage);
  return {settlement,infrastructureLoss:damage,displaced:moved};
 }
-export const civilianKinds=['relief','rebuild','resettle','release-surplus','repatriate','civilian-convoy','collect-levy','fund-settlement','purchase-provisions','sell-provisions','civic-service'];
+export const civilianKinds=['relief','rebuild','resettle','release-surplus','repatriate','civilian-convoy','collect-levy','fund-settlement','purchase-provisions','sell-provisions','civic-service','purchase-service-supplies'];
 export function validCivilianOrder(s,t){
  const p=t.warfare,c=s.civilianSettlements?.[p.settlement],w=s.militaryCampaigns?.[p.campaign],a=t.context.actorId;
  if(!c||!own(s.organisations,p.org)||c.location!==t.location||(own(p,'campaign')?!w?.sides.includes(p.org):p.kind==='repatriate'))return false;
@@ -93,6 +94,10 @@ export function validCivilianOrder(s,t){
  if(p.kind==='civic-service'){
   if(own(p,'campaign')||!c.governance||!own(s.economy?.balances,p.settlement)||!own(s.economy?.balances,a)||!only(p,[...keys,'service','credential','item','amount','wage'])||!serviceKinds.includes(p.service)||!own(s.goods?.items,p.item)||!['material','medicine'].includes(s.goods.items[p.item].kind)||!int(p.amount,1,100)||!int(p.wage,1,STOCK))return false;
   validateCredential(s,p.credential);return true;
+ }
+ if(p.kind==='purchase-service-supplies'){
+  const t2=s.targets[p.purchase],x=t2?.goods,service=s.targets[p.serviceOrder]?.warfare;
+  return !own(p,'campaign')&&c.governance&&own(s.economy?.balances,p.settlement)&&only(p,[...keys,'purchase','serviceOrder'])&&service?.kind==='civic-service'&&service.org===p.org&&service.settlement===p.settlement&&t2?.location===c.location&&!t2.secret&&!t2.opportunity&&!t2.affiliation&&!t2.treatyAccess&&x?.kind==='buy'&&!x.institution&&x.item===service.item&&x.vendor!==p.org&&x.vendor!==p.settlement&&t.context.seconds>=x.seconds&&t.context.cost>=x.cost;
  }
  if(['collect-levy','fund-settlement','purchase-provisions','sell-provisions'].includes(p.kind)){
   if(own(p,'campaign')||!c.fiscal||!own(s.economy?.balances,p.org))return false;
@@ -119,7 +124,7 @@ export function prepareCivilian(s,q,t){
  const count=stock[c.food]??0;
  if(p.kind==='civic-service'){
   const day=Math.floor(s.time/DAY),b=s.economy.balances;
-  if(c.governance.serviceDays[p.service]===day||confidence(s,c)===100&&c.governance.grievances===0||(stock[p.item]??0)<p.amount||b[p.settlement]<p.wage||!Number.isSafeInteger(b[a]+p.wage))return {reason:'civilian-service-capability'};
+  if(c.resident+c.displaced===0||c.governance.serviceDays[p.service]===day||confidence(s,c)===100&&c.governance.grievances===0||(stock[p.item]??0)<p.amount||b[p.settlement]<p.wage||!Number.isSafeInteger(b[a]+p.wage))return {reason:'civilian-service-capability'};
   return {p,certain:true,day,worker:a};
  }
  if(p.kind==='collect-levy'){
@@ -132,6 +137,11 @@ export function prepareCivilian(s,q,t){
   const b=s.economy.balances,reserve=s.organisations[org].livelihood?.coinReserve??0;
   if(b[org]-p.amount<reserve||!Number.isSafeInteger(b[p.settlement]+p.amount))return {reason:'funds'};
   return {p,certain:true};
+ }
+ if(p.kind==='purchase-service-supplies'){
+  const x=s.targets[p.purchase].goods,service=s.targets[p.serviceOrder];
+  if(!x.uses||!service.context.uses||(stock[x.item]??0)>=service.warfare.amount)return bad;
+  const trade=prepareTrade(s,p.settlement,x);return trade.reason?trade:{p,certain:true,trade};
  }
  if(['purchase-provisions','sell-provisions'].includes(p.kind)){
   const x=s.targets[p.purchase].goods;
@@ -167,13 +177,14 @@ export function applyCivilian(s,z){
   const b=s.economy.balances,levy=p.kind==='collect-levy',from=levy?p.settlement:p.org,to=levy?p.org:p.settlement;
   b[from]-=p.amount;b[to]+=p.amount;if(levy)c.lastLevyDay=z.day;
   r.coinsTransferred=p.amount;r.from=from;r.to=to;if(levy)civicChange(s,c,-1,1);
- }else if(['purchase-provisions','sell-provisions'].includes(p.kind)){
+ }else if(['purchase-provisions','sell-provisions','purchase-service-supplies'].includes(p.kind)){
   applyTrade(s,p.settlement,z.trade);s.targets[p.purchase].goods.uses--;
-  r.transferred=Math.abs(z.trade.success[c.food]);if(z.trade.coin<0)r.coinsSpent=-z.trade.coin;else r.coinsReceived=z.trade.coin;r.vendor=z.trade.vendor;
+  const item=s.targets[p.purchase].goods.item;r.transferred=Math.abs(z.trade.success[item]);if(p.kind==='purchase-service-supplies')r.item=item;
+  if(p.kind==='purchase-provisions'&&stock[c.food]-r.transferred<dailyCivilian(c).need*3)civicChange(s,c,2,-2);if(z.trade.coin<0)r.coinsSpent=-z.trade.coin;else r.coinsReceived=z.trade.coin;r.vendor=z.trade.vendor;
  }else if(p.kind==='civilian-convoy'){
   const d=s.civilianSettlements[p.destination],to=s.goods.stocks[p.destination];
   debit(stock,c.food,p.amount);to[d.food]=(to[d.food]??0)+p.amount;d.revision=s.revision;
-  r.destination=p.destination;r.transferred=p.amount;
+  r.destination=p.destination;r.transferred=p.amount;if((to[d.food]??0)-p.amount<dailyCivilian(d).need*3)civicChange(s,d,2,-2);
  }else if(p.kind==='relief'){debit(org,c.food,p.amount);stock[c.food]=(stock[c.food]??0)+p.amount;r.transferred=p.amount;c.stability=Math.min(100,c.stability+5);if((stock[c.food]??0)-p.amount<dailyCivilian(c).need*3)civicChange(s,c,2,-2);}
  else if(p.kind==='release-surplus'){debit(stock,c.food,p.amount);org[c.food]=(org[c.food]??0)+p.amount;r.transferred=p.amount;}
  else if(p.kind==='rebuild'){debit(org,p.item,p.amount);const change=Math.min(100-c.infrastructure,p.amount);c.infrastructure+=change;c.stability=Math.min(100,c.stability+change);r.rebuilt=change;civicChange(s,c,Math.min(5,change),-Math.min(5,change));}
@@ -206,6 +217,7 @@ export function civilianGoals(s,a){
   const count=s.goods.stocks[p.settlement][c.food]??0,need=dailyCivilian(c).need;
   let priority=0,motive='duty';
   if(p.kind==='civic-service'&&c.governance.serviceDays[p.service]!==Math.floor(s.time/DAY)&&(confidence(s,c)<80||c.governance.grievances>0)){priority=45+Math.floor(c.governance.grievances/4);motive='aid';}
+  else if(p.kind==='purchase-service-supplies'&&c.governance&&(confidence(s,c)<80||c.governance.grievances>0)){const order=s.targets[p.serviceOrder];if(order.context.uses&&(stockAmount(s,p.settlement,order.warfare.item)<order.warfare.amount))priority=40;}
   else if(p.kind==='collect-levy'&&c.fiscal&&count>=need*3&&c.stability>=50&&c.lastLevyDay!==Math.floor(s.time/DAY))priority=20;
   else if(p.kind==='fund-settlement'&&c.fiscal&&s.economy.balances[p.settlement]<c.fiscal.reserveCoins)priority=50;
   else if(p.kind==='sell-provisions'&&count>need*6&&s.economy.balances[p.settlement]<c.fiscal.reserveCoins)priority=55;
