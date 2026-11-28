@@ -1,3 +1,4 @@
+import {validateMaterial,validateCreation,validateCreatedItem,prepareCreation,finishCreation} from './material-creation.mjs';
 import {ecologyDepleted} from './world-scope.mjs';
 import {validateCredential,hasCredential} from './professions.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -28,10 +29,12 @@ export function validateGoods(s){
  const g=s.goods;
  if(g!==undefined){
   if(!rec(g)||!rec(g.items)||!rec(g.recipes)||!rec(g.stocks))throw Error('invalid goods');
-  for(const [k,v] of Object.entries(g.items))if(!id(k)||!rec(v)||typeof v.name!=='string'||!v.name.trim()||!id(v.kind))throw Error('invalid item');
+  for(const [k,v] of Object.entries(g.items)){if(!id(k)||!rec(v)||typeof v.name!=='string'||!v.name.trim()||!id(v.kind))throw Error('invalid item');validateMaterial(s,v);validateCreatedItem(s,k,v);}
   for(const [k,r] of Object.entries(g.recipes)){
    if(!id(k)||!rec(r)||!quantities(g,r.inputs)||!Object.keys(r.inputs).length||!quantities(g,r.outputs)||!Object.keys(r.outputs).length||!quantities(g,r.failure)||!quantities(g,r.tools))throw Error('invalid recipe');
    if(r.credential!==undefined)validateCredential(s,r.credential);
+   if([...Object.keys(r.outputs),...Object.keys(r.failure)].some(k=>g.items[k].creationRecord))throw Error('crafted identity cannot be reproduced');
+   validateCreation(s,r);
   }
   for(const [k,m] of Object.entries(g.stocks))if(!id(k)||!quantities(g,m)||!own(s.actors,k)&&!own(s.world?.entities,k))throw Error('invalid stock');
  }
@@ -49,7 +52,7 @@ export function registerGoods(s,inputs){
  if(!['items','recipes','stocks'].some(k=>own(inputs,k)))return;
  const g=s.goods??=empty();
  for(const k of ['items','recipes','stocks'])for(const [key,v] of Object.entries(inputs[k]??{})){
-  if(!id(key)||own(g[k],key))throw Error('duplicate goods identity');
+  if(!id(key)||own(g[k],key)||k==='items'&&(key.startsWith('crafted-')||own(v,'creationRecord')))throw Error('duplicate goods identity');
   if(k==='stocks'&&(!rec(v)||Object.keys(v).length&&(!own(inputs.entities,key)||own(s.actors,key))))throw Error('opening stock requires new entity');
   g[k][key]=structuredClone(v);
  }
@@ -58,16 +61,16 @@ function fits(m,delta){return Object.entries(delta).every(([k,v])=>Number.isSafe
 function change(m,delta){for(const [k,v] of Object.entries(delta)){const n=count(m,k)+v;if(n)m[k]=n;else delete m[k];}}
 function net(inputs,outputs){const d={};for(const [k,v] of Object.entries(inputs))d[k]=-v;for(const [k,v] of Object.entries(outputs))d[k]=count(d,k)+v;return d;}
 // Shared recipe evaluation: each unit consumes inputs, reusable tools remain in stock.
-export function prepareRecipeBatch(s,a,recipe,units=1,stockOwner=a){
+export function prepareRecipeBatch(s,a,recipe,units=1,stockOwner=a,individualCreation=false){
  const g=s.goods,r=g?.recipes[recipe],actor=s.actors[a],m=g?.stocks[stockOwner];
  if(!actor?.living||!own(g?.stocks,stockOwner))return {reason:'inventory-unavailable'};
- if(!r||!positive(units)||units>4)return {reason:'unsupported'};
+ if(!r||!positive(units)||units>4||r.creation&&(!individualCreation||units!==1))return {reason:'unsupported'};
  if(r.credential&&!hasCredential(actor,r.credential))return {reason:'professional-capability'};
  const scale=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v*units]));
  const inputs=scale(r.inputs),outputs=scale(r.outputs),failure=scale(r.failure);
  if([inputs,outputs,failure].some(o=>Object.values(o).some(v=>!positive(v))))return {reason:'overflow'};
  for(const k of new Set([...Object.keys(inputs),...Object.keys(r.tools)]))if(count(m,k)-count(inputs,k)<count(r.tools,k))return {reason:'materials-or-tools'};
- const yes=net(inputs,outputs),no=net(inputs,failure);
+ const yes=net(inputs,r.creation?{}:outputs),no=net(inputs,failure);
  if(!fits(m,yes)||!fits(m,no))return {reason:'overflow'};
  return {success:yes,failure:no};
 }
@@ -81,9 +84,10 @@ export function prepareGoods(s,a,t,q){
  if(p.kind==='gather'&&g.items[p.item]?.kind==='food'&&ecologyDepleted(s,t.location))return {reason:'biosphere-depleted'};
  const m=g.stocks[owner],action={cost:p.cost,seconds:p.seconds,dc:p.dc};
  if(p.kind==='craft'){
-  const batch=prepareRecipeBatch(s,q.actorId,p.recipe,1,owner);if(batch.reason)return batch;
+  const batch=prepareRecipeBatch(s,q.actorId,p.recipe,1,owner,true);if(batch.reason)return batch;
+  const creation=prepareCreation(s,q.actorId,p.recipe);if(creation?.reason)return creation;
   const wage=institution?.wage??0,b=s.economy?.balances;if(wage&&(!own(b,q.actorId)||b[owner]<wage||b[q.actorId]>Number.MAX_SAFE_INTEGER-wage))return {reason:'funds'};
-  return {action,...batch,...(institution?{owner,wage}:{})};
+  return {action,...batch,...(creation?{creation}:{}),...(institution?{owner,wage}:{})};
  }
  const trade=prepareTrade(s,owner,p);
  return trade.reason?trade:{action,...trade,...(institution?{owner}:{})};
@@ -103,10 +107,12 @@ export function applyTrade(s,owner,plan){
  change(s.goods.stocks[owner],plan.success);change(s.goods.stocks[plan.vendor],plan.other);
  if(plan.coin){s.economy.balances[owner]+=plan.coin;s.economy.balances[plan.vendor]-=plan.coin;}
 }
-export function applyGoods(s,q,plan,success){
+export function applyGoods(s,q,plan,success,resolution={}){
  const p=s.targets[q.targetId].goods,owner=plan.owner??q.actorId,m=s.goods.stocks[owner],delta=success?plan.success:plan.failure;
  if(success&&plan.vendor)applyTrade(s,owner,plan);else change(m,delta);p.uses--;
+ const made=success&&plan.creation?finishCreation(s,q.actorId,plan.creation,resolution.total,resolution.dc,resolution.modifier):null;
+ if(made)m[made.key]=1;
  const wage=success?(plan.wage??0):0;if(wage){s.economy.balances[owner]-=wage;s.economy.balances[q.actorId]+=wage;}
- return {kind:p.kind,items:{...delta},...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
+ return {kind:p.kind,items:{...delta,...(made?{[made.key]:1}:{})},...(made?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
 }
-export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity}))}:{};}
+export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity,...(s.goods.items[item].material?{material:structuredClone(s.goods.items[item].material)}:{}),...(s.goods.items[item].creationRecord?{creation:structuredClone(s.goods.items[item].creationRecord)}:{})}))}:{};}
