@@ -1,3 +1,4 @@
+import {architectureCondition} from './native-trauma.mjs';
 // Pursuit is an observation and a later ordinary movement, never a queued
 // attack or a second clock. Memories use the existing actor-owned journal.
 const live=(s,a)=>!!s.actors[a]?.living?.health.hp&&!s.lifecycles?.[a]?.death&&!s.reincarnations?.[a];
@@ -82,7 +83,7 @@ export function prepareTracking(s,q,t,plans){
   if(!l?.refinementLaw||!plans.soulAccess||m.perception!==l.perception)return bad;
   strength=Math.floor((m.proofs.length+m.perception)*Math.min(100,m.coherence,m.integrity,m.consciousness)/100);
  }
- return {kind:'track',...d,strength};
+ return {kind:'track',...d,strength:Math.floor(strength*architectureCondition(s,a,d.system)/100)};
 }
 export function applyTracking(s,n,q,p,success){
  const report={kind:'track',system:p.system,found:false};
