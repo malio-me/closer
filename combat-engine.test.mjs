@@ -151,3 +151,32 @@ test('high-grade Soul resistance uses its real correlated adaptation family and 
  m.integrity=50;assert.equal(intrinsicDurability(s,'a').spiritual,7);
  assert.equal(intrinsicDurability(s,'a').kinetic,0);
 });
+
+
+test('an exhausted tactical caster independently restores native mana then resumes paid combat; recovery is not an invented turn',()=>{
+ let s=setup();s.actors.a.attribute=200;s.actors.b.attribute=200;
+ const l=withArcaneRefinement(candidateArcaneLaw(3)),spell={law:'ac',name:'Flame lance',components:['flame','lance'],seconds:2};
+ registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:{flame:spell},arcaneEnroll:{b:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
+ function train(kind,extra={}){s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};s=commit(act(s,'train','b','cultivate-arcane'));}
+ train('ignite');
+ for(const subject of spell.components)train('study-principle',{subject,effort:100});
+ for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'flame',...(kind==='practice-spell'?{effort:100}:{})});
+ delete s.targets.train;
+ s.actors.b.agency={combatTactics:true,personality:{ambition:20,diligence:20,caution:80,compassion:20,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ s.actors.b.mana=0;
+ target(s,'retaliate','b',{kind:'strike',opponent:'a',damage:3,damageKind:'magical',scaling:'native',repeatable:true},{arcaneUse:{spell:'flame',application:'heat'}});
+ s.targets.circulate={location:'yard',progress:0,arcane:{law:'ac',kind:'circulate',effort:100,seconds:2,dc:1}};
+ s.targets.hidden={...structuredClone(s.targets.circulate),secret:'secret-circulation'};
+ s.targets.remote={...structuredClone(s.targets.circulate),location:'other'};
+ strike(s,'assault',{damage:5});
+ const options=view(s,'b','defender');
+ assert.deepEqual(options.combatRecoveryOptions,[{targetId:'circulate',system:'arcane',kind:'circulate',intent:'cultivate-arcane',resource:'mana',seconds:2,ready:true,manaCost:0}]);
+ assert.equal(options.combatOptions.find(x=>x.targetId==='retaliate').ready,false);
+ assert.equal(view(s,'a','player').combatRecoveryOptions,undefined);
+ assert.equal(act(s,'b','b','npc-turn').result.status,'rejected'); // no observed threat
+ s=commit(act(s,'assault'));const now=s.time,request=req(s,'b','b','npc-turn'),r=resolve(s,request,'defender');
+ s=commit(r);assert.equal(r.result.npcAction.targetId,'circulate');assert.equal(s.time,now+2);assert.ok(s.actors.b.mana>0);assert.equal(s.actors.a.mana,97);assert.equal(s.actors.a.living.health.hp,100);
+ assert.deepEqual(resolve(s,request,'defender').state,s);
+ assert.equal(view(s,'b','defender').combatOptions.find(x=>x.targetId==='retaliate').ready,true);
+ const attack=act(s,'b','b','npc-turn');s=commit(attack);assert.equal(attack.result.npcAction.targetId,'retaliate');assert.ok(attack.result.combat.damage>0);assert.ok(s.actors.b.mana<r.state.actors.b.mana);
+});
