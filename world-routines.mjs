@@ -1,3 +1,4 @@
+import {prepareGateTravel} from './dimensional-infrastructure.mjs';
 import {estateIntents} from './lifecycle.mjs';
 import {politicalIntents} from './politics.mjs';
 // Trusted world definitions. Movement, opportunity consumption and routine time
@@ -35,7 +36,7 @@ export {prepareTravel};
 // Every executed leg is independently checked again; no speculative movement.
 export function routeToward(s,a,destination){
  if(a.location===destination)return [];
- const routes=Object.entries(s.targets).filter(([,t])=>t.travel&&t.travel.cost<=a.mana&&!prepareTravel(a,t).reason);
+ const actorId=Object.keys(s.actors).find(k=>s.actors[k]===a);const routes=Object.entries(s.targets).filter(([,t])=>t.travel&&t.travel.cost<=a.mana&&!prepareTravel(a,t).reason&&(!t.dimensionalGateAccess||actorId&&a.location===t.location&&!prepareGateTravel(s,actorId,t)?.reason));
  const dist=new Map([[destination,0]]);
  for(let i=0;i<routes.length;i++){
   let changed=false;
