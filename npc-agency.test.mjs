@@ -195,3 +195,43 @@ test('reversing a same-market lot purchase cannot profit from the scarcity creat
  const x=act(s,'sell','resale','b','world');assert.equal(x.result.inventory.price,10);s=x.state;validate(s);
  assert.equal(s.economy.balances.b,20);assert.equal(s.economy.balances.mill,30);assert.equal(s.goods.stocks.mill.fiber,4);assert.equal(s.goods.stocks.b.fiber,undefined);
 });
+
+function stewardFixture(){
+ const s=guildFixture(),a=s.actors.b;delete s.organisations.guild.livelihood;
+ s.goods.items.grain={name:'Grain',kind:'food'};
+ s.goods.stocks.guild.grain=20;
+ s.goods.stocks.farm={grain:80};s.goods.stocks.town={};
+ for(const k of ['farm','town'])s.world.entities[k]={kind:'settlement',name:k,summary:'Civilian community',links:[],revision:s.revision};
+ const settlement=(name,location,productivity)=>({name,location,founder:'guild',food:'grain',population:100,storage:100,productivity,resident:100,displaced:0,allocated:0,infrastructure:100,stability:80,shortageDays:0,revision:s.revision});
+ s.civilianSettlements={farm:settlement('Farm','yard',10),town:settlement('Town','east',1)};
+ a.agency.civilianStewardship=['farm','town'];a.knowledge.push('road-east');
+ s.targets.road={location:'yard',progress:0,travel:{to:'east',cost:2,seconds:6,knowledge:'road-east'}};
+ const ctx=(seconds,cost)=>({actorId:'b',description:'Civilian supply service',dc:1,cost,seconds,uses:1,requiresKnowledge:[],successFacts:[]});
+ s.targets.convoy={location:'yard',progress:0,context:ctx(6,2),warfare:{kind:'civilian-convoy',org:'guild',settlement:'farm',destination:'town',route:'road',amount:30}};
+ s.targets.relief={location:'east',progress:0,context:ctx(2,1),warfare:{kind:'relief',org:'guild',settlement:'town',amount:10}};
+ return s;
+}
+test('peacetime steward carries real settlement surplus to a needy town and protects the source reserve',()=>{
+ let s=stewardFixture();validate(s);const req=q(s,'npc-turn','b','b'),r=resolve(s,req,'world');
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'convoy');assert.equal(r.result.military.transferred,30);
+ s=r.state;validate(s);assert.deepEqual(resolve(s,req,'world').result,r.result);
+ assert.equal(s.actors.b.location,'east');assert.equal(s.actors.b.mana,98);assert.equal(s.time,6);
+ assert.equal(s.goods.stocks.farm.grain,50);assert.equal(s.goods.stocks.town.grain,30);assert.equal(s.goods.stocks.guild.grain,20);assert.equal(s.goods.stocks.b.grain,undefined);
+ assert.equal(turn(s).result.status,'rejected');
+ s.targets.waitDay={location:'yard',progress:0,context:{actorId:'a',description:'Pass one day',dc:1,cost:0,seconds:86400,uses:1,requiresKnowledge:[],successFacts:[]}};
+ const elapsed=act(s,'attempt','waitDay');assert.equal(elapsed.result.status,'committed',JSON.stringify(elapsed.result));s=elapsed.state;validate(s);
+ assert.equal(s.goods.stocks.farm.grain,50);assert.equal(s.goods.stocks.town.grain,21);
+ const relief=turn(s);assert.equal(relief.result.status,'committed',JSON.stringify(relief.result));assert.equal(relief.result.npcAction.targetId,'relief');s=relief.state;validate(s);
+ assert.equal(s.goods.stocks.town.grain,31);assert.equal(s.goods.stocks.guild.grain,10);assert.equal(s.civilianSettlements.town.stability,85);
+});
+test('civilian logistics rejects insufficient reserves, unknown roads, full stores and unauthorised officials',()=>{
+ for(const mutate of [
+  s=>{s.goods.stocks.farm.grain=59;},
+  s=>{s.actors.b.knowledge=s.actors.b.knowledge.filter(k=>k!=='road-east');},
+  s=>{s.goods.stocks.town.grain=90;},
+  s=>{s.organisations.guild.roles.master.permissions=['appoint'];}
+ ]){
+  const s=stewardFixture();mutate(s);validate(s);const r=turn(s);assert.equal(r.result.status,'rejected');assert.equal(r.state,s);
+ }
+ const s=stewardFixture();s.targets.convoy.context.seconds=5;assert.throws(()=>validate(s),/invalid civilian order/);
+});
