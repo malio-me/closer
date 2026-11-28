@@ -219,7 +219,7 @@ export function resolve(s,q,principal) {
  advanceNaturalEcology(n,s.time);
  const machinery=advanceRunicMachinery(n,s.time,q.actorId);if(machinery.length)result.machinery=machinery;
  reconcileEquipment(n);reconcileRunicHosts(n);
- const changedEvents=advanceEvents(n,q,result);if(changedEvents.length)result.worldEvents=changedEvents;
+ const changedEvents=advanceEvents(n,q,result).filter(x=>n.actors[q.actorId].knowledge.includes(n.worldEventLaws[x.id].fact));if(changedEvents.length)result.worldEvents=changedEvents;
  n.history[q.requestId]={fingerprint,result};
  return {state:n,result};
 }

@@ -467,3 +467,15 @@ test('a real market shortage opens a timed delivery and the successful response 
  assert.equal(s.goods.stocks[market][item],8);assert.equal(s.worldEvents[key].status,'open');assert.equal(view(s,'a','player').worldEvents[0].response,target);
  const before=s.economy.balances.a,r=resolve(s,req(s,'sell',target),'player');assert.equal(r.result.success,true);assert.equal(r.state.goods.stocks[market][item],10);assert.equal(r.state.economy.balances.a,before+8);assert.equal(r.state.worldEvents[key].status,'resolved');assert.equal(r.state.worldEvents[key].actor,'a');validate(r.state);assert.equal(resolve(r.state,req(r.state,'sell',target),'player').result.reason,'event-unavailable');
 });
+
+test('an independent merchant competes for a known emergency order while unrelated actions disclose no event notice',()=>{
+ let s=start(),key='highmere-shortage',market='market-valedorn',item='highmere-grain',merchant='merchant-grain-road';
+ s.economy.balances.a=100;
+ for(let i=0;i<8;i++){const r=resolve(s,req(s,'buy','grain-road-buy'),'player');assert.equal(r.result.success,true);assert.equal(r.result.worldEvents,undefined);s=r.state;validate(s);}
+ assert.equal(s.worldEvents[key].status,'open');assert.equal(view(s,'a','player').worldEvents,undefined);
+ // Merchant obtains an actual lot using its own funds and the remaining stock.
+ const turn=()=>{clock(s,Math.max(s.time,s.actors[merchant].agency.routine.nextAt));const q={...req(s,'npc-turn',merchant),actorId:merchant},r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);return r.result;};
+ assert.equal(turn().npcAction.targetId,'grain-road-buy');
+ assert.equal(s.goods.stocks[merchant][item],2);
+ const response=turn();assert.equal(response.npcAction.targetId,'highmere-emergency-delivery');assert.equal(response.worldEvents[0].status,'resolved');assert.equal(s.worldEvents[key].actor,merchant);assert.equal(s.goods.stocks[merchant][item],undefined);
+});
