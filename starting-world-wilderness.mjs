@@ -68,7 +68,7 @@ export function wildernessBatches(h){
    const targetId=scope+'-evolve'+(branch?'-'+form:'');b.targets[targetId]={location:place,progress:0,biologicalEvolution:tag,context:{actorId:creature,description:'Undergo a capability-earned biological transformation.',dc:8,cost:f.cost,seconds:f.seconds,uses:1,requiresKnowledge:[],successFacts:[]},physical:{onFailure:{damage:8,damageKind:'environment'}}};beast.agency.goals.push({id:'evolve-'+form,intent:'attempt',targetId,motive:'growth',priority:65,repeat:false,done:false});
    for(const hunter of ['a',guideId]){const key=scope+'-ability-'+form+'-'+hunter,ability=f.ability;b.targets[key]=attack(creature,hunter,ability.damage,[]);b.targets[key].context.cost=ability.cost;b.targets[key].combat={...b.targets[key].combat,damageKind:ability.channel,requires:[ability.part],naturalForm:form};beast.agency.goals.push({id:'ability-'+form+'-'+hunter,intent:'attempt',targetId:key,motive:'survival',priority:98,repeat:true,done:false,cooldown:ability.recovery});}
   }
-  if(survival[animal]){
+  if(h.detailedWildlife&&survival[animal]){
    const refuge=scope+'-refuge';b.entities[refuge]=entity('wilderness',animalName+' refuge','A sheltered native wildlife refuge.',[link('entity',scope)]);
    b.worldScopes[scope].locations.push(refuge);
    installWildlifeInstinct(b,creature,scope,place,refuge,route,survival[animal]);

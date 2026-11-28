@@ -161,7 +161,7 @@ function register(s,inputs,tag){
 }
 // Fresh campaign only. Opening treasury balances are genesis assets, not GM
 // patches to existing saves; subsequent finances are governed by the engine.
-export function createStartingWorld({campaignId,playerName,region='valedorn',playerAge=18,seed=123456789,creation}={}){
+export function createStartingWorld({campaignId,playerName,region='valedorn',playerAge=18,seed=123456789,creation,detailedWildlife=false}={}){
  if(typeof campaignId!=='string'||typeof playerName!=='string'||!regions.some(r=>r.id===region)||!Number.isSafeInteger(playerAge)||playerAge<1||playerAge>(racialProfile(creation?.race??'human')?.startingAgeLimit??150)||!Number.isSafeInteger(seed)||seed<0||seed>4294967295)throw Error('invalid starting identity');
  validateCreation(creation,region,playerAge,regions);
  let s=fixture(campaignId);s.rng=seed;s.actors.a.location=region+'-capital';s.actors.a.living=creation?.race?mortalBody(playerName,creation.race,creation.subtype):ordinaryHuman(playerName);s.targets={};s.world=emptyWorld('gm');
@@ -193,9 +193,12 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const f of faiths)s=register(s,attachDivineTradition(buildFaith(f,helpers),f,helpers),'faith-'+f[0]);
  for(const f of independentOrders)s=register(s,buildIndependentOrder(f,helpers),'order-'+f[0]);
  for(const b of clandestineBatches(helpers))s=register(s,b,Object.keys(b.organisations)[0]);
- for(const b of wildernessBatches({...helpers,route}))s=register(s,b,'wilderness-'+Object.keys(b.worldScopes)[0]);
- s=register(s,dragonTerritory({...helpers,route}),'auroral-dragon-territory');
- s=register(s,griffinHighlands({...helpers,route}),'crownwind-highlands');
+ // Normal campaigns do not simulate wildlife demographics or feeding.
+ // Keep regional life scope for world-scale powers and genuine extinction.
+ const habitat=h=>{if(!detailedWildlife)for(const b of Object.values(h.biospheres??{})){delete b.diet;delete b.reproduction;delete b.pressure;b.abstract=true;}return h;};
+ for(const b of wildernessBatches({...helpers,route,detailedWildlife}))s=register(s,habitat(b),'wilderness-'+Object.keys(b.worldScopes)[0]);
+ s=register(s,habitat(dragonTerritory({...helpers,route})),'auroral-dragon-territory');
+ s=register(s,habitat(griffinHighlands({...helpers,route,detailedWildlife})),'crownwind-highlands');
  for(const b of archaeologyBatches({...helpers,route}))s=register(s,b,'archaeology-'+Object.keys(b.actors)[0]);
  // Resolve the short pre-opening ancestral events using actual NPC requests.
  for(const slug of Object.keys(ancestralLegacies)){

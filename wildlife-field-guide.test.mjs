@@ -22,7 +22,7 @@ test('Crownwind is a real ecology and guide knowledge exposes typical threat wit
  s.actors.a.attribute=100;
  const act=(intent,targetId)=>{const q={requestId:'ridge-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId},r=resolve(s,q,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);return r.result;};
  act('move','road-crownwind');const before=s.biospheres[id].populations['species-goldgrass'];
- assert.equal(act('gather','crownwind-forage').success,true);assert.equal(s.biospheres[id].populations['species-goldgrass'],before-1);assert.equal(s.goods.stocks.a['goldgrass-bundle'],1);
+ assert.equal(act('gather','crownwind-forage').success,true);assert.equal(s.biospheres[id].populations['species-goldgrass'],before);assert.equal(s.goods.stocks.a['goldgrass-bundle'],1);
  act('move','road-crownwind-return');const coins=s.economy.balances.a;assert.equal(act('sell','crownwind-sell').success,true);assert.equal(s.economy.balances.a,coins+3);
 });
 test('each opening lineage now has two advanced species-specific forms',()=>{

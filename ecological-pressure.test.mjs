@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {createStartingWorld} from './starting-world.mjs';
 import {advanceNaturalEcology,scopeTotals,untrackedPopulation} from './world-scope.mjs';
 import {resolve,validate,view} from './engine.mjs';
+import {advancePatronage} from './patronage.mjs';
 const ridge='crownwind-ridge',low='crownwind-foothills',ibex='species-sunhorn-ibex',grass='species-goldgrass',griffin='species-crownwind-griffin';
-const fresh=()=>createStartingWorld({campaignId:'pressure-test',playerName:'Mira',region:'asteria'});
-function day(s,n=1){const before=s.time;s.time+=n*86400;advanceNaturalEcology(s,before);}
+const fresh=()=>createStartingWorld({campaignId:'pressure-test',playerName:'Mira',region:'asteria',detailedWildlife:true});
+function day(s,n=1){const before=structuredClone(s);s.time+=n*86400;advancePatronage(before,s);advanceNaturalEcology(s,before.time);}
 test('food shortage drives migration to an actual adjacent habitat, preserving the population transfer',()=>{
  const s=fresh(),a=s.biospheres[ridge],b=s.biospheres[low];
  // Isolate migration from births, hunting and other food consumers.
