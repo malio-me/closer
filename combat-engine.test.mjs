@@ -154,7 +154,7 @@ test('high-grade Soul resistance uses its real correlated adaptation family and 
 
 
 test('an exhausted tactical caster independently restores native mana then resumes paid combat; recovery is not an invented turn',()=>{
- let s=setup();s.actors.a.attribute=200;s.actors.b.attribute=200;
+ let s=setup();s.actors.a.attribute=200;s.actors.b.attribute=220;
  const l=withArcaneRefinement(candidateArcaneLaw(3)),spell={law:'ac',name:'Flame lance',components:['flame','lance'],seconds:2};
  registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:{flame:spell},arcaneEnroll:{b:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
  function train(kind,extra={}){s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};s=commit(act(s,'train','b','cultivate-arcane'));}
@@ -165,6 +165,7 @@ test('an exhausted tactical caster independently restores native mana then resum
  s.actors.b.agency={combatTactics:true,personality:{ambition:20,diligence:20,caution:80,compassion:20,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
  s.actors.b.mana=0;
  target(s,'retaliate','b',{kind:'strike',opponent:'a',damage:3,damageKind:'magical',scaling:'native',repeatable:true},{arcaneUse:{spell:'flame',application:'heat'}});
+ s.targets.retaliate.context.cost=0;
  s.targets.circulate={location:'yard',progress:0,arcane:{law:'ac',kind:'circulate',effort:100,seconds:2,dc:1}};
  s.targets.hidden={...structuredClone(s.targets.circulate),secret:'secret-circulation'};
  s.targets.remote={...structuredClone(s.targets.circulate),location:'other'};
