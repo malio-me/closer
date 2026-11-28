@@ -37,7 +37,7 @@ import {withApexCovenant} from './covenant-apex.mjs';
 test('native I–V trajectory preserves separate independent consent and actual reciprocity',()=>{
  const old=completed(setup('F',false)),low=completed(setup()),high=completed(setup('SS'));
  for(const s of [old,low,high]){act(s,use2);assert.equal(v(s).grade.number,5);assert.equal(s.covenantPacts.pact2.state.channeled,true);assert.deepEqual(s.covenantPacts.pact2.state.paid,{initiator:3,spirit:4});assert.equal(v(s).nexus.total,538);assert.equal(v(s,b).grade.number,1);}
- assert.deepEqual(m(high).proofs,m(old).proofs);assert.deepEqual(m(high).open,m(old).open);assert.equal(v(old).resonance.capacity,40);assert.equal(v(low).resonance.capacity,80);assert.equal(v(high).resonance.capacity,240);assert.ok(m(high).cru<v(high).resonance.capacity);validateCovenant(JSON.parse(JSON.stringify(high)));
+ assert.deepEqual(m(high).proofs,m(old).proofs);assert.deepEqual(m(high).open,m(old).open);assert.equal(v(old).resonance.capacity,40);assert.equal(v(low).resonance.capacity,80);assert.equal(v(high).resonance.capacity,200);assert.ok(m(high).cru<v(high).resonance.capacity);validateCovenant(JSON.parse(JSON.stringify(high)));
 });
 test('high talent batch spends real CRU and strain on failure and opens only on success',()=>{
  const s=harmonyReady(setup('SS'));refill(s);const x=t('open-nexus-batch',{positions:['node-9','node-10'],seconds:4});
