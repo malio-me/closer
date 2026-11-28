@@ -91,3 +91,22 @@ test('fully evolved Renewal Heart unlocks special paid healing without resurrect
 test('upper grade authority constitution evolves in order and contributes territorial resistance',()=>{const k='genesis-authority-divine',s=heritage(cosmic(),k);prepareXI(s);awaken(s,k);assert.equal(plan(s,evolution(k,2)).reason,'genesis-capability');evolve(s,k,1);evolve(s,k,2);assert.equal(genesisAuthorityResistance(s,'a'),6);m(s).evolutions[k][1]='primordial';assert.throws(()=>validateTransmutation(s),/invalid Genesis actor/);});
 test('Origin Genesis Body fully evolved unlocks world and realm species reconstruction, preserving total and skipping absent populations',()=>{const k='origin-genesis-body',s=heritage(cosmic(),k);prepareXVII(s);const world=t('reconstruct-species',{subject:'world-one',from:'ancient',to:'ascendant',seconds:12});assert.equal(plan(s,world).reason,'genesis-capability');fully(s,k);const realm=t('reconstruct-species',{subject:'realm',from:'ancient',to:'ascendant',seconds:12});assert.equal(plan(s,realm).reason,'genesis-capability');const before=scopeTotals(s,'world-one').population;act(s,world);assert.equal(scopeTotals(s,'world-one').population,before);assert.equal(s.biospheres.r1.populations.ascendant,500000000000);assert.equal(s.biospheres.r2.populations.ascendant,100000000000);refill(s);act(s,unify);refill(s);act(s,realm);assert.equal(scopeTotals(s,'realm').population,3000000000000);assert.equal(s.biospheres.r3.populations.ascendant,200000000000);assert.equal(v(s).stage.number,17);assert.equal(m(s).open.length,602);});
 test('identity-enabled complete native trajectory and acquired imprint coexist with inherited architecture',()=>{const k='origin-genesis-body',s=heritage(cosmic(),k);prepareXVII(s);act(s,unify);fully(s,k);assert.equal(v(s).stage.number,17);assert.equal(v(s).inheritedArchitectures[0].stage,2);assert.equal(v(s).hereditaryImprint.transmissible,false);assert.equal(s.actors.a.living.development.constitutions.length,2);validateInheritance(s);validateTransmutation(s);});
+
+import {withGenesisRefinement} from './transmutation-refinement.mjs';
+test('earned Renewal Heart restores its own Genesis core with real charge, substrate and metabolic expenditure',()=>{
+ const k='heart-of-unending-renewal',s=heritage(cosmic(),k);
+ prepareIX(s); // Eight stages attained through the established native proof.
+ assert.equal(v(s).stage.number,8);
+ s.transmutationLaws.lt=withGenesisRefinement(l(s));
+ const h=s.actors.a.living.health,x=t('restore-genesis-core',{subject:'wound-core'});
+ h.injuries.push({id:'wound-core',site:'genesis-core',description:'Fractured core'});
+ assert.equal(plan(s,x).reason,'genesis-capability');
+ awaken(s,k);assert.equal(plan(s,x).reason,'genesis-capability');
+ evolve(s,k,1);refill(s);
+ const p=plan(s,x);assert.equal(p.reason,undefined,JSON.stringify(p));assert.equal(p.gcu,16);assert.equal(p.metabolic,4);assert.equal(p.consume.amount,3);
+ const initial=s.goods.stocks.a.biomass;
+ act(s,x,false);assert.ok(h.injuries.some(i=>i.id==='wound-core'));assert.equal(s.goods.stocks.a.biomass,initial-3);
+ refill(s);const stage=v(s).stage.number,oldHp=h.hp;
+ const r=act(s,x);assert.equal(r.restoredInjury,'wound-core');assert.equal(h.hp,oldHp);assert.equal(v(s).stage.number,stage);
+ assert.equal(plan(s,x).reason,'genesis-capability');
+});
