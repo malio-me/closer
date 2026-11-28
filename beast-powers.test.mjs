@@ -13,7 +13,7 @@ test('six distinct native abilities exist before evolution, independently of hab
  const s=fixture();
  for(const id of ['wildlife-valedorn','wildlife-asteria','wildlife-dravaryn','wildlife-lythria','wildlife-elaris','wildlife-crownwind']){
   const w=s.actors[id].wildlife,p=innateBeastAbility(w.species),v=view(s,id,'world');
-  assert.ok(p);assert.equal(v.beastPower.ability.name,p.name);assert.equal(v.biologicalForm,undefined);assert.equal(v.beastPower.threat.assessment,'typical-species');assert.equal(w.instinct,undefined);
+  assert.ok(p);assert.equal(v.beastPower.ability.name,p.name);assert.equal(v.biologicalForm,undefined);assert.equal(v.beastPower.threat.assessment,id==='wildlife-elaris'?'individual-heritage':'typical-species');assert.equal(w.instinct,undefined);
  }
  assert.equal(view(s,'a','player').beastPower,undefined);
 });

@@ -61,7 +61,7 @@ export function wildernessBatches(h){
    b.targets[scope+'-retaliate-'+hunter]=attack(creature,hunter,damage,[]);
    beast.agency.goals.push({id:'defend-'+hunter,intent:'attempt',targetId:scope+'-retaliate-'+hunter,motive:'survival',priority:95,repeat:true,done:false,cooldown:5});
   }
-  installBeastPowers(b,{actor:creature,species:sp,scope,place,opponents:['a',guideId],attack,potential:animal+'-versatile',innatePriority:h.detailedWildlife?94:96});
+  installBeastPowers(b,{actor:creature,species:sp,scope,place,opponents:['a',guideId],attack,potential:animal+'-versatile',heritage:h.beastHeritages?.[creature],innatePriority:h.detailedWildlife?94:96});
   if(h.detailedWildlife&&survival[animal]){
    const refuge=scope+'-refuge';b.entities[refuge]=entity('wilderness',animalName+' refuge','A sheltered native wildlife refuge.',[link('entity',scope)]);
    b.worldScopes[scope].locations.push(refuge);

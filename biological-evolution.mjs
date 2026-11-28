@@ -2,6 +2,7 @@
 // retains the original species, actor, ecological reservation and history.
 import {advanceHealth} from './living-actor.mjs';
 import {threatRank} from './wildlife-field-guide.mjs';
+import {inheritedSpec,inheritedKey,heritageResistance,heritageHazards,heritageView} from './beast-heritage.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x)),id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 const forms={
  'prismatic-glasswing':{species:'species-glasswing',name:'Prismatic Glasswing',proofs:['wing-load','scale-resonance'],hp:24,attack:5,minimumHp:50,cost:12,seconds:900,ability:{name:'Prism Discharge',damage:26,channel:'magical',cost:8,recovery:45,part:'scales'}},
@@ -39,10 +40,11 @@ const innate={
  'innate-thornstag':{species:'species-thornstag',ability:{name:'Briar Antler',damage:20,channel:'magical',cost:5,recovery:30,part:'antlers'}},
  'innate-crownwind-griffin':{species:'species-crownwind-griffin',ability:{name:'Sky Shear',damage:33,channel:'magical',cost:8,recovery:40,part:'wings'}}
 };
-const naturalSpec=k=>own(forms,k)?forms[k]:own(innate,k)?innate[k]:undefined;
+const naturalSpec=k=>own(forms,k)?forms[k]:own(innate,k)?innate[k]:inheritedSpec(k);
 const innateKey=species=>Object.keys(innate).find(k=>innate[k].species===species);
 export const innateBeastAbility=species=>{const key=innateKey(species);return key?{key,...structuredClone(innate[key].ability)}:undefined;};
 const activeNatural=(s,a)=>s.biologicalForms?.[a]?.form??innateKey(s.actors[a]?.wildlife?.species);
+const naturalAllowed=(s,a,key)=>!!key&&(activeNatural(s,a)===key||inheritedKey(s.actors[a]?.wildlife)===key);
 // Threat dimensions are authored per attained morph, not a fixed increase
 // per stage. Physical defence and magical range can produce different ranks.
 const morphHazards={
@@ -62,8 +64,8 @@ const morphHazards={
 export function beastThreat(s,a){
  const w=s.actors[a]?.wildlife,base=s.wildSpecies?.[w?.species]?.fieldProfile;if(!base)return;
  const form=s.biologicalForms?.[a]?.form,h=morphHazards[form];
- const p=h?{...base,hazards:Object.fromEntries(['force','mobility','special','temperament','reach'].map((k,i)=>[k,h[i]]))}:base;
- return {rank:threatRank(p),assessment:h?'attained-form':'typical-species',hazards:{...p.hazards}};
+ const p=heritageHazards(w,h?{...base,hazards:Object.fromEntries(['force','mobility','special','temperament','reach'].map((k,i)=>[k,h[i]]))}:base);
+ return {rank:threatRank(p),assessment:w.heritage?'individual-heritage':h?'attained-form':'typical-species',hazards:{...p.hazards}};
 }
 const potential={
  'glasswing-versatile':{species:'species-glasswing',forms:['prismatic-glasswing','basalt-glasswing']},
@@ -94,7 +96,7 @@ const matches=(s,a,f)=>s.actors[a]?.wildlife?.species===f.species&&s.actors[a]?.
 const proved=(s,a,key,cap)=>s.actors[a].living.evidence?.some(x=>x.kind==='demonstrate'&&x.law==='guided-practice-v1'&&x.discipline==='biology-'+key&&x.capability===cap&&s.targets[x.targetId]?.biologicalTrial?.actor===a&&s.targets[x.targetId]?.biologicalTrial?.form===key);
 export function validateEvolution(s){
  for(const [target,t] of Object.entries(s.targets)){
-  if(own(t.combat,'naturalForm')){const key=t.combat.naturalForm,f=naturalSpec(key),x=f?.ability,a=t.context?.actorId;if(!f||!x||!matches(s,a,f)||!s.actors[a].wildlife.anatomy.includes(x.part)||t.combat.kind!=='strike'||t.combat.damage!==x.damage||t.combat.damageKind!==x.channel||t.context.cost!==x.cost||t.context.seconds!==5||!t.combat.repeatable||t.combat.scaling||t.combat.weapon||!t.combat.requires?.includes(x.part))throw Error('invalid evolved ability');}
+  if(own(t.combat,'naturalForm')){const key=t.combat.naturalForm,f=naturalSpec(key),x=f?.ability,a=t.context?.actorId;if(!f||!x||!matches(s,a,f)||inheritedSpec(key)&&inheritedKey(s.actors[a].wildlife)!==key||!s.actors[a].wildlife.anatomy.includes(x.part)||t.combat.kind!=='strike'||t.combat.damage!==x.damage||t.combat.damageKind!==x.channel||t.context.cost!==x.cost||t.context.seconds!==5||!t.combat.repeatable||t.combat.scaling||t.combat.weapon||!t.combat.requires?.includes(x.part))throw Error('invalid evolved ability');}
   if(!own(t,'biologicalTrial')&&!own(t,'biologicalEvolution'))continue;
   const trial=own(t,'biologicalTrial'),z=t[trial?'biologicalTrial':'biologicalEvolution'],f=forms[z?.form];
   if(!only(z,['actor','form'])||!id(z.actor)||!own(forms,z.form)||!matches(s,z.actor,f)||own(t,trial?'biologicalEvolution':'biologicalTrial')||['combat','goods','ascension','opportunity','nativePractice','healthCare','travel','profession','social','martial','arcane','soul','runic','dimensional','transmutation','covenant','mysticism','godhood','patronage'].some(k=>own(t,k)))throw Error('invalid biological target');
@@ -110,10 +112,10 @@ export function validateEvolution(s){
  }
  for(const [a,x] of Object.entries(s.biologicalForms??{}))validateRecord(a,x);
  if(own(s,'evolvedAbilities')&&!rec(s.evolvedAbilities))throw Error('invalid evolved abilities');
- for(const [a,x] of Object.entries(s.evolvedAbilities??{})){const key=activeNatural(s,a),f=naturalSpec(key),receipt=s.history?.[x?.receipt]?.result;if(!f||!only(x,['receipt','at','readyAt'])||!id(x.receipt)||!Number.isSafeInteger(x.at)||x.at<0||x.at>s.time||x.readyAt!==x.at+f.ability.recovery||!Number.isSafeInteger(x.readyAt)||receipt?.evolvedAbility?.actor!==a||receipt.evolvedAbility.readyAt!==x.readyAt||receipt.evolvedAbility.form!==key||receipt.combat?.kind!=='strike')throw Error('invalid evolved ability receipt');}
+ for(const [a,x] of Object.entries(s.evolvedAbilities??{})){const receipt=s.history?.[x?.receipt]?.result,key=receipt?.evolvedAbility?.form,f=naturalSpec(key);if(!f||!naturalAllowed(s,a,key)||!only(x,['receipt','at','readyAt'])||!id(x.receipt)||!Number.isSafeInteger(x.at)||x.at<0||x.at>s.time||x.readyAt!==x.at+f.ability.recovery||!Number.isSafeInteger(x.readyAt)||receipt?.evolvedAbility?.actor!==a||receipt.evolvedAbility.readyAt!==x.readyAt||receipt.evolvedAbility.form!==key||receipt.combat?.kind!=='strike')throw Error('invalid evolved ability receipt');}
 }
 export function prepareEvolution(s,q,t){
- if(own(t.combat,'naturalForm')){const key=t.combat.naturalForm,f=naturalSpec(key),a=s.actors[q.actorId];if(t.context.actorId!==q.actorId||activeNatural(s,q.actorId)!==key||!matches(s,q.actorId,f))return {reason:'biological-capability'};if((s.evolvedAbilities?.[q.actorId]?.readyAt??0)>s.time)return {reason:'natural-recovery'};if(s.time>Number.MAX_SAFE_INTEGER-t.context.seconds-f.ability.recovery)return {reason:'overflow'};}
+ if(own(t.combat,'naturalForm')){const key=t.combat.naturalForm,f=naturalSpec(key),a=s.actors[q.actorId];if(t.context.actorId!==q.actorId||!naturalAllowed(s,q.actorId,key)||!matches(s,q.actorId,f))return {reason:'biological-capability'};if((s.evolvedAbilities?.[q.actorId]?.readyAt??0)>s.time)return {reason:'natural-recovery'};if(s.time>Number.MAX_SAFE_INTEGER-t.context.seconds-f.ability.recovery)return {reason:'overflow'};}
  const z=t.biologicalTrial??t.biologicalEvolution;if(!z)return null;const f=forms[z.form],a=s.actors[q.actorId];
  if(z.actor!==q.actorId||!matches(s,q.actorId,f)||!eligible(a,z.form)||!currentParent(s,q.actorId,f)||s.lifecycles?.[q.actorId]?.death||a.living.health.hp<f.minimumHp)return {reason:'biological-capability'};
  if(t.biologicalTrial)return q.intent==='demonstrate'?null:{reason:'biological-capability'};
@@ -135,5 +137,5 @@ export function evolvedAttack(s,a,t){
  return f&&s.actors[a].wildlife&&t.combat?.kind==='strike'&&!t.combat.naturalForm&&t.combat.damageKind==='kinetic'&&!t.combat.scaling&&!t.combat.weapon&&t.context?.actorId===a?f.attack:0;
 }
 export function applyEvolvedAbility(s,q,t,result){const key=t.combat?.naturalForm;if(!key||result.combat?.kind!=='strike')return;const f=naturalSpec(key),x={receipt:q.requestId,at:s.time,readyAt:s.time+f.ability.recovery};(s.evolvedAbilities??={})[q.actorId]=x;result.evolvedAbility={actor:q.actorId,form:key,name:f.ability.name,readyAt:x.readyAt};}
-export function evolvedProtection(s,a,plan,success){const f=forms[s.biologicalForms?.[a]?.form],key=success?'onSuccess':'onFailure',x=plan?.[key];const rate=x?.damageKind==='kinetic'?f?.resistance:x?.damageKind==='environment'?f?.environment:0;if(!rate||!Number.isSafeInteger(x.damage)||x.damage<=1)return {plan};const absorbed=Math.min(x.damage-1,Number(BigInt(x.damage)*BigInt(rate)/100n));return absorbed?{plan:{...plan,[key]:{...x,damage:x.damage-absorbed}},report:{form:s.biologicalForms[a].form,absorbed}}:{plan};}
-export function evolutionView(s,a){const w=s.actors[a]?.wildlife,x=s.biologicalForms?.[a],p=w?.potential;const aptitude=p?{biologicalPotential:{profile:p,possibleForms:[...potential[p].forms]}}:{};const spec=naturalSpec(activeNatural(s,a)),threat=beastThreat(s,a),profile=w?{beastPower:{species:w.species,stage:x?forms[x.form].name:s.world?.entities[w.species]?.name??w.species,...(threat?{threat}:{}),...(spec?{ability:{...spec.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}:{})}}:{};if(!x)return {...aptitude,...profile};const f=forms[x.form];return {...aptitude,...profile,biologicalForm:{id:x.form,name:f.name,naturalAttackBonus:f.attack,...(f.resistance?{kineticResistance:f.resistance}:{}),...(f.environment?{environmentResistance:f.environment}:{}),...(x.prior?{previousForm:forms[x.prior.form].name}:{}),nextForms:speciesBiologicalForms(f.species).filter(k=>forms[k].parent===x.form),ability:{...f.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}};}
+export function evolvedProtection(s,a,plan,success){const f=forms[s.biologicalForms?.[a]?.form],key=success?'onSuccess':'onFailure',x=plan?.[key];const morph=x?.damageKind==='kinetic'?f?.resistance:x?.damageKind==='environment'?f?.environment:0;const heritage=heritageResistance(s.actors[a]?.wildlife,x?.damageKind),rate=Math.max(morph??0,heritage);if(!rate||!Number.isSafeInteger(x.damage)||x.damage<=1)return {plan};const absorbed=Math.min(x.damage-1,Number(BigInt(x.damage)*BigInt(rate)/100n));return absorbed?{plan:{...plan,[key]:{...x,damage:x.damage-absorbed}},report:{...(s.biologicalForms?.[a]?{form:s.biologicalForms[a].form}:{}),...(heritage>=rate&&heritage?{heritage:s.actors[a].wildlife.heritage}:{}),absorbed}}:{plan};}
+export function evolutionView(s,a){const w=s.actors[a]?.wildlife,x=s.biologicalForms?.[a],p=w?.potential;const aptitude=p?{biologicalPotential:{profile:p,possibleForms:[...potential[p].forms]}}:{};const spec=naturalSpec(activeNatural(s,a)),threat=beastThreat(s,a),heritage=heritageView(w),profile=w?{beastPower:{species:w.species,stage:x?forms[x.form].name:s.world?.entities[w.species]?.name??w.species,...(heritage?{heritage:{...heritage,ability:{...heritage.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}}:{}),...(threat?{threat}:{}),...(spec?{ability:{...spec.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}:{})}}:{};if(!x)return {...aptitude,...profile};const f=forms[x.form];return {...aptitude,...profile,biologicalForm:{id:x.form,name:f.name,naturalAttackBonus:f.attack,...(f.resistance?{kineticResistance:f.resistance}:{}),...(f.environment?{environmentResistance:f.environment}:{}),...(x.prior?{previousForm:forms[x.prior.form].name}:{}),nextForms:speciesBiologicalForms(f.species).filter(k=>forms[k].parent===x.form),ability:{...f.ability,readyAt:s.evolvedAbilities?.[a]?.readyAt??0}}};}
