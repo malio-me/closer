@@ -175,3 +175,23 @@ test('a genuinely attained eighth-circle refined Arcanist disperses weak magical
  const strong=attack('strong');assert.equal(strong.damage,20-resistance);assert.equal(strong.impact.nativeAbsorbed,resistance);
  assert.equal(s.actors.a.living.health.hp,100-5-(20-resistance));assert.equal(s.actors.a.mana,reserve);assert.equal(s.actors.b.mana,91);
 });
+
+test('earned Arcane Domain authority opposes a local magical assault through a real paid guard, once only',()=>{
+ let s=advancedReady(15,advancedSetup(3));s=step(advancedProof(s,15),'circle-15');s=fill(s);
+ if(!av(s).advanced.domain.active)s=step(s,'manifest-15');
+ s.arcaneLaws.ac=withArcaneRefinement(s.arcaneLaws.ac);
+ s.actors.b={...combatDummy(),attribute:200};
+ s.targets.authorityGuard={...structuredClone(s.targets['cast-15']),progress:0,context:{...s.targets['cast-15'].context,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'guard',mode:'counter',against:'magical',scaling:'native'}};
+ const attack=(kind,damage)=>({location:'yard',progress:0,context:{actorId:'b',description:'Test attack',dc:1,cost:3,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damageKind:kind,damage}});
+ s.targets.physical=attack('kinetic',3);s.targets.weak=attack('magical',3);s.targets.after=attack('magical',3);
+ validate(s);const reserve=s.actors.a.mana;
+ s=step(s,'authorityGuard','attempt');
+ const cap=s.actors.a.combatGuard.counter.capacity,paid=s.actors.a.mana;assert.ok(cap>=12);assert.ok(paid<reserve);
+ const hit=id=>resolve(s,{...q(s,id,'attempt'),actorId:'b'},'defender');
+ const physical=hit('physical');assert.equal(physical.result.status,'committed');assert.equal(physical.result.combat.authorityContest,undefined);s=physical.state;assert.equal(s.actors.a.combatGuard.counter.capacity,cap);
+ const request={...q(s,'weak','attempt'),actorId:'b'},r=resolve(s,request,'defender');
+ assert.equal(r.result.status,'committed');assert.deepEqual(r.result.combat.authorityContest,{outcome:'suppressed',defending:'arcane-domain'});
+ assert.equal(r.result.combat.counter.absorbed,3);s=r.state;validate(s);assert.equal(s.actors.a.combatGuard,undefined);assert.equal(s.actors.a.mana,paid);assert.equal(s.actors.b.mana,94);
+ assert.deepEqual(resolve(s,request,'defender').result,r.result);
+ const after=hit('after');assert.equal(after.result.status,'committed');assert.equal(after.result.combat.authorityContest,undefined);assert.equal(after.state.actors.b.mana,91);
+});
