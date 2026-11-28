@@ -14,6 +14,9 @@ export function offensiveSystem(t){
  if((own(t,'martialUse')||own(t,'martialIntentUse'))&&t.combat.damageKind==='kinetic')return 'martial';
  if(own(t,'arcaneUse')&&t.combat.damageKind==='magical')return 'arcane';
  if(own(t,'soulAccess')&&t.combat.damageKind==='spiritual'&&forms.includes(t.soulAccess?.form))return 'soul';
+ if(own(t,'runicUse')&&t.combat.damageKind==='magical'&&!t.runicUse?.relay)return 'runic';
+ if(own(t,'dimensionalUse')&&t.combat.damageKind==='magical'&&['weave','fold'].includes(t.dimensionalUse?.application))return 'dimensional';
+ if(own(t,'transmutationUse')&&t.combat.damageKind==='kinetic'&&t.transmutationUse?.application==='metamorphic')return 'transmutation';
  return null;
 }
 export function nativeOffense(s,a,t,plans={}){
@@ -38,7 +41,7 @@ export function nativeOffense(s,a,t,plans={}){
   // manifestation can exceed nominal formula energy. Precision contributes separately.
   const energy=nominal>n(p.cost)?nominal:n(p.cost);
   bonus=energy*efficiency/100n+2n*n(Math.max(0,p.modifier));
- }else{
+ }else if(system==='soul'){
   const m=s.souls?.[a],p=plans.soulAccess,l=s.soulLaws?.[m?.law];
   if(!m||!l||!positive(p?.su)||!m.coherence||!m.integrity||!m.consciousness)return bad;
   const nodes=m.open.filter(k=>k.startsWith('node-')).length,anchors=m.open.filter(k=>k.startsWith('anchor-')).length;
@@ -47,6 +50,41 @@ export function nativeOffense(s,a,t,plans={}){
   const structure=100n+5n*n(m.resonance)+4n*n(m.refinement)+n(nodes)+n(anchors)/2n+5n*n(Math.max(0,p.modifier))+2n*n(specialty);
   const condition=n(Math.min(100,m.coherence,m.integrity,m.consciousness));
   bonus=n(p.su)*structure*n(resonance[grade]??100)*condition/1000000n;
+ }else if(system==='runic'){
+  const u=t.runicUse,p=plans.runicUse,site=s.runicSites?.[u.site],artifact=s.runicArtifacts?.[u.site],pattern=s.runicPatterns?.[site?.pattern],l=s.runicLaws?.[pattern?.law];
+  if(!p||p.site!==u.site||!artifact?.proven||!l||!site||(!site.portable&&site.location!==t.location))return bad;
+  // A physical inscription delivers power, rather than the operator's cultivation rank.
+  // Charge already routed by the native plan is counted once, never again as mana.
+  const glyphs=pattern.glyphs.map(k=>l.glyphs[k]),roots=glyphs.filter(k=>k.kind==='root').length;
+  const base=glyphs.reduce((v,g)=>v+g.mu-(g.discount??0),0),scale=l.maxOrder>=10?Math.ceil(t.context.seconds/2):1;
+  const nominal=n(Math.max(1,base))*n(scale);
+  const paid=p.apex?p.costs.reduce((v,x)=>v+n(x.charge),0n):n(p.cost)+n(p.charge)+n(p.donorCharge??0);
+  if(paid<=0n)return bad;
+  const energy=nominal>paid?nominal:paid;
+  const material=l.materials[pattern.material],core=l.cores[pattern.core];
+  const delivery=100n+2n*n(glyphs.reduce((v,g)=>v+g.load,0))+12n*n(roots-1)+n(material.tolerance)+n(core?.throughput??0)/2n;
+  // Wear reduces delivery, but remains paid and validated by the existing artifact owner.
+  const condition=50n+50n*n(artifact.integrity)/n(material.durability);
+  bonus=energy*delivery*condition/10000n+2n*n(Math.max(0,p.modifier));
+ }else if(system==='dimensional'){
+  const u=t.dimensionalUse,p=plans.dimensional,m=s.dimensional?.[a],l=s.dimensionalLaws?.[m?.law];
+  if(!m||!l||!p||p.kind!==u.application||!positive(p.sru)||!m.anchors.includes(u.anchor)||!m.integrity)return bad;
+  const fold=u.application==='fold',count=g=>m.open.filter(k=>l.positions[k].group===g).length;
+  const nominal=fold?7:5,energy=n(Math.max(p.sru,nominal+(u.authority?2:0)));
+  const geometry=100n+8n*n(m.study[fold?'folding':'fabric']??0)+2n*n(count('pathway'))+n(count('junction'))/2n+n(count('boundary'))/2n+(fold?20n:0n);
+  const integrity=50n+50n*n(m.integrity)/n(l.integrity),stability=100n-50n*n(m.strain)/n(l.strain);
+  bonus=energy*geometry*integrity*stability/1000000n+2n*n(Math.max(0,p.modifier));
+ }else if(system==='transmutation'){
+  const p=plans.transmutation,m=s.transmutation?.[a],l=s.transmutationLaws?.[m?.law],h=s.actors[a].living.health;
+  // This is self-directed physical amplification. It never rewrites the victim's
+  // biology, claims treatment consent or activates a form without its native action.
+  if(!m||!l||!p?.metamorph||!positive(p.gcu)||!positive(p.metabolic)||!['resilience','endurance'].includes(m.form?.kind))return bad;
+  const resilience=m.form.kind==='resilience',axes=resilience?['skeletal','muscular']:['circulatory','respiratory'];
+  const formed=m.open.filter(k=>axes.includes(l.positions[k].axis)).length;
+  const reinforcement=100n+3n*n(formed)+8n*n(m.study.modification??0)+6n*n(m.study.metamorphosis??0)+(resilience?40n:10n);
+  const condition=50n+50n*n(h.hp)/n(h.maxHp),regulation=100n-50n*n(m.strain)/n(l.strain);
+  const energy=n(Math.max(6,p.gcu))+2n*n(p.metabolic);
+  bonus=energy*reinforcement*condition*regulation/1000000n+2n*n(Math.max(0,p.modifier));
  }
  const total=n(t.combat.damage)+bonus;
  if(total>max||bonus>max)return {reason:'overflow'};

@@ -273,7 +273,7 @@ function planAction(s,q,principal){
  let action=patronage?patronage.action:godhood?godhood.action:mysticism?mysticism.action:covenant?covenant.action:transmutation?transmutation.action:dimensional?dimensional.action:runicAction?runic.action:arcaneAction?arcane.action:soulAction?soul.action:martialAction?martial.action:ascensionIntent?ascension.action:estateIntent?estate.action:politicsIntent?politics.action:organisationIntent?organisation.action:goodsIntent?goods.action:contextIntent?context.action:professionIntent?profession.action:moveIntent?travel.action:socialIntent?social.action:careIntent?care.action:challengeIntent?native.action:actions[q.intent];
  if(runicUse)action={...action,cost:runicUse.cost};
  if(arcaneUse)action={...action,cost:arcaneUse.cost};
- const combat=prepareCombat(s,q,t,action.seconds,{technique,arcaneUse,soulAccess});if(combat?.reason)return fail(combat.reason);
+ const combat=prepareCombat(s,q,t,action.seconds,{technique,arcaneUse,soulAccess,runicUse,dimensional,transmutation});if(combat?.reason)return fail(combat.reason);
  if(combat?.kind==='strike'){combat.ward=prepareDimensionalWard(s,combat.opponent,{location:t.location},action.seconds);combat.biological=prepareBiologicalProtection(s,combat.opponent,{location:t.location},action.seconds);action={...action,dc:Math.max(action.dc,combat.dc)};}
  const biologicalProtection=physical?prepareBiologicalProtection(s,q.actorId,t,action.seconds):null;
  const dimensionalWard=physical?prepareDimensionalWard(s,q.actorId,t,action.seconds):null;
