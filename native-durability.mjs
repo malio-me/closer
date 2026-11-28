@@ -79,11 +79,11 @@ export function applyIntrinsicDurability(s,a,t,plan,success){
  const profile=intrinsicProfiles(s,a)[e.damageKind],resistance=profile?.resistance??0;
  if(!int(resistance)||!resistance)return {plan};
  const bypass=breachResistance(resistance,e.damage,t.tacticalBreach),effective=resistance-bypass;
- const absorbed=Math.min(e.damage,effective),damage=e.damage-absorbed;
+ const absorbed=Math.min(e.damage,effective),damage=e.damage-absorbed,penetrated=Math.min(e.damage,resistance)-absorbed;
  // An attack that barely exceeds intrinsic resistance cannot force the
  // scenario's injury tag through fully integrated anatomy.
  const injuryPrevented=!!e.injury&&damage<=Math.floor(effective/4);
- return {plan:{...plan,[k]:{...e,damage,...(!damage?{fatal:false}:{}),...(!damage||injuryPrevented?{injury:undefined}:{})}},report:{system:profile.system,absorbed,...(bypass?{breach:{opportunity:t.tacticalBreach.opportunity,bypassed:bypass}}:{}),...(injuryPrevented?{injuryPrevented:true}:{})}};
+ return {plan:{...plan,[k]:{...e,damage,...(!damage?{fatal:false}:{}),...(!damage||injuryPrevented?{injury:undefined}:{})}},report:{system:profile.system,absorbed,...(penetrated?{breach:{opportunity:t.tacticalBreach.opportunity,bypassed:penetrated}}:{}),...(injuryPrevented?{injuryPrevented:true}:{})}};
 }
 // High-grade paid wards can fully intercept sufficiently weak channel-matched
 // output. Use remaining funded capacity, not total theoretical capacity.
