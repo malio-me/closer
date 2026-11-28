@@ -509,3 +509,20 @@ test('native trauma is scoped to delivered typed wounds and preserves the origin
  s.actors.a.living.health.injuries=w.filter(i=>!['mana-core','mana-circuit'].includes(i.site));
  assert.equal(architectureCondition(s,'a','arcane'),100);assert.equal(s.arcane.a.stability,95);
 });
+
+test('medicinal care is a known local independently funded treatment, consumes owned stock once and permits autonomous rehabilitation',()=>{
+ let s=setup();const h=s.actors.b.living.health;h.hp=80;h.injuries.push({id:'wound-test',site:'arm',description:'Injury'});
+ s.actors.b.agency={combatTactics:true,personality:{ambition:10,diligence:40,caution:80,compassion:40,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ s.goods={items:{salve:{name:'Restorative salve',kind:'medicine'}},recipes:{},stocks:{a:{salve:5},b:{salve:2}}};
+ s.targets.remedy={location:'yard',progress:0,healthCare:{kind:'treat',hp:10,injuryId:'wound-test',cost:2,seconds:4,uses:2,knowledge:'salve-method',medicine:{item:'salve',amount:2}}};
+ assert.equal(act(s,'remedy','b','treat').result.reason,'care-unknown');
+ s.actors.b.knowledge.push('salve-method');
+ const unfunded=structuredClone(s);unfunded.goods.stocks.b={};
+ assert.equal(act(unfunded,'remedy','b','treat').result.reason,'medicine-stock');
+ const request=req(s,'b','b','npc-turn'),r=resolve(s,request,'defender');s=commit(r);
+ assert.equal(r.result.npcAction.targetId,'remedy');assert.deepEqual(r.result.health.medicineConsumed,{item:'salve',amount:2});
+ assert.equal(s.actors.b.living.health.hp,90);assert.equal(s.actors.b.living.health.injuries.length,0);
+ assert.deepEqual(s.goods.stocks.b,{});assert.equal(s.goods.stocks.a.salve,5);assert.equal(s.actors.b.mana,98);
+ assert.equal(s.targets.remedy.healthCare.uses,1);assert.deepEqual(resolve(s,request,'defender').result,r.result);
+ assert.deepEqual(s.actors.b.agency.goals,[]);
+});
