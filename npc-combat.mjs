@@ -47,7 +47,13 @@ export function tacticalAdjustment(s,a,g,p,awareness){
  if(g.tactic==='retreat')return 2*hurt+caution+fear-70-Math.min(20,p.action.seconds)-costPressure(s,a,p);
  if(!c){if(threat)score+=g.intent==='rest'||g.intent==='treat'?hurt-25:-35;return score-costPressure(s,a,p);}
  if(c.kind==='recover')return activeRecovery(s,a)?70+Math.min(30,activeRecovery(s,a).until-s.time)*2-costPressure(s,a,p):-100;
- if(c.kind==='guard'){
+ if(c.kind==='team'){
+  // Explicit ally-support goals express cooperation; never infer a private alliance.
+  if(c.mode==='cover')score+=Math.floor(traits.compassion/2)+(threat?10:0)-Math.floor(hurt/3);
+  else score+=Math.floor(traits.diligence/3)+(threat?15:0);
+ }else if(c.kind==='position'){
+  score+=c.mode==='sheltered'?(threat?stress+Math.floor(hurt/2):0):(awareness.threats.has(c.opponent)?20:0)+Math.floor((traits.ambition-caution)/5);
+ }else if(c.kind==='guard'){
   if(threat){score+=20+stress;const latest=[...awareness.threats.values()].sort((x,y)=>y.time-x.time)[0];
    if(c.mode==='counter')score+=c.against===latest.kind?45:-35;
    if(c.mode==='brace'&&latest.kind==='kinetic')score+=10;
@@ -75,6 +81,6 @@ export function tacticalOutcome(result){
  if(!c.hit)return 'combat-miss';
  if(c.incapacitated)return 'combat-defeated';
  if(c.staggered)return 'combat-staggered';
- if(c.counter?.absorbed>0||c.guard==='brace')return 'combat-countered';
+ if(c.counter?.absorbed>0||c.guard==='brace'||c.coordination?.absorbed>0)return 'combat-countered';
  return 'combat-hit';
 }

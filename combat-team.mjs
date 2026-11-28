@@ -1,0 +1,85 @@
+// Group support and local positioning are separate, actor-owned contextual actions.
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),only=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k));
+const int=(x,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+const kinds=['kinetic','magical','spiritual'],WINDOW=30;
+const live=(s,a)=>own(s.actors,a)&&!!s.actors[a].living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death&&!s.reincarnations?.[a];
+const local=(s,a,b)=>live(s,a)&&live(s,b)&&s.actors[a].location===s.actors[b].location;
+const other=(s,a,b)=>typeof b==='string'&&b!==a&&own(s.actors,b)&&!!s.actors[b].living;
+export function groupDefinition(s,t){
+ const c=t.combat,a=t.context.actorId;
+ if(c.kind==='team'){
+  if(c.mode==='opening'){
+   const m=s.targets[c.mission],b=m?.context?.actorId,foe=m?.combat?.opponent;
+   if(!only(c,['kind','mode','mission','requires'])||!own(s.targets,c.mission)||m.combat?.kind!=='strike'||!other(s,a,b)||!other(s,a,foe)||b===foe||m.location!==t.location)return null;
+   return {kind:'team',mode:c.mode,ally:b,opponent:foe,mission:c.mission};
+  }
+  if(c.mode==='cover'&&only(c,['kind','mode','ally','against','requires'])&&other(s,a,c.ally)&&kinds.includes(c.against))return {kind:'team',mode:c.mode,ally:c.ally,against:c.against};
+ }else if(c.kind==='position'){
+  if(c.mode==='sheltered'&&only(c,['kind','mode','requires']))return {kind:'position',mode:c.mode};
+  if(c.mode==='flanking'&&only(c,['kind','mode','opponent','requires'])&&other(s,a,c.opponent))return {kind:'position',mode:c.mode,opponent:c.opponent};
+ }
+ return null;
+}
+const field=k=>k==='team'?'combatTeam':'combatPosition';
+function active(s,a,k,seconds=0){
+ const x=s.actors[a]?.[field(k)],t=s.targets[x?.targetId];
+ if(!x||!t||!live(s,a)||x.until<=s.time||x.until-s.time<seconds||t.location!==s.actors[a].location)return null;
+ const d=groupDefinition(s,t);
+ if(!d||d.kind!==k||d.ally&&!local(s,a,d.ally)||d.opponent&&!local(s,a,d.opponent)||d.mission&&s.targets[d.mission].context.uses!==1)return null;
+ return {...d,until:x.until,provider:a,revision:x.revision};
+}
+export function validateGroupState(s,a){
+ for(const kind of ['team','position']){
+  const key=field(kind),actor=s.actors[a];if(!own(actor,key))continue;
+  const x=actor[key],t=s.targets[x?.targetId],r=typeof x?.receipt==='string'&&s.history?.[x.receipt]?.result,e=r?.combat;
+  if(!only(x,['targetId','until','revision','receipt'])||!actor.living||t?.combat?.kind!==kind||t.context.actorId!==a||t.context.uses!==0||t.progress!==1||!groupDefinition(s,t)||!int(x.until,1)||x.until-s.time>WINDOW||!int(x.revision,1,s.revision)||r?.revision!==x.revision||r?.status!=='committed'||r?.success!==true||e?.kind!==kind||e.established!==true||e.actorId!==a||e.targetId!==x.targetId||e.until!==x.until||e.mode!==t.combat.mode)throw Error('invalid combat group evidence');
+ }
+}
+export function prepareGroup(s,q,t,seconds){
+ const d=groupDefinition(s,t),a=q.actorId,bad={reason:'combat-group-capability'};
+ if(!d||s.time>Number.MAX_SAFE_INTEGER-seconds-WINDOW||seconds>WINDOW||d.ally&&!local(s,a,d.ally)||d.opponent&&!local(s,a,d.opponent)||d.mission&&s.targets[d.mission].context.uses!==1)return bad;
+ if(d.kind==='team'&&active(s,a,'team'))return bad;
+ const pos=active(s,a,'position');if(d.kind==='position'&&pos?.mode===d.mode&&pos.opponent===d.opponent)return bad;
+ return d;
+}
+export function applyGroup(s,q,p,success){
+ if(!success)return {kind:p.kind,established:false};
+ const actor=s.actors[q.actorId],until=s.time+WINDOW;
+ actor[field(p.kind)]={targetId:q.targetId,until,revision:s.revision,receipt:q.requestId};
+ return {kind:p.kind,mode:p.mode,actorId:q.actorId,targetId:q.targetId,established:true,until,...(p.ally?{ally:p.ally}:{}),...(p.opponent?{opponent:p.opponent}:{}),...(p.mission?{mission:p.mission}:{}),...(p.against?{against:p.against}:{})};
+}
+export function prepareGroupStrike(s,q,t,seconds){
+ const a=q.actorId,b=t.combat.opponent,k=t.combat.damageKind,positions=[active(s,a,'position',seconds),active(s,b,'position',seconds)];
+ const candidates=Object.keys(s.actors).filter(id=>id!==a&&id!==b&&local(s,a,id)).map(id=>active(s,id,'team',seconds)).filter(Boolean).sort((x,y)=>x.revision-y.revision||(x.provider<y.provider?-1:x.provider>y.provider?1:0));
+ const opening=candidates.find(x=>x.mode==='opening'&&x.mission===q.targetId&&x.ally===a&&x.opponent===b);
+ const cover=candidates.find(x=>x.mode==='cover'&&x.ally===b&&x.against===k);
+ const [attacker,defender]=positions;
+ let adjustment=opening?-3:0;
+ if(attacker?.mode==='flanking'&&attacker.opponent===b)adjustment-=2;
+ if(attacker?.mode==='sheltered'&&k==='kinetic')adjustment+=2;
+ if(defender?.mode==='sheltered'&&k!=='spiritual')adjustment+=2;
+ if(defender?.mode==='flanking'&&k==='kinetic')adjustment-=2;
+ if(!opening&&!cover&&!attacker&&!defender)return null;
+ return {adjustment,...(opening?{opening:opening.provider}:{}),...(cover?{cover:cover.provider}:{}),...(attacker?{attackerPosition:attacker.mode}:{}),...(defender?{defenderPosition:defender.mode}:{})};
+}
+export function consumeGroup(s,p){
+ if(p?.opening)delete s.actors[p.opening].combatTeam;
+ if(p?.cover)delete s.actors[p.cover].combatTeam;
+}
+export function coverAbsorption(p,damage){return p?.cover?Math.min(12,Math.floor(damage/4)):0;}
+export function clearGroupMovement(s,a){
+ delete s.actors[a].combatPosition;delete s.actors[a].combatTeam;
+ for(const [id,actor] of Object.entries(s.actors)){
+  if(id===a)continue;
+  for(const kind of ['team','position']){
+   const key=field(kind),t=s.targets[actor[key]?.targetId];
+   if(!t)continue;
+   const d=groupDefinition(s,t);if(d?.ally===a||d?.opponent===a)delete actor[key];
+  }
+ }
+}
+export function groupView(s,a){
+ const team=active(s,a,'team'),position=active(s,a,'position');
+ const view=x=>{const {provider,revision,...v}=x;return v;};
+ return {...(team?{combatTeam:view(team)}:{}),...(position?{combatPosition:view(position)}:{})};
+}
