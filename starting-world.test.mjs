@@ -6,8 +6,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn')=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,146);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,60);
- assert.equal(Object.keys(s.lifecycles).length,144);assert.equal(Object.keys(s.backgrounds).length,129);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,148);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,61);
+ assert.equal(Object.keys(s.lifecycles).length,146);assert.equal(Object.keys(s.backgrounds).length,131);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -443,4 +443,16 @@ test('recognised ancestral legacy derives income from its actual living descenda
  const dp=s.divinities[g].dp,deu=s.divineFirmaments[g].deu,site=slug+'-ancestor-sanctuary',material=slug+'-sanctuary-stone',house='house-'+slug;
  turn(g,slug+'-legacy-fund','patronage');assert.equal(s.divinities[g].dp,dp-500);assert.equal(s.divineFirmaments[g].deu,deu-1000);assert.equal(s.patronageShrines[site].status,'funded');assert.equal(s.goods.stocks[house][material],10);
  turn(head,slug+'-legacy-build','patronage');assert.equal(s.patronageShrines[site].status,'built');assert.equal(s.goods.stocks[house][material],6);assert.equal(incomeRate(s,g).investments.shrine,1);validate(s);
+});
+
+test('a clandestine sale moves real stock and funds, then independent officials investigate, adjudicate and settle once',()=>{
+ let s=start('lythria'),worker='power-quietledger-worker',court='lythria-customs',offense='quietledger-cargo-sale',item='sealed-cargo-token';
+ const turn=(actorId)=>{clock(s,Math.max(s.time,s.actors[actorId].agency.routine.nextAt));const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);}return r.result;};
+ assert.equal(turn('customs-magistrate').status,'rejected');assert.equal(turn('customs-inspector').status,'rejected');
+ const opening=s.economy.balances[worker],treasury=s.economy.balances[court];assert.equal(turn(worker).npcAction.targetId,offense);assert.equal(s.goods.stocks[worker][item],undefined);assert.equal(s.goods.stocks['power-quietledger'][item],1);assert.equal(s.economy.balances[worker],opening+8);assert.equal(s.justiceCases[offense].status,'uninvestigated');assert.equal(view(s,'a','player').justiceCases,undefined);
+ assert.equal(turn('customs-magistrate').status,'rejected');assert.equal(turn('customs-inspector').justice.status,'investigated');assert.equal(turn('customs-magistrate').justice.status,'assessed');assert.equal(s.economy.balances[worker],opening+8);
+ assert.equal(turn(worker).justice.status,'paid');assert.equal(s.economy.balances[worker],opening+2);assert.equal(s.economy.balances[court],treasury+6);assert.equal(s.justiceCases[offense].status,'paid');
+});
+test('ordinary lawful trade does not fabricate a criminal case and unrelated players cannot see private case files',()=>{
+ let s=start();const q=req(s,'buy','grain-road-buy'),r=resolve(s,q,'player');assert.equal(r.result.success,true);assert.equal(r.state.justiceCases,undefined);assert.equal(view(r.state,'a','player').justiceCases,undefined);validate(r.state);
 });
