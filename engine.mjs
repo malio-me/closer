@@ -322,7 +322,7 @@ function planAction(s,q,principal){
  const biologicalProtection=physical?prepareBiologicalProtection(s,q.actorId,t,action.seconds):null;
  const dimensionalWard=physical?prepareDimensionalWard(s,q.actorId,t,action.seconds):null;
  const utility=prepareUtilityAccess(s,q,t,action.seconds);if(utility?.reason)return fail(utility.reason);
- const support=prepareNativeSupport(s,q,t,utility,{arcaneUse,technique,soulAccess,profession});if(support?.reason)return fail(support.reason);
+ const support=prepareNativeSupport(s,q,t,utility,{arcaneUse,technique,soulAccess,profession,goods});if(support?.reason)return fail(support.reason);
  if(support?.arcaneCost!==undefined){arcaneUse.cost=support.arcaneCost;action={...action,cost:support.arcaneCost};}
  if(support?.techniqueCost!==undefined)technique.cost=support.techniqueCost;
  const grand=prepareRunicFormationAccess(s,q,t,action.seconds);if(grand?.reason)return fail(grand.reason);
