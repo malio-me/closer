@@ -90,7 +90,7 @@ test('advanced funded defence and established spiritual anatomy stop weaker hits
 });
 
 
-import {refinedNative,deliveryPrecision,scaleNativeBonus} from './native-combat-delivery.mjs';
+import {refinedNative,deliveryPrecision,scaleNativeBonus,nativeEvasion} from './native-combat-delivery.mjs';
 import {intrinsicDurability} from './native-durability.mjs';
 import {dimensionalHeritage} from './dimensional-identity.mjs';
 import {genesisHeritage} from './transmutation-identity.mjs';
@@ -231,4 +231,62 @@ test('repeatable funding bounds aggregate actual owned debits and never read del
  assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-delegated',source:'b',sourceDeu:100}}),null);
  assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},godhood:{kind:'use-personal-law',deu:10,reserveSpent:40}}),{scope:'owned-reserves-only',uses:2,limitedBy:[{resource:'divine-network-reserve'}]});
  assert.deepEqual(fundingCeiling(s,'a',{action:{cost:0},runicUse:{apex:true,costs:[{site:'r',charge:40,wear:2},{site:'r',charge:20,wear:2},{site:'foreign',charge:1000,wear:10}]}}),{scope:'owned-reserves-only',uses:1,limitedBy:[{resource:'runic-charge',site:'r'}]});
+});
+
+import {tacticalOutcome} from './npc-combat.mjs';
+test('Arcane intrinsic dispersal is typed, attained, condition-sensitive, and amplified by actual resilience inheritance',()=>{
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a,l=s.arcaneLaws.l;
+ Object.assign(m,{circle:8,stability:100,architecture:{},open:Array.from({length:8},(_,i)=>'formation-'+(i+1))});l.stability=100;
+ const dev=s.actors.a.living.development;
+ dev.potential=[{disciplines:['arcane'],profile:'F'},{disciplines:['arcane-resilience'],profile:'SS'}];
+ assert.equal(intrinsicDurability(s,'a').magical,12);
+ setGift(s,'a','arcane-heritage-resilience-rare','dormant');
+ assert.equal(intrinsicDurability(s,'a').magical,12);
+ setGift(s,'a','arcane-heritage-resilience-rare');
+ assert.equal(intrinsicDurability(s,'a').magical,21);
+ m.architecture['arcane-heritage-resilience-rare']=1;assert.equal(intrinsicDurability(s,'a').magical,30);
+ const hit={onSuccess:{damage:40,damageKind:'magical',injury:{site:'arm'},fatal:true}};
+ const report=applyIntrinsicDurability(s,'a',{combatImpact:true},hit,true);
+ assert.equal(report.plan.onSuccess.damage,10);assert.equal(report.report.system,'arcane');assert.equal(report.report.absorbed,30);
+ assert.equal(applyIntrinsicDurability(s,'a',{},hit,true).plan,hit);
+ for(const kind of ['kinetic','spiritual']){const p={onSuccess:{damage:40,damageKind:kind}};assert.equal(applyIntrinsicDurability(s,'a',{combatImpact:true},p,true).plan,p);}
+ m.stability=50;assert.equal(intrinsicDurability(s,'a').magical,15);
+ m.stability=0;assert.equal(intrinsicDurability(s,'a').magical,undefined);
+ m.stability=100;m.circle=7;assert.equal(intrinsicDurability(s,'a').magical,undefined);
+});
+test('Genesis intrinsic resilience follows integrated healthy organs, acquired refinement, earned inheritance, and strain',()=>{
+ const s=deliveryFixture('transmutation','transmutationLaws',genesisHeritage()),m=s.transmutation.a,l=s.transmutationLaws.l,h=s.actors.a.living.health;
+ h.injuries=[];l.strain=100;
+ Object.assign(m,{proofs:Array(13).fill('proof'),integrated:['bone','muscle'],refinement:'resilience',strain:0});
+ assert.equal(intrinsicDurability(s,'a').kinetic,2);
+ setGift(s,'a','primordial-adaptive-bloodline','dormant');assert.equal(intrinsicDurability(s,'a').kinetic,2);
+ setGift(s,'a','primordial-adaptive-bloodline');assert.equal(intrinsicDurability(s,'a').kinetic,6);
+ m.evolutions={'primordial-adaptive-bloodline':['proof']};assert.equal(intrinsicDurability(s,'a').kinetic,10);
+ m.strain=50;assert.equal(intrinsicDurability(s,'a').kinetic,5);
+ h.injuries=[{site:'bone'}];assert.equal(intrinsicDurability(s,'a').kinetic,0);
+ h.injuries=[];m.integrated=['brain','immune'];m.refinement='regulation';assert.equal(intrinsicDurability(s,'a').kinetic,0);assert.equal(intrinsicDurability(s,'a').magical,5);
+ const p={onSuccess:{damage:8,damageKind:'magical'}},r=applyIntrinsicDurability(s,'a',{combatImpact:true},p,true);
+ assert.equal(r.report.system,'transmutation');assert.equal(r.plan.onSuccess.damage,3);
+ m.strain=100;assert.equal(intrinsicDurability(s,'a').magical,undefined);
+});
+test('inherited Arcane sight and Soul perception sharpen only their own defensive channels',()=>{
+ const s=deliveryFixture('arcane','arcaneLaws',arcaneHeritage()),m=s.arcane.a;
+ Object.assign(m,{circle:8,stability:100,architecture:{}});s.arcaneLaws.l.stability=100;
+ const base=nativeEvasion(s,'a','magical');
+ setGift(s,'a','eyes-first-arcana','dormant');assert.equal(nativeEvasion(s,'a','magical'),base);
+ setGift(s,'a','eyes-first-arcana');assert.equal(nativeEvasion(s,'a','magical'),base+3);
+ m.architecture['eyes-first-arcana']=2;assert.equal(nativeEvasion(s,'a','magical'),base+9);
+ assert.equal(nativeEvasion(s,'a','kinetic'),0);assert.equal(nativeEvasion(s,'a','spiritual'),0);
+ m.stability=50;assert.equal(nativeEvasion(s,'a','magical'),Math.floor((base+9)/2));
+ const h=soulHeritage(),x=deliveryFixture('souls','soulLaws',h),v=x.souls.a;
+ x.soulLaws.l.traits=h.traits;Object.assign(v,{proofs:Array(10).fill('proof'),perception:0,coherence:100,integrity:100,consciousness:100});
+ const initial=nativeEvasion(x,'a','spiritual');
+ setGift(x,'a','soul-heritage-perception-exceptional');assert.ok(nativeEvasion(x,'a','spiritual')>initial);
+ v.coherence=50;assert.ok(nativeEvasion(x,'a','spiritual')<initial);
+});
+test('observed native mitigation is distinguished from small HP loss due to overkill',()=>{
+ const outcome=(nativeAbsorbed,delivered,damage)=>tacticalOutcome({combat:{kind:'strike',hit:true,damage,impact:{nativeAbsorbed,delivered}}});
+ assert.equal(outcome(10,90,2),'combat-hit');
+ assert.equal(outcome(60,40,40),'combat-countered');
+ assert.equal(outcome(100,0,0),'combat-countered');
 });
