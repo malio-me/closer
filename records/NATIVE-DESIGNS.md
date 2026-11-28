@@ -230,3 +230,7 @@ Attainments XI–XIV add reusable anchored sanctuary, witnessed realmwalking, lo
 ## DA-01 apex executable reconciliation
 
 Attainments XV–XIX implement private inner-world creation, prepaid world boundary, witnessed world corridor, material-backed genesis region and complete-lattice primordial unification. World locations are actual persistent shared entities; owner-only access, real goods and mana, finite protection and shared action chronology. Full autonomous universes, population creation, and all higher constitutional inheritances remain future work. Candidate numerical gates and resource costs are not recovered original canon.
+
+## DA-01 dimensional identity candidates
+
+Eight correlated aptitude families, 56 graded heritage definitions, eight Supreme architectures and two earned evolution stages for Supreme and upper-grade inherited constitutions. Catalogue and Heavenly Birth Apparition definitions use shared inheritance infrastructure; native capabilities differ by family and remain gated by actual earned anatomy and proofs. New names/values are provisional, not recovered original canon.
