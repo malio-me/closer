@@ -526,3 +526,16 @@ test('medicinal care is a known local independently funded treatment, consumes o
  assert.equal(s.targets.remedy.healthCare.uses,1);assert.deepEqual(resolve(s,request,'defender').result,r.result);
  assert.deepEqual(s.actors.b.agency.goals,[]);
 });
+
+test('medicinal treatment does not authorize another patient or spend their supplies',()=>{
+ let s=setup();s.actors.b.living.health.hp=60;s.goods={items:{salve:{name:'Salve',kind:'medicine'},fruit:{name:'Fruit',kind:'food'}},recipes:{},stocks:{a:{salve:2},b:{salve:2}}};
+ s.targets.remedy={location:'yard',progress:0,healthCare:{kind:'treat',patient:'b',hp:15,cost:2,seconds:5,uses:1,medicine:{item:'salve',amount:1}}};
+ assert.equal(act(s,'remedy').result.reason,'patient-unauthorized');
+ assert.equal(s.goods.stocks.a.salve,2);assert.equal(s.goods.stocks.b.salve,2);
+ const invalid=structuredClone(s);invalid.targets.remedy.healthCare.medicine.item='fruit';assert.throws(()=>validate(invalid),/invalid medicinal treatment/);
+ // Same-controller treatment follows the already established patient permission.
+ s.actors.b.controller='player';const r=act(s,'remedy');s=commit(r);
+ assert.equal(s.actors.a.living.health.hp,100);assert.equal(s.actors.b.living.health.hp,75);
+ assert.equal(s.goods.stocks.a.salve,1);assert.equal(s.goods.stocks.b.salve,2);
+ assert.equal(s.targets.remedy.healthCare.uses,0);
+});
