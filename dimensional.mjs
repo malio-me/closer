@@ -1,0 +1,111 @@
+// DA-01: native Spatial Resonance, lattice anatomy and capability-derived attainment.
+import {prepareTravel} from './travel-law.mjs';
+const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
+const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
+const id=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
+const unique=x=>Array.isArray(x)&&new Set(x).size===x.length;
+const live=(s,a)=>!!s.actors[a]?.living&&s.actors[a].living.health.hp>0&&!s.lifecycles?.[a]?.death;
+export const dimensionalIntent='cultivate-dimensional';
+export const attainments=Object.freeze(['Spatial Awakening','Axis Initiation','Anchor Formation','Spatial Weaving','Fold Attainment','Passage Attainment','Boundary Attainment','Pocket Dimension Attainment','Dimensional Navigation','Rift Attainment','Dimensional Sanctuary','Realmwalker Attainment','Spatial Sovereign','Dimensional Dominion','Inner World Attainment','World Boundary Attainment','Astral Worldweaver','Genesis of Space','Primordial Spatial Existence']);
+export const latticeCounts=Object.freeze({nucleus:1,axis:6,facet:12,pathway:48,anchor:72,boundary:108,junction:216,chamber:9,authority:1});
+const profiles={F:[1,0,400],E:[2,0,250],D:[3,1,150],C:[4,2,100],B:[6,3,60],A:[9,5,30],S:[14,8,9],SS:[20,12,1]};
+const grade=(s,a)=>s.actors[a]?.living?.development?.potential.find(g=>g.disciplines.includes('dimensional'))?.profile;
+function draw(s){let x;do{s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;x=s.rng;}while(x>=4294967000);let n=x%1000;for(const [k,v] of Object.entries(profiles)){if(n<v[2])return k;n-=v[2];}throw Error('invalid dimensional potential');}
+const proofNames=['awaken','orient','anchor','weave','fold','passage'];
+const principles=['orientation','anchoring','fabric','folding','passage'];
+const gates=[{}, {axis:6,facet:6},{pathway:6,anchor:4},{pathway:12,junction:6},{boundary:6,junction:12},{boundary:12,chamber:1}];
+const levels={nucleus:0,axis:1,facet:1,pathway:2,anchor:2,junction:3,boundary:4,chamber:5,authority:18};
+const sid=(g,i)=>g+'-'+i;
+export function candidateDimensionalLaw(){return {name:'DA-01 early candidate',maxAttainment:6,reserve:24,reserveGain:6,strain:40,integrity:30,study:6,openCost:2,recovery:3,positions:Object.fromEntries(Object.entries(latticeCounts).flatMap(([g,n])=>Array.from({length:n},(_,i)=>{const j=i+1,dep=g==='nucleus'?[]:g==='axis'?[sid('nucleus',1)]:g==='facet'?[sid('axis',1+(i%6))]:g==='pathway'?[sid('facet',1+(i%12))]:g==='anchor'?[sid('pathway',1+(i%48))]:g==='junction'?[sid('pathway',1+(i%48))]:g==='boundary'?[sid('junction',1+(i%216))]:g==='chamber'?[sid('boundary',1+(i%108))]:[sid('chamber',9)];return [sid(g,j),{group:g,minimum:levels[g],requires:dep}];}))) };}
+function validLaw(l){
+ if(!only(l,['name','maxAttainment','reserve','reserveGain','strain','integrity','study','openCost','recovery','positions'])||typeof l.name!=='string'||!l.name.trim()||l.maxAttainment!==6||!['reserve','reserveGain','strain','integrity','study','openCost','recovery'].every(k=>int(l[k],1,1000))||!rec(l.positions))throw Error('invalid dimensional law');
+ const expected=candidateDimensionalLaw().positions;
+ if(Object.keys(l.positions).length!==473)throw Error('invalid dimensional lattice count');
+ for(const [k,d] of Object.entries(expected)){const v=l.positions[k];if(!only(v,['group','minimum','requires'])||v.group!==d.group||v.minimum!==d.minimum||!unique(v.requires)||v.requires.length!==d.requires.length||!d.requires.every(x=>v.requires.includes(x)))throw Error('invalid dimensional lattice topology');}
+}
+const rank=m=>m.proofs.length;
+const count=(l,m,g)=>m.open.filter(k=>l.positions[k].group===g).length;
+const capacity=(l,m)=>rank(m)?l.reserve+rank(m)*l.reserveGain+count(l,m,'chamber')*4:0;
+const anchorCapacity=(l,m)=>Math.floor(count(l,m,'anchor')/2);
+const ready=(l,m,next)=>Object.entries(gates[next-1]??{}).every(([g,n])=>count(l,m,g)>=n)&&(next===1||m.study[principles[next-2]]===l.study);
+const anchorDef=(s,k,law)=>own(s.dimensionalAnchors,k)&&s.dimensionalAnchors[k].law===law?s.dimensionalAnchors[k]:null;
+const knownAnchor=(s,a,k,m)=>{const d=anchorDef(s,k,m.law);return d&&s.actors[a].knowledge.includes(d.fact)?d:null;};
+const localAnchor=(s,a,m,k,loc)=>m.anchors.includes(k)&&knownAnchor(s,a,k,m)?.location===loc;
+const applications={orient:{minimum:1,proof:2,load:1,cost:3,seconds:2},weave:{minimum:3,proof:4,load:2,cost:5,seconds:3},fold:{minimum:4,proof:5,load:3,cost:7,seconds:4}};
+const actions=['awaken','assess','open-position','study','attune-anchor','release-anchor','recover','stabilize','traverse'];
+const base=['law','kind','seconds','dc'];
+export function validateDimensionalTarget(s,t){
+ if(own(t,'dimensional')){const p=t.dimensional,l=s.dimensionalLaws?.[p?.law];if(!l||!only(t,['location','progress','dimensional','secret','opportunity'])||!actions.includes(p.kind)||!int(p.seconds,1,3600)||!int(p.dc,1,1000))throw Error('invalid dimensional target');
+  const fields=ks=>only(p,[...base,...ks]);let ok=false;
+  if(['awaken','assess'].includes(p.kind))ok=fields([]);
+  else if(p.kind==='open-position')ok=fields(['subject'])&&own(l.positions,p.subject)&&p.subject!=='nucleus-1';
+  else if(p.kind==='study')ok=fields(['subject','effort'])&&principles.includes(p.subject)&&int(p.effort,1,10)&&p.seconds>=p.effort;
+  else if(['recover','stabilize'].includes(p.kind))ok=fields(['effort'])&&int(p.effort,1,10)&&p.seconds>=p.effort;
+  else if(['attune-anchor','release-anchor'].includes(p.kind))ok=fields(['subject'])&&anchorDef(s,p.subject,p.law)?.location===t.location&&p.seconds>=2;
+  else if(p.kind==='traverse'){const x=anchorDef(s,p.subject,p.law),y=anchorDef(s,p.other,p.law),r=s.targets[p.route];ok=fields(['subject','other','route'])&&!!x&&!!y&&x.location===t.location&&x.location!==y.location&&!!r&&only(r,['location','progress','travel','secret'])&&r.location===x.location&&r.travel?.to===y.location&&p.seconds>=4;}
+  if(!ok)throw Error('invalid dimensional action');
+ }
+ if(own(t,'dimensionalUse')){const u=t.dimensionalUse,l=s.dimensionalLaws?.[u?.law],d=own(applications,u?.application)?applications[u.application]:null;
+  if(!l||!d||!only(t,['location','progress','context','dimensionalUse','secret'])||!t.context||t.context.seconds<d.seconds||!only(u,['law','application','anchor'])||(u.application==='orient'?own(u,'anchor'):anchorDef(s,u.anchor,u.law)?.location!==t.location))throw Error('invalid dimensional use');
+ }
+}
+export function validateDimensional(s){
+ for(const k of ['dimensionalLaws','dimensionalAnchors','dimensional'])if(own(s,k)&&!rec(s[k]))throw Error('invalid dimensional registry');
+ for(const [k,l] of Object.entries(s.dimensionalLaws??{})){if(!id(k))throw Error('invalid dimensional law identity');validLaw(l);}
+ for(const [k,d] of Object.entries(s.dimensionalAnchors??{})){const f=s.world?.facts[d?.fact];if(!id(k)||!own(s.world?.entities,k)||!only(d,['law','location','fact'])||!own(s.dimensionalLaws,d.law)||!id(d.location)||!f||f.entityId!==k||f.kind!=='fact')throw Error('invalid dimensional anchor');}
+ for(const [a,m] of Object.entries(s.dimensional??{})){const l=s.dimensionalLaws?.[m?.law];
+  if(!s.actors[a]?.living||!l||!own(profiles,grade(s,a))||!only(m,['law','proofs','open','study','anchors','sru','strain','integrity','assessed'])||!unique(m.proofs)||m.proofs.length>l.maxAttainment||!m.proofs.every((p,i)=>p===proofNames[i])||!unique(m.open)||!m.open.every(k=>own(l.positions,k)&&l.positions[k].minimum<=rank(m)&&l.positions[k].requires.every(x=>m.open.includes(x)))||m.open.includes('nucleus-1')!==(rank(m)>0)||!only(m.study,principles)||Object.entries(m.study).some(([k,v])=>!int(v,1,l.study)||principles.indexOf(k)+1>rank(m))||!unique(m.anchors)||m.anchors.length>anchorCapacity(l,m)||!m.anchors.every(k=>!!anchorDef(s,k,m.law))||!int(m.sru,0,capacity(l,m))||!int(m.strain,0,l.strain)||!int(m.integrity,0,l.integrity)||typeof m.assessed!=='boolean'||m.proofs.some((_,i)=>!ready(l,m,i+1)))throw Error('invalid dimensional actor');
+ }
+ for(const t of Object.values(s.targets))validateDimensionalTarget(s,t);
+}
+export function registerDimensional(s,inputs){
+ for(const k of ['dimensionalLaws','dimensionalAnchors'])if(own(inputs,k)){const dest=s[k]??={};for(const [key,v] of Object.entries(inputs[k])){if(!id(key)||own(dest,key))throw Error('duplicate dimensional identity');dest[key]=structuredClone(v);}}
+ if(own(inputs,'dimensionalEnroll')){const dest=s.dimensional??={};for(const [a,p] of Object.entries(inputs.dimensionalEnroll)){
+  const actor=s.actors[a],l=s.dimensionalLaws?.[p?.law];if(!actor?.living||!l||own(dest,a)||!only(p,['law','talent']))throw Error('invalid dimensional enrollment');
+  const old=grade(s,a);if(old!==undefined){if(own(p,'talent')||!own(profiles,old))throw Error('existing dimensional potential');}
+  else {const t=p.talent;if(!only(t,['group','disciplines','profile'])||!id(t.group)||!unique(t.disciplines)||!t.disciplines.includes('dimensional')||!t.disciplines.every(id)||own(t,'profile')&&!own(profiles,t.profile))throw Error('invalid dimensional potential');const d=actor.living.development??={ancestry:{lineages:[]},constitutions:[],potential:[]};if(d.potential.some(g=>g.group===t.group||g.disciplines.some(k=>t.disciplines.includes(k))))throw Error('overlapping dimensional potential');d.potential.push({...t,profile:t.profile??draw(s)});}
+  dest[a]={law:p.law,proofs:[],open:[],study:{},anchors:[],sru:0,strain:0,integrity:l.integrity,assessed:false};
+ }}
+}
+const bad={reason:'dimensional-capability'};
+const operational=(m,l,load)=>m.integrity>0&&m.strain+load<=l.strain;
+const loadCapacity=(l,m)=>rank(m)+Math.floor(count(l,m,'pathway')/6);
+export function prepareDimensional(s,q,t){
+ const a=q.actorId,m=s.dimensional?.[a],p=t.dimensional??t.dimensionalUse,l=m&&s.dimensionalLaws[m.law];
+ if(!p)return null;if(!l||m.law!==p.law||!live(s,a)||s.actors[a].location!==t.location)return bad;
+ const [learning,modifier]=profiles[grade(s,a)],r=rank(m),use=!!t.dimensionalUse;
+ const action=use?{cost:t.context.cost,seconds:t.context.seconds,dc:t.context.dc}:{cost:0,seconds:p.seconds,dc:p.dc};
+ const plan={p,kind:use?p.application:p.kind,sru:0,strain:0,gain:0,modifier,action};
+ const spend=(sru,strain,extra={})=>m.sru<sru?{reason:'spatial-resonance'}:!operational(m,l,strain)?{reason:'dimensional-strain'}:{...plan,sru,strain,...extra};
+ if(use){const d=applications[p.application];if(!d||r<d.minimum||r===d.minimum&&!ready(l,m,d.proof)||d.load>loadCapacity(l,m)||p.application!=='orient'&&!localAnchor(s,a,m,p.anchor,t.location))return bad;
+  return spend(d.cost,d.load,{proof:r===d.minimum?proofNames[d.proof-1]:null,wear:p.application==='fold'?1:0});}
+ const k=p.kind;
+ if(k==='assess')return !m.assessed?{...plan,action:{...action,cost:1}}:bad;
+ if(k==='awaken')return !r?{...plan,proof:'awaken',action:{...action,cost:2}}:bad;
+ if(!r)return bad;
+ if(k==='recover'){const gain=Math.min(capacity(l,m)-m.sru,p.effort*l.recovery);return gain>0&&m.integrity>0&&m.strain<l.strain?{...plan,gain,action:{...action,cost:p.effort}}:bad;}
+ if(k==='stabilize'){const relief=Math.min(m.strain,p.effort*2),repair=Math.min(l.integrity-m.integrity,p.effort);return relief||repair?{...plan,relief,repair,action:{...action,cost:2*p.effort}}:bad;}
+ if(k==='release-anchor')return localAnchor(s,a,m,p.subject,t.location)?{...plan,action:{...action,dc:0}}:bad;
+ if(k==='study'){const i=principles.indexOf(p.subject),gain=Math.min(l.study-(m.study[p.subject]??0),p.effort*learning);return i>=0&&r>=i+1&&gain>0?spend(1,0,{gain}):bad;}
+ if(k==='open-position'){const d=l.positions[p.subject];return d&&r>=d.minimum&&!m.open.includes(p.subject)&&d.requires.every(x=>m.open.includes(x))?spend(l.openCost,1):bad;}
+ if(k==='attune-anchor'){if(r<2||r===2&&!ready(l,m,3)||m.anchors.length>=anchorCapacity(l,m)||m.anchors.includes(p.subject)||knownAnchor(s,a,p.subject,m)?.location!==t.location)return bad;
+  return spend(4,2,{proof:r===2?'anchor':null});}
+ if(k==='traverse'){
+  if(r<5||r===5&&!ready(l,m,6)||loadCapacity(l,m)<4||!localAnchor(s,a,m,p.subject,t.location)||!m.anchors.includes(p.other)||!knownAnchor(s,a,p.other,m))return bad;
+  const route=s.targets[p.route],d=knownAnchor(s,a,p.other,m);if(!route||route.location!==t.location||route.travel?.to!==d.location)return bad;const leg=prepareTravel(s.actors[a],route);if(leg.reason)return leg;
+  return spend(10,4,{proof:r===5?'passage':null,wear:2,travel:{to:leg.to},action:{...action,cost:leg.action.cost}});
+ }
+ return bad;
+}
+export function applyDimensional(s,q,p,success){
+ const a=q.actorId,m=s.dimensional[a],l=s.dimensionalLaws[m.law],k=p.kind,before=m.sru,old=m.strain,integrity=m.integrity;
+ m.sru-=p.sru;m.strain+=p.strain;
+ if(success){
+  if(k==='awaken'){m.open.push('nucleus-1');m.proofs.push('awaken');m.sru=capacity(l,m);}
+  else {if(k==='assess')m.assessed=true;else if(k==='study')m.study[p.p.subject]=(m.study[p.p.subject]??0)+p.gain;else if(k==='open-position')m.open.push(p.p.subject);else if(k==='attune-anchor')m.anchors.push(p.p.subject);else if(k==='release-anchor')m.anchors=m.anchors.filter(x=>x!==p.p.subject);else if(k==='recover')m.sru+=p.gain;else if(k==='stabilize'){m.strain-=p.relief;m.integrity+=p.repair;}if(p.proof)m.proofs.push(p.proof);}
+ }else if(p.wear)m.integrity=Math.max(0,m.integrity-p.wear);
+ return {kind:k,success,attainment:rank(m),sruDelta:m.sru-before,strainDelta:m.strain-old,integrityDelta:m.integrity-integrity,...(success&&p.proof?{proof:p.proof}:{}),...(success&&p.travel?{destination:p.travel.to}:{})};
+}
+export function dimensionalView(s,a){const m=s.dimensional?.[a];if(!m)return {};const l=s.dimensionalLaws[m.law],r=rank(m);
+ return {dimensional:{attainment:{number:r,name:attainments[r-1]??null,next:attainments[r]??null,implementedThrough:l.maxAttainment},resonance:{current:m.sru,capacity:capacity(l,m)},strain:{current:m.strain,maximum:l.strain},integrity:{current:m.integrity,maximum:l.integrity},anchorCapacity:anchorCapacity(l,m),loadCapacity:loadCapacity(l,m),lattice:Object.fromEntries(Object.entries(latticeCounts).map(([k,n])=>[k,{open:count(l,m,k),total:n}])),open:[...m.open],study:{...m.study},anchors:[...m.anchors],proofs:[...m.proofs],...(m.assessed?{potential:grade(s,a)}:{})}};
+}
