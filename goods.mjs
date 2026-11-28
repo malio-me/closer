@@ -126,7 +126,7 @@ export function prepareGoods(s,a,t,q){
  }
  if(p.kind==='craft'){
   const recipe=g.recipes[p.recipe];
-  const selection=q.inputs?.materials??(a.agency?chooseNpcCreationMaterials(s,recipe,owner):{});
+  const selection=q.inputs?.materials??(a.agency?chooseNpcCreationMaterials(s,recipe,owner,q.actorId):{});
   if(selection===null)return {reason:'materials-or-tools'};
   const selected=resolveCreationMaterials(s,recipe,selection);
   if(!selected)return {reason:'material-selection'};

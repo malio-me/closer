@@ -367,3 +367,27 @@ test('native inscription consumes a genuinely refined lot and retains native law
  const forged=structuredClone(s);forged.runicArtifacts.refinedRune.components[lot]++;assert.throws(()=>validate(forged),/invalid runic artifact/);
  const projected=view(s,'a','player');projected.runic.artifacts.refinedRune.components[lot]=999;assert.equal(s.runicArtifacts.refinedRune.components[lot],20);
 });
+
+test('cross-discipline manufacture consumes a real independently refined component and requires an earned native spell',()=>{
+ let s=processFixture();
+ const self=act(s,'craft','refineOre');assert.equal(self.result.success,true);s=self.state;const ownLot=self.result.inventory.creation.item;
+ s.actors.b={...structuredClone(s.actors.a),controller:'refiner',living:ordinaryHuman('Independent metallurgist'),knowledge:[],career:{}};
+ s.goods.stocks.b={};s.economy.balances.b=10;s.economy.balances.a=20;
+ const registered=author(s,{professions:{metallurgist:{skills:['refining'],qualifications:[],levels:[{cp:0,title:'Metallurgist'}]}},recipes:{independentRefine:{inputs:{raw:100},outputs:{refined:100},tools:{hammer:1},failure:{scrap:1},creation:{profession:'metallurgist',skills:['refining'],challenge:80,process:{purity:99,recovery:100}}}},targets:{specialRefine:target('craft',{recipe:'independentRefine',dc:10})}});
+ assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;s.actors.b.career={metallurgist:{cp:0,skills:['refining'],qualifications:[],reputation:0,mastery:{refining:95}}};
+ const other=(state,intent,targetId)=>{const r=act(state,intent,targetId,'b','refiner');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);validate(r.state);return r;};
+ s=other(s,'gather','rawOre').state;s=other(s,'buy','hammer').state;const made=other(s,'craft','specialRefine');s=made.state;const lot=made.result.inventory.creation.item;
+ const spell={law:'ac',name:'Flame lance',components:['flame','lance'],seconds:2};
+ registerArcane(s,{arcaneLaws:{ac:withArcaneRefinement(candidateArcaneLaw(3))},arcaneSpells:{flame:spell},arcaneEnroll:{a:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
+ const o=author(s,{recipes:{converged:{inputs:{[ownLot]:20},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging'],challenge:80,properties:{hardness:[ownLot],spatial:[ownLot]},alternatives:{[ownLot]:{form:'ingot'}},contributors:{[ownLot]:{design:'independentRefine',minimumQuality:80}},native:[{system:'arcane',subject:'flame',minimum:0}]}}},targets:{converge:target('craft',{recipe:'converged',dc:10}),sellComponent:target('sell',{item:lot,vendor:'shop',quantity:20,price:2}),buyComponent:target('buy',{item:lot,vendor:'shop',quantity:20,price:3})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ reject(s,'craft','converge','creation-native-capability');
+ const train=(kind,extra={})=>{s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};const r=act(s,'cultivate-arcane','train');assert.equal(r.result.success,true,JSON.stringify(r.result));s=r.state;};
+ train('ignite');for(const subject of spell.components)train('study-principle',{subject,effort:100});
+ for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'flame',...(kind==='practice-spell'?{effort:100}:{})});
+ delete s.targets.train;reject(s,'craft','converge','creation-contributor');
+ s=other(s,'sell','sellComponent').state;s=step(s,'buy','buyComponent');
+ const q={...req(s,'craft','converge'),inputs:{materials:{[ownLot]:lot}}},r=resolve(s,q,'player');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);
+ const x=r.result.inventory.creation;assert.deepEqual(x.contributors,{[ownLot]:{item:lot,maker:'b'}});assert.equal(r.state.goods.stocks.a[lot],undefined);assert.equal(r.state.goods.stocks.a[ownLot],s.goods.stocks.a[ownLot]);assert.equal(r.state.actors.b.career.metallurgist.mastery.refining,s.actors.b.career.metallurgist.mastery.refining);
+ assert.deepEqual(resolve(r.state,q,'player').result,r.result);const bad=structuredClone(r.state);bad.goods.items[x.item].creationRecord.contributors[ownLot].maker='a';assert.throws(()=>validate(bad),/crafted item provenance/);
+});

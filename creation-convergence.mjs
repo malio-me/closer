@@ -1,0 +1,46 @@
+// Cross-discipline manufacturing depends on earned native capabilities and
+// independently manufactured components, not on invented assistant consent.
+const own=(o,k)=>!!o&&Object.hasOwn(o,k);
+const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
+const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+export function validConvergence(s,r){
+ const d=r.creation,n=d.native,cs=d.contributors;
+ if(n!==undefined&&(!Array.isArray(n)||!n.length||n.length>8||new Set(n.map(x=>x?.system+':'+x?.subject)).size!==n.length||!n.every(x=>{
+  if(!only(x,['system','subject','minimum'])||typeof x.subject!=='string')return false;
+  if(x.system==='arcane')return own(s.arcaneSpells,x.subject)&&int(x.minimum,0,16);
+  if(x.system==='runic')return own(s.runicPatterns,x.subject)&&int(x.minimum,0,s.runicLaws[s.runicPatterns[x.subject].law].maxOrder);
+  return false;
+ })))return false;
+ if(cs!==undefined&&(!rec(cs)||!Object.keys(cs).length||!Object.entries(cs).every(([slot,c])=>own(r.inputs,slot)&&s.goods.items[slot]?.material&&only(c,['design','minimumQuality'])&&s.goods.recipes[c.design]?.creation?.process&&int(c.minimumQuality,1,100))))return false;
+ return true;
+}
+export function nativeCreationReady(s,a,d){
+ return (d.native??[]).every(x=>{
+  if(x.system==='arcane'){
+   const m=s.arcane?.[a],p=s.arcaneSpells[x.subject];
+   return !!m&&m.law===p.law&&m.circle>=x.minimum&&m.stability>0&&m.spells[x.subject]?.proven===true;
+  }
+  const m=s.runic?.[a],p=s.runicPatterns[x.subject],l=s.runicLaws[p.law];
+  return !!m&&m.law===p.law&&m.order>=x.minimum&&m.patterns[x.subject]===l.mastery&&Object.entries(s.runicArtifacts??{}).some(([site,v])=>(v.creator??v.owner)===a&&v.proven&&s.runicSites[site].pattern===x.subject);
+ });
+}
+export function contributorMatches(s,d,slot,key,a){
+ const c=d.contributors?.[slot];if(!c)return true;
+ const x=s.goods.items[key]?.creationRecord;
+ return !!x&&x.design===c.design&&x.quality>=c.minimumQuality&&x.maker!==a;
+}
+export function creationContributors(s,r,selection,a){
+ const out={};
+ for(const slot of Object.keys(r.creation.contributors??{})){
+  const item=selection[slot]??slot;
+  if(!contributorMatches(s,r.creation,slot,item,a))return null;
+  out[slot]={item,maker:s.goods.items[item].creationRecord.maker};
+ }
+ return out;
+}
+export function validContributorRecord(s,r,x){
+ const expected=creationContributors(s,r,x.selection??{},x.maker);
+ if(!expected)return false;
+ return Object.keys(expected).length?JSON.stringify(expected)===JSON.stringify(x.contributors):x.contributors===undefined;
+}

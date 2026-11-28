@@ -170,10 +170,10 @@ function manufacturedRunicHost(layered=false){
  return {s,item};
 }
 test('a mastered native inscription can enchant an actual crafted weapon and follows its physical ownership',()=>{
- let {s,item}=manufacturedRunicHost();
+ let {s,item}=manufacturedRunicHost();s.economy.balances.forgeDepot=10;s.economy.balances.b=10;
  const host={item,property:'resonance',minimum:20},site={location:'yard',pattern:'pattern-4',portable:true,host};
  const goods=(kind,extra={})=>({location:'yard',progress:0,goods:{kind,item,cost:0,seconds:1,dc:0,uses:3,...extra}});
- const r=gm(s,{entities:{edgeRune:entity('Blade inscription')},runicSites:{edgeRune:site},targets:{enchantBlade:t('inscribe','edgeRune'),chargeBlade:t('charge-core','edgeRune',{amount:20}),proveBlade:context('edgeRune','warm'),readyBlade:goods('equip'),sellBlade:goods('sell',{vendor:'forgeDepot',quantity:1,price:0}),buyBlade:goods('buy',{vendor:'forgeDepot',quantity:1,price:0}),buyerProof:context('edgeRune','warm',{actorId:'b'}),strikeBlade:{...context('edgeRune','warm'),combat:{kind:'strike',opponent:'b',damage:3,damageKind:'magical',scaling:'native',weapon:true}}}});
+ const r=gm(s,{entities:{edgeRune:entity('Blade inscription')},runicSites:{edgeRune:site},targets:{enchantBlade:t('inscribe','edgeRune'),chargeBlade:t('charge-core','edgeRune',{amount:20}),proveBlade:context('edgeRune','warm'),readyBlade:goods('equip'),sellBlade:goods('sell',{vendor:'forgeDepot',quantity:1,price:1}),buyBlade:goods('buy',{vendor:'forgeDepot',quantity:1,price:1}),buyerProof:context('edgeRune','warm',{actorId:'b'}),strikeBlade:{...context('edgeRune','warm'),combat:{kind:'strike',opponent:'b',damage:3,damageKind:'magical',scaling:'native',weapon:true}}}});
  assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
  assert.equal(gm(s,{entities:{duplicate:entity('Duplicate')},runicSites:{duplicate:site}}).result.reason,'world-definition');
  assert.equal(gm(s,{targets:{offerBound:t('offer-artifact','edgeRune',{other:'b'})}}).result.reason,'world-definition');
@@ -203,4 +203,12 @@ test('multi-layer architecture reserves actual glyph load and each native layer 
  s=step(s,'useOne','attempt');assert.equal(s.actors.a.mana,before);assert.equal(s.runicArtifacts.edgeOne.charge,16);assert.equal(s.runicArtifacts.edgeTwo.charge,10);
  s=step(s,'useTwo','attempt');assert.equal(s.runicArtifacts.edgeOne.charge,16);assert.equal(s.runicArtifacts.edgeTwo.charge,6);
  assert.equal(view(s,'a','player').inventory.find(x=>x.item===item).inscriptions.length,2);
+});
+
+test('native manufacturing gates recognise actual proven inscription rather than mere Runic enrollment',()=>{
+ let s=midThrough(6);const material={grade:5,rarity:'rare',purity:100,condition:100,origin:'Test quarry',form:'ingot',properties:{hardness:100},traits:[]};
+ const o=gm(s,{entities:{gateDepot:entity('Material depot')},items:{gateMetal:{name:'Gate metal',kind:'material',material},gateTool:{name:'Inscription tool',kind:'tool'}},stocks:{gateDepot:{gateMetal:2}},professions:{smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}},recipes:{nativeTool:{inputs:{gateMetal:1},tools:{},outputs:{gateTool:1},failure:{},creation:{profession:'smith',skills:['forging'],challenge:60,properties:{hardness:['gateMetal']},native:[{system:'runic',subject:'pattern-4',minimum:6}]}}},targets:{getGateMetal:{location:'yard',progress:0,goods:{kind:'gather',item:'gateMetal',vendor:'gateDepot',quantity:2,price:0,cost:0,seconds:1,dc:0,uses:1}},makeNativeTool:{location:'yard',progress:0,goods:{kind:'craft',recipe:'nativeTool',cost:1,seconds:2,dc:1,uses:2}}}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;s.actors.a.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:75}}};
+ s=step(s,'getGateMetal','gather');const unproved=structuredClone(s);unproved.runicArtifacts['site-4'].proven=false;reject(unproved,'makeNativeTool','creation-native-capability','craft');
+ const r=act(s,'makeNativeTool','craft');assert.equal(r.result.success,true);validate(r.state);assert.equal(r.state.goods.stocks.a.gateMetal,1);assert.equal(r.result.manaDelta,-1);assert.equal(r.state.runic.a.order,6);
 });
