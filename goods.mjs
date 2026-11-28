@@ -85,19 +85,27 @@ export function prepareGoods(s,a,t,q){
   const wage=institution?.wage??0,b=s.economy?.balances;if(wage&&(!own(b,q.actorId)||b[owner]<wage||b[q.actorId]>Number.MAX_SAFE_INTEGER-wage))return {reason:'funds'};
   return {action,...batch,...(institution?{owner,wage}:{})};
  }
+ const trade=prepareTrade(s,owner,p);
+ return trade.reason?trade:{action,...trade,...(institution?{owner}:{})};
+}
+// Shared stock and coin planning; callers own location, authority and usage checks.
+export function prepareTrade(s,owner,p){
  if(own(s.genesisSites,p.vendor)||own(s.dimensionalPockets,p.vendor)||s.runicArtifacts?.[p.vendor]?.enterprise)return {reason:'enterprise-access'};
  if(own(s.civilianSettlements,p.vendor))return {reason:'civilian-stock-access'};
  if(own(s.militaryDepots,p.vendor))return {reason:'military-depot-access'};
- const v=g.stocks[p.vendor],d={[p.item]:p.kind==='sell'?-p.quantity:p.quantity},other={[p.item]:-d[p.item]};
+ const g=s.goods,m=g.stocks[owner],v=g.stocks[p.vendor],d={[p.item]:p.kind==='sell'?-p.quantity:p.quantity},other={[p.item]:-d[p.item]};
  if(!fits(m,d)||!fits(v,other))return {reason:'stock'};
  const price=marketPrice(s,p),coin=p.kind==='sell'?price:-price;
  if(coin){const b=s.economy?.balances;if(!own(b,owner)||!fits(b,{[owner]:coin,[p.vendor]:-coin}))return {reason:'funds'};}
- return {action,success:d,failure:{},vendor:p.vendor,other,coin,...(p.market?{quotedPrice:price}:{}),...(institution?{owner}:{})};
+ return {success:d,failure:{},vendor:p.vendor,other,coin,...(p.market?{quotedPrice:price}:{})};
+}
+export function applyTrade(s,owner,plan){
+ change(s.goods.stocks[owner],plan.success);change(s.goods.stocks[plan.vendor],plan.other);
+ if(plan.coin){s.economy.balances[owner]+=plan.coin;s.economy.balances[plan.vendor]-=plan.coin;}
 }
 export function applyGoods(s,q,plan,success){
  const p=s.targets[q.targetId].goods,owner=plan.owner??q.actorId,m=s.goods.stocks[owner],delta=success?plan.success:plan.failure;
- change(m,delta);p.uses--;
- if(success&&plan.vendor){change(s.goods.stocks[plan.vendor],plan.other);if(plan.coin){s.economy.balances[owner]+=plan.coin;s.economy.balances[plan.vendor]-=plan.coin;}}
+ if(success&&plan.vendor)applyTrade(s,owner,plan);else change(m,delta);p.uses--;
  const wage=success?(plan.wage??0):0;if(wage){s.economy.balances[owner]-=wage;s.economy.balances[q.actorId]+=wage;}
  return {kind:p.kind,items:{...delta},...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
 }
