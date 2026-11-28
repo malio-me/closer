@@ -21,8 +21,8 @@ export function archaeologyBatches(h){
   const entrance=route(ruin,chamber,900);entrance.travel={...entrance.travel,concealed:true,knowledge:access};
   b.targets[ruin+'-enter']=entrance;b.targets[ruin+'-exit']=route(chamber,ruin,900);
   // Optional anatomically accessible alternatives to the regular surveyed route.
-  if(region==='valedorn'||region==='asteria'){
-   const natural=region==='valedorn'?'compact-frame':'low-light-vision';
+  if(region!=='elaris'){
+   const natural={valedorn:'compact-frame',asteria:'low-light-vision',dravaryn:'climb-rock',lythria:'swim-current'}[region];
    const shortcut=route(ruin,chamber,300);shortcut.travel={...shortcut.travel,concealed:true,knowledge:access,natural:[natural]};
    b.targets[ruin+'-natural-passage']=shortcut;
   }

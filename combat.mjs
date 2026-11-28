@@ -98,7 +98,7 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  const b=c.opponent;if(!live(s,b)||s.actors[b].location!==t.location)return {reason:'combat-opponent-unavailable'};
  const offense=c.scaling?nativeOffense(s,a,t,plans):null;if(offense?.reason)return offense;
  const weapon=weaponDelivery(s,a,t,offense,seconds);if(weapon?.reason)return weapon;
- const p=prepareImpact(s,q,t,seconds,weapon?.damage??offense?.potentialDamage??(c.damage+evolvedAttack(s,a,t)),offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans));if(p.reason)return p;
+ const p=prepareImpact(s,q,t,seconds,weapon?.damage??offense?.potentialDamage??Math.min(Number.MAX_SAFE_INTEGER-evolvedAttack(s,a,t),c.damage)+evolvedAttack(s,a,t),offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans));if(p.reason)return p;
  return {...p,...(tempo?{tempo}:{}),...(offense?{offense}:{}),...(weapon?{weapon}:{}),...(offense||weapon?{precision:(offense?deliveryPrecision(s,a,t,offense.system,plans):0)+(weapon?.precision??0)}:{})};
 }
 function prepareImpact(s,q,t,seconds,damage,offense,refined){
