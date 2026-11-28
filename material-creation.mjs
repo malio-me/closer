@@ -15,7 +15,7 @@ export function validateMaterial(s,item){
 export function validateCreation(s,r){
  const d=r.creation;if(d===undefined)return;
  const profession=s.economy?.professions[d?.profession],out=Object.entries(r.outputs),process=d?.process;
- if(!only(d,['profession','skills','properties','knowledge','challenge','process','insight'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(k=>id(k)&&own(s.world?.facts,k)))||d.insight!==undefined&&(!label(d.insight)||s.world?.facts[d.insight]?.discovery!=='resolved'||s.world.facts[d.insight].kind!=='fact')||out.length!==1||(!process&&(!rec(d.properties)||!Object.keys(d.properties).length||out[0][1]!==1))||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
+ if(!only(d,['profession','skills','properties','knowledge','challenge','process','insight','capabilities'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(k=>id(k)&&own(s.world?.facts,k)))||d.capabilities!==undefined&&(!properties(d.capabilities)||Object.values(d.capabilities).some(v=>v<1))||d.insight!==undefined&&(!label(d.insight)||s.world?.facts[d.insight]?.discovery!=='resolved'||s.world.facts[d.insight].kind!=='fact')||out.length!==1||(!process&&(!rec(d.properties)||!Object.keys(d.properties).length||out[0][1]!==1))||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
  if(process!==undefined){
   const inputs=Object.keys(r.inputs).map(k=>s.goods.items[k].material),template=s.goods.items[out[0][0]];
   if(!only(process,['purity','recovery'])||!int(process.purity,1,100)||!int(process.recovery,1,100)||d.properties!==undefined||template.kind!=='material'||!template.material||inputs.some(m=>!m||!m.unit||m.unit!==template.material.unit)||Object.keys(r.failure).some(k=>s.goods.items[k].material))throw Error('invalid material process');
@@ -36,7 +36,7 @@ export function validateCreatedItem(s,k,item){
  }else if(x.quantity!==undefined||item.material!==undefined||Object.keys(x.properties).length!==Object.keys(d.properties).length||Object.keys(x.properties).some(p=>!own(d.properties,p)))throw Error('invalid crafted item provenance');
  let count=0n;for(const stock of Object.values(s.goods.stocks)){count+=BigInt(stock[k]??0);if(count>BigInt(x.quantity??1))throw Error('duplicate crafted item');}
 }
-export function prepareCreation(s,a,recipe){
+export function prepareCreation(s,a,recipe,stockOwner=a){
  const r=s.goods.recipes[recipe],d=r.creation;if(!d)return null;
  const actor=s.actors[a],career=actor.career?.[d.profession],mastery=career?.mastery??{};
  if(d.knowledge?.some(k=>!actor.knowledge.includes(k))||d.skills.some(k=>!career?.skills.includes(k)))return {reason:'professional-capability'};
@@ -44,8 +44,25 @@ export function prepareCreation(s,a,recipe){
  const competency=Math.floor(d.skills.reduce((sum,k)=>sum+(mastery[k]??10),0)/d.skills.length);
  // Challenge is technique complexity, not an elapsed-time requirement.
  // Ordinary generic attribute and proficiency still contribute to the roll.
- const adjustment=Math.floor((competency-d.challenge)/10);
- return {recipe,competency,adjustment};
+ const tools={};
+ let support=0;
+ // A facility condition is a measurable capability of any available retained
+ // tool, not a workstation name or recipe-specific item requirement.
+ for(const [property,minimum] of Object.entries(d.capabilities??{})){
+  let best=0,chosen;
+  for(const [key,n] of Object.entries(s.goods.stocks[stockOwner]??{})){
+   const item=s.goods.items[key];
+   if(item.kind!=='tool'||n<=(r.inputs[key]??0))continue;
+   const m=item.material,x=item.creationRecord;
+   const value=x?x.properties[property]??0:m?Number(BigInt(m.properties[property]??0)*BigInt(m.purity)*BigInt(m.condition)/10000n):0;
+   if(value>best){best=value;chosen=key;}
+  }
+  if(best<minimum)return {reason:'workshop-capability'};
+  tools[property]={item:chosen,value:best};
+  support=Math.max(support,Number((BigInt(best)-BigInt(minimum))*4n/BigInt(minimum)>4n?4n:(BigInt(best)-BigInt(minimum))*4n/BigInt(minimum)));
+ }
+ const adjustment=Math.floor((competency-d.challenge)/10)+support;
+ return {recipe,competency,adjustment,tools};
 }
 // All inputs are expressed in a common registered unit (e.g. gram).
 // Recoverable pure content is conserved; missing properties dilute blends.
