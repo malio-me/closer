@@ -550,3 +550,11 @@ test('fresh-world system windows reflect actual health, opening funds and confir
  const latest={revision:'purchase',text:p.after},notice=reconcileWindows(latest,q,'player'),inventory=notice.windows.find(x=>x.kind==='inventory-change');assert.equal(inventory.rows.find(x=>x.label==='Coins').value,'-3');assert.equal(inventory.rows.find(x=>x.label==='highmere grain').value,'+2');
  const updated=inspectWindows(latest,s.campaignId,'player','a');assert.equal(updated.windows.find(x=>x.kind==='character').rows.find(x=>x.label==='Coins').value,9);assert.equal(updated.windows.find(x=>x.kind==='inventory').rows[0].value,2);assert.deepEqual(reconcileWindows(latest,q,'player'),notice);
 });
+
+import {prepareGameplay,reconcileGameplay,inspectGameplay} from './gameplay.mjs';
+test('integrated campaign turn commits one real player purchase and two independent world turns, then replays without extra simulation',()=>{
+ const s=start(),snap={revision:'opening',text:JSON.stringify(s)},q=req(s,'buy','grain-road-buy');
+ const p=prepareGameplay(snap,q,'player',{worldTurns:2});assert.equal(p.kind,'write');const n=JSON.parse(p.after);validate(n);assert.equal(n.revision,s.revision+3);assert.equal(n.goods.stocks.a['highmere-grain'],2);assert.equal(n.economy.balances.a,9);
+ const latest={revision:'committed',text:p.after},result=reconcileGameplay(latest,q,'player');assert.equal(result.receiptRevision,s.revision+1);assert.equal(result.current.revision,n.revision);assert.equal(result.current.time,n.time);assert.equal(result.action.windows.find(x=>x.kind==='inventory-change').rows.find(x=>x.label==='highmere grain').value,'+2');
+ assert.ok(!JSON.stringify(result).includes('deity-hearth'));assert.ok(!JSON.stringify(result).includes('custodian-hearth'));assert.equal(prepareGameplay(latest,q,'player',{worldTurns:5}).kind,'result');assert.deepEqual(reconcileGameplay(latest,q,'player'),result);assert.deepEqual(inspectGameplay(latest,s.campaignId,'player','a'),result.current);
+});
