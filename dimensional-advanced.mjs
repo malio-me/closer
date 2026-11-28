@@ -51,7 +51,7 @@ export function prepareAdvanced(s,q,t,l,m,plan,spend,ready,loadCapacity){const a
 export function authorityApplication(s,a,t,l,m,plan){const u=t.dimensionalUse;if(!u?.authority||plan.reason)return plan;const auth=m.authority;
  if(l.maxAttainment<14||m.proofs.length<13||!active(s,m,auth,t.location,plan.action.seconds)||!local(s,a,auth.anchor,m,t.location)||u.anchor&&u.anchor!==auth.anchor)return {reason:'dimensional-capability'};
  if(m.sru<plan.sru+2)return {reason:'spatial-resonance'};if(m.strain+plan.strain+1>l.strain)return {reason:'dimensional-strain'};
- return {...plan,sru:plan.sru+2,strain:plan.strain+1,modifier:plan.modifier+4,authorityUsed:auth.anchor};
+ return {...plan,sru:plan.sru+2,strain:plan.strain+1,modifier:plan.modifier+(m.inner?.primordial?8:4),authorityUsed:auth.anchor};
 }
 export function applyAdvanced(s,m,p){
  if(p.kind==='establish-sanctuary'||p.kind==='establish-dominion')m.sanctuary={...p.sanctuary};
