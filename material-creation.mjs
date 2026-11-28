@@ -1,4 +1,4 @@
-import {advanceMastery,eligibleSpecialisation,validCreationSpecialisation} from './professions.mjs';
+import {advanceMastery,eligibleSpecialisation,validCreationSpecialisation,validRecognition,meetsRecognition} from './professions.mjs';
 import {validConvergence,nativeCreationReady,contributorMatches,creationContributors,validContributorRecord} from './creation-convergence.mjs';
 import {validDistinction} from './artisan-distinction.mjs';
 import {validEquipmentDesign} from './crafted-equipment.mjs';
@@ -63,7 +63,8 @@ export function chooseNpcCreationMaterials(s,r,stockOwner,a=stockOwner){
 export function validateCreation(s,r){
  const d=r.creation;if(d===undefined)return;
  const profession=s.economy?.professions[d?.profession],out=Object.entries(r.outputs),process=d?.process;
- if(!only(d,['profession','skills','properties','knowledge','challenge','process','insight','capabilities','specialisation','alternatives','equipment','native','contributors','distinction'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(k=>id(k)&&own(s.world?.facts,k)))||d.capabilities!==undefined&&(!properties(d.capabilities)||Object.values(d.capabilities).some(v=>v<1))||d.insight!==undefined&&(!label(d.insight)||s.world?.facts[d.insight]?.discovery!=='resolved'||s.world.facts[d.insight].kind!=='fact')||out.length!==1||(!process&&(!rec(d.properties)||!Object.keys(d.properties).length||out[0][1]!==1))||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
+ if(!only(d,['profession','skills','properties','knowledge','challenge','process','insight','capabilities','specialisation','alternatives','equipment','native','contributors','distinction','recognition'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(k=>id(k)&&own(s.world?.facts,k)))||d.capabilities!==undefined&&(!properties(d.capabilities)||Object.values(d.capabilities).some(v=>v<1))||d.insight!==undefined&&(!label(d.insight)||s.world?.facts[d.insight]?.discovery!=='resolved'||s.world.facts[d.insight].kind!=='fact')||out.length!==1||(!process&&(!rec(d.properties)||!Object.keys(d.properties).length||out[0][1]!==1))||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
+ if(d.recognition!==undefined&&!validRecognition(profession,d.recognition))throw Error('invalid creation recognition');
  if(!validDistinction(d))throw Error('invalid creation distinction');
  if(!validConvergence(s,r))throw Error('invalid creation convergence');
  if(!validEquipmentDesign(s,d,s.goods.items[out[0][0]].kind))throw Error('invalid creation equipment design');
@@ -99,6 +100,7 @@ export function prepareCreation(s,a,recipe,stockOwner=a,selected=resolveCreation
  if(!Number.isSafeInteger(s.revision+1)||own(s.goods.items,`crafted-${s.revision+1}`))return {reason:'creation-identity'};
  const profession=s.economy.professions[d.profession],specialisation=d.specialisation===undefined?null:eligibleSpecialisation(actor,profession,career,d.specialisation);
  if(d.specialisation!==undefined&&!specialisation)return {reason:'professional-capability'};
+ if(!meetsRecognition(s,a,d.profession,d.recognition))return {reason:'professional-recognition'};
  if(!nativeCreationReady(s,a,d))return {reason:'creation-native-capability'};
  const contributors=creationContributors(s,s.goods.recipes[recipe],selected.selection,a);if(!contributors)return {reason:'creation-contributor'};
  const competency=Math.floor(d.skills.reduce((sum,k)=>sum+(mastery[k]??10),0)/d.skills.length);

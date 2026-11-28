@@ -205,10 +205,10 @@ test('multi-layer architecture reserves actual glyph load and each native layer 
  assert.equal(view(s,'a','player').inventory.find(x=>x.item===item).inscriptions.length,2);
 });
 
-test('native manufacturing gates recognise actual proven inscription rather than mere Runic enrollment',()=>{
- let s=midThrough(6);const material={grade:5,rarity:'rare',purity:100,condition:100,origin:'Test quarry',form:'ingot',properties:{hardness:100},traits:[]};
+test('native manufacturing gates require actual earned Runic Order and inscription proof',()=>{
+ let s=middleSetup();const material={grade:5,rarity:'rare',purity:100,condition:100,origin:'Test quarry',form:'ingot',properties:{hardness:100},traits:[]};
  const o=gm(s,{entities:{gateDepot:entity('Material depot')},items:{gateMetal:{name:'Gate metal',kind:'material',material},gateTool:{name:'Inscription tool',kind:'tool'}},stocks:{gateDepot:{gateMetal:2}},accounts:['a'],professions:{smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}},recipes:{nativeTool:{inputs:{gateMetal:1},tools:{},outputs:{gateTool:1},failure:{},creation:{profession:'smith',skills:['forging'],challenge:60,properties:{hardness:['gateMetal']},native:[{system:'runic',subject:'pattern-4',minimum:6}]}}},targets:{getGateMetal:{location:'yard',progress:0,goods:{kind:'gather',item:'gateMetal',vendor:'gateDepot',quantity:2,price:0,cost:0,seconds:1,dc:0,uses:1}},makeNativeTool:{location:'yard',progress:0,goods:{kind:'craft',recipe:'nativeTool',cost:1,seconds:2,dc:1,uses:2}}}});
  assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;s.actors.a.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:75}}};
- s=step(s,'getGateMetal','gather');const unproved=structuredClone(s);unproved.runicArtifacts['site-4'].proven=false;reject(unproved,'makeNativeTool','creation-native-capability','craft');
+ s=step(s,'getGateMetal','gather');reject(s,'makeNativeTool','creation-native-capability','craft');s=midThrough(6,s);
  const r=act(s,'makeNativeTool','craft');assert.equal(r.result.success,true);validate(r.state);assert.equal(r.state.goods.stocks.a.gateMetal,1);assert.equal(r.result.manaDelta,-1);assert.equal(r.state.runic.a.order,6);
 });

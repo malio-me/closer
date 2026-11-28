@@ -420,3 +420,15 @@ test('failed independent examination spends the examiner action but awards no re
  let failed;for(let seed=1;seed<=50&&!failed;seed++){const x=structuredClone(s);x.rng=seed;const r=act(x,'certify','certify','b','examiner');if(r.result.status==='committed'&&!r.result.success)failed=r;}
  assert.ok(failed);validate(failed.state);assert.equal(failed.state.goods.distinctions,undefined);assert.equal(failed.state.actors.a.career.smith.reputation,0);assert.equal(failed.state.actors.b.career.smith.mastery.forging,70);assert.equal(failed.state.actors.b.mana,s.actors.b.mana-2);assert.equal(failed.state.goods.stocks.b[item],1);
 });
+
+test('prestigious designs and professional work require independent earned recognition, not just high mastery',()=>{
+ let {s,item}=distinctionFixture();
+ const recognition={distinctions:1,reputation:25,mastery:{forging:90}};
+ const o=author(s,{recipes:{prestige:{inputs:{riftMetal:2,channel:1},outputs:{sword:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'smith',skills:['forging','metallurgy'],challenge:90,properties:{hardness:['riftMetal'],spatial:['riftMetal','channel']},recognition}}},targets:{prestige:target('craft',{recipe:'prestige',dc:10}),prestigeWork:{location:'yard',progress:0,profession:{kind:'work',profession:'smith',minimumCP:0,cost:1,seconds:5,dc:1,cp:1,uses:1,requiresSkills:['forging'],requiresQualifications:[],wage:1,fee:0,employer:'shop',reputation:1,recognition}}}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;s=step(s,'gather','metal');s=step(s,'gather','channel');
+ reject(s,'craft','prestige','professional-recognition');reject(s,'work','prestigeWork','professional-recognition');
+ s=step(s,'sell','sellMasterwork');s=act(s,'buy','buyMasterwork','b','examiner').state;s=act(s,'certify','certify','b','examiner').state;validate(s);
+ const r=act(s,'craft','prestige');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);assert.equal(r.result.inventory.creation.design,'prestige');
+ const w=act(r.state,'work','prestigeWork');assert.equal(w.result.success,true);validate(w.state);assert.equal(w.result.occupation.coinDelta,1);
+ const bad=structuredClone(s);bad.goods.recipes.prestige.creation.recognition.distinctions=0;assert.throws(()=>validate(bad),/invalid creation recognition/);
+});
