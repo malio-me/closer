@@ -1,6 +1,7 @@
 import {mortalBody,racialProfile,raceOf,racialAdultYears,validSubtype} from './species.mjs';
 // GM-authorised population generation uses existing registration and inheritance.
 import {ordinaryHuman} from './living-actor.mjs';
+import {mortalDisciplines,nativePool} from './world-inheritance.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,k)=>rec(o)&&Object.keys(o).every(x=>k.includes(x)),id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x),int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b;
 const YEAR=365*86400,adultFor=l=>racialAdultYears(l)*YEAR;
 const names=['Aren','Bryn','Celia','Daren','Eira','Fen','Hale','Iona','Joren','Kael','Liora','Maren','Neris','Orin','Rhea','Sera','Tavin','Vera','Wren','Ysra'];
@@ -9,7 +10,7 @@ function draw(s,n){const limit=Math.floor(4294967296/n)*n;let x;do{x=s.rng=(Math
 const age=(s,a)=>{const l=s.lifecycles?.[a];return l?BigInt(l.ageSeconds)+BigInt((l.death?.time??s.time)-l.registeredAt):null;};
 export function populationAdult(s,a){return !s.populationOrigins?.[a]||age(s,a)>=BigInt(adultFor(s.actors[a].living));}
 export function populationInputs(s,p){
- if(!only(p,['location','count','birth','discipline','pools','race','subtype'])||p.race!==undefined&&!racialProfile(p.race)||!id(p.location)||!['city','estate','settlement','village','town'].includes(s.world?.entities[p.location]?.kind)||!int(p.count,1,5)||p.discipline!==undefined&&!['arcane','runic'].includes(p.discipline)||p.pools!==undefined&&(!Array.isArray(p.pools)||!p.pools.length||p.pools.length>4||new Set(p.pools).size!==p.pools.length||p.pools.some(k=>!own(s.inheritancePools,k)))||s.time>Number.MAX_SAFE_INTEGER-3600)throw Error('invalid population introduction');
+ if(!only(p,['location','count','birth','discipline','pools','race','subtype'])||p.race!==undefined&&!racialProfile(p.race)||!id(p.location)||!['city','estate','settlement','village','town'].includes(s.world?.entities[p.location]?.kind)||!int(p.count,1,5)||p.discipline!==undefined&&!mortalDisciplines.includes(p.discipline)||p.pools!==undefined&&(!Array.isArray(p.pools)||!p.pools.length||p.pools.length>4||new Set(p.pools).size!==p.pools.length||p.pools.some(k=>!own(s.inheritancePools,k)))||s.time>Number.MAX_SAFE_INTEGER-3600)throw Error('invalid population introduction');
  let parents=[],houses=[],birthOrder=0,race=p.race??'human',subtype=p.subtype;
  if(p.birth!==undefined){
   if(p.count!==1||!only(p.birth,['parents','house'])||!Array.isArray(p.birth.parents)||p.birth.parents.length<1||p.birth.parents.length>2||new Set(p.birth.parents).size!==p.birth.parents.length||!id(p.birth.house)||!own(s.families,p.birth.house))throw Error('invalid recorded birth');
@@ -34,7 +35,13 @@ export function populationInputs(s,p){
   else b.targets['greet-'+a]={location:p.location,progress:0,social:{npc:a,kind:'greet',seconds:60}};
   if(p.discipline==='arcane'){if(!own(s.arcaneLaws,'foundation-arcane'))throw Error('population Arcane law unavailable');(b.arcaneEnroll??={})[a]={law:'foundation-arcane',talent:{group:'arcane',disciplines:['arcane']}};}
   if(p.discipline==='runic'){if(!own(s.runicLaws,'foundation-runic'))throw Error('population Runic law unavailable');const x=draw(s,10000),grades=['F','E','D','C','B','A','S','SS'],ends=[3500,6000,7800,9000,9700,9950,9999,10000];(b.runicEnroll??={})[a]={law:'foundation-runic',talent:grades[ends.findIndex(n=>x<n)]};}
-  if(p.pools)(b.inheritanceGenerate??={})[a]=p.pools;
+  if(p.discipline&&p.discipline!=='arcane'&&p.discipline!=='runic'){
+   const system=p.discipline,law='foundation-'+system;
+   if(!own(s[system+'Laws'],law))throw Error('population native law unavailable');
+   (b[system+'Enroll']??={})[a]={law,talent:{group:system,disciplines:[system]}};
+  }
+  const pools=p.pools??(p.discipline&&s.inheritancePools?.[nativePool(p.discipline)]?[nativePool(p.discipline)]:null);
+  if(pools)(b.inheritanceGenerate??={})[a]=pools;
   records[a]={kind:p.birth?'birth':'arrival',location:p.location,revision:s.revision,time:s.time};
  }
  return {batch:b,records};

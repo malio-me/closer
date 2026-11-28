@@ -1,6 +1,8 @@
 import {racialProfile,validSubtype} from './species.mjs';
 import {houseHeritages} from './starting-world-heritage.mjs';
 import {transmitNewDescendants} from './families.mjs';
+import {generateInitialInheritance} from './inheritance.mjs';
+import {nativePool} from './world-inheritance.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const origins=['commoner','prospective-scholar','noble-descendant'];
 const disciplines=['none','arcane','runic','soul','dimensional','transmutation','covenant','martial','mysticism'];
@@ -36,6 +38,9 @@ export function initializeCharacter(s,creation,region,age,register){
  // The player already exists as the constructor's fixture actor. Invoke the
  // very same parent-first transmission routine exactly once at genesis.
  if(parent)transmitNewDescendants(s,['a']);
+ // An adult starting character has no new birth event. Family law remains first;
+ // the shared draw records even an ordinary outcome and cannot retry it.
+ if(discipline!=='none'&&s.inheritancePools?.[nativePool(discipline)])generateInitialInheritance(s,'a',[nativePool(discipline)]);
  s.actors.a.location=place;
  const facts=[bio,...(parent?[s.kinship[parent].fact,'fact-'+house]:[])];
  return {state:s,facts};
