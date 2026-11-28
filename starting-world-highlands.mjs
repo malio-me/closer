@@ -1,3 +1,4 @@
+import {installBeastPowers} from './beast-power-authoring.mjs';
 import {installWildlifeInstinct} from './wildlife-instinct-authoring.mjs';
 import {fieldProfile} from './wildlife-field-guide.mjs';
 // Additional habitat, independent of the five opening wildlife districts.
@@ -28,6 +29,7 @@ export function griffinHighlands(h){
  const attack=(actorId,opponent,damage,cost,requires=[])=>({location:place,progress:0,context:{actorId,description:'A direct encounter on Crownwind Ridge.',dc:1,cost,seconds:5,uses:1,requiresKnowledge:actorId==='a'?['fact-'+sp]:[],successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',fatal:true,repeatable:true,requires}});
  b.targets['crownwind-dive']=attack(griffin,'a',30,7,['wings','claws']);b.targets['crownwind-claw']=attack(griffin,'a',19,2,['claws']);b.targets['crownwind-strike']=attack('a',griffin,18,2);
  for(const [id,priority,cooldown] of [['crownwind-dive',97,30],['crownwind-claw',90,5]])a.agency.goals.push({id,intent:'attempt',targetId:id,motive:'survival',priority,repeat:true,done:false,cooldown});
+ installBeastPowers(b,{actor:griffin,species:sp,scope:'crownwind',place,opponents:['a'],attack:(a,o,damage)=>attack(a,o,damage,2),potential:'griffin-versatile',innatePriority:96});
  if(h.detailedWildlife)installWildlifeInstinct(b,griffin,'crownwind',place,refuge,route,{mealInterval:14400,mealSize:2,feedCost:3,feedSeconds:600,retreatBelow:35,returnAbove:75,warningSeconds:180,restHp:24,restSeconds:1800,travelSeconds:120,feedDescription:'Hunt available untracked ibex within the highland habitat.'});
  b.items={'crownwind-feather':{name:'Crownwind griffin feather',kind:'material'},'goldgrass-bundle':{name:'Goldgrass bundle',kind:'material'}};
  b.targets['crownwind-trophy']={location:place,progress:0,goods:{kind:'gather',cost:0,seconds:60,dc:0,uses:1,item:'crownwind-feather',quantity:1,carcass:{actor:griffin,species:sp},requiresKnowledge:['fact-'+sp]}};

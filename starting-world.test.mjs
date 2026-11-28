@@ -364,7 +364,7 @@ test('diet limits renewal and reserves embodied wildlife from abstract populatio
 test('predatory wildlife chooses a local attack independently; passive wildlife does not attack an unprovoking visitor',()=>{
  for(const [region,aggressive] of [['dravaryn',true],['valedorn',false]]){
   let s=start(region),actorId='wildlife-'+region;const move=resolve(s,req(s,'move','road-wild-'+region),'player');s=move.state;s.time=3600;const q={...req(s,'npc-turn',actorId),actorId},r=resolve(s,q,'world');
-  if(aggressive){assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'wild-'+region+'-retaliate-a');validate(r.state);}else {assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.ok(r.result.npcAction.targetId.startsWith('wild-'+region+'-biology-'));assert.equal(r.result.combat,undefined);validate(r.state);}
+  if(aggressive){assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'wild-'+region+'-ability-innate-frostmaw-a');validate(r.state);}else {assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.ok(r.result.npcAction.targetId.startsWith('wild-'+region+'-biology-'));assert.equal(r.result.combat,undefined);validate(r.state);}
  }
 });
 

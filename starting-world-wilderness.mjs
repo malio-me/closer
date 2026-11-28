@@ -1,5 +1,5 @@
 import {installWildlifeInstinct} from './wildlife-instinct-authoring.mjs';
-import {biologicalForm,speciesBiologicalForms} from './biological-evolution.mjs';
+import {installBeastPowers} from './beast-power-authoring.mjs';
 import {fieldProfile} from './wildlife-field-guide.mjs';
 // Opening wilderness geography and living populations. No Beastbound canon.
 export const wildRegions=[
@@ -61,13 +61,7 @@ export function wildernessBatches(h){
    b.targets[scope+'-retaliate-'+hunter]=attack(creature,hunter,damage,[]);
    beast.agency.goals.push({id:'defend-'+hunter,intent:'attempt',targetId:scope+'-retaliate-'+hunter,motive:'survival',priority:95,repeat:true,done:false,cooldown:5});
   }
-  const forms=speciesBiologicalForms(sp);
-  if(forms.length)beast.wildlife.potential=animal+'-versatile';
-  for(const [branch,form] of forms.entries()){const f=biologicalForm(form),tag={actor:creature,form};for(const [i,capability] of f.proofs.entries()){
-   const targetId=scope+'-biology-'+capability;b.targets[targetId]={location:place,progress:0,biologicalTrial:tag,nativeChallenge:{kind:'demonstrate',law:'guided-practice-v1',discipline:'biology-'+form,capability,minimumCP:0,cost:3,seconds:120,dc:8,prerequisites:i?[f.proofs[0]]:[]},physical:{onFailure:{damage:5,damageKind:'environment'}}};beast.agency.goals.push({id:'biology-'+capability,intent:'demonstrate',targetId,motive:'growth',priority:f.parent?61:branch?58:60,repeat:false,done:false});}
-   const targetId=scope+'-evolve'+(branch?'-'+form:'');b.targets[targetId]={location:place,progress:0,biologicalEvolution:tag,context:{actorId:creature,description:'Undergo a capability-earned biological transformation.',dc:8,cost:f.cost,seconds:f.seconds,uses:1,requiresKnowledge:[],successFacts:[]},physical:{onFailure:{damage:8,damageKind:'environment'}}};beast.agency.goals.push({id:'evolve-'+form,intent:'attempt',targetId,motive:'growth',priority:65,repeat:false,done:false});
-   for(const hunter of ['a',guideId]){const key=scope+'-ability-'+form+'-'+hunter,ability=f.ability;b.targets[key]=attack(creature,hunter,ability.damage,[]);b.targets[key].context.cost=ability.cost;b.targets[key].combat={...b.targets[key].combat,damageKind:ability.channel,requires:[ability.part],naturalForm:form};beast.agency.goals.push({id:'ability-'+form+'-'+hunter,intent:'attempt',targetId:key,motive:'survival',priority:98,repeat:true,done:false,cooldown:ability.recovery});}
-  }
+  installBeastPowers(b,{actor:creature,species:sp,scope,place,opponents:['a',guideId],attack,potential:animal+'-versatile',innatePriority:h.detailedWildlife?94:96});
   if(h.detailedWildlife&&survival[animal]){
    const refuge=scope+'-refuge';b.entities[refuge]=entity('wilderness',animalName+' refuge','A sheltered native wildlife refuge.',[link('entity',scope)]);
    b.worldScopes[scope].locations.push(refuge);
