@@ -11,7 +11,7 @@ export function combatExpenditure(p){
  add('vital',p.technique?.cost);add('SU',p.soulAccess?.su);add('soul-coherence',p.soulAccess?.coherence);
  const rune=p.runicUse;
  if(rune?.apex){for(const x of rune.costs){add('runic-charge',x.charge,x.site);add('runic-integrity',x.wear,x.site);}}
- else if(rune){add('runic-charge',rune.charge,rune.site);add('runic-integrity',rune.wear,rune.site);add('runic-charge',rune.donorCharge,rune.donor);}
+ else if(rune){add('runic-charge',rune.charge,rune.site);add('runic-integrity',rune.wear,rune.site);add('runic-charge',rune.donorCharge,rune.donor);if(rune.donor)add('runic-integrity',1,rune.donor);}
  add('SRU',p.dimensional?.sru);add('spatial-strain',p.dimensional?.strain);
  add('GCU',p.transmutation?.gcu);add('metabolic',p.transmutation?.metabolic);add('regulatory-strain',p.transmutation?.strain);add('vital',p.transmutation?.vital);
  if(p.transmutation?.metamorph)add('metamorphic-uses',1);
@@ -24,12 +24,15 @@ export function combatExpenditure(p){
   const fields={'use-manifestation':['manifestation'],'use-legate':['manifestation'],'use-sanctified':['sanctification'],'use-domain':['domain'],'use-mandate':['domain'],'use-incarnation':['incarnation','domain'],'use-sovereign':['incarnation','domain'],'use-sanctum':['domain'],'use-blessing':['blessing']};
   for(const field of fields[sacred.kind]??[])add('sacred-'+field+'-uses',sacred.combatUses??1,sacred.source??'actor');
   if(sacred.domainUses)add('sacred-domain-uses',sacred.domainUses);
+  if(['use-mandate','use-sovereign','use-concord','use-theophany'].includes(sacred.kind))add('sacred-request',1);
+  if(['use-concord','use-theophany'].includes(sacred.kind))add('concord-consent',1);
  }
  const div=p.godhood;
  if(div){
   add('DEU',div.deu);add('DEU',div.sourceDeu,div.source);
   add('divine-network-reserve',div.reserveSpent,div.source??'actor');
   if(['use-manifestation','use-delegated'].includes(div.kind))add('divine-manifestation-uses',div.combatUses??1,div.source??'actor');
+  if(['use-delegated','use-kingdom'].includes(div.kind))add('divine-grant',1,div.source??'actor');
  }
  if(p.patronageEffect)add('accepted-patronage-blessing',1);
  return entries;
