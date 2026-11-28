@@ -48,7 +48,7 @@ export function prepareApexCovenant(s,q,t,l,m,plan,spend,certain,ready){
  const until=Math.min(end+120,...n.pacts.map(k=>pact(s,k).state.until));if(until<end+target.covenant.seconds)return bad;
  return spend(10,3,{sovereignNetwork:p.network,sovereignPermit:{j,target:p.target,until,source:n.location},action:{...plan.action,cost:5}});}
  const scope=p.subject,x=s.worldScopes?.[scope],leaves=scopeLeaves(s,scope),silent=k==='unmake-resonance',nGrade=x&&level[x.kind];
- if(a!==n.owner||m.integration!==p.network||!x||!known(s,a,x.fact)||!leaves.length||!gate(nGrade)||silent&&r<nGrade||!n.pacts.every(j=>d?.[j]?.target===q.targetId&&d[j].until>=end&&d[j].source===n.location))return bad;
+ if(a!==n.owner||m.integration!==p.network||s.targets[q.targetId]!==t||!x||!known(s,a,x.fact)||!leaves.length||!gate(nGrade)||silent&&r<nGrade||typeof q.targetId!=='string'||!n.pacts.every(j=>d?.[j]?.target===q.targetId&&d[j].until>=end&&d[j].source===n.location))return bad;
  if(x.kind==='world'&&(!m.sovereignScope||!inScope(s,scope,m.sovereignScope))||x.kind==='realm'&&(!m.worldManifestation||!inScope(s,scope,m.worldManifestation)||Object.keys(s.worldScopes).filter(k=>s.worldScopes[k].parent===scope&&scopeLeaves(s,k).length).length<2))return bad;
  if(!silent&&leaves.every(k=>{const f=s.covenantFields?.[k];return f?.owner===a&&f.mode==='resonant'&&f.scope===scope&&f.network===p.network;})||silent&&leaves.every(k=>s.covenantFields?.[k]?.mode==='silent'))return bad;
  const c=contested(s,a,scope,end),cost=x.kind==='region'?36:x.kind==='world'?46:58;
