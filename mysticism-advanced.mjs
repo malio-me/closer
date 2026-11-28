@@ -12,7 +12,7 @@ export const advancedPurposes=['miracle','domain','mandate','ministry'];
 export const advancedKinds=['offer-miracle','accept-miracle','refuse-miracle','approve-ministry','perform-miracle','establish-domain','revoke-domain'];
 export const advancedModes=['domain','mandate'];
 export function withAdvancedMysticism(l){if(l.maxConsecration!==8||own(l,'advanced'))throw Error('invalid Mysticism advanced builder');return {...structuredClone(l),name:'Divine Mysticism advanced candidate',maxConsecration:12,advanced:{domainSeconds:480,domainUses:6,consentSeconds:120,heal:20}};}
-export function validAdvancedLaw(l){return ![12,16].includes(l.maxConsecration)?!own(l,'advanced'):only(l.advanced,['domainSeconds','domainUses','consentSeconds','heal'])&&int(l.advanced.domainSeconds,10,3600)&&int(l.advanced.domainUses,1,20)&&int(l.advanced.consentSeconds,10,3600)&&int(l.advanced.heal,1,100)&&l.capacity>=16;}
+export function validAdvancedLaw(l){return ![12,16,18].includes(l.maxConsecration)?!own(l,'advanced'):only(l.advanced,['domainSeconds','domainUses','consentSeconds','heal'])&&int(l.advanced.domainSeconds,10,3600)&&int(l.advanced.domainUses,1,20)&&int(l.advanced.consentSeconds,10,3600)&&int(l.advanced.heal,1,100)&&l.capacity>=16;}
 const mission=(s,k)=>s.targets[k];
 function miracleTarget(s,a,site,k,purpose){const t=mission(s,k),p=t?.mysticism;return p?.kind==='perform-miracle'&&p.site===site&&p.subject===a&&p.purpose===purpose;}
 function mandateTarget(s,a,site,k){const t=mission(s,k);return t?.context?.actorId===a&&t.mysticismUse?.site===site&&t.mysticismUse?.mode==='mandate';}
