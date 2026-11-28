@@ -1,3 +1,4 @@
+import {covenantAuthorityResistance} from './covenant-identity.mjs';
 // Native apex Covenant. Persistent regional resonance, shared world scopes, independent spirit consent.
 import {scopeLeaves,scopeContains,regionAt} from './world-scope.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
@@ -37,7 +38,7 @@ export function validateApexTarget(s,l,t){const p=t.covenant,k=p.kind,n=network(
  else {const x=s.worldScopes?.[p.subject];ok=ok&&only(p,[...base,'subject'])&&p.seconds>=12&&!!x&&scopeContains(s,p.subject,t.location)&&n.location===t.location&&(k==='assert-spirit-domain'?x.kind==='region':k==='manifest-world-covenant'?x.kind==='world':k==='manifest-realm-covenant'?x.kind==='realm':x.kind!=='region');}
  if(!ok)throw Error('invalid apex Covenant target');}
 function contested(s,a,scope,end){const leaves=scopeLeaves(s,scope);let dc=12+(s.worldScopes[scope].resistance??0);const rivals=new Set();
- for(const k of leaves){const x=s.covenantFields?.[k];dc=Math.max(dc,12+(s.worldScopes[k].resistance??0));if(x&&x.owner!==a&&operational(s,network(s,x.network),end)){rivals.add(x.owner);dc=Math.max(dc,15+3*(rank(s,x.owner)-12)+(s.worldScopes[k].resistance??0));}}
+ for(const k of leaves){const x=s.covenantFields?.[k];dc=Math.max(dc,12+(s.worldScopes[k].resistance??0));if(x&&x.owner!==a&&operational(s,network(s,x.network),end)){rivals.add(x.owner);dc=Math.max(dc,15+3*(rank(s,x.owner)-12)+(s.worldScopes[k].resistance??0)+covenantAuthorityResistance(s,x.owner));}}
  return {dc:dc+Math.min(4,Math.max(0,rivals.size-1)),rivals:[...rivals].sort()};}
 export function prepareApexCovenant(s,q,t,l,m,plan,spend,certain,ready){
  const a=q.actorId,p=plan.p,k=p.kind,r=rank(s,a),n=network(s,p.network),end=s.time+plan.action.seconds,bad={reason:'covenant-capability'},gate=v=>r>=v-1&&(r>=v||ready(l,m,v)),j=n?.pacts.find(k=>pact(s,k)?.spirit===a),d=s.covenantSovereignPermissions?.[p.network];
