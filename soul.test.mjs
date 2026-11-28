@@ -159,3 +159,14 @@ test('a native Soul strike cannot use an expired manifestation or unpaid reserve
  const expired=structuredClone(s);expired.time=expired.souls.a.manifestations.projection.until;const e=act(expired,'strike','attempt');assert.equal(e.result.reason,'soul-presence-inactive');assert.equal(e.state,expired);
  const empty=structuredClone(s);empty.souls.a.su=0;const r=act(empty,'strike','attempt');assert.equal(r.result.reason,'soul-units');assert.equal(r.state,empty);assert.equal(empty.actors.b.living.health.hp,100);
 });
+
+import {withSoulRefinement} from './soul-refinement.mjs';
+test('attained Soul Projection can mend a specific spiritual anchor wound without replacing soul recovery',()=>{
+ let s=fill(projected(2));s.soulLaws.sc=withSoulRefinement(s.soulLaws.sc);
+ s.actors.a.living.health.injuries.push({id:'fracture',site:'soul-anchor',description:'Fractured spiritual anchor'});
+ s.targets.mendAnchor=t('restore-soul-anchor',{subject:'fracture',su:12,cost:4,seconds:10});
+ const before=s.souls.a.su,coherence=s.souls.a.coherence,hp=s.actors.a.living.health.hp;
+ s=step(s,'mendAnchor');assert.equal(s.souls.a.su,before-12);assert.equal(s.souls.a.coherence,coherence);assert.equal(s.actors.a.living.health.hp,hp);
+ assert.equal(s.actors.a.living.health.injuries.length,0);assert.equal(rank(s),9);
+ assert.equal(act(s,'mendAnchor').result.reason,'soul-capability');
+});
