@@ -18,11 +18,22 @@ export function nativeFieldBatches(s){
   strike('native-flame','Cast a proven Flame Lance at the local creature.','magical',flame,'quick',3);
   strike('native-focus','Release a proven Focused Flame Lance.','magical',focus,'committed',5);
   strike('native-focus-amplified','Invest twice the native energy in a Focused Flame Lance.','magical',focus,'heavy',8,2);
+  for(const [key,seconds] of [['extended',4],['shaped',5],['stable',6]]){
+   const use={arcaneUse:{spell:'academy-'+key+'-lance',application:'heat'}};
+   strike('native-'+key+'-lance','Release a proven '+key+' Flame Lance.','magical',use,'committed',seconds);
+   counter('native-'+key+'-counter','Prepare a paid '+key+' Flame Lance counter.','magical',use,seconds);
+  }
   counter('native-arcane-counter','Prepare a paid Arcane counter against magical harm.','magical',flame,3);
   const projection={martialUse:{law:'foundation-martial',technique:'mc-external',application:'projection'}};
   strike('native-martial','Deliver a proven external Martial Art.','kinetic',projection,'committed',5);
   strike('native-martial-amplified','Invest additional Vital Force in an external Martial Art.','kinetic',projection,'heavy',8,2);
   counter('native-martial-counter','Prepare a paid Martial counter against kinetic harm.','kinetic',projection,5);
+  for(const stage of ['intent','manifestation','domain','soul','heavenly','sovereignty','worldborne','primordial']){
+   const use={martialUse:{law:'foundation-martial',technique:'mc-'+stage,application:stage}};
+   strike('native-martial-'+stage,'Deliver the proven '+stage+' Martial Art.','kinetic',use,'committed',5);
+   counter('native-martial-'+stage+'-counter','Counter through the proven '+stage+' Martial Art.','kinetic',use,5);
+  }
+  targets[prefix+'-native-martial-circulate']={location,progress:0,martial:{law:'foundation-martial',kind:'circulate',seconds:60,cost:0,dc:8,vitalCost:0,effort:24}};
   const soul={soulAccess:{law:'foundation-soul',minimum:9,su:6,form:'projection'}};
   const law=s.soulLaws['foundation-soul'];
   targets[prefix+'-native-project-soul']={location,progress:0,soul:{law:'foundation-soul',kind:'project-soul',seconds:3,dc:8,cost:0,su:law.manifestation.costs[0],subject:'anchor-1'}};

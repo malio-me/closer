@@ -25,8 +25,9 @@ import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,bui
 import {regionalMarketBatch} from './starting-world-markets.mjs';
 import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './starting-world-powers.mjs';
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
-import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,genesisTraining} from './world-native-spatial-life.mjs';
-import {soulFoundation,nativeAcademyExtension,soulTraining,runicWorkshop} from './world-native-integration.mjs';
+import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,genesisTraining,genesisAdvancedTraining} from './world-native-spatial-life.mjs';
+import {settlementManaRest} from './world-native-recovery.mjs';
+import {advancedArcaneSpells,soulFoundation,nativeAcademyExtension,soulTraining,runicWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {nativeFieldBatches} from './world-native-combat.mjs';
 import {expandedFieldBatches,sacredFieldDefinitions,sacredFieldActions,divineDefences} from './world-native-field-expansion.mjs';
@@ -196,6 +197,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const [i,b] of continentalCatalogueBatches(s).entries())s=register(s,b,'continental-heritage-'+i);
  s=register(s,continentalPools(s),'continental-inheritance-pools');
  s=register(s,{arcaneSpells:{'academy-focused-lance':{law:'foundation-arcane',name:'Focused Flame Lance',components:['flame','lance','focus'],seconds:3}}},'refined-arcane-spell');
+ s=register(s,{arcaneSpells:advancedArcaneSpells()},'advanced-arcane-spells');
  for(const r of regions){for(const politics of politicalBatches(r))s=register(s,politics,r.id+'-politics-'+Object.keys(politics.families)[0]);const academy=academyBatch(r),extra={targets:{}};for(const [key,t] of Object.entries(academy.targets))if(t.travel||t.social||key.startsWith('join-')||key.startsWith('leave-')||key.includes('-arcane-alternate-')||key.includes('-honours-')||key.endsWith('-public-preparation')||key.endsWith('-research-apprentice')||key.endsWith('-research-exam')===false&&key.endsWith('-public-preparation')){extra.targets[key]=t;delete academy.targets[key];}s=register(s,academy,r.id+'-academy');s=register(s,extra,r.id+'-academy-facilities');}
  s=register(s,continentalBirthRegions(regions),'continental-birth-regions');
  // Trial realm links require the registered Dravaryn capital; train only after regional entities exist.
@@ -215,9 +217,11 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
   roads.targets['road-'+a+'-'+b]=route(a+'-capital',b+'-capital',seconds);roads.targets['road-'+b+'-'+a]=route(b+'-capital',a+'-capital',seconds);
  }
  s=register(s,roads,'roads');
+ s=register(s,settlementManaRest(regions),'settlement-mana-rest');
  s=register(s,spatialTraining({batch,entity,link,fact}),'spatial-training');
  for(const [i,b] of spatialAdvancedTraining(s).entries())s=register(s,b,'spatial-advanced-'+i);
  s=register(s,genesisTraining({batch,entity,link}),'genesis-training');
+ for(const [i,b] of genesisAdvancedTraining(s).entries())s=register(s,b,'genesis-advanced-'+i);
  s=register(s,regionalMarketBatch({batch,entity,link,fact,person,career}),'regional-markets');
  const helpers={batch,entity,link,fact,person,career,institution,leaderRoles,work,relation};
  if(!beastHeritages||typeof beastHeritages!=='object'||Array.isArray(beastHeritages)||Object.keys(beastHeritages).some(k=>!['wildlife-valedorn','wildlife-asteria','wildlife-dravaryn','wildlife-lythria','wildlife-elaris','wildlife-crownwind'].includes(k)))throw Error('invalid beast heritage selection');

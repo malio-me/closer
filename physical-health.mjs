@@ -23,9 +23,13 @@ export function validatePhysical(t){
 export function validateCare(t,s){
  const c=t.healthCare;
  if(!record(c)||!['rest','treat'].includes(c.kind)||!uint(c.hp)||!uint(c.cost)||!uint(c.seconds)||!c.seconds||!uint(c.uses)||!optionalTags(c.requires))throw Error('invalid health care');
+ if(c.manaRecovery!==undefined){
+  const m=c.manaRecovery;
+  if(c.kind!=='rest'||c.hp!==0||c.cost!==0||c.uses!==1||c.seconds<1800||!record(m)||Object.keys(m).length!==2||!uint(m.amount)||!m.amount||m.amount>25||m.ceiling!==100||Object.keys(c).some(k=>!['kind','hp','cost','seconds','uses','requires','manaRecovery'].includes(k))||Object.keys(t).some(k=>!['location','progress','healthCare'].includes(k)))throw Error('invalid ordinary mana rest');
+ } 
  if(c.remedy!==undefined&&(c.remedy!==true||t.portableItem!==true||!c.medicine||c.patient!==undefined||c.injuryId!==undefined||c.kind!=='treat'))throw Error('invalid field remedy');
  if(c.kind==='rest'&&(Object.hasOwn(c,'patient')||Object.hasOwn(c,'injuryId')))throw Error('rest is self-only HP recovery');
- if(c.patient!==undefined&&!label(c.patient)||c.injuryId!==undefined&&!label(c.injuryId)||!c.hp&&!c.injuryId&&!c.remedy)throw Error('invalid treatment');
+ if(c.patient!==undefined&&!label(c.patient)||c.injuryId!==undefined&&!label(c.injuryId)||!c.hp&&!c.injuryId&&!c.remedy&&!c.manaRecovery)throw Error('invalid treatment');
  if(Object.hasOwn(c,'consentWindow')||Object.hasOwn(c,'consentSeconds'))if(c.kind!=='treat'||!label(c.patient)||!uint(c.consentWindow)||!c.consentWindow||!uint(c.consentSeconds)||!c.consentSeconds)throw Error('invalid consent conditions');
  if(c.knowledge!==undefined&&!label(c.knowledge))throw Error('invalid care knowledge');
  if(c.medicine!==undefined){const m=c.medicine;if(!record(m)||Object.keys(m).some(k=>!['item','amount'].includes(k))||!label(m.item)||!uint(m.amount)||!m.amount||c.kind!=='treat'||s&&(!Object.hasOwn(s.goods?.items??{},m.item)||s.goods.items[m.item].kind!=='medicine'))throw Error('invalid medicinal treatment');}
@@ -59,6 +63,11 @@ export function prepareCare(s,a,t,q,principal){
  if(!c.uses)return {reason:'supplies'};
  if(c.medicine&&(!Object.hasOwn(s.goods?.stocks?.[q.actorId]??{},c.medicine.item)||s.goods.stocks[q.actorId][c.medicine.item]<c.medicine.amount||s.goods?.items[c.medicine.item]?.kind!=='medicine'))return {reason:'medicine-stock'};
  const h=patient.living.health;
+ if(c.manaRecovery){
+  if(a.combatRecovery?.until>s.time)return {reason:'combat-recovery'};
+  const manaGain=Math.max(0,Math.min(c.manaRecovery.amount,c.manaRecovery.ceiling-a.mana));
+  return manaGain?{patientId,actorId:q.actorId,hp:0,manaGain,action:{cost:0,seconds:c.seconds,dc:0}}:{reason:'no-recovery-needed'};
+ }
  if(c.injuryId&&!h.injuries.some(i=>i.id===c.injuryId))return {reason:'injury-absent'};
  const injuryId=c.remedy?fieldRemedy(c,h):c.injuryId;if(c.remedy&&!injuryId)return {reason:'injury-absent'};
  const hp=Math.min(c.hp,h.maxHp-h.hp);if(!hp&&!injuryId)return {reason:'no-recovery-needed'};
@@ -66,6 +75,7 @@ export function prepareCare(s,a,t,q,principal){
 }
 export function applyCare(s,targetId,p){
  const h=s.actors[p.patientId].living.health;h.hp+=p.hp;
+ if(p.manaGain){s.actors[p.actorId].mana+=p.manaGain;return {patientId:p.patientId,hpDelta:0,hp:h.hp,manaDelta:p.manaGain,incapacitated:h.hp===0};}
  if(p.injuryId)h.injuries=h.injuries.filter(i=>i.id!==p.injuryId);
  if(p.medicine){const stock=s.goods.stocks[p.actorId],{item,amount}=p.medicine;stock[item]-=amount;if(!stock[item])delete stock[item];}
  s.targets[targetId].healthCare.uses--;

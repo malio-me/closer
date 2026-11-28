@@ -112,3 +112,35 @@ test('Soul practitioner earns twelve transformations from public native actions 
  const beforeStrike=m().su,hit=h.step('attempt',prefix+'soul-domain');
  assert.ok(hit.combat.damage>0);assert.equal(m().su,beforeStrike-su(domain));
 });
+
+test('ordinary settlement mana rest is renewable, bounded, local and replay safe without granting a native resource',()=>{
+ const h=harness(fresh('runic')),id='mana-rest-asteria-capital';
+ assert.equal(h.act('rest',id).reason,'no-recovery-needed');
+ h.step('cultivate-runic','continental-runic-warm');
+ const before=h.state.actors.a.mana,time=h.state.time,r=h.step('rest',id);
+ assert.equal(r.manaDelta,100-before);assert.equal(h.state.time-time,1800);assert.equal(h.state.targets[id].healthCare.uses,1);assert.equal(h.state.runic.a.order,0);
+ assert.equal(h.act('rest',id).reason,'no-recovery-needed');
+ h.step('cultivate-runic','continental-runic-light');h.step('rest',id);
+ assert.equal(h.state.actors.a.mana,100);
+ assert.equal(h.act('rest','mana-rest-valedorn-capital').status,'rejected');
+});
+test('complete Arcane Circle V curriculum uses earned formula proof and higher local delivery',()=>{
+ const s=fresh('arcane');s.actors.a.career={scholarship:{cp:20,skills:['research'],qualifications:[],mastery:{research:45},reputation:0}};
+ const h=harness(s),m=()=>h.state.arcane.a,l=s.arcaneLaws['foundation-arcane'],step=k=>{while(h.state.actors.a.mana<40)h.step('rest','mana-rest-asteria-academy');return h.step('cultivate-arcane','asteria-arcane-'+k);};
+ h.step('move','road-asteria-academy');h.step('join','join-asteria-academy');step('ignite');
+ const study=(key,subject)=>{while((m().study[subject]??0)<l.principles[subject].study)step(key);};
+ study('essence','flame');study('form','lance');
+ for(const [i,key,subject] of [[1,'',''],[2,'focused','focus'],[3,'extended','extend'],[4,'shaped','shape'],[5,'stable','stabilize']]){
+  if(subject)study(subject==='focus'?'focus':'principle-'+subject,subject);
+  const spell='academy-'+(key?key+'-':'flame-')+'lance',prefix=key?key+'-':'';
+  assert.equal(h.act('cultivate-arcane','asteria-arcane-circle-'+i).status,'rejected');
+  step(prefix+'weave');while(m().spells[spell].practice<l.mastery)step(prefix+'practice');step(prefix+'prove');
+  for(const family of ['channel','node','junction','affinity','formation'])step('open-'+family+'-'+i);
+  step('circle-'+i);assert.equal(m().circle,i);
+ }
+ while(h.state.actors.a.mana<90)h.step('rest','mana-rest-asteria-academy');
+ h.step('move','road-asteria-academy-return');h.learn(h.state.targets['wild-asteria-strike-a'].context.requiresKnowledge.filter(k=>!h.state.actors.a.knowledge.includes(k)));h.step('move','road-wild-asteria');
+ const options=view(h.state,'a','player').combatOptions,base=options.find(x=>x.targetId==='wild-asteria-native-flame'),high=options.find(x=>x.targetId==='wild-asteria-native-stable-lance');
+ assert.ok(base.ready&&high.ready);assert.ok(high.delivery.amount>base.delivery.amount);assert.ok(high.expenditure.find(x=>x.resource==='mana').amount>base.expenditure.find(x=>x.resource==='mana').amount);
+ assert.ok(h.step('attempt',high.targetId).combat.damage>0);
+});

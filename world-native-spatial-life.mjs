@@ -60,9 +60,25 @@ export function genesisTraining(h){
   add(axis+'-axis','open-position',{subject:axis+'-axis'});
   for(let i=1;i<=n;i++){add(axis+'-channel-'+i,'open-position',{subject:axis+'-channel-'+i});if(axis!=='metabolic')add(axis+'-node-'+i,'open-position',{subject:axis+'-node-'+i});if(axis==='regenerative')add(axis+'-locus-'+i,'open-position',{subject:axis+'-locus-'+i});}
  }
- for(const principle of ['vital','cellular','tissue'])add('study-'+principle,'study',{subject:principle,effort:6});
+ for(const principle of ['vital','cellular','tissue','organ','modification','integration','adaptation','refinement','heredity','symbiosis','metamorphosis'])add('study-'+principle,'study',{subject:principle,effort:6});
  b.targets['genesis-perceive']={location,progress:0,context:context('Demonstrate perception of the living Genesis core.'),transmutationUse:{law:genesis,application:'perceive'}};
  b.targets['genesis-cellular-proof']={location,progress:0,context:context('Demonstrate native cellular regulation.'),transmutationUse:{law:genesis,application:'cellular'}};
  add('attune','attune');add('reconstruct','reconstruct-tissue',{amount:2});
  return b;
+}
+
+export function genesisAdvancedTraining(s){
+ const l=s.transmutationLaws[genesis],targets={},location='elaris-capital';
+ const add=(key,kind,extra={})=>{const id='genesis-'+key;if(!Object.hasOwn(s.targets,id))targets[id]={location,progress:0,transmutation:{law:genesis,kind,seconds:30,dc:8,...extra}};};
+ for(const [key,d] of Object.entries(l.positions)){
+  if(key==='genesis-core'||key==='sanctuary-seed'||d.minimum>8)continue;
+  const n=Number(key.split('-').at(-1));
+  if(key.endsWith('-integration')||n>16)continue;
+  add(key,'open-position',{subject:key});
+ }
+ for(const [organ,axis] of [['heart','circulatory'],['lung','respiratory'],['bone','skeletal'],['muscle','muscular'],['brain','neural'],['immune','immune']])add('modify-'+organ,'modify-organ',{subject:organ});
+ for(const [mode,a,b,channel] of [['endurance','heart','lung','environment'],['resilience','bone','muscle','kinetic'],['regulation','brain','immune','magical']]){
+  add('integrate-'+mode,'integrate-systems',{subject:a,other:b});add('adapt-'+channel,'activate-adaptation',{subject:channel});add('refine-'+mode,'refine-constitution',{subject:mode});
+ }
+ const entries=Object.entries(targets),batches=[];for(let i=0;i<entries.length;i+=60)batches.push({targets:Object.fromEntries(entries.slice(i,i+60))});return batches;
 }

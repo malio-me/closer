@@ -40,8 +40,8 @@ test('Spatial practitioner earns Passage and Boundary through local lattice proo
  const s=fresh('dimensional','asteria');
  // Fund only the shared mana fixture for this long trajectory. No native
  // attainment, lattice structure, knowledge, anchor or SRU is pre-seeded.
- s.actors.a.mana=500;
- const h=harness(s),m=()=>h.state.dimensional.a,l=s.dimensionalLaws['foundation-dimensional'],step=k=>h.step('cultivate-dimensional','spatial-'+k);
+ // Restore ordinary shared mana through the actual settlement rest action.
+ const h=harness(s),m=()=>h.state.dimensional.a,l=s.dimensionalLaws['foundation-dimensional'],step=k=>{while(h.state.actors.a.mana<20)h.step('rest','mana-rest-'+h.state.actors.a.location);return h.step('cultivate-dimensional','spatial-'+k);};
  const refill=(n=16)=>{if(m().strain>=12)step('stabilize-deep');for(let i=0;m().sru<n&&i<20;i++)step('recover-deep');assert.ok(m().sru>=n);};
  const opens=(g,n)=>{for(let i=1;i<=n;i++)if(!m().open.includes(g+'-'+i)){refill();step(g+'-'+i);}};
  const study=k=>{for(let i=0;(m().study[k]??0)<l.study&&i<10;i++){refill();step('study-'+k);}assert.equal(m().study[k],l.study);};
@@ -59,6 +59,7 @@ test('Spatial practitioner earns Passage and Boundary through local lattice proo
  opens('pathway',24);opens('junction',24);opens('boundary',24);study('boundary');refill();step('boundary-asteria');
  assert.equal(m().proofs.length,7);assert.equal(m().boundary.anchor,'continental-spatial-anchor-asteria');step('release-boundary-asteria');step('release-asteria');
  // The field survey and attunement are a separate real journey.
+ while(h.state.actors.a.mana<90)h.step('rest','mana-rest-asteria-capital');
  h.step('move','road-wild-asteria');h.step('attempt','wild-asteria-field-survey');
  const field=k=>h.step('cultivate-dimensional','wild-asteria-field-'+k);
  if(m().strain>0)field('spatial-stabilize');while(m().sru<30)field('spatial-recover');field('attune');

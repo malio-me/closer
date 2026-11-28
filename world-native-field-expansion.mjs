@@ -22,6 +22,7 @@ export function expandedFieldBatches(s){
   add('field-rune-inscribe','runic','inscribe',{subject:site});
   b.targets[prefix+'-field-rune-prove']={location,progress:0,context:context('Demonstrate the functioning inscription before combat.',2),runicUse:{site,application:'ignite'}};
   add('field-rune-calibrate','runic','calibrate-artifact',{subject:site});
+  add('field-rune-repair','runic','repair-artifact',{subject:site});
   const rune={runicUse:{site,application:'ignite'}};
   strike('native-rune','Discharge the proven field ignition inscription.','magical',rune,2,'quick');
   strike('native-rune-amplified','Increase discharge from a calibrated field inscription.','magical',rune,2,'quick',knowledge,2);
