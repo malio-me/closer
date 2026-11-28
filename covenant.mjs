@@ -80,7 +80,7 @@ export function validateCovenantTarget(s,t){
  else if(['resonate','regulate'].includes(p.kind))ok=fields(['amount'])&&int(p.amount,1,4)&&p.seconds>=2*p.amount;
  else ok=fields(['subject'])&&s.covenantPacts?.[p.subject]?.law===p.law&&p.seconds>=2;
  if(!ok)throw Error('invalid Covenant action');}
- if(own(t,'covenantUse')){const p=t.covenantUse;if(!only(t,['location','progress','context','secret','covenantUse'])||!only(p,['law','pact'])||s.covenantPacts?.[p.pact]?.law!==p.law||!t.context||t.context.seconds<4)throw Error('invalid Covenant use');}
+ if(own(t,'covenantUse')){const p=t.covenantUse;if(!only(t,['location','progress','context','secret','covenantUse'])||!only(p,['law','pact'])||!own(s.covenantLaws,p.law)||!own(s.covenantPacts,p.pact)||s.covenantPacts[p.pact].law!==p.law||!t.context||t.context.seconds<4)throw Error('invalid Covenant use');}
 }
 export function prepareCovenant(s,q,t){
  const a=q.actorId,m=mFor(s,a),l=lawFor(s,a),p=t.covenant??t.covenantUse,bad={reason:'covenant-capability'};
@@ -104,12 +104,12 @@ export function prepareCovenant(s,q,t){
  const pactId=p.subject??p.pact,b=s.covenantPacts?.[pactId],c=b?.state;
  if(!b||!member(b,a)||!known(s,a,b.fact))return bad;
  const peer=other(b,a);
- if(k==='withdraw-pact')return reserved(c)?certain({pactId,withdraw:true}):bad;
+ if(k==='withdraw-pact')return reserved(c)&&(!own(c,'until')||s.time+p.seconds<c.until)?certain({pactId,withdraw:true}):bad;
  if(k==='settle-pact')return c&&['active','fulfilled'].includes(c.status)&&s.time>=c.until?certain({pactId,settle:termsDone(b,c)?'closed':'breached'}):bad;
  if(!local(s,a,peer))return bad;
- if(k==='offer-pact')return a===b.initiator&&r>=3&&attuned(s,a,b.spirit)&&!c&&!burden(s,a)&&!burden(s,peer)&&grade(mFor(s,peer))>=1?certain({pactId,offer:true}):bad;
+ if(k==='offer-pact')return a===b.initiator&&r>=3&&attuned(s,a,b.spirit)&&known(s,peer,b.fact)&&!c&&!burden(s,a)&&!burden(s,peer)&&grade(mFor(s,peer))>=1?certain({pactId,offer:true}):bad;
  if(k==='accept-pact')return a===b.spirit&&c?.status==='offered'?certain({pactId,accept:true}):bad;
- if(k==='seal-pact')return a===b.initiator&&gate(4)&&c?.status==='accepted'&&s.time<=MAX-p.seconds-b.duration?spend(8,3,{pactId,seal:s.time+p.seconds+b.duration,proof:r===3?'binding':null}):bad;
+ if(k==='seal-pact')return a===b.initiator&&gate(4)&&c?.status==='accepted'&&grade(mFor(s,peer))>=1&&s.time<=MAX-p.seconds-b.duration?spend(8,3,{pactId,seal:s.time+p.seconds+b.duration,proof:r===3?'binding':null}):bad;
  if(k==='contribute-resonance'){if(c?.status!=='active'||c.until<s.time+p.seconds)return bad;const side=share(b,a),amount=b.terms[side]-c.paid[side],otherM=mFor(s,peer);if(!amount||cap(l,otherM)-otherM.cru<amount)return bad;return spend(amount+1,1,{pactId,contribute:{side,amount,peer}});}
  if(k==='channel-harmony')return a===b.initiator&&gate(5)&&c?.status==='fulfilled'&&!c.channeled&&c.until>=s.time+plan.action.seconds?spend(8,3,{pactId,channel:true,modifier:modifier+4,proof:r===4?'harmony':null}):bad;
  return bad;
