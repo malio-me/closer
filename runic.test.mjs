@@ -147,3 +147,16 @@ test('measured substrate and core can share a single real lot only if aggregate 
  const mana=s.actors.a.mana;s=step(s,'chargeJoint');assert.equal(s.actors.a.mana,mana-20);
  const used=act(s,'useJoint','attempt');assert.equal(used.result.success,true);assert.equal(used.result.manaDelta,0);assert.equal(used.state.runicArtifacts.joint.charge,16);validate(used.state);
 });
+
+test('native restoration accepts compatible measured replacement stock without replacing the original inscription or proof',()=>{
+ let s=middleSetup();const original=s.runicArtifacts['site-1'].integrity,plate=s.goods.stocks.a.plate;
+ const m={grade:4,rarity:'uncommon',purity:90,condition:100,origin:'Test mine',form:'ingot',unit:'gram',properties:{tolerance:50,durability:50},traits:['runic-family-thermal','runic-family-light']};
+ const material={item:'repairMetal',unit:'gram',quantity:3,properties:{tolerance:'tolerance',durability:'durability'}};
+ const o=gm(s,{entities:{repairDepot:entity('Repair depot')},items:{repairMetal:{name:'Refined replacement metal',kind:'material',material:m}},stocks:{repairDepot:{repairMetal:6}},targets:{takeRepair:{location:'yard',progress:0,goods:{kind:'gather',item:'repairMetal',vendor:'repairDepot',quantity:6,price:0,cost:0,seconds:1,dc:0,uses:1}},measuredRepair:t('repair-artifact','site-1',{repairMaterial:material})}});
+ assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;
+ reject(s,'measuredRepair','materials-or-tools');s=step(s,'takeRepair','gather');
+ const bad=structuredClone(s);bad.targets.measuredRepair.runic.repairMaterial.properties.durability='missing';assert.throws(()=>validate(bad),/invalid runic repair material/);
+ const q1=q(s,'measuredRepair'),r=resolve(s,q1,'player');assert.equal(r.result.success,true);validate(r.state);
+ assert.equal(r.state.goods.stocks.a.repairMetal,3);assert.equal(r.state.goods.stocks.a.plate,plate);assert.equal(r.state.runicArtifacts['site-1'].integrity,Math.min(original+5,20));assert.equal(r.state.runicArtifacts['site-1'].proven,true);assert.equal(r.state.runic.a.order,s.runic.a.order);assert.equal(r.result.manaDelta,-2);assert.deepEqual(resolve(r.state,q1,'player').result,r.result);
+ reject(r.state,'measuredRepair');
+});

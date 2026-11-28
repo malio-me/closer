@@ -35,3 +35,9 @@ export function validInscriptionRecord(s,site,v){
  const expected=inscriptionMaterials(s,site),actual=v.components;
  return rec(actual)&&Object.keys(actual).length===Object.keys(expected).length&&Object.entries(expected).every(([k,n])=>actual[k]===n);
 }
+
+export function validRepairMaterial(s,l,p,b){return compatible(s,l,p,'substrate',b);}
+export function prepareRunicRepairMaterial(s,a,pattern,material){
+ const b=material??{item:pattern.material,quantity:1};
+ return s.goods?.stocks[a]?.[b.item]>=b.quantity?Array(b.quantity).fill(b.item):null;
+}
