@@ -7,8 +7,8 @@ const t=(kind,extra={},location='realm')=>({location,progress:0,godhood:{law:'fi
 const gather=(amount=100000)=>t('draw-essence',{subject:'spring',amount}),open=subject=>t('open-position',{subject}),petition=t('petition-domain',{subject:'hearth'}),accept=(claimant=a,kind='acknowledge-domain')=>t(kind,{subject:'hearth',claimant}),anchor=t('anchor-existence',{subject:'hearth'});
 const use=(actorId=a,mode='domain')=>({location:'realm',progress:0,context:{actorId,description:'Demonstrate a bounded hearth capability',dc:12,seconds:5,cost:2,uses:1,requiresKnowledge:['domain-fact'],successFacts:[]},godhoodUse:{law:'firm',domain:'hearth',mode}});
 const m=(s,who=a)=>s.divineFirmaments[who],r=(s,who=a)=>m(s,who).proofs.length,stock=s=>s.divineEssenceSources.spring.remaining,plan=(s,x,who=a)=>prepareGodhood(s,{actorId:who},x);
-function act(s,x,who=a,success=true){validateGodhoodTarget(s,x);const p=plan(s,x,who);assert.equal(p.reason,undefined,JSON.stringify({p,x,who}));assert.ok(s.actors[who].mana>=p.action.cost);s.actors[who].mana-=p.action.cost;s.time+=p.action.seconds;const result=applyGodhood(s,{actorId:who},p,success);validateGodhood(s);return result;}
-function fill(s,who=a){const cap=godhoodView(s,who).godhood.essence.capacity;while(m(s,who).deu<cap)act(s,gather(),who);}
+function act(s,x,who=a,success=true){validateGodhoodTarget(s,x);const p=prepareGodhood(s,{actorId:who,targetId:Object.keys(s.targets).find(k=>s.targets[k]===x)},x);assert.equal(p.reason,undefined,JSON.stringify({p,x,who}));assert.ok(s.actors[who].mana>=p.action.cost);s.actors[who].mana-=p.action.cost;s.time+=p.action.seconds;const result=applyGodhood(s,{actorId:who,targetId:Object.keys(s.targets).find(k=>s.targets[k]===x)},p,success);validateGodhood(s);return result;}
+function fill(s,who=a){const cap=godhoodView(s,who).godhood.essence.capacity;while(m(s,who).deu<cap)act(s,gather(s.divineFirmamentLaws.firm.sourceDrawMax),who);}
 const one=['axis-identity','axis-essence','channel-1','channel-2','node-1','node-2','essence-1'],two=['axis-domain','facet-1','channel-3','node-3'],three=['axis-anchoring','channel-4','node-4','interface-1','anchor-1'];
 function spark(s=setup(),who=a){fill(s,who);act(s,t('ignite-spark'),who);return s;}
 function nascent(s=setup(),who=a){spark(s,who);for(const k of one)act(s,open(k),who);act(s,t('stabilize-circulation'),who);fill(s,who);return s;}
@@ -30,4 +30,18 @@ test('native paid batch failure and success; dependent nodes and first proof rem
 });
 test('earned domain and anchor efficiencies cannot substitute for independent custodian acknowledgement',()=>{
  const s=nascent(setup('SS'));for(const k of two)act(s,open(k));act(s,petition);assert.ok(plan(s,use()).reason);act(s,accept(),b);assert.equal(plan(s,use()).deu,1000);act(s,use());assert.equal(plan(s,use()).deu,750);fill(s);for(const k of three)act(s,open(k));act(s,anchor);assert.equal(plan(s,use(a,'anchor')).deu,1500);act(s,use(a,'anchor'));assert.equal(s.divinities.god.dp,75);
+});
+
+import {middlePositions} from './godhood-middle.mjs';
+test('native V–VII reserve transfer, full first proofs and paid manifestation/delegation',()=>{
+ const s=established(setup('SS')),op=(kind,extra={})=>t(kind,{subject:'hearth',...extra}),steps=n=>{for(const [k,v] of Object.entries(middlePositions))if(v[0]===n)act(s,open(k));};
+ fill(s);steps(4);act(s,op('form-reservoir'));assert.equal(m(s).reservoir.balance,0);
+ const before=m(s).deu;act(s,op('deposit-domain',{amount:600000}));assert.equal(m(s).deu,before-600000);assert.equal(m(s).reservoir.balance,600000);assert.ok(plan(s,op('deposit-domain',{amount:1})).reason);
+ const pre=m(s).deu;act(s,op('withdraw-domain',{amount:20000}));assert.equal(m(s).deu,pre+20000);assert.equal(m(s).reservoir.balance,580000);assert.equal(r(s),5);
+ fill(s);steps(5);const authority=s.targets.authority=use(a,'authority');assert.equal(prepareGodhood(s,{actorId:a,targetId:'authority'},authority).deu,25000);act(s,authority);assert.equal(r(s),6);assert.equal(prepareGodhood(s,{actorId:a,targetId:'authority'},authority).deu,18750);
+ fill(s);steps(6);assert.equal(plan(s,op('manifest-authority')).deu,200000);act(s,op('manifest-authority'));assert.equal(r(s),7);assert.equal(m(s).manifestation.remaining,8);
+ const x=use(a,'manifestation'),preUse=m(s).deu;act(s,x,a,false);assert.equal(m(s).deu,preUse-3750);assert.equal(m(s).manifestation.remaining,7);
+ s.actors.other.knowledge.push('domain-fact');const guest=s.targets.guest={...use('other','delegated'),godhoodUse:{law:'firm',domain:'hearth',mode:'delegated',source:a}};
+ act(s,op('offer-delegation',{mission:'guest'}));const accept=op('accept-delegation',{mission:'guest'});assert.ok(plan(s,accept,a).reason);act(s,accept,'other');const preGrant=m(s).deu;act(s,guest,'other',false);assert.equal(m(s).deu,preGrant-5000);assert.equal(m(s).manifestation.remaining,6);assert.equal(m(s).delegation.status,'spent');
+ act(s,op('dismiss-authority'));assert.equal(plan(s,op('manifest-authority')).deu,150000);act(s,op('manifest-authority'));assert.equal(m(s).manifestation.remaining,8);assert.equal(s.divinities.god.dp,75);
 });
