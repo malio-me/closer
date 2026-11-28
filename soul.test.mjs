@@ -163,6 +163,10 @@ test('a native Soul strike cannot use an expired manifestation or unpaid reserve
 import {withSoulRefinement} from './soul-refinement.mjs';
 test('attained Soul Projection can mend a specific spiritual anchor wound without replacing soul recovery',()=>{
  let s=fill(projected(2));s.soulLaws.sc=withSoulRefinement(s.soulLaws.sc);
+ // Refined coherence capacity increases at higher transformations; actually
+ // stabilize to the restoration threshold rather than seeding coherence.
+ for(let i=0;s.souls.a.coherence<Math.ceil(sv(s).maxCoherence/2);i++){assert.ok(i<10);s=step(s,'stabilize');}
+ while(s.souls.a.su<12)s=step(s,'fill');
  s.actors.a.living.health.injuries.push({id:'fracture',site:'soul-anchor',description:'Fractured spiritual anchor'});
  s.targets.mendAnchor=t('restore-soul-anchor',{subject:'fracture',su:12,cost:4,seconds:10});
  const before=s.souls.a.su,coherence=s.souls.a.coherence,hp=s.actors.a.living.health.hp;
