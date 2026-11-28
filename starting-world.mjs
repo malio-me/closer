@@ -28,6 +28,7 @@ import {martialProductionFoundation,martialTrainingBatches} from './world-martia
 import {spatialLifeFoundation,spatialTraining,genesisTraining} from './world-native-spatial-life.mjs';
 import {soulFoundation,nativeAcademyExtension,soulTraining,runicWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
+import {nativeFieldBatches} from './world-native-combat.mjs';
 import {continentalCatalogueBatches,continentalPools,continentalBirthRegions} from './world-inheritance.mjs';
 import {initializeCharacter,validateCreation} from './starting-character.mjs';
 import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
@@ -247,6 +248,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
   const release=structuredClone(native);release.combat.weaponPower=true;release.context.requiresKnowledge.push('fact-prismatic-convergence');weaponActions.targets[key.replace('-weapon-counter','-prismatic-release')]=release;
  }
  s=register(s,weaponActions,'hunt-weapon-actions');
+ for(const [i,b] of nativeFieldBatches(s).entries())s=register(s,b,'native-field-'+i);
  for(const b of archaeologyBatches({...helpers,route}))s=register(s,b,'archaeology-'+Object.keys(b.actors)[0]);
  // Resolve the short pre-opening ancestral events using actual NPC requests.
  for(const slug of Object.keys(ancestralLegacies)){

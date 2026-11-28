@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createStartingWorld} from './starting-world.mjs';
 import {resolve,validate,view} from './engine.mjs';
 const fresh=(discipline,region='asteria')=>createStartingWorld({campaignId:'native-world-'+discipline,playerName:'Mira',region,creation:{origin:'commoner',discipline}});
-function harness(s){s.actors.a.attribute=100;return {get state(){return s;},act(intent,targetId){const q={requestId:'native-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId};const r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;},step(intent,targetId){const r=this.act(intent,targetId);assert.equal(r.status,'committed',JSON.stringify(r));assert.equal(r.success,true,JSON.stringify(r));return r;}};}
+function harness(s){s.actors.a.attribute=100;return {get state(){return s;},learn(facts){const q={requestId:'native-learn-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts}};const r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;},act(intent,targetId){const q={requestId:'native-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId};const r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;},step(intent,targetId){const r=this.act(intent,targetId);assert.equal(r.status,'committed',JSON.stringify(r));assert.equal(r.success,true,JSON.stringify(r));return r;}};}
 test('normal fresh world activates prior Arcane and Runic refinement, without granting attained power',()=>{
  const s=fresh('arcane');validate(s);
  assert.equal(s.arcaneLaws['foundation-arcane'].refinementLaw.version,1);assert.equal(s.runicLaws['foundation-runic'].refinementLaw.version,1);
@@ -49,4 +49,31 @@ test('Arcane player earns Circle II and a real mana barrier from the normal Acad
  while(h.state.actors.a.mana<20)step('circulate');
  const before=h.state.actors.a.mana;step('barrier');assert.equal(h.state.actors.a.mana,before-20);assert.ok(h.state.arcane.a.barrier.remaining>0);
  assert.equal(h.state.arcane.a.circle,2);
+ while(h.state.actors.a.mana<40)step('circulate');
+ h.step('move','road-asteria-academy-return');
+ h.learn(h.state.targets['wild-asteria-strike-a'].context.requiresKnowledge.filter(k=>!h.state.actors.a.knowledge.includes(k)));
+ h.step('move','road-wild-asteria');
+ const beforeCast=h.state.actors.a.mana,option=view(h.state,'a','player').combatOptions.find(x=>x.targetId==='wild-asteria-native-flame');
+ assert.equal(option.ready,true);assert.ok(option.expenditure.some(x=>x.resource==='mana'&&x.amount>0));
+ assert.equal(h.act('attempt','wild-asteria-native-martial').status,'rejected');
+ const hit=h.step('attempt','wild-asteria-native-flame');
+ assert.equal(hit.combat.opponent,'wildlife-asteria');assert.ok(hit.combat.damage>0);assert.ok(h.state.actors.a.mana<beforeCast);
+ assert.equal(h.state.targets['wild-asteria-native-flame'].context.uses,1);
+ assert.equal(h.act('attempt','wild-asteria-native-focus').status,'rejected');
+ h.step('attempt','wild-asteria-native-recover');
+});
+
+test('continental field opportunities preserve actual opponents, distinct native expenditures and existing knowledge gates',()=>{
+ const s=fresh('arcane');validate(s);
+ for(const region of ['valedorn','asteria','dravaryn','lythria','elaris']){
+  const p='wild-'+region,base=s.targets[p+'-strike-a'];
+  for(const k of ['flame','focus','focus-amplified','martial','martial-amplified','soul']){
+   const t=s.targets[p+'-native-'+k];assert.equal(t.combat.opponent,base.combat.opponent);assert.equal(t.context.actorId,'a');assert.deepEqual(t.context.requiresKnowledge,base.context.requiresKnowledge);assert.equal(t.combat.repeatable,true);
+  }
+  assert.equal(s.targets[p+'-native-focus-amplified'].combat.investment,2);
+  assert.equal(s.targets[p+'-native-soul'].soulAccess.minimum,9);
+  assert.equal(s.targets[p+'-native-project-soul'].soul.su,s.soulLaws['foundation-soul'].manifestation.costs[0]);
+ }
+ const h=harness(s);h.learn(s.targets['wild-asteria-strike-a'].context.requiresKnowledge);h.step('move','road-wild-asteria');
+ for(const k of ['flame','focus-amplified','martial','soul','arcane-counter'])assert.equal(h.act('attempt','wild-asteria-native-'+k).status,'rejected');
 });

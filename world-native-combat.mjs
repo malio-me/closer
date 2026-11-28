@@ -1,0 +1,36 @@
+// Continental field applications reuse actual opponents, knowledge, native
+// preparation, combat timing and damage owners; no new combat resolver.
+const regions=['valedorn','asteria','dravaryn','lythria','elaris'];
+export function nativeFieldBatches(s){
+ const targets={};
+ for(const region of regions){
+  const prefix='wild-'+region,base=s.targets[prefix+'-strike-a'];
+  if(!base?.combat?.repeatable||base.context.actorId!=='a')throw Error('missing continental field encounter');
+  const location=base.location,knowledge=[...base.context.requiresKnowledge];
+  const context=(description,seconds,cost=0)=>({actorId:'a',description,dc:1,cost,seconds,uses:1,requiresKnowledge:knowledge,successFacts:[]});
+  function strike(id,description,channel,application,tempo,seconds,investment=1){
+   targets[prefix+'-'+id]={location,progress:0,context:context(description,seconds),...application,combat:{kind:'strike',opponent:base.combat.opponent,damage:1,damageKind:channel,fatal:base.combat.fatal,repeatable:true,scaling:'native',tempo,...(investment>1?{investment}:{})}};
+  }
+  function counter(id,description,against,application,seconds){
+   targets[prefix+'-'+id]={location,progress:0,context:context(description,seconds),...application,combat:{kind:'guard',mode:'counter',against,scaling:'native',repeatable:true}};
+  }
+  const flame={arcaneUse:{spell:'academy-flame-lance',application:'heat'}},focus={arcaneUse:{spell:'academy-focused-lance',application:'heat'}};
+  strike('native-flame','Cast a proven Flame Lance at the local creature.','magical',flame,'quick',3);
+  strike('native-focus','Release a proven Focused Flame Lance.','magical',focus,'committed',5);
+  strike('native-focus-amplified','Invest twice the native energy in a Focused Flame Lance.','magical',focus,'heavy',8,2);
+  counter('native-arcane-counter','Prepare a paid Arcane counter against magical harm.','magical',flame,3);
+  const projection={martialUse:{law:'foundation-martial',technique:'mc-external',application:'projection'}};
+  strike('native-martial','Deliver a proven external Martial Art.','kinetic',projection,'committed',5);
+  strike('native-martial-amplified','Invest additional Vital Force in an external Martial Art.','kinetic',projection,'heavy',8,2);
+  counter('native-martial-counter','Prepare a paid Martial counter against kinetic harm.','kinetic',projection,5);
+  const soul={soulAccess:{law:'foundation-soul',minimum:9,su:6,form:'projection'}};
+  const law=s.soulLaws['foundation-soul'];
+  targets[prefix+'-native-project-soul']={location,progress:0,soul:{law:'foundation-soul',kind:'project-soul',seconds:3,dc:8,cost:0,su:law.manifestation.costs[0],subject:'anchor-1'}};
+  strike('native-soul','Strike through an active, earned Soul Projection.','spiritual',soul,'committed',5);
+  counter('native-soul-counter','Prepare a paid Soul counter against spiritual harm.','spiritual',soul,5);
+  targets[prefix+'-native-recover']={location,progress:0,context:context('Recover from combat exertion or stagger.',10),combat:{kind:'recover',repeatable:true}};
+ }
+ const entries=Object.entries(targets),batches=[];
+ for(let i=0;i<entries.length;i+=50)batches.push({targets:Object.fromEntries(entries.slice(i,i+50))});
+ return batches;
+}
