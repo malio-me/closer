@@ -53,7 +53,7 @@ export function registerGoods(s,inputs){
  const g=s.goods??=empty();
  for(const k of ['items','recipes','stocks'])for(const [key,v] of Object.entries(inputs[k]??{})){
   if(!id(key)||own(g[k],key)||k==='items'&&(key.startsWith('crafted-')||own(v,'creationRecord')))throw Error('duplicate goods identity');
-  if(k==='stocks'&&(!rec(v)||Object.keys(v).length&&(!own(inputs.entities,key)||own(s.actors,key))))throw Error('opening stock requires new entity');
+  if(k==='stocks'&&(!rec(v)||Object.keys(v).some(item=>item.startsWith('crafted-'))||Object.keys(v).length&&(!own(inputs.entities,key)||own(s.actors,key))))throw Error('opening stock requires new entity');
   g[k][key]=structuredClone(v);
  }
 }
@@ -111,8 +111,8 @@ export function applyGoods(s,q,plan,success,resolution={}){
  const p=s.targets[q.targetId].goods,owner=plan.owner??q.actorId,m=s.goods.stocks[owner],delta=success?plan.success:plan.failure;
  if(success&&plan.vendor)applyTrade(s,owner,plan);else change(m,delta);p.uses--;
  const made=success&&plan.creation?finishCreation(s,q.actorId,plan.creation,resolution.total,resolution.dc,resolution.modifier):null;
- if(made)m[made.key]=1;
+ if(made?.key)m[made.key]=made.quantity;
  const wage=success?(plan.wage??0):0;if(wage){s.economy.balances[owner]-=wage;s.economy.balances[q.actorId]+=wage;}
- return {kind:p.kind,items:{...delta,...(made?{[made.key]:1}:{})},...(made?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
+ return {kind:p.kind,items:{...delta,...(made?.key?{[made.key]:made.quantity}:{})},...(made?.key?{creation:{item:made.key,...structuredClone(made.record)},mastery:made.growth}:made?{processing:{quantity:0,quality:made.quality},mastery:{}}:{}),...(plan.quotedPrice!==undefined?{price:plan.quotedPrice}:{}),coinDelta:plan.owner?wage:success?(plan.coin??0):0,...(plan.owner?{institution:owner,treasuryDelta:success?(plan.coin??0)-wage:0}:{})};
 }
 export function goodsView(s,actorId){return own(s.goods?.stocks,actorId)?{inventory:Object.entries(s.goods.stocks[actorId]).map(([item,quantity])=>({item,name:s.goods.items[item].name,quantity,...(s.goods.items[item].material?{material:structuredClone(s.goods.items[item].material)}:{}),...(s.goods.items[item].creationRecord?{creation:structuredClone(s.goods.items[item].creationRecord)}:{})}))}:{};}
