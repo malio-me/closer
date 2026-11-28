@@ -223,6 +223,9 @@ test('peacetime steward carries real settlement surplus to a needy town and prot
  assert.equal(s.goods.stocks.farm.grain,50);assert.equal(s.goods.stocks.town.grain,21);
  const relief=turn(s);assert.equal(relief.result.status,'committed',JSON.stringify(relief.result));assert.equal(relief.result.npcAction.targetId,'relief');s=relief.state;validate(s);
  assert.equal(s.goods.stocks.town.grain,31);assert.equal(s.goods.stocks.guild.grain,10);assert.equal(s.civilianSettlements.town.stability,85);
+ const report=view(s,'b','world').civilianSettlements.find(c=>c.id==='town');
+ assert.equal(report.netFoodPerDay,-9);assert.equal(report.foodReserveDays,3);assert.equal(report.protectedReserve,30);assert.equal(report.shortageDays,0);
+
 });
 test('civilian logistics rejects insufficient reserves, unknown roads, full stores and unauthorised officials',()=>{
  for(const mutate of [
@@ -234,4 +237,16 @@ test('civilian logistics rejects insufficient reserves, unknown roads, full stor
   const s=stewardFixture();mutate(s);validate(s);const r=turn(s);assert.equal(r.result.status,'rejected');assert.equal(r.state,s);
  }
  const s=stewardFixture();s.targets.convoy.context.seconds=5;assert.throws(()=>validate(s),/invalid civilian order/);
+});
+
+test('peacetime reconstruction and resettlement consume collective resources and preserve the civilian cohort',()=>{
+ let s=stewardFixture(),a=s.actors.b;a.location='east';
+ const c=s.civilianSettlements.town;c.resident=80;c.displaced=20;c.infrastructure=45;c.stability=25;
+ s.goods.items.timber={name:'Timber',kind:'material'};s.goods.stocks.guild.timber=20;s.goods.stocks.town.grain=40;
+ s.targets.rebuild={location:'east',progress:0,context:{actorId:'b',description:'Restore housing',dc:1,cost:1,seconds:3,uses:1,requiresKnowledge:[],successFacts:[]},warfare:{kind:'rebuild',org:'guild',settlement:'town',item:'timber',amount:20}};
+ s.targets.resettle={location:'east',progress:0,context:{actorId:'b',description:'Resettle households',dc:1,cost:1,seconds:3,uses:1,requiresKnowledge:[],successFacts:[]},warfare:{kind:'resettle',org:'guild',settlement:'town',count:20}};
+ validate(s);let r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'rebuild');s=r.state;validate(s);
+ assert.equal(s.civilianSettlements.town.infrastructure,65);assert.equal(s.civilianSettlements.town.stability,45);assert.equal(s.goods.stocks.guild.timber,undefined);
+ r=turn(s);assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'resettle');s=r.state;validate(s);
+ assert.equal(s.civilianSettlements.town.resident,100);assert.equal(s.civilianSettlements.town.displaced,0);assert.equal(s.goods.stocks.town.grain,38);
 });
