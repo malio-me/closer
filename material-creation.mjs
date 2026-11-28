@@ -15,7 +15,7 @@ export function validateMaterial(s,item){
 export function validateCreation(s,r){
  const d=r.creation;if(d===undefined)return;
  const profession=s.economy?.professions[d?.profession],out=Object.entries(r.outputs);
- if(!only(d,['profession','skills','properties','knowledge','challenge'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(id))||!rec(d.properties)||!Object.keys(d.properties).length||out.length!==1||out[0][1]!==1||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
+ if(!only(d,['profession','skills','properties','knowledge','challenge'])||!profession||!Array.isArray(d.skills)||!d.skills.length||new Set(d.skills).size!==d.skills.length||!d.skills.every(k=>profession.skills.includes(k))||!int(d.challenge,1,100)||d.knowledge!==undefined&&(!Array.isArray(d.knowledge)||!d.knowledge.every(k=>id(k)&&own(s.world?.facts,k)))||!rec(d.properties)||!Object.keys(d.properties).length||out.length!==1||out[0][1]!==1||s.goods.items[out[0][0]].creationRecord||Object.keys(r.failure).some(k=>s.goods.items[k].creationRecord))throw Error('invalid creation design');
  for(const [prop,sources] of Object.entries(d.properties)){
   if(!id(prop)||!Array.isArray(sources)||!sources.length||new Set(sources).size!==sources.length||sources.some(k=>!own(r.inputs,k)||!own(s.goods.items[k].material?.properties,prop)))throw Error('invalid creation property sources');
  }
@@ -50,7 +50,9 @@ export function finishCreation(s,a,plan,total,dc,modifier){
   const base=effective.reduce((a,b)=>a<b?a:b);
   derived[prop]=Number(base*BigInt(quality)/100n);
  }
- const grade=Math.max(1,...Object.keys(r.inputs).map(k=>s.goods.items[k].material?.grade??1));
+ const ceiling=Math.max(1,...Object.keys(r.inputs).map(k=>s.goods.items[k].material?.grade??1));
+ // A high-grade constituent does not guarantee a high-grade finished item.
+ const grade=Math.max(1,Number(BigInt(ceiling)*BigInt(quality)/100n));
  const key=`crafted-${s.revision}`;
  const creationRecord={design:plan.recipe,maker:a,revision:s.revision,quality,properties:derived,components:{...r.inputs},grade};
  s.goods.items[key]={name:template.name,kind:template.kind,creationRecord};
