@@ -3,7 +3,7 @@
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),DAY=86400;
 const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const objectives=['defend','conquer','preserve'];
-export const recurringOrders=['muster','resupply','stock-depot','draw-depot','convoy','march','withdraw','rally','recover-wounded','recon','engage','battle','breach','repair-wall','demobilize','requisition'];
+export const recurringOrders=['muster','resupply','stock-depot','draw-depot','convoy','march','withdraw','rally','recover-wounded','recon','engage','battle','breach','repair-wall','demobilize','requisition','supply-prisoners'];
 const known=(s,a,t)=>t.context?.actorId===a&&t.context.requiresKnowledge.every(k=>s.actors[a].knowledge.includes(k));
 export function validateMilitaryStrategy(s,a){
  const n=s.actors[a].agency,p=n.militaryStrategy;
@@ -37,6 +37,11 @@ export function strategicAdjustment(s,a,g,planned){
  const actor=s.actors[a],policy=actor.agency.militaryStrategy,t=s.targets[g.targetId],p=t.warfare;
  if(!policy||!p||!policy.campaigns.includes(p.campaign))return 0;
  const u=s.militaryUnits?.[p.unit],traits=actor.agency.personality,mode=policy.objective;
+ if(p.kind==='supply-prisoners'){
+  const c=u?.custody;if(!c)return -100;
+  const need=Math.max(1,Math.ceil((c.active+c.wounded)/10)),days=Math.floor((c.supplies??0)/need);
+  return days<3?70-days*15+Math.floor(traits.compassion/3):-40;
+ }
  if(p.kind==='release-prisoners')return 20+Math.floor(traits.compassion/2)+(s.militaryCampaigns[p.campaign].status==='ended'?50:0);
  if(!u)return p.kind==='declare'?(mode==='conquer'?35:5):p.kind==='convoy'?25:0;
  const need=Math.max(1,Math.ceil((u.active+u.wounded)/10)),days=Math.floor(u.supplies/need),hurt=Math.floor(100*u.wounded/u.capacity),strength=Math.floor(100*u.active/u.capacity);

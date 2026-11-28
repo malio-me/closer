@@ -89,10 +89,10 @@ export function prepareWarfare(s,q,t){
   return {p,certain:true};
  }
  if(settlementKinds.includes(p.kind))return prepareSettlement(s,q,t);
- if(p.kind==='convoy')return w.status==='ended'?{reason:'military-diplomacy'}:prepareConvoy(s,q,t);
+ if(p.kind==='convoy')return prepareConvoy(s,q,t);
  if(u.commander!==a||!command(s,u.org,a)||u.location!==t.location)return bad;
  if(u.custody||activeSurrender(s,u))return {reason:'military-settlement-unavailable'};
- if(w.status==='ended')return {reason:'military-diplomacy'};
+ if(w.status==='ended'&&!['withdraw','rally','recover-wounded','resupply','stock-depot','draw-depot','repair-wall'].includes(p.kind))return {reason:'military-diplomacy'};
  if(['stock-depot','draw-depot'].includes(p.kind))return prepareDepot(s,q,t,u);
  if(p.kind==='muster'){
   if(u.home!==undefined&&u.location!==u.home)return {reason:'military-recruitment-location'};
@@ -116,7 +116,7 @@ export function prepareWarfare(s,q,t){
  }else if(p.kind==='recover-wounded'){
   if(!u.wounded||u.supplies<Math.max(1,Math.ceil(u.wounded/10)))return {reason:'military-recovery'};
  }else{
-  if(!hostile(s,w))return {reason:'military-diplomacy'};
+  if(!hostile(s,w)&&!(w.status==='ended'&&p.kind==='repair-wall'))return {reason:'military-diplomacy'};
   if(!available(u)||u.supplies<ration(u))return {reason:'military-readiness'};
   const f=s.militaryFronts[p.front];
   if(p.kind==='recon')return prepareRecon(s,p);

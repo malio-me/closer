@@ -40,6 +40,7 @@ export function prepareBattlefield(s,q,t,seconds,plans){
  if(!Number.isSafeInteger(s.time+seconds+WINDOW))return {reason:'overflow'};
  const projected=projectedMilitary(s,seconds),u=projected.militaryUnits[c.unit],f=projected.militaryFronts[c.front];
  if(u.location!==t.location||!u.active||u.custody||c.mode==='breach'&&(f.owner===c.org||!(f.fortification>0)))return {reason:'battlefield-unavailable'};
+ if(['protect','empower'].includes(c.mode)&&u.surrenderOffer?.until>projected.time)return {reason:'battlefield-unavailable'};
  if(['protect','empower'].includes(c.mode)&&fieldEffect(projected,u,c.mode,c.front))return {reason:'battlefield-effect-active'};
  const power=c.mode==='protect'?prepareCounter(s,a,synthetic(t),plans):nativeOffense(s,a,t,plans);
  if(power.reason)return power;
