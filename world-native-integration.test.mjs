@@ -34,7 +34,7 @@ test('Runic player earns real Orders I and II through paid material and proven i
 
 test('Arcane player earns Circle II and a real mana barrier from the normal Academy curriculum',()=>{
  const s=fresh('arcane');s.actors.a.career={scholarship:{cp:20,skills:['research'],qualifications:[],mastery:{research:45},reputation:0}};
- const h=harness(s),step=k=>h.step('cultivate-arcane','asteria-arcane-'+k);
+ const h=harness(s),step=k=>{if(k!=='ignite'&&k!=='circulate')while(h.state.actors.a.mana<24)h.step('cultivate-arcane','asteria-arcane-circulate');return h.step('cultivate-arcane','asteria-arcane-'+k);};
  h.step('move','road-asteria-academy');h.step('join','join-asteria-academy');step('ignite');
  assert.equal(h.act('cultivate-arcane','asteria-arcane-circle-1').status,'rejected');
  assert.equal(h.act('cultivate-arcane','asteria-arcane-barrier').status,'rejected');

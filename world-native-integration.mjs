@@ -44,7 +44,7 @@ export function runicWorkshop(h){
   b.runicPatterns[pattern]={law,name:i==='1'?'Warming inscription':'Precision warming inscription',glyphs,material};
   b.runicSites[site]={location,pattern};
   action('draft-'+i,'draft-pattern',pattern);action('practice-'+i,'practice-pattern',pattern);action('inscribe-'+i,'inscribe',site);
-  b.targets['continental-runic-prove-'+i]={location,progress:0,context:{actorId:'a',description:'Demonstrate a working warming inscription.',dc:8,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},runicUse:{site,application:'warm'}};
+  b.targets['continental-runic-prove-'+i]={location,progress:0,context:{actorId:'a',description:'Demonstrate a working warming inscription.',dc:8,cost:0,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},runicUse:{site,application:'warm'}};
   action('order-'+i,'advance-order',Number(i));action('calibrate-'+i,'calibrate-artifact',site);
  }
  return b;
