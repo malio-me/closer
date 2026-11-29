@@ -42,7 +42,7 @@ import {prepareNativeSupport,supportReport} from './runic-cross-support.mjs';
 import {applyGrandAccess} from './runic-grand.mjs';
 import {prepareUtilityAccess,applyUtilityAccess} from './runic-infrastructure.mjs';
 import {prepareRunicTrial,applyRunicTrial} from './runic-refinement.mjs';
-import {runicIntent,validateRunic,prepareRunic,applyRunic,prepareRunicUse,applyRunicUse,runicView,prepareRunicFormationAccess,advanceRunicMachinery} from './runic.mjs';
+import {runicIntent,validateRunic,prepareRunic,applyRunic,prepareRunicUse,applyRunicUse,runicView,prepareRunicFormationAccess,advanceRunicMachinery,originalRunicPattern} from './runic.mjs';
 import {remoteArcaneAction} from './arcane-apex.mjs';
 import {applyManaBarrier} from './arcane-refinement.mjs';
 import {prepareArcaneExperiment,applyExperiment} from './arcane.mjs';
@@ -257,6 +257,41 @@ export function inspectOriginalTechnique(s,actorId,principal,design){
  const p=planAction(x.state,{actorId,targetId:x.targetId,intent:'cultivate-martial'},principal);
  return p.reason?{ready:false,reason:p.reason}:{ready:true,techniqueId:x.id,targetId:x.targetId,intent:'cultivate-martial',inputs:{techniqueDesign:structuredClone(design)},seconds:p.action.seconds,vitalCost:p.martial.p.vitalCost};
 }
+// A new inscription design is an actual native pattern and local workpiece.
+// Draft, practice, material expenditure, charge and proof remain ordinary
+// Runic actions. No fabricated artifact or new invention resource.
+function validRunicDesign(x){
+ return record(x)&&Object.keys(x).every(k=>['name','glyphs','material','core'].includes(k))&&typeof x.name==='string'&&!!x.name.trim()&&x.name.length<=80&&Array.isArray(x.glyphs)&&x.glyphs.length>=1&&x.glyphs.length<=12&&x.glyphs.every(validId)&&new Set(x.glyphs).size===x.glyphs.length&&validId(x.material)&&(!Object.hasOwn(x,'core')||validId(x.core));
+}
+function originalRunicPlan(s,a,x){
+ if(!validRunicDesign(x)||!s.world||!s.actors[a]?.living?.health.hp)return null;
+ const actor=s.actors[a],m=s.runic?.[a],design=originalRunicPattern(s,a,x);if(!design)return null;
+ const {pattern,applications,charge}=design;
+ if(s.goods?.items[pattern.material]?.kind!=='material'||pattern.core&&!['core','material'].includes(s.goods?.items[pattern.core]?.kind))return null;
+ const id='original-pattern-'+hash([a,pattern.law,pattern.name,pattern.glyphs,pattern.material,pattern.core??null]).slice(0,32),site=id+'-site',manual='fact-'+id,targetId=id+'-draft';
+ if(s.runicPatterns?.[id])return actor.knowledge.includes(manual)&&s.targets[targetId]?{id,site,targetId,state:s}:null;
+ if(Object.entries(s.runicPatterns??{}).some(([k,p])=>p.law===m.law&&(Object.hasOwn(m.patterns,k)||p.manual&&actor.knowledge.includes(p.manual))&&p.material===pattern.material&&p.core===pattern.core&&JSON.stringify([...p.glyphs].sort())===JSON.stringify([...pattern.glyphs].sort())))return null;
+ const n=structuredClone(s),targets={},location=actor.location;
+ pattern.manual=manual;
+ const native=(kind,subject,extra={})=>({location,progress:0,runic:{law:m.law,kind,subject,seconds:8,dc:8,...extra}});
+ targets[targetId]=native('draft-pattern',id);targets[id+'-practice']=native('practice-pattern',id);
+ targets[id+'-inscribe']=native('inscribe',site);
+ if(charge)targets[id+'-charge']=native('charge-core',site,{amount:charge});
+ // Each actual root application is separately demonstrated on the local
+ // workpiece, not a claim of new remote targets or unlimited utility.
+ for(let i=0;i<applications.length;i++)targets[id+'-use-'+i]={location,progress:0,context:{actorId:a,description:'Demonstrate '+applications[i]+' using '+pattern.name,dc:8,cost:0,seconds:2,uses:1,requiresKnowledge:[manual],successFacts:[]},runicUse:{site,application:applications[i]}};
+ try{
+  applyRegistration(n,{entities:{[id]:{kind:'manual',name:pattern.name,summary:'Original Runic design by '+actor.living.name+'.',links:[{kind:'actor',id:a}]},[site]:{kind:'object',name:pattern.name+' workpiece',summary:'Local inscription workpiece; not yet constructed.',links:[]}},facts:{[manual]:{entityId:id,kind:'fact',discovery:'narrative',text:'Original pattern '+pattern.name+': '+pattern.glyphs.join(', ')+'.'}},runicPatterns:{[id]:pattern},runicSites:{[site]:{location,pattern:id}},targets});
+  applyReveal(n,{actorId:a,facts:[manual]});validateRunic(n);validateRegistry(n);
+ }catch{return null;}
+ return {id,site,targetId,state:n};
+}
+export function inspectOriginalRunic(s,actorId,principal,design){
+ validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
+ const x=originalRunicPlan(s,actorId,design);if(!x)return {ready:false,reason:'pattern-design-capability'};
+ const p=planAction(x.state,{actorId,targetId:x.targetId,intent:'cultivate-runic'},principal);
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,patternId:x.id,siteId:x.site,targetId:x.targetId,intent:'cultivate-runic',inputs:{runicDesign:structuredClone(design)},seconds:p.action.seconds,manaCost:p.action.cost};
+}
 // A manuscript offer and its independent reading are ordinary contextual
 // actions. Neither knowledge nor a woven/proven circuit is transferred on
 // the teacher's action. Only a proven, known original may be offered.
@@ -433,7 +468,7 @@ function resolveAction(s,q,principal,allowReaction) {
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
  if(['gm-register','gm-reveal','gm-populate','gm-expand','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
  if(Object.keys(q).some(k=>!["requestId","campaignId","expectedRevision","actorId","intent","targetId","rulesVersion","inputs"].includes(k))) return reject("request");
- if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='cultivate-martial'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validTechniqueDesign(q.inputs.techniqueDesign))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validId(q.inputs.spellApplication))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
+ if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='cultivate-martial'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validTechniqueDesign(q.inputs.techniqueDesign))&&!(q.intent==='cultivate-runic'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validRunicDesign(q.inputs.runicDesign))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validId(q.inputs.spellApplication))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
  if(q.campaignId!==s.campaignId || q.rulesVersion!==s.rulesVersion) return reject('scope');
  if(!authorized(s,principal,q.actorId)) return reject('unauthorized');
  const fingerprint=hash([principal,q.campaignId,q.expectedRevision,q.actorId,q.intent,q.targetId,q.rulesVersion,q.inputs??null]);
@@ -466,6 +501,7 @@ function resolveAction(s,q,principal,allowReaction) {
   else if(q.targetId.startsWith('formula-share-'))return reject('formula-share-capability');
   if(q.inputs?.formula){const x=originalFormulaPlan(s,q.actorId,q.inputs.formula);if(!x||x.targetId!==q.targetId)return reject('formula-capability');creationState=x.state;}
   if(q.inputs?.techniqueDesign){const x=originalTechniquePlan(s,q.actorId,q.inputs.techniqueDesign);if(!x||x.targetId!==q.targetId)return reject('technique-design-capability');creationState=x.state;}
+  if(q.inputs?.runicDesign){const x=originalRunicPlan(s,q.actorId,q.inputs.runicDesign);if(!x||x.targetId!==q.targetId)return reject('pattern-design-capability');creationState=x.state;}
   const planning=creationState??(contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s);
   planned=q.inputs?.spellApplication?planSpellApplication(s,q,principal):planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
  }

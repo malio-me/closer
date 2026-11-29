@@ -242,3 +242,26 @@ test('Runic enrollment honours an existing coherent hybrid group and does not re
  assert.equal(groups.find(g=>g.group==='runic-glyph-comprehension').profile,'S');assert.equal(groups.find(g=>g.group==='runic-material-resonance').profile,'B');
  const z=fixture();let cumulative=0;for(const [grade,weight] of Object.entries({F:400,E:250,D:150,C:100,B:60,A:30,S:9,SS:1})){z.rng=Math.imul(cumulative-1013904223,4276115653)>>>0;assert.equal(drawRunicTalent(z),grade);cumulative+=weight;}
 });
+
+test('an independent Runic design is drafted, practised, built from stock, charged and demonstrated',async()=>{
+ const {inspectRunicDesign}=await import('./gameplay.mjs');
+ let s=through(5),inspect=x=>inspectRunicDesign({text:JSON.stringify(s)},s.campaignId,'player','a',x);
+ const design={name:'Reinforced thermal circuit',glyphs:['thermal-warm','reinforcement-1'],material:'plate',core:'crystal'};
+ assert.equal(inspect({...design,glyphs:['reinforcement-1','thermal-warm']}).ready,false);
+ assert.equal(inspect({...design,material:'wood'}).ready,false);
+ assert.equal(inspect({...design,glyphs:['thermal-warm','range-8']}).ready,false);
+ const before=JSON.stringify(s),p=inspect(design);assert.ok(p.ready);assert.equal(JSON.stringify(s),before);
+ const req={...q(s,p.targetId,p.intent),inputs:p.inputs},mana=s.actors.a.mana;
+ const out=resolve(s,req,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);
+ const id=p.patternId,site=p.siteId,pattern=s.runicPatterns[id];
+ assert.equal(s.actors.a.mana,mana-p.manaCost);assert.equal(s.runic.a.patterns[id],0);assert.ok(s.actors.a.knowledge.includes(pattern.manual));
+ assert.equal(s.runicArtifacts[site],undefined);assert.equal(inspect({...design,name:'Only a new name'}).ready,false);assert.deepEqual(resolve(s,req,'player'),out);
+ reject(s,id+'-inscribe');
+ for(let i=0;i<s.runicLaws.ra.mastery;i++)s=step(s,id+'-practice');
+ const stock={...s.goods.stocks.a};s=step(s,id+'-inscribe');assert.equal(s.goods.stocks.a.plate,stock.plate-1);assert.equal(s.goods.stocks.a.crystal,stock.crystal-1);
+ assert.equal(s.runicArtifacts[site].proven,false);reject(s,id+'-use-0','runic-capability','attempt');
+ s=step(s,id+'-charge');const charged=s.runicArtifacts[site].charge,integrity=s.runicArtifacts[site].integrity;
+ const use=act(s,id+'-use-0','attempt');assert.equal(use.result.status,'committed',JSON.stringify(use.result));assert.equal(use.result.success,true);
+ assert.equal(use.state.runicArtifacts[site].charge,0);assert.equal(use.result.runeUse.chargeDelta,-charged);assert.ok(use.state.runicArtifacts[site].integrity<integrity);assert.equal(use.state.runicArtifacts[site].proven,true);
+ assert.equal(use.state.runic.a.order,5);validate(use.state);
+});
