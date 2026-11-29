@@ -827,11 +827,18 @@ test('an ambitious independent ordinary defender can retaliate against an observ
  assert.equal(out.result.combat.kind,'strike');assert.equal(out.result.combat.opponent,'a');assert.ok(out.result.staminaDelta<0);assert.equal(s.actors.b.mana,0);
  assert.equal(s.targets[out.result.npcAction.targetId].combat.fatal,undefined);assert.deepEqual(resolve(s,q,'world'),{state:s,result:out.result});
  assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+ // NPC turns have a real routine interval. A separate owned local action
+ // advances the shared clock without clearing the quick strike's recovery.
+ s.targets['watch-assailant']={location:'yard',progress:0,context:{actorId:'a',description:'Observe the opponent',dc:1,cost:0,seconds:1,uses:2,requiresKnowledge:[],successFacts:[]}};
+ assert.equal(resolve(s,req(s,'b','b','npc-turn'),'world').result.reason,'routine-not-due');
+ s=commit(act(s,'watch-assailant'));
+ assert.ok(s.actors.b.combatRecovery.until>s.time);
  // A strike must not leave an ordinary NPC permanently unable to act.
  const breathRequest=req(s,'b','b','npc-turn'),before=s.actors.b.living.health.stamina,time=s.time;
  const breath=resolve(s,breathRequest,'world');s=commit(breath);
  assert.equal(breath.result.combat.kind,'recover');assert.ok(s.actors.b.living.health.stamina>before);assert.equal(s.time,time+10);assert.equal(s.actors.b.mana,0);
  assert.equal(s.actors.b.combatRecovery,undefined);assert.deepEqual(resolve(s,breathRequest,'world'),{state:s,result:breath.result});
+ s=commit(act(s,'watch-assailant'));
  const next=resolve(s,req(s,'b','b','npc-turn'),'world');s=commit(next);assert.equal(next.result.combat.kind,'strike');
 });
 
