@@ -707,6 +707,14 @@ function validComposition(x){
  return record(x)&&Object.keys(x).every(k=>['template','opponent','tempo','investment','spell','technique'].includes(k))&&(!Object.hasOwn(x,'spell')||validId(x.spell))&&(!Object.hasOwn(x,'technique')||validId(x.technique)&&!Object.hasOwn(x,'spell'))&&validId(x.template)&&Number.isSafeInteger(x.investment)&&x.investment>=1&&x.investment<=4&&
   (Object.hasOwn(x,'opponent')||Object.hasOwn(x,'tempo')?validId(x.opponent)&&['quick','committed','heavy'].includes(x.tempo):true);
 }
+// Shared local disclosure, not an enumeration of private actor identities.
+function disclosedCombatOpponent(s,a,opponent){
+ const actor=s.actors[a],b=s.actors[opponent];
+ if(a===opponent||!b?.living?.health.hp||b.location!==actor.location)return false;
+ return actor.knowledge.some(k=>s.world?.entities[s.world.facts[k]?.entityId]?.links.some(z=>z.kind==='actor'&&z.id===opponent))||
+  Object.values(s.targets).some(t=>t.location===actor.location&&!t.secret&&(t.social?.npc===opponent||t.context?.actorId===a&&t.combat?.opponent===opponent&&!t.combat.fatal&&t.context.requiresKnowledge.every(k=>actor.knowledge.includes(k))))||
+  actor.agency?.combatTactics===true&&combatAwareness(s,a).threats.has(opponent);
+}
 function composeCombat(s,a,x){
  if(!validComposition(x))return null;
  const actor=s.actors[a];
@@ -716,10 +724,7 @@ function composeCombat(s,a,x){
   // Same local disclosure boundary as other contextual interactions.
   // An independently observed attacker also becomes an eligible opponent
   // for tactical NPCs. Never search private targets to disclose an actor.
-  const disclosed=actor.knowledge.some(k=>s.world?.entities[s.world.facts[k]?.entityId]?.links.some(z=>z.kind==='actor'&&z.id===opponent))||
-   Object.values(s.targets).some(t=>t.location===actor.location&&!t.secret&&(t.social?.npc===opponent||t.context?.actorId===a&&t.combat?.opponent===opponent&&t.context.requiresKnowledge.every(k=>actor.knowledge.includes(k))))||
-   actor.agency?.combatTactics===true&&combatAwareness(s,a).threats.has(opponent);
-  if(!disclosed)return null;
+  if(!disclosedCombatOpponent(s,a,opponent))return null;
   // Candidate ordinary impact values; attained force, actual opposing
   // protection and the shared exertion/tempo law determine delivered harm.
   const damage={quick:6,committed:12,heavy:18}[tempo];
@@ -766,7 +771,7 @@ function composeCombat(s,a,x){
  if(t.beastUtility||p.hunterKit||p.naturalForm||p.scaling==='patronage'||t.covenantUse||t.mysticismUse||t.godhoodUse||t.arcaneUse?.origin||t.soulAccess?.trait||t.dimensionalUse?.authority||t.runicUse&&['network','array','construct','relay','authority'].some(k=>Object.hasOwn(t.runicUse,k)))return null;
  // A target must already be locally disclosed by a known encounter; never
  // enumerate hidden actors or grant lethal authority against another foe.
- if(!guard&&x.opponent!==p.opponent&&(p.fatal||p.injury||!Object.values(s.targets).some(z=>known(z)&&z.combat?.kind==='strike'&&z.combat.opponent===x.opponent&&!z.combat.fatal)))return null;
+ if(!guard&&x.opponent!==p.opponent&&(p.fatal||p.injury||!disclosedCombatOpponent(s,a,x.opponent)))return null;
  const target=structuredClone(t);target.progress=0;target.context.uses=1;
  if(!guard)target.context.seconds=Math.max(context.seconds,tempoProfile(x.tempo).seconds);
  if(x.spell){const m=s.arcane?.[a],spell=s.arcaneSpells?.[x.spell];if(!t.arcaneUse||Object.keys(t.arcaneUse).some(k=>!['spell','application'].includes(k))||!m?.spells?.[x.spell]?.proven||spell?.law!==m.law)return null;target.arcaneUse.spell=x.spell;target.context.seconds=Math.max(target.context.seconds,spell.seconds);}
@@ -1521,8 +1526,20 @@ function selectNpc(s,q,principal,eligible=()=>true){
   // justify retaliation. Existing authored actions retain priority.
   if(a.agency.personality.ambition>a.agency.personality.caution)for(const opponent of awareness.threats.keys())options.push({unarmed:{opponent,tempo:'quick'}},{unarmed:{opponent,tempo:'committed'}});
 
+  // Reuse an actually known repeatable attack against a different observed
+  // assailant. Do not copy target-bound injury, fatality or native permission;
+  // composeCombat and the actual planner retain those gates.
+  let retargets=0;
   for(const [template,t] of Object.entries(s.targets)){
-   if(!threat||template.startsWith('composed-combat-')||t.location!==a.location||t.secret||t.context?.actorId!==q.actorId||t.combat?.kind!=='reposition'||!t.combat.repeatable)continue;
+   if(!threat||template.startsWith('composed-combat-')||t.location!==a.location||t.secret||t.context?.actorId!==q.actorId||!t.combat?.repeatable)continue;
+   if(t.combat.kind==='strike'&&!t.combat.fatal&&!t.combat.injury&&t.context.requiresKnowledge.every(k=>a.knowledge.includes(k))){
+    for(const opponent of awareness.threats.keys()){
+     if(opponent===t.combat.opponent||retargets>=16)continue;
+     const candidate={template,opponent,tempo:t.combat.tempo??'committed',investment:1};
+     if(composeCombat(s,q.actorId,candidate)){options.push(candidate);retargets++;}
+    }
+   }
+   if(t.combat.kind!=='reposition')continue;
    const pos=a.combatCoordinates;if(!pos)continue;
    const end=t.combat.to,mid={x:(pos.x+end.x)/2,y:(pos.y+end.y)/2};
    options.push({movement:{template,to:end}});

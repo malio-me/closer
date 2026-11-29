@@ -748,10 +748,22 @@ test('earned Arcane application composes a paid strike without gaining a new spe
  for(let i=0;s.actors.b.mana<arcaneView(s,'b').arcane.capacity&&i<100;i++)train('circulate',{effort:100});
  target(s,'native-lance','b',{kind:'strike',opponent:'a',damage:3,damageKind:'magical',scaling:'native',repeatable:true},{arcaneUse:{spell:'flame',application:'heat'}});
  s.targets['native-lance'].context.cost=0;Object.assign(s.actors.b.living.health,{stamina:10,maxStamina:100});
- const x={template:'native-lance',opponent:'a',tempo:'heavy',investment:1},p=inspectComposition({text:JSON.stringify(s)},s.campaignId,'defender','b',x);
+ // A legitimately disclosed local opponent does not require another
+ // separately authored spell attack; an undisclosed actor still does.
+ s.actors.c={...structuredClone(s.actors.a),living:ordinaryHuman('Third actor')};
+ const x={template:'native-lance',opponent:'c',tempo:'heavy',investment:1};
+ const inspect=(state,composition=x)=>inspectComposition({text:JSON.stringify(state)},state.campaignId,'defender','b',composition);
+ assert.equal(inspect(s).ready,false);
+ s.world.entities.encounter={kind:'person',name:'Third actor',summary:'A disclosed local person.',links:[{kind:'actor',id:'c'}],revision:s.revision};
+ s.world.facts['fact-encounter']={entityId:'encounter',text:'The practitioner recognizes the local person.',kind:'fact',discovery:'narrative',revision:s.revision};
+ s.actors.b.knowledge.push('fact-encounter');
+ const remote=structuredClone(s);remote.actors.c.location='elsewhere';assert.equal(inspect(remote).ready,false);
+ const fatal=structuredClone(s);fatal.lifecycles={a:{ageSeconds:0,registeredAt:0}};fatal.targets['native-lance'].combat.fatal=true;assert.equal(inspect(fatal).ready,false);
+ const injured=structuredClone(s);injured.targets['native-lance'].combat.injury={site:'arm',description:'Bruised arm',blocks:['grip']};assert.equal(inspect(injured).ready,false);
+ const p=inspect(s);
  assert.equal(p.ready,true);assert.equal(p.seconds,8);const cost=p.expenditure.find(e=>e.resource==='mana').amount,rank=s.arcane.b.circle,mana=s.actors.b.mana;
  const q={...req(s,p.targetId,'b'),inputs:p.inputs},out=resolve(s,q,'defender');s=commit(out);
- assert.equal(out.result.manaDelta,-cost);assert.equal(s.actors.b.mana,mana-cost);assert.equal(s.actors.b.living.health.stamina,10);assert.equal(s.arcane.b.circle,rank);assert.ok(out.result.combat.damage>0);assert.deepEqual(resolve(s,q,'defender'),out);
+ assert.equal(out.result.manaDelta,-cost);assert.equal(s.actors.b.mana,mana-cost);assert.equal(s.actors.b.living.health.stamina,10);assert.equal(s.arcane.b.circle,rank);assert.ok(out.result.combat.damage>0);assert.equal(out.result.combat.opponent,'c');assert.equal(s.actors.a.living.health.hp,100);assert.ok(s.actors.c.living.health.hp<100);assert.equal(s.targets['native-lance'].combat.opponent,'a');assert.deepEqual(resolve(s,q,'defender'),out);
  assert.ok(!view(s,'b','defender').combatOptions.some(o=>o.targetId===p.targetId));
 });
 test('a stamina-enabled character can catch their breath without a bespoke local recovery definition',async()=>{
@@ -862,4 +874,19 @@ test('ordinary tactical fallback reevaluates persisted guard when an observed as
   const q=req(s,'b','b','npc-turn'),out=resolve(s,q,'world');s=commit(out);
   assert.equal(out.result.combat.kind,caution?'guard':'strike');assert.ok(s.targets[firstId]);assert.equal(s.actors.b.mana,0);assert.deepEqual(resolve(s,q,'world'),{state:s,result:out.result});
  }
+});
+
+
+test('independent NPC can redirect its own repeatable attack against a witnessed assailant without a bespoke target',()=>{
+ let s=setup();s.actors.b.attribute=80;s.actors.a.attribute=14;
+ s.actors.c={...structuredClone(s.actors.a),controller:'other',living:ordinaryHuman('Other person')};
+ s.actors.b.controller='world';s.actors.b.agency={personality:{ambition:100,diligence:80,caution:0,compassion:10,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'never',combatTactics:true,routine:{interval:1,nextAt:0}};
+ // Legacy actor without stamina still has the existing paid contextual
+ // template law, but cannot originate a new bodily unarmed composition.
+ target(s,'learned-strike','b',{kind:'strike',opponent:'c',damage:12,damageKind:'kinetic',repeatable:true});
+ strike(s,'incoming',{damage:5,repeatable:true});s=commit(act(s,'incoming'));
+ const q=req(s,'b','b','npc-turn'),mana=s.actors.b.mana,out=resolve(s,q,'world');s=commit(out);
+ assert.equal(out.result.combat.kind,'strike');assert.equal(out.result.combat.opponent,'a');assert.equal(out.result.manaDelta,-3);assert.equal(s.actors.b.mana,mana-3);
+ assert.equal(s.targets['learned-strike'].combat.opponent,'c');assert.equal(s.actors.c.living.health.hp,100);assert.equal(s.targets[out.result.npcAction.targetId].combat.fatal,undefined);
+ assert.deepEqual(resolve(s,q,'world'),{state:s,result:out.result});assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
 });
