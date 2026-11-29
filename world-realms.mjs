@@ -18,6 +18,8 @@ export function glassreachCivilization(h){
  const trade='fact-glassreach-trade';
  b.facts[trade]=fact(market,'The Glassreach Exchange sells two resonant quartz for seven coins; the Asterian exchange buys two for eleven. Grain may be brought from Highmere and sold for five coins per two units in Glassreach. Cargo must actually reach the exchange; the seasonal rift does not provide automatic carriage.');
  b.items={[pick]:{name:'Glassreach quarry pick',kind:'tool'}};
+ const supplier='glassreach-quarry-supply',supplies=add(supplier,'market','Basin Quarry Supply','A finite local supply of working equipment and grain at the surveyed basin.',[link('entity',basin)]);
+ b.accounts.push(supplier);b.stocks[supplier]={[pick]:1,[grain]:2};
  b.worldScopes={
   [realm]:{kind:'realm',fact:rf,resistance:4,realmProfile:{stratum:'higher',category:'dense-matter',aether:'rich',fabric:'dense'}},
   [world]:{kind:'world',parent:realm,fact:wf,resistance:4},
@@ -51,9 +53,14 @@ export function glassreachCivilization(h){
  b.targets['read-glassreach-exchange']={location:haven,progress:0,social:{npc:clerk,kind:'request-knowledge',topic:mf,seconds:60}};
  b.targets['read-'+relief]={location:haven,progress:0,social:{npc:clerk,kind:'request-knowledge',topic:notice,seconds:60}};
  b.targets['read-glassreach-trade']={location:haven,progress:0,social:{npc:clerk,kind:'request-knowledge',topic:trade,seconds:60}};
- person(b,{id:miner,name:'Dorran Flintvein',location:basin,age:42,story:'A resident dwarf prospector who works the shared quartz vein and sells his own stock at the exchange. He keeps a small grain reserve.',traits:[72,85,66,65,54],job:career('commerce',['accounting'],8,5),org:market,share:[rf,wf,rg,hf,mf,trade,notice,'fact-glassreach-lattice','fact-'+vein]});
+ person(b,{id:miner,name:'Dorran Flintvein',location:basin,age:42,story:'A resident dwarf prospector who works the shared quartz vein and sells his own stock at the exchange. He buys his equipment and maintains a small grain reserve.',traits:[72,85,66,65,54],job:career('commerce',['accounting'],8,5),org:market,share:[rf,wf,rg,hf,mf,trade,notice,'fact-glassreach-lattice','fact-'+vein]});
  b.actors[miner].living=mortalBody('Dorran Flintvein','dwarf');
- b.stocks[miner]={[pick]:1,[grain]:2};
+ // Actors begin with empty stock by shared registration law. The resident
+ // must buy these finite supplies through ordinary paid goods transactions.
+ b.targets['glassreach-buy-pick']={location:basin,progress:0,goods:{kind:'buy',item:pick,vendor:supplier,quantity:1,price:2,cost:0,seconds:60,dc:0,uses:1,requiresKnowledge:[supplies]}};
+ b.targets['glassreach-buy-reserve']={location:basin,progress:0,goods:{kind:'buy',item:grain,vendor:supplier,quantity:2,price:2,cost:0,seconds:60,dc:0,uses:1,requiresKnowledge:[supplies]}};
+ b.actors[miner].knowledge.push(supplies);b.actors[miner].agency.shareable.push(supplies);
+ b.actors[miner].agency.goals.push({id:'purchase-pick',intent:'buy',targetId:'glassreach-buy-pick',motive:'growth',priority:99,repeat:false,done:false},{id:'purchase-reserve',intent:'buy',targetId:'glassreach-buy-reserve',motive:'growth',priority:98,repeat:false,done:false});
  b.actors[miner].agency.goals.push({id:'sell-quartz',intent:'sell',targetId:'glassreach-sell-quartz',motive:'growth',priority:95,repeat:true,done:false},{id:'quarry-quartz',intent:'gather',targetId:'glassreach-local-quarry',motive:'growth',priority:70,repeat:true,done:false});
  return b;
 }

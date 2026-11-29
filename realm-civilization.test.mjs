@@ -63,10 +63,14 @@ test('resident extraction, shared finite exchange and seasonal relief use actual
  s.time=rift.closesAt;
  const initial=s.goods.stocks[vein][ore],hp=s.actors[miner].living.health.hp,cash=s.economy.balances[miner],treasury=s.economy.balances[market];
  function turn(){s.time=Math.max(s.time,s.actors[miner].agency.routine.nextAt);const q=req(s,'npc-turn',miner,miner),out=resolve(s,q,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true,JSON.stringify(out.result));s=out.state;assert.deepEqual(resolve(s,q,'world').result,out.result);return out.result;}
+ assert.deepEqual(s.goods.stocks[miner],{});
+ assert.equal(turn().npcAction.targetId,'glassreach-buy-pick');assert.equal(s.goods.stocks[miner]['glassreach-quarry-pick'],1);
+ assert.equal(turn().npcAction.targetId,'glassreach-buy-reserve');assert.equal(s.goods.stocks[miner][grain],2);
+ assert.deepEqual(s.goods.stocks['glassreach-quarry-supply'],{});assert.equal(s.economy.balances[miner],cash-4);
  assert.equal(turn().npcAction.targetId,'glassreach-local-quarry');assert.equal(s.goods.stocks[vein][ore],initial-2);assert.equal(s.goods.stocks[miner][ore],2);assert.equal(s.goods.stocks[miner]['glassreach-quarry-pick'],1);assert.equal(s.dimensional?.[miner],undefined);
  const damage=hp-s.actors[miner].living.health.hp;assert.ok(damage>0&&damage<10);
  assert.equal(turn().npcAction.targetId,'road-glassreach-haven');assert.equal(s.actors[miner].location,'glassreach-haven');
- assert.equal(turn().npcAction.targetId,'glassreach-sell-quartz');assert.equal(s.goods.stocks[market][ore],2);assert.equal(s.goods.stocks[miner][ore],undefined);assert.equal(s.economy.balances[miner],cash+5);assert.equal(s.economy.balances[market],treasury-5);
+ assert.equal(turn().npcAction.targetId,'glassreach-sell-quartz');assert.equal(s.goods.stocks[market][ore],2);assert.equal(s.goods.stocks[miner][ore],undefined);assert.equal(s.economy.balances[miner],cash+1);assert.equal(s.economy.balances[market],treasury-5);
  assert.equal(s.worldEvents?.[key],undefined);
  // Local buyer fixture, not a granted crossing or proof. Resolve all purchases.
  s.actors.a.location='glassreach-haven';s.actors.a.knowledge.push('fact-market-glassreach','fact-glassreach-grain-relief','fact-glassreach-trade');
@@ -74,7 +78,7 @@ test('resident extraction, shared finite exchange and seasonal relief use actual
  buy('glassreach-buy-grain');assert.equal(s.goods.stocks[market][grain],10);assert.equal(s.worldEvents?.[key],undefined);
  buy('glassreach-buy-grain');assert.equal(s.goods.stocks[market][grain],8);assert.equal(s.worldEvents[key].status,'open');assert.equal(view(s,'a','player').worldEvents.find(x=>x.id===key).response,'glassreach-relief-delivery');
  const before=s.economy.balances[market];assert.equal(turn().npcAction.targetId,'glassreach-relief-delivery');
- assert.equal(s.worldEvents[key].actor,miner);assert.equal(s.goods.stocks[market][grain],10);assert.equal(s.goods.stocks[miner][grain],undefined);assert.equal(s.economy.balances[market],before-8);assert.equal(s.economy.balances[miner],cash+13);
+ assert.equal(s.worldEvents[key].actor,miner);assert.equal(s.goods.stocks[market][grain],10);assert.equal(s.goods.stocks[miner][grain],undefined);assert.equal(s.economy.balances[market],before-8);assert.equal(s.economy.balances[miner],cash+9);
  validate(s);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
  assert.equal(resolve(s,req(s,'sell','asteria-import-quartz'),'player').result.status,'rejected');
  assert.equal(s.targets['asteria-import-quartz'].goods.vendor,'market-asteria');assert.equal(s.targets['glassreach-buy-quartz'].goods.price,7);
