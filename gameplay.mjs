@@ -1,7 +1,7 @@
 // Trusted campaign host: one player action plus a bounded number of autonomous
 // turns, committed atomically via the existing provider revision contract.
 import {decode,digest} from './cloud-adapter.mjs';
-import {resolve,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula} from './engine.mjs';
+import {resolve,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers} from './engine.mjs';
 import {reconcile} from './bridge.mjs';
 import {statusWindows,actionWindows} from './system-windows.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -24,6 +24,8 @@ export function inspectProgression(snapshot,campaignId,principal,actorId){
 }
 export function inspectCombat(snapshot,campaignId,principal,actorId){const s=decode(snapshot.text,campaignId),v=view(s,actorId,principal);return {revision:s.revision,time:s.time,options:v.combatOptions??[],recovery:v.combatRecoveryOptions??[]};}
 export function inspectFormula(snapshot,campaignId,principal,actorId,formula){return inspectOriginalFormula(decode(snapshot.text,campaignId),actorId,principal,formula);}
+export function inspectShareFormula(snapshot,campaignId,principal,actorId,share){return inspectFormulaShare(decode(snapshot.text,campaignId),actorId,principal,share);}
+export function inspectOfferedFormulas(snapshot,campaignId,principal,actorId){return inspectFormulaOffers(decode(snapshot.text,campaignId),actorId,principal);}
 export function inspectComposition(snapshot,campaignId,principal,actorId,composition){return inspectCombatComposition(decode(snapshot.text,campaignId),actorId,principal,composition);}
 export function prepareGameplay(snapshot,q,principal,{worldTurns=1}={}){
  budget(worldTurns);

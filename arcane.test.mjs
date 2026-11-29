@@ -326,3 +326,41 @@ test('earned Circle V embodied capability persists without mana and alters actua
  const out=act(s,'blow','attempt');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.combat.damage,40);assert.equal(out.result.manaDelta,0);assert.equal(out.result.staminaDelta,-5);s=out.state;validate(s);
  s.actors.b.attribute=200;const reply=resolve(s,{...q(s,'return','attempt'),actorId:'b'},'defender');assert.equal(reply.result.status,'committed',JSON.stringify(reply.result));assert.equal(reply.result.success,true);assert.equal(reply.result.combat.damage,0);assert.equal(reply.state.actors.a.living.health.hp,100);assert.equal(reply.state.actors.a.mana,0);validate(reply.state);
 });
+
+test('original manuscript offer requires earned proof and independent reading and native mastery',async()=>{
+ const {inspectFormula,inspectShareFormula,inspectOfferedFormulas,inspectProgression}=await import('./gameplay.mjs');
+ let s=fill(firstFive());
+ // Independent learner fixture has ordinary native attainment, but no
+ // knowledge of the subsequently invented formula or its personal circuit.
+ s.actors.b={...structuredClone(s.actors.a),controller:'learner'};
+ s.actors.b.living.name='Learner';
+ s.arcane.b=structuredClone(s.arcane.a);
+ s.targets.meet={location:'yard',progress:0,context:{actorId:'a',description:'Known practice partner',dc:1,cost:0,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic'}};
+ validate(s);
+ const inspect=(fn,actor,principal,x)=>fn({text:JSON.stringify(s)},s.campaignId,principal,actor,x);
+ const p=inspect(inspectFormula,'a','player',{name:'Needle of Cinders',components:['flame','lance','shape']});
+ assert.ok(p.ready);
+ const share={spell:p.spellId,recipient:'b'};
+ assert.equal(inspect(inspectShareFormula,'a','player',share).ready,false);
+ const r=resolve(s,{...q(s,p.targetId,p.intent),inputs:p.inputs},'player');assert.equal(r.result.success,true);s=r.state;
+ assert.equal(inspect(inspectShareFormula,'a','player',share).ready,false);
+ while(s.arcane.a.spells[p.spellId].practice<s.arcaneLaws.ac.mastery)s=step(fill(s),p.spellId+'-practice');
+ s=step(fill(s),p.spellId+'-prove');
+ const manual=s.arcaneSpells[p.spellId].manual,proposal=inspect(inspectShareFormula,'a','player',share),before=JSON.stringify(s);
+ assert.ok(proposal.ready);assert.equal(JSON.stringify(s),before);assert.deepEqual(inspect(inspectOfferedFormulas,'b','learner'),[]);
+ const req={...q(s,proposal.targetId,'attempt'),inputs:proposal.inputs};
+ assert.equal(resolve(s,{...req,targetId:'forged'},'player').state,s);
+ const offer=resolve(s,req,'player');assert.equal(offer.result.status,'committed',JSON.stringify(offer.result));assert.equal(offer.result.success,true);assert.equal(offer.result.elapsed,20);s=offer.state;validate(s);
+ assert.deepEqual(resolve(s,req,'player'),offer);assert.ok(!s.actors.b.knowledge.includes(manual));assert.equal(s.arcane.b.spells[p.spellId],undefined);
+ const options=inspect(inspectOfferedFormulas,'b','learner');assert.equal(options.length,1);
+ const read={...q(s,options[0].targetId,'attempt'),actorId:'b'};
+ assert.equal(resolve(s,read,'player').result.reason,'unauthorized');
+ const learned=resolve(s,read,'learner');assert.equal(learned.result.status,'committed',JSON.stringify(learned.result));assert.equal(learned.result.success,true);assert.equal(learned.result.elapsed,12);s=learned.state;validate(s);
+ assert.ok(s.actors.b.knowledge.includes(manual));assert.equal(s.arcane.b.spells[p.spellId],undefined);
+ // The formula is portable knowledge, but never a transferred capability.
+ s.actors.b.location='other-yard';
+ const available=()=>inspect(inspectProgression,'b','learner').options.filter(x=>x.subject===p.spellId);
+ const weave=available().find(x=>x.kind==='weave-spell');assert.ok(weave);assert.ok(!available().some(x=>x.kind==='prove-spell'));
+ const cast=resolve(s,{...q(s,weave.targetId,weave.intent),actorId:'b'},'learner');assert.equal(cast.result.status,'committed',JSON.stringify(cast.result));assert.equal(cast.result.success,true);assert.ok(cast.result.manaDelta<0);s=cast.state;
+ assert.equal(s.arcane.b.spells[p.spellId].proven,false);assert.equal(s.arcane.a.spells[p.spellId].proven,true);validate(s);
+});
