@@ -54,8 +54,8 @@ test('original Genesis cellular coupling requires attained anatomy, actual nutri
  const {fixture,resolve,validate}=await import('./engine.mjs');
  const {emptyWorld}=await import('./world-registry.mjs');
  const {ordinaryHuman}=await import('./living-actor.mjs');
- const {inspectGenesisDesign,inspectGenesisApplication,inspectGenesisLearning,inspectShareFormula,inspectOfferedFormulas}=await import('./gameplay.mjs');
- let s=fixture('personal-genesis');s.world=emptyWorld('gm');s.actors.a.location='garden';s.actors.a.living=ordinaryHuman('Life artisan');s.actors.a.attribute=100;
+ const {inspectGenesisDesign,inspectGenesisApplication,inspectGenesisLearning,inspectShareFormula,inspectOfferedFormulas,inspectComposition}=await import('./gameplay.mjs');
+ let s=fixture('personal-genesis');s.world=emptyWorld('gm');s.actors.a.location='garden';s.actors.a.living=ordinaryHuman('Life artisan');Object.assign(s.actors.a.living.health,{stamina:100,maxStamina:100});s.actors.a.attribute=100;
  // Opening disposable inventory only; all native reserves, anatomy and
  // capability are acquired through the ordinary resolver.
  s.goods=setup().goods;
@@ -74,6 +74,19 @@ test('original Genesis cellular coupling requires attained anatomy, actual nutri
  for(let i=1;i<=4;i++){open('cellular-channel-'+i);open('cellular-node-'+i);}refill();action('cellularStudy');
  const design={name:'Metabolic Cellular Coupling',template:'cellular',node:'cellular-node-1',channel:'metabolic-channel-1'},snap=()=>({text:JSON.stringify(s)}),inspect=x=>inspectGenesisDesign(snap(),s.campaignId,'player','a',x);
  assert.equal(inspect(design).ready,false);refill();action('cellular','attempt');assert.equal(m(s).proofs.length,3);refill();
+ // Isolate a real earned stage-III opening without spending the main
+ // invention trajectory's resources or granting another native proof.
+ {
+  const {embodiedCapability}=await import('./native-durability.mjs');
+  const b=structuredClone(s);b.actors.a.mana=0;b.transmutation.a.gcu=0;b.transmutation.a.metabolic=0;
+  b.actors.b={controller:'defender',location:'garden',mana:0,attribute:10,proficiency:0,knowledge:[],living:ordinaryHuman('Ordinary partner')};b.goods.stocks.b={};
+  b.targets.partner={location:'garden',progress:0,context:{actorId:'a',description:'Known partner',dc:1,cost:1,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:10,damageKind:'kinetic',repeatable:true}};
+  validate(b);const force=embodiedCapability(b,'a').force;assert.equal(force,2);
+  const attempt=cap=>{const p=inspectComposition({text:JSON.stringify(b)},b.campaignId,'player','a',{unarmed:{opponent:'b',tempo:'committed',forceCap:cap}});assert.ok(p.ready);const req={requestId:'genesis-body-'+cap,campaignId:b.campaignId,expectedRevision:b.revision,rulesVersion:b.rulesVersion,actorId:'a',targetId:p.targetId,intent:p.intent,inputs:p.inputs};const out=resolve(b,req,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(out.state);assert.deepEqual(resolve(out.state,req,'player'),out);return out;};
+  const weak=attempt(1),strong=attempt(2);
+  assert.equal(weak.result.combat.damage,12);assert.equal(strong.result.combat.damage,24);assert.equal(weak.result.staminaDelta,-5);assert.equal(strong.result.staminaDelta,-6);
+  for(const out of [weak,strong]){assert.equal(out.state.transmutation.a.gcu,0);assert.equal(out.state.transmutation.a.metabolic,0);assert.equal(out.state.actors.a.mana,0);assert.equal(out.state.transmutation.a.proofs.length,3);assert.equal(out.state.actors.a.living.health.maxHp,b.actors.a.living.health.maxHp);}
+ }
  assert.equal(inspect({...design,node:'cellular-node-5'}).ready,false);assert.equal(inspect({...design,channel:'metabolic-channel-4'}).ready,false);
  const before=JSON.stringify(s),p=inspect(design);assert.ok(p.ready);assert.equal(JSON.stringify(s),before);assert.equal(p.gcuCost,7);assert.equal(p.metabolicCost,2);assert.equal(p.strain,1);
  const prior={gcu:m(s).gcu,metabolic:m(s).metabolic},req=request(p.intent,p.targetId,p.inputs),out=resolve(s,req,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);

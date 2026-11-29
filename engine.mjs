@@ -701,7 +701,7 @@ export function inspectRunicApplication(s,actorId,principal,targetId,siteId){
 }
 function validComposition(x){
  if(record(x)&&Object.hasOwn(x,'control'))return Object.keys(x).length===1&&record(x.control)&&Object.keys(x.control).length===2&&validId(x.control.opponent)&&['grapple','escape','release','disarm','maintain','pin','capture','surrender'].includes(x.control.mode);
- if(record(x)&&Object.hasOwn(x,'unarmed'))return Object.keys(x).length===1&&record(x.unarmed)&&Object.keys(x.unarmed).length===2&&validId(x.unarmed.opponent)&&['quick','committed','heavy'].includes(x.unarmed.tempo);
+ if(record(x)&&Object.hasOwn(x,'unarmed'))return Object.keys(x).length===1&&record(x.unarmed)&&Object.keys(x.unarmed).every(k=>['opponent','tempo','forceCap'].includes(k))&&validId(x.unarmed.opponent)&&['quick','committed','heavy'].includes(x.unarmed.tempo)&&(!Object.hasOwn(x.unarmed,'forceCap')||Number.isSafeInteger(x.unarmed.forceCap)&&x.unarmed.forceCap>=1);
  // Ordinary bodily defence does not need a learned supernatural template.
  if(record(x)&&Object.hasOwn(x,'stance'))return Object.keys(x).length===1&&['brace','evade'].includes(x.stance);
  if(record(x)&&Object.hasOwn(x,'movement'))return Object.keys(x).length===1&&record(x.movement)&&Object.keys(x.movement).length===2&&validId(x.movement.template)&&record(x.movement.to)&&Object.keys(x.movement.to).length===2&&['x','y'].every(k=>Number.isSafeInteger(x.movement.to[k])&&Math.abs(x.movement.to[k])<=1000000);
@@ -731,7 +731,7 @@ function composeCombat(s,a,x,awareness){
   return composedTarget(s,a,'ordinary-control',target);
  }
  if(x.unarmed){
-  const {opponent,tempo}=x.unarmed,b=s.actors[opponent],h=actor.living?.health;
+  const {opponent,tempo,forceCap}=x.unarmed,b=s.actors[opponent],h=actor.living?.health;
   if(!h?.hp||!Object.hasOwn(h,'stamina')||a===opponent||!b?.living?.health.hp||b.location!==actor.location||actor.wildlife)return null;
   // Same local disclosure boundary as other contextual interactions.
   // An independently observed attacker also becomes an eligible opponent
@@ -740,7 +740,7 @@ function composeCombat(s,a,x,awareness){
   // Candidate ordinary impact values; attained force, actual opposing
   // protection and the shared exertion/tempo law determine delivered harm.
   const damage={quick:6,committed:12,heavy:18}[tempo];
-  const target={location:actor.location,progress:0,context:{actorId:a,description:'Unarmed '+tempo+' strike',dc:1,cost:1,seconds:tempoProfile(tempo).seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',requires:['grip','movement'],tempo,repeatable:true}};
+  const target={location:actor.location,progress:0,context:{actorId:a,description:'Unarmed '+tempo+' strike',dc:1,cost:1,seconds:tempoProfile(tempo).seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',requires:['grip','movement'],tempo,repeatable:true,...(forceCap!==undefined?{forceCap}:{})}};
   return composedTarget(s,a,'ordinary-unarmed',target);
  }
  if(x.stance){
@@ -822,7 +822,7 @@ export function inspectCombatComposition(s,actorId,principal,composition){
  // Check existing combat registration and the actual execution planner.
  try{validateCombat(planning);validateArcane(planning);validateMartial(planning);}catch{return {ready:false,reason:'composition-capability'};}
  const p=planAction(planning,{actorId,targetId:x.id,intent:'attempt'},principal);
- return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId:x.id,intent:'attempt',inputs:{composition:structuredClone(composition)},seconds:p.action.seconds,expenditure:combatExpenditure(p)};
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId:x.id,intent:'attempt',inputs:{composition:structuredClone(composition)},seconds:p.action.seconds,expenditure:combatExpenditure(p),...(p.combat.controlledForce?{controlledForce:{...p.combat.controlledForce,output:p.combat.bodilyOutput}}:{})};
 }
 
 // The gameplay host may allow one already-aware opponent to finish an
@@ -1694,7 +1694,7 @@ function resolveCombatImpact(n,q,t,p,success){
   death=recordDeath(n,b,q.targetId,harm);if(death)removeWildDeath(n,b);const soul=retainSoul(n,b,death);retainCovenantSpirit(n,b,death,soul);
  }
  observeCombat(n,b,q.actorId,q.targetId,success,harm);
- return {harm,report:{kind:'strike',opponent:b,hit:success,...(p.contact?{contact:p.contact}:{}),...(kit?{hunterKit:kit}:{}),guard:p.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(p.weapon?{weapon:{item:p.weapon.item,bonus:p.weapon.bonus,precision:p.weapon.precision,...(weaponWear?{integrity:weaponWear}:{}),...(activation?{activation}:{})}}:{}),...(hit?.armor?{armor:hit.armor}:{}),...(p.opening?{opening:true}:{}),...(p.authorityContest?{authorityContest:p.authorityContest}:{}),...(p.domainContest?{domainContest:p.domainContest}:{}),...(p.authorityPressure?{authorityPressure:p.authorityPressure}:{}),...(p.authoritySupport?{authoritySupport:p.authoritySupport}:{}),...(p.counter?{counter:{system:p.counter.system,absorbed:hit?p.physical.onSuccess.damage-hit.onSuccess.damage-(hit.groupAbsorbed??0)-(hit.armor?.absorbed??0):0}}:{}),...(p.group?{coordination:{...p.group,absorbed:hit?.groupAbsorbed??0}}:{}),...(harm?.combatMitigation?{impact:{output:p.physical.onSuccess.damage,guardAndCover:p.physical.onSuccess.damage-hit.onSuccess.damage-(hit.armor?.absorbed??0),...(hit.armor?{equipmentAbsorbed:hit.armor.absorbed}:{}),nativeAbsorbed:harm.combatMitigation.absorbed,delivered:harm.combatMitigation.delivered,excess:Math.max(0,harm.combatMitigation.delivered+harm.hpDelta)}}:{}),...(harm?.intrinsicProtection?{intrinsicProtection:harm.intrinsicProtection}:{}),...(harm?.evolvedProtection?{evolvedProtection:harm.evolvedProtection}:{}),...(harm?.architectureTrauma?{architectureTrauma:{system:harm.architectureTrauma.system,injury:true}}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})}};
+ return {harm,report:{kind:'strike',opponent:b,hit:success,...(p.controlledForce?{controlledForce:{...p.controlledForce,output:p.bodilyOutput}}:{}),...(p.contact?{contact:p.contact}:{}),...(kit?{hunterKit:kit}:{}),guard:p.guard,damage:Math.max(0,-(harm?.hpDelta??0)),...(p.weapon?{weapon:{item:p.weapon.item,bonus:p.weapon.bonus,precision:p.weapon.precision,...(weaponWear?{integrity:weaponWear}:{}),...(activation?{activation}:{})}}:{}),...(hit?.armor?{armor:hit.armor}:{}),...(p.opening?{opening:true}:{}),...(p.authorityContest?{authorityContest:p.authorityContest}:{}),...(p.domainContest?{domainContest:p.domainContest}:{}),...(p.authorityPressure?{authorityPressure:p.authorityPressure}:{}),...(p.authoritySupport?{authoritySupport:p.authoritySupport}:{}),...(p.counter?{counter:{system:p.counter.system,absorbed:hit?p.physical.onSuccess.damage-hit.onSuccess.damage-(hit.groupAbsorbed??0)-(hit.armor?.absorbed??0):0}}:{}),...(p.group?{coordination:{...p.group,absorbed:hit?.groupAbsorbed??0}}:{}),...(harm?.combatMitigation?{impact:{output:p.physical.onSuccess.damage,guardAndCover:p.physical.onSuccess.damage-hit.onSuccess.damage-(hit.armor?.absorbed??0),...(hit.armor?{equipmentAbsorbed:hit.armor.absorbed}:{}),nativeAbsorbed:harm.combatMitigation.absorbed,delivered:harm.combatMitigation.delivered,excess:Math.max(0,harm.combatMitigation.delivered+harm.hpDelta)}}:{}),...(harm?.intrinsicProtection?{intrinsicProtection:harm.intrinsicProtection}:{}),...(harm?.evolvedProtection?{evolvedProtection:harm.evolvedProtection}:{}),...(harm?.architectureTrauma?{architectureTrauma:{system:harm.architectureTrauma.system,injury:true}}:{}),...(harm?.incapacitated?{incapacitated:true}:{}),...(harm?.injuryId?{injury:true}:{}),...(death?{fatal:true}:{})}};
 }
 // Shared incoming-damage resolution; actor-targeted strikes and ordinary hazards use identical health and native defense owners.
 function resolveIncomingDamage(n,actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId}={}){

@@ -135,3 +135,32 @@ test('attained Martial anatomy resists kinetic harm without absorbing an indepen
  assert.equal(magical.state.martial.a.vital,vital);assert.equal(magical.state.actors.a.living.health.hp,hp-magical.result.combat.damage);
  assert.ok(magical.state.runicArtifacts.inscription.integrity<artifact.integrity);assert.ok(magical.state.actors.b.mana<s.actors.b.mana);
 });
+
+
+test('earned Vital Core martial peers can deliberately suppress bodily output without losing their anatomy or spending Vital Force',async ctx=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ const {embodiedCapability}=await import('./native-durability.mjs');
+ let s=coreReady();Object.assign(s.actors.a.living.health,{stamina:100,maxStamina:100});
+ s.actors.a.attribute=80;s.actors.a.mana=0;s.martial.a.vital=0;
+ s.actors.b={...structuredClone(s.actors.a),controller:'defender'};s.actors.b.living.name='Peer';s.martial.b=structuredClone(s.martial.a);
+ s.actors.c={controller:'mortal',location:'yard',mana:0,attribute:10,proficiency:0,knowledge:[],living:ordinaryHuman('Mortal')};
+ const target=(actorId,opponent)=>({location:'yard',progress:0,context:{actorId,description:'Known partner',dc:1,cost:1,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage:10,damageKind:'kinetic',repeatable:true}});
+ s.targets.peerA=target('a','b');s.targets.peerB=target('b','a');s.targets.mortalA=target('a','c');validate(s);
+ const force=embodiedCapability(s,'a').force;assert.equal(rank(s),13);assert.ok(force>=8);
+ const inspect=(state,id,opponent,cap)=>inspectComposition({text:JSON.stringify(state)},state.campaignId,state.actors[id].controller,id,{unarmed:{opponent,tempo:'committed',...(cap===undefined?{}:{forceCap:cap})}});
+ const weak=inspect(s,'a','c',1),full=inspect(s,'a','c');assert.ok(weak.ready&&full.ready);assert.equal(weak.controlledForce.output,12);assert.equal(weak.expenditure[0].amount,5);assert.ok(full.expenditure[0].amount>5);
+ for(const cap of [0,-1,1.5])assert.equal(inspect(s,'a','c',cap).ready,false);
+ const action=(state,id,opponent,cap)=>{const p=inspect(state,id,opponent,cap);assert.ok(p.ready,JSON.stringify(p));const req={...q(state,p.targetId,'attempt'),actorId:id,inputs:p.inputs};const out=resolve(state,req,state.actors[id].controller);assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(out.state);assert.deepEqual(resolve(out.state,req,state.actors[id].controller),out);return out;};
+ const mild=action(s,'a','c',1),hard=action(s,'a','c',force*2);
+ assert.equal(mild.result.combat.damage,12);assert.equal(hard.result.combat.damage,100);assert.equal(hard.result.combat.controlledForce.expressed,force);
+ assert.equal(mild.state.actors.a.living.health.stamina,95);assert.equal(mild.state.martial.a.vital,0);assert.equal(embodiedCapability(mild.state,'a').force,force);
+ const before=s.actors.b.living.health.hp,softPeer=action(s,'a','b',1);assert.equal(softPeer.result.combat.damage,0);assert.equal(softPeer.state.actors.b.living.health.hp,before);
+ let damage=0,hits=0;const start=s.time;
+ for(let i=0;i<4;i++){
+  const id=i%2?'b':'a',other=id==='a'?'b':'a',out=action(s,id,other,force);
+  assert.equal(out.result.manaDelta,0);assert.equal(out.state.martial[id].vital,0);
+  damage+=out.result.combat.damage;hits+=Number(out.result.combat.hit);s=out.state;
+ }
+ assert.ok(hits>0&&damage>0);assert.equal(s.time-start,20);assert.ok(s.actors.a.living.health.hp>0&&s.actors.b.living.health.hp>0);
+ ctx.diagnostic('Vital Core controlled combat '+JSON.stringify({force,mortalModerated:mild.result.combat.damage,mortalFull:hard.result.combat.damage,peerModerated:softPeer.result.combat.damage,damage,hits,elapsed:s.time-start,stamina:{a:s.actors.a.living.health.stamina,b:s.actors.b.living.health.stamina}}));
+});
