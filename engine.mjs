@@ -206,7 +206,7 @@ export function resolve(s,q,principal) {
   if(!due(s.actors[q.actorId],s.time))return reject('routine-not-due');
   const selected=selectNpc(s,q,principal);
   if(!selected)return reject('no-feasible-goal');
-  ({goal,planned,traveling,q}=selected);
+  ({goal,planned,traveling,q,contextualTarget}=selected);
  }else{
   if(npc)return reject('npc-autonomous');
   if(!Object.hasOwn(s.targets,q.targetId)&&q.targetId.startsWith('native-training-')){
@@ -463,13 +463,42 @@ function planAction(s,q,principal){
  return {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,runicTrial,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection,combat,warfare,screen,interception,arena,sponsorship,circlePrize};
 }
 // Shared selection for explicit turns and the trusted scheduling query.
+// Contextual growth is an ordinary local NPC goal, not a separate scheduler.
+// Only motivated practitioners consider it; no extra turn or automatic gift.
+function npcDevelopmentChoices(s,actorId,principal){
+ const a=s.actors[actorId],n=a.agency,choices=[],targets={};
+ if(!a.living?.health.hp||n.personality.ambition+n.personality.diligence<120)return {choices,targets};
+ const add=(key,t,id='native-training-'+hash([key,t]).slice(0,32),motive='growth',priority=35)=>{
+  if(n.goals.some(g=>!g.done&&g.targetId===id))return;
+  const actual=s.targets[id]??t;
+  if(actual.location!==a.location)return;
+  if(!s.targets[id])targets[id]=t;
+  choices.push({id,source:'native-development',targetId:id,intent:'cultivate-'+key,motive,priority,repeat:false,done:false});
+ };
+ for(const x of inheritanceTrainingView(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal)))add(x.system,s.targets[x.targetId],x.targetId,'growth',45);
+ for(const t of runicEvolutionCandidates(s,actorId))add('runic',t);
+ for(const {key,target:t} of personalGiftCandidates(s,actorId)){
+  const kind=t[key].kind;
+  if(kind==='express-gift'){
+   const g=s.martialLaws[s.martial[actorId].law].traits[t.martial.subject].gift;
+   if(g.kind!=='renewal'||a.living.health.hp===a.living.health.maxHp)continue;
+  }
+  // No pre-emptive activation of offensive/timed martial gifts in peaceful
+  // routines; emergency recovery competes with other survival needs.
+  if(kind==='harmonize-resonance'&&s.dimensional[actorId].strain<8)continue;
+  add(key,t,undefined,'survival',55);
+ }
+ return {choices,targets};
+}
 function selectNpc(s,q,principal){
  const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,strategic=!!a.agency.militaryStrategy,awareness=tactical?combatAwareness(s,q.actorId):null;
  let best=null,bestScore=-Infinity;
  const consider=candidate=>{const score=goalScore(s,q.actorId,candidate.goal)+(tactical?tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness):0)+strategicAdjustment(s,q.actorId,candidate.goal,candidate.planned);if(score>bestScore){bestScore=score;best=candidate;}};
- for(const goal of rankedGoals(s,q.actorId)){
+ const growth=tactical||strategic?{choices:[],targets:{}}:npcDevelopmentChoices(s,q.actorId,principal);
+ const goals=[...rankedGoals(s,q.actorId),...growth.choices].sort((x,y)=>goalScore(s,q.actorId,y)-goalScore(s,q.actorId,x)||(x.id<y.id?-1:x.id>y.id?1:0));
+ for(const goal of goals){
   if(tactical&&!tacticalAllowed(s,q.actorId,goal,awareness))continue;
-  const t=s.targets[goal.targetId],destination=targetLocation(s,t);
+  const contextualTarget=growth.targets[goal.targetId],t=s.targets[goal.targetId]??contextualTarget,destination=targetLocation(s,t);
   // A survival goal may not invent a remote starting position to qualify.
   if(t.wildlifeInstinct&&destination!==a.location)continue;
   if(a.wildlife&&t.combat?.kind==='strike'&&(!a.wildlife.aggressive&&!a.agency.memory.some(m=>m.actorId===t.combat.opponent&&['attacked-hit','attacked-miss'].includes(m.outcome))||s.actors[t.combat.opponent].location!==a.location))continue;
@@ -488,13 +517,14 @@ function selectNpc(s,q,principal){
    continue;
   }
   const hypothetical=remote?{...s,actors:{...s.actors,[q.actorId]:{...a,location:destination}}}:s;
-  let intent=goal.intent,selected={...q,intent,targetId:goal.targetId},planned=planAction(hypothetical,selected,principal);
+  const planning=contextualTarget?{...hypothetical,targets:{...hypothetical.targets,[goal.targetId]:contextualTarget}}:hypothetical;
+  let intent=goal.intent,selected={...q,intent,targetId:goal.targetId},planned=planAction(planning,selected,principal);
   if(intent==='treat'&&planned.reason==='patient-consent-required'){
    intent='request-care';selected={...selected,intent};planned=planAction(hypothetical,selected,principal);
   }
   if(planned.reason)continue;
   if(goal.source==='military'&&strategicAdjustment(s,q.actorId,goal,planned)<=0)continue;
-  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected};if(!tactical&&!strategic)return candidate;consider(candidate);}continue;}
+  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected,contextualTarget};if(!tactical&&!strategic)return candidate;consider(candidate);}continue;}
   for(const targetId of routeToward(s,a,destination)){
    const step={...q,intent:'move',targetId},leg=planAction(s,step,principal);
    if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time)){const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic)return candidate;consider(candidate);break;}

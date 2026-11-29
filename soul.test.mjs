@@ -257,3 +257,18 @@ test('expressed Soul gift becomes a contextual personal action without duplicati
  assert.equal(sv(s).su,Math.min(cap,v+30));assert.equal(sv(s).essence,essence-5);assert.equal(rank(s),2);
  assert.deepEqual(resolve(s,request,'player'),result);validate(s);
 });
+
+test('motivated independent Soul practitioner considers its expressed gift through ordinary NPC selection',()=>{
+ let s=perception(identitySetup(['heaven-devouring-core']));s=step(step(s,'gather'),'awaken-heaven-devouring-core');
+ const a=s.actors.a;
+ a.controller='world';a.agency={personality:{ambition:80,diligence:80,caution:80,compassion:40,sociability:40},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted',routine:{interval:10,nextAt:s.time}};
+ validate(s);
+ const before=JSON.stringify(s),request=nextNpcTurn(s,'world');assert.ok(request);assert.equal(JSON.stringify(s),before);
+ const essence=s.souls.a.essence,su=s.souls.a.su,r=resolve(s,request,'world');
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,true);
+ assert.equal(r.state.targets[r.result.npcAction.targetId].soul.kind,'devour-essence');
+ assert.equal(r.state.souls.a.essence,essence-5);assert.ok(r.state.souls.a.su>su);
+ assert.equal(r.state.actors.a.agency.routine.nextAt,r.state.time+10);assert.equal(r.state.revision,s.revision+1);
+ assert.deepEqual(resolve(r.state,request,'world'),r);validate(r.state);
+ const reluctant=structuredClone(s);reluctant.actors.a.agency.personality.ambition=10;reluctant.actors.a.agency.personality.diligence=10;assert.equal(nextNpcTurn(reluctant,'world'),null);
+});
