@@ -83,14 +83,14 @@ export function sacredCurriculum(s,player=false){
   const use=(id,mode,description)=>targets[prefix+'-'+id]={location:loc,progress:0,context:{actorId:actor,description,dc:8,cost:0,seconds:4,uses:1,requiresKnowledge:[siteFact],successFacts:[]},mysticismUse:{law:mystic,site,...(mode?{mode}:{})}};
   targets[prefix+'-survey']={location:loc,progress:0,context:{actorId:actor,description:'Read the public sacred-site charter and permitted ritual practices.',dc:1,cost:0,seconds:8,uses:1,requiresKnowledge:[],successFacts:[siteFact]}};
   rite('prepare','prepare-rite',{amount:6},loc,8);
-  rite('petition-intercession','petition',{purpose:'intercession',beneficiary:patient});rite('offer-intercession','offer-intercession');rite('accept-intercession','accept-intercession');rite('decline-intercession','decline-intercession');
+  rite('petition-intercession','petition',{purpose:'intercession',beneficiary:patient},loc,30);rite('offer-intercession','offer-intercession');rite('accept-intercession','accept-intercession');rite('decline-intercession','decline-intercession');
   use('blessing-work',null,'Discharge a prepared benediction in a local sacred observation.');
   use('manifestation-use','manifestation','Apply a finite manifestation to a local sacred observation.');
   use('legate-work','legate','Complete a specifically sanctioned sacred archive mission.');
   use('sanctified-work','sanctified','Use the shared sanctification for a genuine local application.');
   use('domain-work','domain','Use the shared sacred domain for a genuine local application.');
   use('mandate-work','mandate','Discharge a specifically authorized domain mandate.');
-  for(const [purpose,mission] of [['vessel'],['manifestation'],['legate','legate-work'],['sanctification'],['miracle','miracle'],['domain'],['mandate','mandate-work'],['ministry','ministry']])rite('petition-'+purpose,'petition',{purpose,...(mission?{mission:prefix+'-'+mission}:{})});
+  for(const [purpose,mission] of [['vessel'],['manifestation'],['legate','legate-work'],['sanctification'],['miracle','miracle'],['domain'],['mandate','mandate-work'],['ministry','ministry']])rite('petition-'+purpose,'petition',{purpose,...(mission?{mission:prefix+'-'+mission}:{})},loc,30);
   for(const [id,kind] of [['vessel','form-vessel'],['manifest','manifest'],['dismiss','dismiss-manifestation'],['sanctify','sanctify'],['domain','establish-domain']])rite(id,kind);
   for(const purpose of ['miracle','ministry']){
    const mission=prefix+'-'+purpose;
@@ -107,6 +107,7 @@ export function sacredCurriculum(s,player=false){
    for(const [id,priority,repeat] of [['vessel',100,false],['offer-intercession',100,true],['petition-vessel',99,true],['petition-intercession',99,true],['manifest',98,true],['petition-manifestation',97,true],['sanctify',96,true],['petition-sanctification',95,true],['petition-legate',94,true],['prepare',70,true]])goal(actor,id,'cultivate-mysticism',priority,repeat);
    goal(actor,'legate-work','attempt',100,false);
    goal(actor,'blessing-work','attempt',99,false);
+   (goals[actor]??=[]).push({id:prefix+'-rest',intent:'rest',targetId:'mana-rest-'+loc,motive:'survival',priority:20,repeat:true,done:false,cooldown:30});
    // Existing early benediction targets need goals to be usable by faithful NPCs.
    (goals[actor]??=[]).push(...[['benediction',100,false],['petition-benediction',98,true]].map(([id,priority,repeat])=>({id:prefix+'-'+id,intent:'cultivate-mysticism',targetId:slug+'-'+id,motive:'growth',priority,repeat,done:false,...(repeat?{cooldown:8}:{})})));
   }

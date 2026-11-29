@@ -77,8 +77,19 @@ function healerGoals(s,a){
   return !n.memory.some(e=>e.actorId===a&&e.targetId===id&&(e.intent==='treat'&&e.outcome==='success'||e.intent==='request-care'&&e.outcome==='declined'));
  }).map(([targetId])=>({id:targetId,source:'rehabilitation',targetId,intent:'treat',motive:'aid',priority:30,repeat:false,done:false}));
 }
-function spiritGoalRelevant(s,a,g){
- const t=s.targets[g.targetId],p=t?.covenant;
+function nativeGoalRelevant(s,a,g){
+ const t=s.targets[g.targetId],p=t?.covenant,rite=t?.mysticism,m=s.mysticism?.[a],rank=m?.proofs.length??0;
+ // Explicit initiation curricula stop petitioning for completed proofs.
+ // Renewable fields can still be requested when a later rite needs them.
+ if(g.id.includes('-initiate-')&&m&&rite){
+  const k=rite.kind,purpose=rite.purpose;
+  if((k==='offer-intercession'||k==='petition'&&purpose==='intercession')&&rank>=4)return false;
+  if(k==='petition'&&purpose==='benediction'&&rank>=3)return false;
+  if(k==='petition'&&purpose==='vessel'&&rank>=5)return false;
+  if(k==='petition'&&purpose==='legate'&&rank>=7)return false;
+  if(k==='petition'&&purpose==='sanctification'&&rank>=8)return false;
+  if((k==='manifest'||k==='petition'&&purpose==='manifestation')&&rank>=8)return false;
+ }
  if(p?.kind==='authorize-sovereignty')return sovereignConsentRelevant(s,t);
  if(p?.kind==='offer-communion'&&(s.covenant?.[p.subject]?.proofs.length??0)!==1)return false;
  if(s.spirits?.[a]&&t?.location!==s.actors[a].location&&(['resonate','regulate'].includes(p?.kind)||g.intent==='rest')){
@@ -89,7 +100,7 @@ function spiritGoalRelevant(s,a,g){
 }
 export function rankedGoals(s,actorId){
  const a=s.actors[actorId],n=a.agency;
- return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))&&spiritGoalRelevant(s,actorId,g)),...opportunityGoals(s,a),...eventGoals(s,a),...militaryGoals(s,actorId),...reactiveCombatGoals(s,actorId),...rehabilitationGoals(s,actorId),...healerGoals(s,actorId),...livelihoodGoals(s,actorId),...civilianGoals(s,actorId),...sponsorshipGoals(s,actorId),...circleCompetitionGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
+ return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))&&nativeGoalRelevant(s,actorId,g)),...opportunityGoals(s,a),...eventGoals(s,a),...militaryGoals(s,actorId),...reactiveCombatGoals(s,actorId),...rehabilitationGoals(s,actorId),...healerGoals(s,actorId),...livelihoodGoals(s,actorId),...civilianGoals(s,actorId),...sponsorshipGoals(s,actorId),...circleCompetitionGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
 }
 export function finishGoal(s,actorId,goal,targetId,intent,result,traveling=false){
  const a=s.actors[actorId],n=a.agency,g=['opportunity','military','combat','rehabilitation','livelihood','commerce','civilian','sponsorship','circle-competition','event'].includes(goal.source)?goal:n.goals.find(g=>g.id===goal.id);

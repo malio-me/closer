@@ -336,6 +336,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const player of [false,true])for(const curriculum of sacredCurriculum(s,player)){
   s=register(s,curriculum.batch,'sacred-curriculum-'+curriculum.slug+'-'+(player?'player':'worker'));
   for(const [actorId,goals] of Object.entries(curriculum.goals))s.actors[actorId].agency.goals.push(...goals);
+  if(!player)s.actors[curriculum.actor].agency.routine={interval:30,nextAt:Math.max(s.time,30)};
  }
  const inheritedTraining=inheritanceTrainingTargets(s,Object.keys(s.actors));if(Object.keys(inheritedTraining).length)s=register(s,{targets:inheritedTraining},'inherited-training');
  // Ordinary local knowledge only; no automatic access to the GM's facts.
