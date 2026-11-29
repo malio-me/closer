@@ -316,10 +316,10 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  s.actors[partner.actor].agency.shareable.push(partner.fact);s.actors[partner.actor].agency.goals.push(...partner.goals);
  const pocket=spatialPlayerPocket(s);if(pocket)s=register(s,pocket,'spatial-player-pocket');
  const garden=playerGenesisGarden(s);if(garden)s=register(s,garden,'genesis-player-garden');
- const agreement=playerCovenantAgreement(s);
+ const agreement=playerCovenantAgreement(s,{entity,link,route,person,batch});
  if(agreement){
   s=register(s,agreement.batch,'player-covenant-agreement');
-  const q={requestId:'foundation-player-covenant-terms',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:agreement.spirit,facts:[agreement.fact]}};
+  const q={requestId:'foundation-player-covenant-terms',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:agreement.spirit,facts:[agreement.fact,...agreement.extraFacts]}};
   const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;
   const spirit=s.actors[agreement.spirit];spirit.agency.shareable.push(agreement.fact);spirit.agency.goals.push(...agreement.goals);
  }

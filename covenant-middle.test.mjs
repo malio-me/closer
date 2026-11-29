@@ -55,3 +55,20 @@ test('full nine grades earned in sequence; actual embodiment application needs s
 test('termination removes unspent permissions and pending amendments without erasing historical proof',()=>{const s=readyVII(ext());act(s,auth(),b);act(s,amend('withdraw-pact'),b);assert.equal(s.covenantPacts.pact2.state.permission,undefined);assert.equal(v(s).grade.number,6);assert.equal(getPlan(s,cooperative,a,'cooperative').reason,'covenant-capability');});
 
 test('permission issuance rejects exhausted or differently owned contextual attempts',()=>{const s=readyVII(ext());s.targets.cooperative={...cooperative,context:{...cooperative.context,actorId:b}};assert.equal(plan(s,auth(),b).reason,'covenant-capability');s.targets.cooperative={...cooperative,context:{...cooperative.context,uses:0}};assert.equal(plan(s,auth(),b).reason,'covenant-capability');});
+
+test('renewal requires a fresh bilateral proposal, paid acceptance and paid sealing without erasing history',()=>{
+ const s=readyVII(ext()),c=s.covenantPacts.pact2.state,until=c.until,proofs=[...m(s).proofs];
+ const renew=k=>amend(k+'-renewal');
+ assert.equal(plan(s,renew('seal')).reason,'covenant-capability');
+ act(s,renew('propose'));assert.equal(plan(s,renew('accept')).reason,'covenant-capability');
+ assert.equal(plan(s,renew('seal')).reason,'covenant-capability');
+ act(s,renew('reject'),b);assert.equal(c.renewal,undefined);assert.equal(c.until,until);
+ act(s,renew('propose'));const before=m(s,b).cru;act(s,renew('accept'),b);assert.equal(m(s,b).cru,before-4);
+ act(s,renew('seal'),a,false);assert.equal(c.until,until);assert.ok(c.renewal.accepted);
+ const r=act(s,renew('seal'));assert.equal(r.renewedUntil,c.until);assert.ok(c.until>until);assert.deepEqual(m(s).proofs,proofs);assert.equal(c.renewal,undefined);
+ act(s,renew('propose'));act(s,amend('withdraw-pact'),b);assert.equal(c.renewal,undefined);assert.equal(plan(s,renew('seal')).reason,'covenant-capability');
+});
+test('expired renewal permission cannot extend a pact',()=>{
+ const s=readyVII(ext()),c=s.covenantPacts.pact2.state,until=c.until;act(s,amend('propose-renewal'));act(s,amend('accept-renewal'),b);s.time=c.renewal.until+1;
+ assert.equal(plan(s,amend('seal-renewal')).reason,'covenant-capability');assert.equal(c.until,until);validateCovenant(s);
+});
