@@ -122,7 +122,7 @@ export function fixture(id='disposable') {
 // Do not copy finite essence sources, named opponents, gifts, consent,
 // secret techniques, or world-specific advancement proofs between places.
 const conventionalTraining={
- martial:new Set(['condition','prove','assess','awaken-vital','circulate','reinforce','open-pathway','open-gate','refine-pathway','prove-network','form-chamber','form-dantian','condense-vital','form-vital-core','express-gift']),
+ martial:new Set(['condition','prove','assess','awaken-vital','circulate','reinforce','open-pathway','open-gate','refine-pathway','prove-network','form-chamber','form-dantian','condense-vital','form-vital-core','express-gift','study-technique','prove-technique']),
  soul:new Set(['awaken','assess','meditate','stabilize','open-structure','study-perception','study-resonance','study-refinement','perceive','fortify','resonate','condense','core','palace','refine','lotus-renewal','devour-essence']),
  arcane:new Set(['ignite','assess','open-structure','study-principle','circulate','stabilize','weave-spell','practice-spell','prove-spell']),
  runic:new Set(['assess-runic','study-glyph','evolve-runic-trait']),
@@ -169,6 +169,16 @@ function contextualTraining(s,actorId){
    const source=s.targets[spellId+'-'+kind];
    if(!source||Object.values(s.targets).some(t=>t.location===actor.location&&plainTraining(t,'arcane')&&t.arcane.kind===kind+'-spell'&&t.arcane.subject===spellId))continue;
    add('arcane',{location:actor.location,progress:0,arcane:structuredClone(source.arcane)});
+  }
+ }
+ // Personal manuals are portable knowledge, not a portable instructor.
+ const martial=s.martial?.[actorId];
+ if(martial)for(const [id,tech] of Object.entries(s.martialTechniques??{})){
+  if(!id.startsWith('original-technique-')||tech.law!==martial.law||!actor.knowledge.includes(tech.knowledge))continue;
+  for(const kind of ['study','prove']){
+   const source=s.targets[id+'-'+kind];
+   if(!source||Object.values(s.targets).some(t=>t.location===actor.location&&plainTraining(t,'martial')&&t.martial.kind===kind+'-technique'&&t.martial.subject===id))continue;
+   add('martial',{location:actor.location,progress:0,martial:structuredClone(source.martial)});
   }
  }
  for(const x of firmamentTrainingOptions(s,actorId))add('godhood',x.target);
@@ -295,21 +305,21 @@ export function inspectOriginalRunic(s,actorId,principal,design){
 // A manuscript offer and its independent reading are ordinary contextual
 // actions. Neither knowledge nor a woven/proven circuit is transferred on
 // the teacher's action. Only a proven, known original may be offered.
-function validFormulaShare(x){return record(x)&&Object.keys(x).length===2&&validId(x.recipient)&&(validId(x.spell)||validId(x.pattern));}
+function validFormulaShare(x){return record(x)&&Object.keys(x).length===2&&validId(x.recipient)&&(validId(x.spell)||validId(x.pattern)||validId(x.technique));}
 function formulaSharePlan(s,a,x){
  if(!validFormulaShare(x)||x.recipient===a)return null;
- const runic=Object.hasOwn(x,'pattern'),subject=runic?x.pattern:x.spell;
- if(!subject.startsWith(runic?'original-pattern-':'original-spell-'))return null;
- const teacher=s.actors[a],learner=s.actors[x.recipient],spell=runic?s.runicPatterns?.[subject]:s.arcaneSpells?.[subject];
- const proven=runic?Object.entries(s.runicArtifacts??{}).some(([site,v])=>s.runicSites[site]?.pattern===subject&&(v.creator??v.owner)===a&&v.proven):s.arcane?.[a]?.spells?.[subject]?.proven;
- if(!teacher?.living?.health.hp||!learner?.living?.health.hp||teacher.location!==learner.location||!spell?.manual||!teacher.knowledge.includes(spell.manual)||!proven||learner.knowledge.includes(spell.manual))return null;
+ const martial=Object.hasOwn(x,'technique'),runic=Object.hasOwn(x,'pattern'),subject=martial?x.technique:runic?x.pattern:x.spell;
+ if(!subject.startsWith(martial?'original-technique-':runic?'original-pattern-':'original-spell-'))return null;
+ const teacher=s.actors[a],learner=s.actors[x.recipient],spell=martial?s.martialTechniques?.[subject]:runic?s.runicPatterns?.[subject]:s.arcaneSpells?.[subject],manual=martial?spell?.knowledge:spell?.manual;
+ const proven=martial?s.martial?.[a]?.depth?.techniques[subject]?.proven:runic?Object.entries(s.runicArtifacts??{}).some(([site,v])=>s.runicSites[site]?.pattern===subject&&(v.creator??v.owner)===a&&v.proven):s.arcane?.[a]?.spells?.[subject]?.proven;
+ if(!teacher?.living?.health.hp||!learner?.living?.health.hp||teacher.location!==learner.location||!manual||!teacher.knowledge.includes(manual)||!proven||learner.knowledge.includes(manual))return null;
  // Require an already disclosed local actor, rather than probing hidden IDs.
  const disclosed=teacher.controller===learner.controller&&!teacher.agency&&!learner.agency||Object.values(s.targets).some(t=>t.location===teacher.location&&!t.secret&&(t.social?.npc===x.recipient||t.context?.actorId===a&&t.combat?.opponent===x.recipient&&t.context.requiresKnowledge.every(k=>teacher.knowledge.includes(k))))||teacher.knowledge.some(k=>s.world?.entities[s.world.facts[k]?.entityId]?.links.some(z=>z.kind==='actor'&&z.id===x.recipient));
  if(!disclosed)return null;
  const key=hash([a,x.recipient,subject,teacher.location]).slice(0,32),readId='formula-read-'+key,id='formula-share-'+key;
  if(s.targets[readId]||s.targets[id])return null;
  const context=(actorId,description,seconds,requiresKnowledge,successFacts)=>({actorId,description,dc:1,cost:0,seconds,uses:1,requiresKnowledge,successFacts});
- return {id,readId,target:{location:teacher.location,progress:0,context:context(a,'Prepare a manuscript of '+spell.name,20,[spell.manual],[])},readTarget:{location:teacher.location,progress:0,context:context(x.recipient,runic?'Study the offered inscription design':'Study the offered formula manuscript',12,[],[spell.manual])}};
+ return {id,readId,target:{location:teacher.location,progress:0,context:context(a,'Prepare a manuscript of '+spell.name,20,[manual],[])},readTarget:{location:teacher.location,progress:0,context:context(x.recipient,martial?'Study the offered Martial manual':runic?'Study the offered inscription design':'Study the offered formula manuscript',12,[],[manual])}};
 }
 export function inspectFormulaShare(s,actorId,principal,share){
  validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
@@ -948,6 +958,24 @@ function npcOriginalRunic(s,a){
  }
  return null;
 }
+function npcOriginalMartial(s,a){
+ const m=s.martial?.[a],l=s.martialLaws?.[m?.law],actor=s.actors[a];
+ if(!l?.depth||!m.depth||actor.agency.personality.ambition<70||actor.agency.personality.diligence<60)return null;
+ if(Object.entries(s.martialTechniques??{}).some(([id,t])=>id.startsWith('original-technique-')&&t.law===m.law&&s.world?.entities[id]?.links.some(x=>x.kind==='actor'&&x.id===a)&&!m.depth.techniques[id]?.proven))return null;
+ for(const id of Object.keys(m.depth.techniques).sort()){
+  if(!m.depth.techniques[id].proven)continue;
+  const source=s.martialTechniques[id];
+  for(const k of Object.keys(m.depth.refined).sort()){
+   if(source.pathways.includes(k)||m.depth.refined[k]!==l.depth.refinement[k])continue;
+   for(const application of source.applications){
+    const design={name:('Personal '+source.name+' '+k).slice(0,80),template:id,application,additionalPathways:[k]};
+    const x=originalTechniquePlan(s,a,design);
+    if(x&&x.state!==s)return x;
+   }
+  }
+ }
+ return null;
+}
 function npcDevelopmentChoices(s,actorId,principal){
  const a=s.actors[actorId],n=a.agency,choices=[],targets={};
  if(!a.living?.health.hp||n.personality.ambition+n.personality.diligence<120)return {choices,targets};
@@ -960,8 +988,9 @@ function npcDevelopmentChoices(s,actorId,principal){
  };
  for(const x of inheritanceTrainingView(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal)))add(x.system,s.targets[x.targetId],x.targetId,'growth',45);
  for(const [id,t] of Object.entries(s.targets)){
-  if(id.startsWith('formula-read-')&&t.context?.actorId===actorId&&t.context.uses&&t.location===a.location&&t.context.successFacts.some(k=>!a.knowledge.includes(k)&&(k.startsWith('fact-original-pattern-')?!!s.runic?.[actorId]:!!s.arcane?.[actorId]))&&!n.goals.some(g=>!g.done&&g.targetId===id))choices.push({id,source:'native-development',targetId:id,intent:'attempt',motive:'growth',priority:35,repeat:false,done:false});
+  if(id.startsWith('formula-read-')&&t.context?.actorId===actorId&&t.context.uses&&t.location===a.location&&t.context.successFacts.some(k=>!a.knowledge.includes(k)&&(k.startsWith('fact-original-technique-')?!!s.martial?.[actorId]:k.startsWith('fact-original-pattern-')?!!s.runic?.[actorId]:!!s.arcane?.[actorId]))&&!n.goals.some(g=>!g.done&&g.targetId===id))choices.push({id,source:'native-development',targetId:id,intent:'attempt',motive:'growth',priority:35,repeat:false,done:false});
   if(t.arcane?.subject?.startsWith?.('original-spell-')&&plainTraining(t,'arcane')&&a.knowledge.includes(s.arcaneSpells?.[t.arcane.subject]?.manual))add('arcane',t,id);
+  if(t.martial?.subject?.startsWith?.('original-technique-')&&plainTraining(t,'martial')&&a.knowledge.includes(s.martialTechniques?.[t.martial.subject]?.knowledge))add('martial',t,id);
   const runic=t.runic,patternId=runic&&(['draft-pattern','practice-pattern'].includes(runic.kind)?runic.subject:s.runicSites?.[runic.subject]?.pattern);
   if(patternId?.startsWith('original-pattern-')&&a.knowledge.includes(s.runicPatterns?.[patternId]?.manual)){
    const creator=s.world?.entities[patternId]?.links.some(x=>x.kind==='actor'&&x.id===actorId);
@@ -969,7 +998,13 @@ function npcDevelopmentChoices(s,actorId,principal){
   }
   if(id.startsWith('original-pattern-')&&t.runicUse?.site&&t.context?.actorId===actorId&&t.location===a.location&&t.context.uses&&s.runicArtifacts?.[t.runicUse.site]?.owner===actorId&&!s.runicArtifacts[t.runicUse.site].proven&&!n.goals.some(g=>!g.done&&g.targetId===id))choices.push({id,source:'native-development',targetId:id,intent:'attempt',motive:'growth',priority:35,repeat:false,done:false});
  }
- for(const [id,x] of Object.entries(contextualTraining(s,actorId)))if(x.key==='arcane'&&x.target.arcane.subject?.startsWith?.('original-spell-'))add('arcane',x.target,id);
+ for(const [id,x] of Object.entries(contextualTraining(s,actorId)))if(x.key==='arcane'&&x.target.arcane.subject?.startsWith?.('original-spell-')||x.key==='martial'&&x.target.martial.subject?.startsWith?.('original-technique-'))add(x.key,x.target,id);
+ // Replenish only when a known unfinished original technique needs the
+ // reserve. Ordinary circulation remains a real competing action.
+ const martial=s.martial?.[actorId];
+ if(martial&&Object.entries(s.martialTechniques??{}).some(([id,t])=>id.startsWith('original-technique-')&&t.law===martial.law&&a.knowledge.includes(t.knowledge)&&!martial.depth?.techniques[id]?.proven&&martial.vital<t.vitalCost)){
+  for(const [id,t] of Object.entries(s.targets))if(plainTraining(t,'martial')&&t.martial.law===martial.law&&t.martial.kind==='circulate')add('martial',t,id,'growth',35);
+ }
  for(const t of runicEvolutionCandidates(s,actorId))add('runic',t);
  for(const {key,target:t} of personalGiftCandidates(s,actorId)){
   const kind=t[key].kind;
@@ -982,8 +1017,8 @@ function npcDevelopmentChoices(s,actorId,principal){
   if(kind==='harmonize-resonance'&&s.dimensional[actorId].strain<8)continue;
   add(key,t,undefined,'survival',55);
  }
- const arcaneInvention=npcOriginalFormula(s,actorId),invention=arcaneInvention??npcOriginalRunic(s,actorId);
- if(invention)choices.push({id:invention.targetId,source:'native-development',targetId:invention.targetId,intent:arcaneInvention?'cultivate-arcane':'cultivate-runic',motive:'growth',priority:25,repeat:false,done:false});
+ const arcaneInvention=npcOriginalFormula(s,actorId),runicInvention=arcaneInvention?null:npcOriginalRunic(s,actorId),invention=arcaneInvention??runicInvention??npcOriginalMartial(s,actorId);
+ if(invention)choices.push({id:invention.targetId,source:'native-development',targetId:invention.targetId,intent:arcaneInvention?'cultivate-arcane':runicInvention?'cultivate-runic':'cultivate-martial',motive:'growth',priority:25,repeat:false,done:false});
  return {choices,targets,invention};
 }
 function selectNpc(s,q,principal,eligible=()=>true){

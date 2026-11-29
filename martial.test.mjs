@@ -98,7 +98,7 @@ test('a faster independent blow interrupts a trained Martial technique and spend
 });
 
 test('a Martial practitioner develops a personal refined-pathway technique and proves and uses it at native cost',async()=>{
- const {inspectTechniqueDesign,inspectComposition,inspectMartialApplication}=await import('./gameplay.mjs');
+ const {inspectTechniqueDesign,inspectComposition,inspectMartialApplication,inspectShareFormula,inspectOfferedFormulas}=await import('./gameplay.mjs');
  let s=trained();s=step(s,'circulate');
  const inspect=x=>inspectTechniqueDesign({text:JSON.stringify(s)},s.campaignId,'player','a',x);
  const design={name:'Rooted Blade Wave',template:'wave',application:'projection',additionalPathways:['root']};
@@ -135,4 +135,26 @@ test('a Martial practitioner develops a personal refined-pathway technique and p
  assert.equal(work.state.targets.project.progress,source.progress+1);validate(work.state);
  assert.deepEqual(resolve(work.state,applyReq,'player'),work);
  s=work.state;assert.equal(application().ready,false);
+ const share=()=>inspectShareFormula({text:JSON.stringify(s)},s.campaignId,'player','a',{technique:id,recipient:'b'});
+ const offer=share();assert.ok(offer.ready);const offerReq={...q(s,offer.targetId,offer.intent),inputs:offer.inputs};
+ const offered=resolve(s,offerReq,'player');assert.equal(offered.result.status,'committed');s=offered.state;
+ assert.equal(offered.result.formulaShare.offered,true);assert.equal(offered.result.elapsed,20);assert.ok(!s.actors.b.knowledge.includes(d.knowledge));
+ assert.deepEqual(resolve(s,offerReq,'player'),offered);
+ const reads=inspectOfferedFormulas({text:JSON.stringify(s)},s.campaignId,'defender','b');assert.equal(reads.length,1);
+ const read=resolve(s,q(s,reads[0].targetId,'attempt','b'),'defender');assert.equal(read.result.status,'committed',JSON.stringify(read.result));assert.equal(read.result.elapsed,12);
+ assert.ok(read.state.actors.b.knowledge.includes(d.knowledge));assert.equal(read.state.martial.b,undefined);
+ assert.equal(read.state.martial.a.depth.techniques[id].proven,true);s=read.state;assert.equal(share().ready,false);validate(s);
+});
+
+test('an independent Martial practitioner invents, studies and proves a personally refined technique with real vital expenditure',()=>{
+ let s=trained();s=step(s,'circulate');
+ s.actors.a.controller='world';
+ s.actors.a.agency={personality:{ambition:90,diligence:80,caution:20,compassion:40,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open'};
+ const before=Object.keys(s.martialTechniques),start=s.time;
+ const turn=()=>{const out=resolve(s,q(s,'a','npc-turn'),'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));s=out.state;validate(s);return out.result;};
+ turn();const id=Object.keys(s.martialTechniques).find(k=>!before.includes(k));assert.ok(id?.startsWith('original-technique-'));
+ assert.equal(s.martial.a.depth.techniques[id].proven,false);
+ for(let i=0;i<30&&!s.martial.a.depth.techniques[id].proven;i++)turn();
+ assert.equal(s.martial.a.depth.techniques[id].proven,true);assert.equal(s.martial.a.depth.techniques[id].practice,s.martialTechniques[id].benchmark);
+ assert.ok(s.actors.a.knowledge.includes(s.martialTechniques[id].knowledge));assert.equal(s.martial.a.depth.techniques.wave.proven,true);assert.ok(s.time>start);
 });
