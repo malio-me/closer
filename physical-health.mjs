@@ -91,11 +91,11 @@ export function applyCare(s,targetId,p){
 export function preparePhysicalExertion(a,t,combat,action){
  const h=a.living?.health,c=t.combat;
  if(!h||!Object.hasOwn(h,'stamina')||!combat||!c)return {cost:0,mana:action.cost};
- const bodily=c.kind==='strike'&&c.damageKind==='kinetic'||c.kind==='guard'&&c.mode!=='counter'||['team','position'].includes(c.kind);
+ const bodily=c.kind==='strike'&&c.damageKind==='kinetic'||c.kind==='guard'&&c.mode!=='counter'||['team','position','reposition'].includes(c.kind);
  if(!bodily)return {cost:0,mana:action.cost};
  const native=!!c.scaling||!!t.martialUse||!!t.martialIntentUse||!!t.arcaneUse||!!t.runicUse||!!t.soulAccess||!!t.dimensionalUse||!!t.transmutationUse||!!t.covenantUse||!!t.mysticismUse||!!t.godhoodUse||!!c.weaponPower||!!combat.weapon?.activation;
  const tempo=c.tempo==='heavy'?8:c.tempo==='quick'?2:5;
- const cost=native?tempo:Math.max(1,action.cost,tempo);
+ const cost=c.kind==='reposition'?Math.max(action.cost,combat.staminaCost):native?tempo:Math.max(1,action.cost,tempo);
  if(h.stamina<cost)return {reason:'stamina'};
  return {cost,mana:native?action.cost:0};
 }

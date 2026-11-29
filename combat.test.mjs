@@ -14,3 +14,29 @@ test('evade affects defence and is consumed on a miss; failed and expired guards
 test('trusted definitions reject self-strikes, unregistered fatal targets, mixed damage owners and fabricated guard',()=>{const s=setup();s.targets.strike.combat.opponent='a';assert.throws(()=>validateCombat(s),/strike/);s.targets.strike.combat.opponent='b';s.targets.strike.combat.fatal=true;assert.throws(()=>validateCombat(s),/strike/);delete s.targets.strike.combat.fatal;s.targets.strike.physical={onSuccess:{damage:1}};assert.throws(()=>validateCombat(s),/target/);delete s.targets.strike.physical;s.actors.b.combatGuard={targetId:'guard',mode:'brace',until:30,revision:1};assert.throws(()=>validateCombat(s),/guard state/);});
 test('injury blocks only required functions; nonlethal defeat uses existing health ownership',()=>{const s=setup();s.actors.a.living.health.injuries.push({id:'old',site:'arm',description:'Old wound',blocks:['grip']});s.targets.strike.combat.requires=['grip'];assert.equal(plan(s,'strike','a').reason,'combat-capability');s.targets.strike.combat.requires=['focus'];s.targets.strike.combat.damage=200;const p=plan(s,'strike','a'),h=applyPhysical(s.actors.b,incomingCombat(s,p,true),true);assert.equal(h.hp,0);assert.equal(h.incapacitated,true);assert.equal(h.fatal,undefined);});
 test('actual native mana barrier absorbs magical opponent damage from defender reserve only',()=>{const s=setup();s.targets.strike.combat.damageKind='magical';s.arcane={b:{law:'ac',circle:5,stability:100,barrier:{remaining:140,until:300}}};s.arcaneLaws={ac:{refinementLaw:{version:1}}};const p=plan(s,'strike','a'),hit=incomingCombat(s,p,true);const barrier=applyManaBarrier(s,'b',{location:'yard'},hit,true,'SS');assert.equal(barrier.report.absorbed,16);assert.equal(barrier.report.manaSpent,32);const h=applyPhysical(s.actors.b,barrier.plan,true);assert.equal(h.hpDelta,-14);assert.equal(s.actors.a.mana,100);assert.equal(s.actors.b.mana,68);assert.equal(s.arcane.b.barrier.remaining,124);});
+
+test('location-bound combat movement and contact use the same paid action clock',async()=>{
+ const {fixture,resolve,validate,view}=await import('./engine.mjs');
+ const {ordinaryHuman}=await import('./living-actor.mjs');
+ const {emptyWorld}=await import('./world-registry.mjs');
+ let s=fixture();s.world=emptyWorld('gm');
+ const body=(name,controller,x)=>({controller,location:'yard',attribute:50,proficiency:0,mana:0,knowledge:[],living:ordinaryHuman(name),combatCoordinates:{location:'yard',x,y:0}});
+ s.actors.a=body('Attacker','player',0);s.actors.b=body('Defender','defender',12);
+ for(const a of Object.values(s.actors))Object.assign(a.living.health,{stamina:100,maxStamina:100});
+ const target=(actorId,combat,seconds=1)=>({location:'yard',progress:0,context:{actorId,description:'Spatial combat action',cost:1,seconds,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat});
+ s.targets.close=target('a',{kind:'reposition',from:{x:0,y:0},to:{x:10,y:0},repeatable:true});
+ s.targets.withdraw=target('b',{kind:'reposition',from:{x:12,y:0},to:{x:20,y:0},repeatable:true});
+ s.targets.hit=target('a',{kind:'strike',opponent:'b',damage:10,damageKind:'kinetic',reach:2,repeatable:true},2);
+ const request=(targetId,actorId='a')=>({requestId:'space-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId,intent:'attempt',targetId});
+ validate(s);
+ const rejected=resolve(s,request('hit'),'player');assert.equal(rejected.result.reason,'combat-out-of-reach');assert.equal(rejected.state,s);
+ assert.equal(view(s,'a','player').combatOptions.find(x=>x.targetId==='close').seconds,10);
+ const move=request('close'),out=resolve(s,move,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.elapsed,10);assert.equal(out.result.staminaDelta,-3);assert.equal(out.result.manaDelta,0);assert.deepEqual(out.result.combat.to,{x:10,y:0});s=out.state;validate(s);
+ assert.deepEqual(resolve(s,move,'player'),out);assert.equal(s.actors.a.combatCoordinates.x,10);assert.equal(s.actors.b.combatCoordinates.x,12);
+ const hit=resolve(s,request('hit'),'player');assert.equal(hit.result.status,'committed',JSON.stringify(hit.result));assert.equal(hit.result.combat.hit,true);assert.equal(hit.result.combat.contact.distance,2);assert.equal(hit.result.combat.contact.at,12);assert.equal(hit.result.combat.damage,10);s=hit.state;validate(s);
+ const retreat=resolve(s,request('withdraw','b'),'defender');assert.equal(retreat.result.status,'committed',JSON.stringify(retreat.result));assert.equal(retreat.result.elapsed,8);s=retreat.state;validate(s);
+ assert.equal(s.actors.b.combatCoordinates.x,20);
+ assert.equal(resolve(s,request('hit'),'player').result.reason,'combat-out-of-reach');
+ assert.equal(resolve(s,request('close'),'player').result.reason,'combat-position-unavailable');
+ const invalid=structuredClone(s);invalid.actors.a.combatCoordinates.x=Infinity;assert.throws(()=>validate(invalid),/combat coordinates/);
+});
