@@ -227,13 +227,17 @@ export function divineJurisdictionDefinitions(s,{entity,link,fact,route}){
   knowledge[god]=[locationFact,'fact-'+well,'fact-'+outerWell,f];
   knowledge[custodian]=[locationFact,'fact-'+well,'fact-'+outerWell,f];
  }
- // One existing independent traditional inhabitant may pursue a comparable
- // hearth domain. Opposition is an actual encounter, not a scheduled victory.
- const rival='custodian-hearth',rivalDomain='domain-hearth-threshold';
- const rf=add(rivalDomain,'divine-domain','Threshold and hospitality','A distinct jurisdiction sharing the hearth concept; competing manifestations must be genuine.',[link('entity',realm)]);
- divineDomains[rivalDomain]={law,location:realm,fact:rf,concept:s.divineDomains['domain-hearth'].concept,custodian:'deity-hearth'};
- knowledge[rival].push(rf);knowledge['deity-hearth'].push(rf);
- return {definition:{entities,facts,targets:Object.fromEntries(Object.entries(targets).filter(([,t])=>!t.godhood))},knowledge,registration:{targets:Object.fromEntries(Object.entries(targets).filter(([,t])=>t.godhood)),divineDomains,divineEssenceSources,divineFirmamentEnroll:{[rival]:{law,talent:{group:'divine',disciplines:['godhood'],profile:'B'},focus:'authority'}}}};
+ // Existing independent custodians may cultivate genuinely competing
+ // jurisdictions. Each tradition has an actual possible opposition peer.
+ const divineFirmamentEnroll={};
+ for(const slug of Object.keys(divineTraditions)){
+  const rival='custodian-'+slug,god='deity-'+slug,rivalDomain='domain-'+slug+'-threshold';
+  const rf=add(rivalDomain,'divine-domain','Threshold of '+divineTraditions[slug][1],'A separate jurisdiction sharing the existing concept, not a granted domain or scheduled victory.',[link('entity',realm)]);
+  divineDomains[rivalDomain]={law,location:realm,fact:rf,concept:s.divineDomains['domain-'+slug].concept,custodian:god};
+  knowledge[rival].push(rf);knowledge[god].push(rf);
+  divineFirmamentEnroll[rival]={law,talent:{group:'divine',disciplines:['godhood'],profile:'B'},focus:'authority'};
+ }
+ return {definition:{entities,facts,targets:Object.fromEntries(Object.entries(targets).filter(([,t])=>!t.godhood))},knowledge,registration:{targets:Object.fromEntries(Object.entries(targets).filter(([,t])=>t.godhood)),divineDomains,divineEssenceSources,divineFirmamentEnroll}};
 }
 
 // Small reusable progression curriculum, shared native definitions and
@@ -242,17 +246,17 @@ export function divineProgressionCurricula(s){
  const result=[],realm='divine-heavens';
  const basic=['axis-identity','axis-essence','channel-1','channel-2','node-1','node-2','essence-1','axis-domain','facet-1','channel-3','node-3','axis-anchoring','channel-4','node-4','interface-1','anchor-1'];
  for(const [actor,primary,satellite,rival] of [
-  ...Object.keys(divineTraditions).map(slug=>['deity-'+slug,'domain-'+slug,'domain-'+slug+'-outer',slug==='hearth'?'custodian-hearth':null]),
-  ['custodian-hearth','domain-hearth-threshold',null,'deity-hearth']
+  ...Object.keys(divineTraditions).map(slug=>['deity-'+slug,'domain-'+slug,'domain-'+slug+'-outer','custodian-'+slug]),
+  ...Object.keys(divineTraditions).map(slug=>['custodian-'+slug,'domain-'+slug+'-threshold',null,'deity-'+slug])
  ]){
   const prefix='firmament-'+actor,targets={},goals={};
   const goal=(who,key,intent='cultivate-godhood',priority=90,repeat=false)=>(goals[who]??=[]).push({id:prefix+'-'+key,intent,targetId:prefix+'-'+key,motive:'growth',priority,repeat,done:false,...(repeat?{cooldown:30}:{})});
   const rite=(key,kind,subject,extra={},location=realm)=>targets[prefix+'-'+key]={location,progress:0,godhood:{law,kind,seconds:30,dc:1,...(subject?{subject}:{}),...extra}};
   const use=(key,mode,domain,who=actor,extra={})=>targets[prefix+'-'+key]={location:s.divineDomains[domain].location,progress:0,context:{actorId:who,description:'Demonstrate '+mode+' through the actual Divine Firmament.',dc:8,cost:0,seconds:8,uses:1,requiresKnowledge:[s.divineDomains[domain].fact],successFacts:[]},godhoodUse:{law,domain,mode,...extra}};
-  if(actor==='custodian-hearth'){
+  if(actor.startsWith('custodian-')){
    for(const [key,kind,subject] of [['ignite','ignite-spark'],['stabilise','stabilize-circulation'],['petition','petition-domain',primary],['anchor','anchor-existence',primary]]){rite(key,kind,subject);goal(actor,key,'cultivate-godhood',98,key==='petition');}
    for(const key of basic){rite('open-'+key,'open-position',key);goal(actor,'open-'+key);}
-   rite('acknowledge','acknowledge-domain',primary,{claimant:actor});goal('deity-hearth','acknowledge','cultivate-godhood',99,true);
+   rite('acknowledge','acknowledge-domain',primary,{claimant:actor});goal(rival,'acknowledge','cultivate-godhood',99,true);
    use('prove-domain','domain',primary);goal(actor,'prove-domain','attempt',98);
   }
   for(const [key,v] of Object.entries({...middlePositions,...advancedPositions})){
@@ -260,12 +264,12 @@ export function divineProgressionCurricula(s){
    goal(actor,'open-'+key);
   }
   for(const [key,kind,extra] of [['reservoir','form-reservoir',{}],['deposit','deposit-domain',{amount:100000}],['withdraw','withdraw-domain',{amount:20000}],['manifest','manifest-authority',{}]]){
-   rite(key,kind,primary,extra);goal(actor,key,'cultivate-godhood',98);
+   rite(key,kind,primary,extra);goal(actor,key,'cultivate-godhood',98,key==='manifest');
   }
   rite('dismiss','dismiss-authority',primary);rite('fortify','fortify-manifestation',primary);
   use('authority','authority',primary);goal(actor,'authority','attempt',98);
   use('manifestation','manifestation',primary);
-  if(rival){rite('opposition','oppose-manifestation',primary,{rival});}
+  if(rival){rite('opposition','oppose-manifestation',primary,{rival});goal(actor,'opposition','cultivate-godhood',100);}
   if(satellite){
    const loc=s.divineDomains[satellite].location;
    rite('petition-jurisdiction','petition-jurisdiction',satellite,{},loc);goal(actor,'petition-jurisdiction','cultivate-godhood',97,true);

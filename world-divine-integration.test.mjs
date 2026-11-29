@@ -90,6 +90,11 @@ test('higher divine curricula use existing gods and bounded wells without pre-gr
  for(const slug of ['hearth','stars','tides']){
   const god='deity-'+slug,p='firmament-'+god+'-',domain='domain-'+slug;
   assert.equal(s.divineDomains[domain+'-outer'].concept,s.divineDomains[domain].concept);
+  assert.equal(s.divineDomains[domain+'-threshold'].concept,s.divineDomains[domain].concept);
+  assert.equal(s.divineFirmaments['custodian-'+slug].proofs.length,0);
+  assert.equal(s.targets[p+'opposition'].godhood.rival,'custodian-'+slug);
+  assert.ok(s.actors[god].agency.goals.some(g=>g.targetId===p+'opposition'));
+  assert.ok(s.actors['custodian-'+slug].agency.goals.some(g=>g.targetId==='firmament-custodian-'+slug+'-opposition'));
   assert.equal(s.divineDomains[domain+'-outer'].location,outer);
   assert.equal(s.targets[p+'reservoir'].godhood.subject,domain);
   assert.equal(s.targets[p+'personal-law'].godhoodUse.domain,domain+'-outer');
