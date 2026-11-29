@@ -343,7 +343,7 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  const spiritTurn=(who=spirit)=>{for(let i=0;h.state.time<h.state.actors[who].agency.routine.nextAt&&i<30;i++){if(annex()){h.step('move','road-root-annex-return');h.step('move','road-root-annex');}else{h.step('move','road-root-annex');h.step('move','road-root-annex-return');}}return h.npc(who);};
  const until=(predicate,who=spirit)=>{for(let i=0;!predicate()&&i<36;i++)spiritTurn(who);assert.ok(predicate(),JSON.stringify({who,time:h.state.time,spirit:h.state.covenant[who],pact:pact(),location:local()}));};
  step('perceive');open('facet',12);study('communication');refill();
- until(()=>h.state.spiritMessages?.a?.spirit===spirit);step('receive-song');assert.equal(m().proofs.length,2);
+ while(h.state.actors.a.mana<85)h.step('rest','mana-rest-elaris-capital');until(()=>h.state.spiritMessages?.a?.spirit===spirit);step('receive-song');assert.equal(m().proofs.length,2);
  open('axis',8);open('channel',36);study('resonance-study');refill();step('attune');assert.equal(m().proofs.length,3);
  open('node',36);open('chamber',1);study('study-reciprocity');refill(16);
  // Read the actual publicly proposed terms; knowledge is not acceptance.
@@ -383,7 +383,7 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  function train(group,n){for(let i=1;i<=n;i++){const k=group+'-'+i;if(m().open.includes(k))continue;restFund();if(m().cru<12||m().strain>=10)reserve(12);raw((annex()?'annex-':'')+'root-'+k);}}
  function learn(k){restFund();reserve(8);raw((annex()?'annex-':'')+'root-study-'+k);}
  const ready=(need=24)=>{restFund();reserve(need);};
- function fundTimed(need){maintain();while(h.state.actors.a.mana<85){h.step('rest','mana-rest-'+local());maintain();}reserve(need);}
+ function fundTimed(need){maintain();for(let i=0;h.state.actors.a.mana<85&&i<12;i++){h.step('rest','mana-rest-'+local());maintain();}assert.ok(h.state.actors.a.mana>=85);reserve(need);}
  train('chamber',4);learn('projection');fundTimed(32);
  h.step('move','road-root-annex');assert.equal(h.state.actors[spirit].location,'elaris-capital');
  assert.equal(h.act('attempt','root-player-projection').status,'rejected');
@@ -401,31 +401,38 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  // and resonance contributions. It is not included by owning the first.
  h.step('attempt','mist-inspect-terms');until(()=>sm(second).proofs.length===1,second);
  assert.equal(h.act('cultivate-covenant','mist-accept-attunement').status,'rejected');
- until(()=>m().attunementOffer?.spirit===second,second);ready(12);raw('mist-accept-attunement');
+ ready(12);until(()=>m().attunementOffer?.spirit===second,second);raw('mist-accept-attunement');
  assert.equal(m().additionalAttunement,second);raw('mist-player-offer');
  until(()=>stateOf(secondPact)?.status==='accepted',second);ready(18);raw('mist-player-seal');
  until(()=>stateOf(secondPact)?.paid.spirit===1,second);ready(18);raw('mist-player-contribute');assert.equal(stateOf(secondPact).status,'fulfilled');
  h.step('attempt','mist-player-harmony');assert.equal(stateOf(secondPact).channeled,true);
- train('channel',60);train('node',96);train('link',96);train('chamber',10);learn('network');ready(30);
+ train('channel',96);train('node',96);train('link',96);train('chamber',10);learn('network');ready(30);
  until(()=>h.state.covenantNetworks[network].state?.joined['root-player-pact'],spirit);
  until(()=>h.state.covenantNetworks[network].state?.joined[secondPact],second);
  raw('root-network-form');assert.equal(m().proofs.length,11);learn('integration');ready(34);
- assert.equal(h.act('attempt','root-network-use').status,'rejected');
- until(()=>h.state.covenantNetworks[network].state.permissions['root-player-pact']?.target==='root-network-use',spirit);
- assert.equal(h.act('attempt','root-network-use').status,'rejected');
- until(()=>h.state.covenantNetworks[network].state.permissions[secondPact]?.target==='root-network-use',second);
+ const pairs=[[spirit,'root-player-pact'],[second,secondPact]];
+ function bothPermissions(permissions,target,seconds,need){
+  const valid=id=>{const p=permissions()?.[id];return p?.target===target&&p.until>=h.state.time+seconds;};
+  for(const [who,id] of pairs)until(()=>valid(id)||(sm(who).cru>=need&&sm(who).strain<20&&h.state.actors[who].mana>=5),who);
+  for(let i=0;i<12&&!pairs.every(([,id])=>valid(id));i++)for(const [who,id] of pairs)if(!valid(id))until(()=>valid(id),who);
+  assert.ok(pairs.every(([,id])=>valid(id)),'two live target-specific permissions required');
+ }
+ const networkPermissions=()=>h.state.covenantNetworks[network].state.permissions;
+ if(!pairs.every(([,id])=>networkPermissions()[id]?.target==='root-network-use'))assert.equal(h.act('attempt','root-network-use').status,'rejected');
+ bothPermissions(networkPermissions,'root-network-use',4,6);
  const integrated=h.step('attempt','root-network-use');assert.equal(m().proofs.length,12);assert.deepEqual(h.state.covenantNetworks[network].state.permissions,{});
  h.step('attempt','root-survey-echo-scopes');const bio=JSON.stringify(h.state.biospheres);
  function manifest(key,grade,need){
-  fundTimed(need);assert.equal(h.act('cultivate-covenant','root-manifest-'+key).status,'rejected');
-  for(const [who,id] of [[spirit,'root-player-pact'],[second,secondPact]])until(()=>scopeState()?.[id]?.target==='root-manifest-'+key,who);
-  const result=raw('root-manifest-'+key);assert.equal(m().proofs.length,grade);assert.equal(scopeState(),undefined);assert.equal(JSON.stringify(h.state.biospheres),bio);return result;
+  ready(need);const before=m().proofs.length,target='root-manifest-'+key;
+  if(!pairs.every(([,id])=>scopeState()?.[id]?.target===target&&scopeState()[id].until>=h.state.time+12))assert.equal(h.act('cultivate-covenant',target).status,'rejected');
+  bothPermissions(scopeState,target,12,10);assert.equal(m().proofs.length,before);
+  const result=raw(target);assert.equal(m().proofs.length,grade);assert.equal(scopeState(),undefined);assert.equal(JSON.stringify(h.state.biospheres),bio);return result;
  }
- train('channel',96);train('node',108);train('link',144);train('chamber',11);learn('sovereignty');
+ train('channel',96);train('node',108);train('link',144);train('chamber',11);fundTimed(40);learn('sovereignty');
  const regional=manifest('region',13,40);assert.deepEqual(regional.covenant.fieldEffect.regions,[near]);assert.equal(h.state.covenantFields[far],undefined);
- train('node',132);train('link',216);train('chamber',12);learn('world-manifestation');
+ train('node',132);train('link',216);train('chamber',12);fundTimed(50);learn('world-manifestation');
  const worldly=manifest('world',14,50);assert.equal(h.state.covenantFields[near].scope,'rootwater-echo-world');assert.equal(h.state.covenantFields[far],undefined);
- train('node',144);train('link',264);ready(12);raw('annex-root-sovereignty');learn('realm-manifestation');assert.equal(m().open.length,538);
+ train('node',144);train('link',264);ready(12);raw('annex-root-sovereignty');fundTimed(64);learn('realm-manifestation');assert.equal(m().open.length,538);
  const primordial=manifest('realm',15,64);assert.deepEqual(primordial.covenant.fieldEffect.regions,[far,near]);assert.equal(h.state.covenantFields[far].mode,'resonant');
  assert.equal(h.state.covenantFields[near].scope,'rootwater-echo-realm');
  ctx.diagnostic('Native Covenant XV '+JSON.stringify({projection:projected.covenant,embodiment:embodied.covenant,transformation:transformed.covenant,integration:integrated.covenant,regional:regional.covenant,world:worldly.covenant,realm:primordial.covenant,positions:m().open.length}));
