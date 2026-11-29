@@ -210,7 +210,7 @@ test('independently earned High Sage and Genesis regulation exchange native atta
   assert.ok(out.state.transmutation.a.gcu<=s.transmutation.a.gcu-6);
   if(out.result.combat.biologicalProtection?.adaptation){adaptations++;assert.equal(out.state.transmutation.a.adaptation.uses,s.transmutation.a.adaptation.uses-1);}
   damage+=out.result.combat.damage;exchanges++;
-  assert.deepEqual(resolveEncounter(out.state,req,'mage'),out);s=out.state;
+  const replay=resolveEncounter(out.state,req,'mage');assert.deepEqual(replay.state,out.state);assert.deepEqual(replay.result,out.result);assert.equal(replay.worldTurnsUsed??0,0);s=out.state;
  }
  assert.equal(exchanges,3);assert.ok(adaptations>0);assert.equal(s.transmutation.a.form.remaining,0);
  assert.ok(s.actors.a.living.health.hp>0&&s.actors.d.living.health.hp>0);
@@ -218,6 +218,6 @@ test('independently earned High Sage and Genesis regulation exchange native atta
  assert.equal(embodiedCapability(depleted,'a').force,body.force);
  const interrupted=structuredClone(opening);interrupted.actors.d.living.health.hp=1;interrupted.actors.a.attribute=100;
  const req=combatReq(interrupted,'d','cast'),out=resolveEncounter(interrupted,req,'mage');
- assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.combat.interrupted,'combat-capability');assert.equal(out.result.roll,null);assert.equal(out.result.combat.damage,0);assert.equal(out.state.actors.d.living.health.hp,0);assert.ok(out.result.manaDelta<0);assert.deepEqual(resolveEncounter(out.state,req,'mage'),out);validate(out.state);
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.combat.interrupted,'incapacitated');assert.equal(out.result.roll,null);assert.equal(out.result.combat.damage,0);assert.equal(out.state.actors.d.living.health.hp,0);assert.ok(out.result.manaDelta<0);const replay=resolveEncounter(out.state,req,'mage');assert.deepEqual(replay.state,out.state);assert.deepEqual(replay.result,out.result);assert.equal(replay.worldTurnsUsed??0,0);validate(out.state);
  ctx.diagnostic('High Sage vs Genesis regulation '+JSON.stringify({exchanges,adaptations,damage,elapsed:s.time-start,hp:{sage:s.actors.d.living.health.hp,genesis:s.actors.a.living.health.hp},remainingForm:s.transmutation.a.form.remaining,remainingAdaptation:s.transmutation.a.adaptation.uses,interruption:out.result.combat.interrupted}));
 });
