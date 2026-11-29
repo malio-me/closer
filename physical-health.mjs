@@ -96,7 +96,16 @@ export function preparePhysicalExertion(a,t,combat,action){
  if(!bodily)return {cost:0,mana:action.cost};
  const native=!!c.scaling||!!t.martialUse||!!t.martialIntentUse||!!t.arcaneUse||!!t.runicUse||!!t.soulAccess||!!t.dimensionalUse||!!t.transmutationUse||!!t.covenantUse||!!t.mysticismUse||!!t.godhoodUse||!!c.weaponPower||!!combat.weapon?.activation;
  const tempo=c.tempo==='heavy'?8:c.tempo==='quick'?2:5;
- const cost=c.kind==='reposition'?Math.max(action.cost,combat.staminaCost):native?tempo:Math.max(1,action.cost,tempo);
+ const base=c.kind==='reposition'?Math.max(action.cost,combat.staminaCost):native?tempo:Math.max(1,action.cost,tempo);
+ // An unarmed blow expressing attained force should not cost a mortal
+ // amount of effort against an exponentially enlarged stamina reserve.
+ // Candidate curve: a tenth of the excess force scales the base effort.
+ // Existing mortal actions and all separately funded native/weapon
+ // deliveries retain their current expenditure. No refill or rank change.
+ const scaled=BigInt(base)*BigInt((combat.bodilyForce??1)+9);
+ const required=(scaled+9n)/10n;
+ if(required>BigInt(Number.MAX_SAFE_INTEGER))return {reason:'overflow'};
+ const cost=Number(required);
  if(h.stamina<cost)return {reason:'stamina'};
  return {cost,mana:native?action.cost:0};
 }

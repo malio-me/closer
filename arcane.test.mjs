@@ -349,7 +349,7 @@ test('earned Circle V embodied capability persists without mana and alters actua
  const before=embodiedCapability(s,'a');assert.equal(before.force,4);assert.equal(before.resistance,24);
  const strike=(actorId,opponent)=>({location:'yard',progress:0,context:{actorId,description:'Ordinary unarmed blow',dc:1,cost:3,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage:10,damageKind:'kinetic',repeatable:true}});
  s.targets.blow=strike('a','b');s.targets.return=strike('b','a');
- const out=act(s,'blow','attempt');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.combat.damage,40);assert.equal(out.result.manaDelta,0);assert.equal(out.result.staminaDelta,-5);s=out.state;validate(s);
+ const out=act(s,'blow','attempt');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.combat.damage,40);assert.equal(out.result.manaDelta,0);assert.equal(out.result.staminaDelta,-7);s=out.state;validate(s);
  s.actors.b.attribute=200;const reply=resolve(s,{...q(s,'return','attempt'),actorId:'b'},'defender');assert.equal(reply.result.status,'committed',JSON.stringify(reply.result));assert.equal(reply.result.success,true);assert.equal(reply.result.combat.damage,0);assert.equal(reply.state.actors.a.living.health.hp,100);assert.equal(reply.state.actors.a.mana,0);validate(reply.state);
 });
 
@@ -464,7 +464,7 @@ test('an independently prepared native Arcane counter completes before a longer 
  assert.deepEqual(prepareGameplay({revision:'two',text:write.after},req,'player',{worldTurns:1}).result,receipt);
 });
 
-test('newly earned embodied Circle V capacity supports sustained matched physical exchanges while reserves are empty',()=>{
+test('newly earned embodied Circle V capacity supports sustained matched physical exchanges while reserves are empty',ctx=>{
  let initial=middleSetup();Object.assign(initial.actors.a.living.health,{stamina:100,maxStamina:100});
  let s=firstFive(initial);assert.equal(s.actors.a.living.health.maxHp,175);assert.equal(s.actors.a.living.health.hp,175);
  assert.equal(s.actors.a.living.health.maxStamina,130);
@@ -478,13 +478,14 @@ test('newly earned embodied Circle V capacity supports sustained matched physica
  for(let i=0;i<12;i++){
   const actorId=i%2?'b':'a',opponent=actorId==='a'?'b':'a',targetId=actorId==='a'?'strikeA':'strikeB';
   const req={...q(s,targetId,'attempt'),actorId},out=resolve(s,req,actorId==='a'?'player':'defender');
-  assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.staminaDelta,-5);assert.equal(out.result.manaDelta,0);
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.staminaDelta,-7);assert.equal(out.result.manaDelta,0);
   if(out.result.combat.hit){assert.equal(out.result.combat.damage,16);hits[actorId]++;}
   assert.equal(out.state.actors[opponent].living.health.hp,s.actors[opponent].living.health.hp-out.result.combat.damage);
   s=out.state;validate(s);
  }
  assert.ok(hits.a+hits.b>0);assert.equal(s.time,start+60);
- for(const [id,opponent] of [['a','b'],['b','a']]){assert.equal(s.actors[id].living.health.hp,175-16*hits[opponent]);assert.ok(s.actors[id].living.health.hp>0);assert.equal(s.actors[id].living.health.stamina,70);assert.equal(s.actors[id].mana,0);}
+ for(const [id,opponent] of [['a','b'],['b','a']]){assert.equal(s.actors[id].living.health.hp,175-16*hits[opponent]);assert.ok(s.actors[id].living.health.hp>0);assert.equal(s.actors[id].living.health.stamina,58);assert.equal(s.actors[id].mana,0);}
+ ctx.diagnostic('Circle V matched bodily combat '+JSON.stringify({hits,elapsed:s.time-start,hp:{a:s.actors.a.living.health.hp,b:s.actors.b.living.health.hp},stamina:{a:s.actors.a.living.health.stamina,b:s.actors.b.living.health.stamina},mana:0}));
 });
 
 test('two independent direct foundational Arcane casts contact simultaneously, each spending mana once',async()=>{
@@ -504,7 +505,7 @@ test('two independent direct foundational Arcane casts contact simultaneously, e
  assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').action.elapsed,5);
 });
 
-test('earned Absolute Magi can exchange real native impacts while an ordinary opponent is decisively outmatched',()=>{
+test('earned Absolute Magi can exchange real native impacts while an ordinary opponent is decisively outmatched',ctx=>{
  let initial=apexSetup();Object.assign(initial.actors.a.living.health,{stamina:100,maxStamina:100});
  let s=renewWorld(apexReady(20,initial));s=step(s,'unity');s=step(s,'circle-20');s=fill(s);
  // Apply the established refinement pilot to the actual earned architecture,
@@ -529,4 +530,36 @@ test('earned Absolute Magi can exchange real native impacts while an ordinary op
  }
  assert.ok(damage>0);assert.equal(s.time,start+30);assert.ok(s.actors.a.mana<initialMana&&s.actors.b.mana<initialMana);
  assert.equal(s.actors.a.living.health.hp+s.actors.b.living.health.hp,2*initialHp-damage);
+ ctx.diagnostic('Absolute Magi native exchanges '+JSON.stringify({exchanges:6,elapsed:s.time-start,initialHp,damage,remainingHp:{a:s.actors.a.living.health.hp,b:s.actors.b.living.health.hp},manaSpent:{a:initialMana-s.actors.a.mana,b:initialMana-s.actors.b.mana},mortalDamage:disparity.result.combat.damage}));
+ // A branch of the same genuinely earned opening isolates embodied effort
+ // from mana delivery. Recovery is executed, not a seeded stamina refill.
+ let body=JSON.parse(before);body.actors.a.mana=body.actors.b.mana=0;
+ const physical=(actorId,opponent)=>({location:'yard',progress:0,context:{actorId,description:'Full bodily strike',dc:1,cost:3,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage:10,damageKind:'kinetic',repeatable:true}});
+ const breath=actorId=>({location:'yard',progress:0,context:{actorId,description:'Catch breath',dc:1,cost:0,seconds:10,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'recover',repeatable:true}});
+ body.targets.bodyA=physical('a','b');body.targets.bodyB=physical('b','a');body.targets.bodyMortal=physical('a','c');
+ body.targets.breathA=breath('a');body.targets.breathB=breath('b');
+ const doBody=(id,k,state=body)=>resolve(state,{...q(state,k,'attempt'),actorId:id},id==='a'?'player':'defender');
+ const initialStamina=body.actors.a.living.health.stamina,capacity=body.actors.a.living.health.maxStamina;
+ const bodyStart=body.time;
+ assert.equal(doBody('a','bodyA').result.reason,'stamina');
+ let gained=0;
+ for(let i=0;i<4;i++)for(const [id,k] of [['a','breathA'],['b','breathB']]){
+  const out=doBody(id,k);assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.ok(out.result.staminaDelta>0);assert.equal(out.result.manaDelta,0);
+  assert.equal(out.state.actors[id].living.health.hp,body.actors[id].living.health.hp);gained+=out.result.staminaDelta;body=out.state;validate(body);
+ }
+ const option=view(body,'a','player').combatOptions.find(x=>x.targetId==='bodyA'),cost=option.expenditure.find(e=>e.resource==='stamina').amount;
+ assert.ok(option.ready);assert.ok(option.delivery.amount>10000);assert.ok(cost>100);assert.equal(option.funding.uses,Math.floor(body.actors.a.living.health.stamina/cost));
+ const mortal=doBody('a','bodyMortal');assert.equal(mortal.result.success,true);assert.equal(mortal.state.actors.c.living.health.hp,0);assert.equal(mortal.result.staminaDelta,-cost);
+ let bodilyDamage=0,hits=0;
+ for(let i=0;i<6;i++){
+  const id=i%2?'b':'a',other=id==='a'?'b':'a',k=id==='a'?'bodyA':'bodyB',out=doBody(id,k);
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.staminaDelta,-cost);assert.equal(out.result.manaDelta,0);
+  if(out.result.combat.hit){hits++;assert.equal(out.result.combat.impact.output,option.delivery.amount);assert.ok(out.result.combat.impact.nativeAbsorbed>0);bodilyDamage+=out.result.combat.damage;}
+  assert.equal(out.state.actors[other].living.health.hp,body.actors[other].living.health.hp-out.result.combat.damage);body=out.state;validate(body);
+ }
+ assert.ok(hits>0&&bodilyDamage>0);assert.ok(body.actors.a.living.health.hp>0&&body.actors.b.living.health.hp>0);
+ assert.equal(body.actors.a.living.health.hp+body.actors.b.living.health.hp,2*initialHp-bodilyDamage);
+ assert.equal(body.actors.a.living.health.stamina+body.actors.b.living.health.stamina,2*initialStamina+gained-6*cost);
+ assert.equal(body.time-bodyStart,110);
+ ctx.diagnostic('Absolute Magi depleted bodily exchanges '+JSON.stringify({capacity,initialStamina,gained,cost,output:option.delivery.amount,hits,bodilyDamage,elapsed:body.time-bodyStart,remainingHp:{a:body.actors.a.living.health.hp,b:body.actors.b.living.health.hp},remainingStamina:{a:body.actors.a.living.health.stamina,b:body.actors.b.living.health.stamina},mana:0,mortalDamage:mortal.result.combat.damage}));
 });
