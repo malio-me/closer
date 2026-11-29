@@ -186,3 +186,73 @@ test('independent NPCs can compose a paid local defence or finish a known corrid
   const committed={revision:'two',text:write.after};assert.equal(reconcileGameplay(committed,q,'player').status,'committed');assert.deepEqual(prepareGameplay(committed,q,'player',{worldTurns:1}).result,receipt);
  }
 });
+
+test('ordinary composed retaliation enters earlier and equal-time contact using real independent choices and receipts',async()=>{
+ const {fixture,resolve,resolveEncounter,validate}=await import('./engine.mjs');
+ const {ordinaryHuman}=await import('./living-actor.mjs');
+ const {emptyWorld}=await import('./world-registry.mjs');
+ const {inspectComposition,prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ const setup=({observed=true,stamina=100,hp=100}={})=>{
+  let s=fixture('ordinary-exchange');s.world=emptyWorld('gm');
+  const body=(name,controller,x,attribute)=>({controller,location:'yard',attribute,proficiency:0,mana:0,knowledge:[],living:ordinaryHuman(name),combatCoordinates:{location:'yard',x,y:0}});
+  s.actors.a=body('Attacker','player',0,14);s.actors.b=body('Defender','world',2,80);
+  Object.assign(s.actors.a.living.health,{hp,stamina:100,maxStamina:100});
+  Object.assign(s.actors.b.living.health,{stamina,maxStamina:100});
+  s.actors.b.agency={personality:{ambition:100,diligence:80,caution:0,compassion:10,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+  s.targets.probe={location:'yard',progress:0,context:{actorId:'a',description:'Local probe',cost:1,seconds:1,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',reach:2,repeatable:true}};
+  const request=(state,id,targetId,inputs)=>({requestId:id,campaignId:state.campaignId,expectedRevision:state.revision,rulesVersion:state.rulesVersion,actorId:'a',intent:'attempt',targetId,...(inputs?{inputs}:{})});
+  if(observed){
+   const probe=resolve(s,request(s,'probe','probe'),'player');
+   assert.equal(probe.result.status,'committed');s=probe.state;
+   assert.ok(s.actors.b.agency.memory.some(x=>x.actorId==='a'&&['attacked-hit','attacked-miss'].includes(x.outcome)));
+  }
+  validate(s);
+  return {s,request};
+ };
+ const run=(tempo,hp)=>{
+  const {s,request}=setup({hp}),snapshot={revision:'before',text:JSON.stringify(s)};
+  const inspection=inspectComposition(snapshot,s.campaignId,'player','a',{unarmed:{opponent:'b',tempo}});
+  assert.ok(inspection.ready,JSON.stringify(inspection));
+  const q=request(s,'clash',inspection.targetId,inspection.inputs);
+  const plan=prepareGameplay(snapshot,q,'player',{worldTurns:1});
+  assert.equal(plan.kind,'write');assert.equal(snapshot.text,JSON.stringify(s));
+  const n=JSON.parse(plan.after);validate(n);
+  const receipt=n.history.clash.result,exchange=receipt.combat.exchange;
+  assert.equal(n.revision,s.revision+2);
+  assert.equal(exchange.reaction.kind,'strike');
+  assert.equal(exchange.reaction.at,s.time+2);
+  assert.equal(exchange.reaction.hit,true);
+  assert.equal(exchange.reaction.damage,Math.min(hp,6));
+  const response=Object.values(n.history).map(x=>x.result).find(x=>x.npcAction?.targetId?.startsWith('composed-combat-'));
+  assert.ok(response);assert.equal(n.targets[response.npcAction.targetId].combat.tempo,'quick');
+  assert.equal(response.staminaDelta,-5);assert.equal(n.actors.b.living.health.stamina,s.actors.b.living.health.stamina-5);
+  assert.equal(n.actors.a.mana,0);assert.equal(n.actors.b.mana,0);
+  assert.equal(n.actors.a.living.health.hp,Math.max(0,hp-6));
+  assert.equal(n.actors.a.living.health.stamina,s.actors.a.living.health.stamina-(tempo==='heavy'?8:5));
+  if(tempo==='quick'){
+   assert.equal(exchange.simultaneous,true);assert.equal(n.time,s.time+2);
+   assert.ok(Number.isInteger(receipt.roll));assert.equal(receipt.combat.interrupted,undefined);
+  }else if(hp<=6){
+   assert.equal(n.time,s.time+2);assert.ok(receipt.combat.interrupted);
+   assert.equal(receipt.roll,null);assert.equal(receipt.combat.damage,0);
+  }else{
+   assert.equal(n.time,s.time+8);assert.equal(receipt.combat.contact.at,n.time);
+   assert.equal(receipt.combat.interrupted,undefined);
+  }
+  const committed={revision:'after',text:plan.after};
+  assert.equal(reconcileGameplay(committed,q,'player').status,'committed');
+  assert.deepEqual(prepareGameplay(committed,q,'player',{worldTurns:1}).result,receipt);
+ };
+ run('heavy',100);run('heavy',5);run('quick',5);
+ // No secret reaction against an attacker with no prior observation, and
+ // no ability to bypass actual stamina even with a witnessed threat.
+ for(const options of [{observed:false},{stamina:4}]){
+  const {s,request}=setup(options),snapshot={text:JSON.stringify(s)};
+  const p=inspectComposition(snapshot,s.campaignId,'player','a',{unarmed:{opponent:'b',tempo:'heavy'}});
+  assert.ok(p.ready);
+  const out=resolveEncounter(s,request(s,'solo',p.targetId,p.inputs),'player');
+  assert.equal(out.result.status,'committed');validate(out.state);
+  assert.equal(out.state.revision,s.revision+1);
+  assert.equal(out.result.combat.exchange,undefined);assert.equal(out.state.actors.b.living.health.stamina,s.actors.b.living.health.stamina);
+ }
+});

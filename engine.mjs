@@ -871,8 +871,12 @@ function earlyReaction(s,q,p){
  // feasible defence; the NPC still chooses using its normal motives.
  const chosen=selectNpc(s,turn,'world',candidate=>{
   if(candidate.traveling||candidate.creationState||!localExchange(candidate.planned))return false;
-  if(candidate.contextualTarget&&(!candidate.q.targetId.startsWith('composed-combat-')||!['guard','reposition'].includes(candidate.planned.combat.kind)))return false;
   const x=candidate.planned;
+  // An ordinary contextual strike is the same paid kinetic contact as a
+  // registered strike. Allow its first use in the reaction window as well
+  // as later uses; keep all native preparation and simultaneous gates.
+  if(candidate.contextualTarget&&!candidate.q.targetId.startsWith('composed-combat-'))return false;
+  if(candidate.q.targetId.startsWith('composed-combat-')&&!['guard','reposition'].includes(x.combat.kind)&&!preparableStrike(s,x))return false;
   if(x.action.seconds>p.action.seconds||x.combat.kind==='strike'&&x.combat.opponent!==q.actorId)return false;
   return x.action.seconds<p.action.seconds||simultaneousStrikes(s,p,x);
  });
