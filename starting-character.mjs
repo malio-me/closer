@@ -6,7 +6,6 @@ import {nativePool} from './world-inheritance.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const origins=['commoner','prospective-scholar','noble-descendant'];
 const disciplines=['none','arcane','runic','soul','dimensional','transmutation','covenant','martial','mysticism'];
-function drawGrade(s){let x;do{s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;x=s.rng;}while(x>=4294967000);let n=x%1000;for(const [grade,weight] of [['F',400],['E',250],['D',150],['C',100],['B',60],['A',30],['S',9],['SS',1]]){if(n<weight)return grade;n-=weight;}}
 export function validateCreation(creation,region,age,regions){
  if(creation===undefined)return;
  if(!rec(creation)||Object.keys(creation).some(k=>!['origin','house','discipline','persona','race','subtype'].includes(k))||creation.race!==undefined&&!racialProfile(creation.race)||creation.subtype!==undefined&&!validSubtype(creation.race,creation.subtype)||!origins.includes(creation.origin)||creation.discipline!==undefined&&!disciplines.includes(creation.discipline))throw Error('invalid character creation');
@@ -31,7 +30,7 @@ export function initializeCharacter(s,creation,region,age,register){
   batch.mysticismEnroll={a:{law:'foundation-mysticism',talent:{group:'sacred',disciplines:['mysticism']}}};
   batch.targets={};for(const [slug,region] of [['hearth','valedorn'],['stars','asteria'],['tides','lythria']])for(const [suffix,site] of [['','sacred-site-'+slug],['-field','wild-'+region+'-sacred-site']])batch.targets[slug+'-answer-player'+suffix]={location:'divine-heavens',progress:0,mysticism:{law:'foundation-mysticism',kind:'answer',seconds:30,dc:1,site,subject:'a'}};
  }
- if(discipline==='runic')batch.runicEnroll={a:{law:'foundation-runic',talent:drawGrade(s)}};
+ if(discipline==='runic')batch.runicEnroll={a:{law:'foundation-runic'}};
  s=register(s,batch,'player-origin');
  if(discipline==='mysticism')for(const slug of ['hearth','stars','tides'])for(const suffix of ['','-field'])s.actors['deity-'+slug].agency.goals.push({id:'answer-player'+suffix,intent:'cultivate-mysticism',targetId:slug+'-answer-player'+suffix,motive:'social',priority:100,repeat:true,done:false,cooldown:30});
  if(discipline==='covenant')s.actors['root-echo'].agency.goals.push({id:'share-player-song',intent:'cultivate-covenant',targetId:'root-offer-player-song',motive:'social',priority:81,repeat:true,done:false,cooldown:30});

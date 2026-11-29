@@ -212,3 +212,33 @@ test('native manufacturing gates require actual earned Runic Order and inscripti
  s=step(s,'getGateMetal','gather');reject(s,'makeNativeTool','creation-native-capability','craft');s=midThrough(6,s);
  const r=act(s,'makeNativeTool','craft');assert.equal(r.result.success,true);validate(r.state);assert.equal(r.state.goods.stocks.a.gateMetal,1);assert.equal(r.result.manaDelta,-1);assert.equal(r.state.runic.a.order,6);
 });
+
+test('shared progression discovers a real Runic constitutional proof, resolves it once and does not grant the next stage',async()=>{
+ const {nativeProgressionOptions}=await import('./engine.mjs');
+ const {executeGameplay,inspectProgression}=await import('./gameplay.mjs');
+ const k='living-codex-of-creation';let s=through(3,setup(2,evo(k)));
+ const candidates=()=>nativeProgressionOptions(s,'a','player').filter(x=>x.kind==='evolve-runic-trait');
+ assert.deepEqual(candidates(),[]);
+ s=step(s,'express');const before=JSON.stringify(s),choices=candidates(),first=choices.find(x=>x.artifact==='site-1');
+ assert.ok(first);assert.equal(first.amount,1);assert.equal(JSON.stringify(s),before);
+ let writes=0;
+ const provider={read:async()=>({text:JSON.stringify(s),revision:String(writes)}),replace:async(rev,b,a)=>{assert.equal(rev,String(writes));assert.equal(b,JSON.stringify(s));s=JSON.parse(a);validate(s);writes++;}};
+ assert.ok(inspectProgression(await provider.read(),s.campaignId,'player','a').options.some(x=>x.targetId===first.targetId));
+ const request=q(s,first.targetId),mana=s.actors.a.mana,rev=s.revision;
+ const result=await executeGameplay(provider,request,'player',{worldTurns:0});
+ assert.equal(result.status,'committed');assert.equal(result.success,true);assert.equal(s.revision,rev+1);assert.equal(s.actors.a.mana,mana-12);assert.deepEqual(s.runic.a.architecture[k],['site-1']);
+ assert.deepEqual(await executeGameplay(provider,request,'player',{worldTurns:0}),result);assert.equal(writes,1);
+ assert.ok(!candidates().some(x=>x.artifact==='site-1'));assert.ok(candidates().some(x=>x.artifact==='site-3'&&x.amount===2));
+ assert.equal(view(s,'a','player').inheritances[0].grade,'supreme');
+});
+test('Runic enrollment honours an existing coherent hybrid group and does not redraw it',async()=>{
+ const {enrollIdentity,validateIdentity,drawRunicTalent}=await import('./runic-identity.mjs');
+ const s=fixture();s.actors.a.living=ordinaryHuman('Hybrid');
+ s.actors.a.living.development={ancestry:{lineages:[]},constitutions:[],potential:[{group:'artificer',disciplines:['arcane','runic','craft'],profile:'A'}]};
+ const l=withRunicIdentity(candidateRunicLaw(2));enrollIdentity(s,'a',l,{law:'ra',focus:'glyph-comprehension'});
+ validateIdentity(s,'a',l,{law:'ra',order:0,assessed:false});
+ const groups=s.actors.a.living.development.potential;
+ assert.equal(groups.filter(g=>g.disciplines.includes('runic')).length,1);assert.equal(groups[0].profile,'A');
+ assert.equal(groups.find(g=>g.group==='runic-glyph-comprehension').profile,'S');assert.equal(groups.find(g=>g.group==='runic-material-resonance').profile,'B');
+ const z=fixture();let cumulative=0;for(const [grade,weight] of Object.entries({F:400,E:250,D:150,C:100,B:60,A:30,S:9,SS:1})){z.rng=Math.imul(cumulative-1013904223,4276115653)>>>0;assert.equal(drawRunicTalent(z),grade);cumulative+=weight;}
+});

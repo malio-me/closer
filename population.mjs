@@ -34,7 +34,7 @@ export function populationInputs(s,p){
   if(p.birth)b.kinship[a]={houses,parents,birthOrder,legitimacy:'recognised',fact:bio};
   else b.targets['greet-'+a]={location:p.location,progress:0,social:{npc:a,kind:'greet',seconds:60}};
   if(p.discipline==='arcane'){if(!own(s.arcaneLaws,'foundation-arcane'))throw Error('population Arcane law unavailable');(b.arcaneEnroll??={})[a]={law:'foundation-arcane',talent:{group:'arcane',disciplines:['arcane']}};}
-  if(p.discipline==='runic'){if(!own(s.runicLaws,'foundation-runic'))throw Error('population Runic law unavailable');const x=draw(s,10000),grades=['F','E','D','C','B','A','S','SS'],ends=[3500,6000,7800,9000,9700,9950,9999,10000];(b.runicEnroll??={})[a]={law:'foundation-runic',talent:grades[ends.findIndex(n=>x<n)]};}
+  if(p.discipline==='runic'){if(!own(s.runicLaws,'foundation-runic'))throw Error('population Runic law unavailable');(b.runicEnroll??={})[a]={law:'foundation-runic'};}
   if(p.discipline&&p.discipline!=='arcane'&&p.discipline!=='runic'){
    const system=p.discipline,law='foundation-'+system;
    if(!own(s[system+'Laws'],law))throw Error('population native law unavailable');

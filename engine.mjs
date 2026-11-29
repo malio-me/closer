@@ -1,3 +1,4 @@
+import {runicEvolutionCandidates} from './runic-evolution.mjs';
 import {validateInstincts,prepareInstinct,applyInstinct,instinctView} from './wildlife-instincts.mjs';
 import {validateCreatureTerritories,prepareCreatureTerritory,applyCreatureTerritory,creatureTerritoryView} from './creature-territory.mjs';
 import {fieldGuideView} from './wildlife-field-guide.mjs';
@@ -122,7 +123,7 @@ const conventionalTraining={
  martial:new Set(['condition','prove','assess','awaken-vital','circulate','reinforce','open-pathway','open-gate','refine-pathway','prove-network','form-chamber','form-dantian','condense-vital','form-vital-core']),
  soul:new Set(['awaken','assess','meditate','stabilize','open-structure','study-perception','study-resonance','study-refinement','perceive','fortify','resonate','condense','core','palace','refine']),
  arcane:new Set(['ignite','assess','open-structure','study-principle','circulate','stabilize']),
- runic:new Set(['assess','study-glyph']),
+ runic:new Set(['assess-runic','study-glyph','evolve-runic-trait']),
  dimensional:new Set(['assess','open-position','study','recover','stabilize']),
  transmutation:new Set(['assess','open-position','study','nourish','generate-charge','regulate']),
  covenant:new Set(['assess','open-position','study','resonate','regulate']),
@@ -158,6 +159,7 @@ function contextualTraining(s,actorId){
   }
  }
  for(const x of firmamentTrainingOptions(s,actorId))add('godhood',x.target);
+ for(const x of runicEvolutionCandidates(s,actorId))add('runic',x);
  return result;
 }
 // A read-only, actor-authorized view of presently feasible self-training.
@@ -170,14 +172,16 @@ export function nativeProgressionOptions(s,actorId,principal){
  const inspect=(id,key,t,source)=>{
   const m=s[trainingOwners[key]]?.[actorId];if(!m||t[key].law!==m.law||t.location!==actor.location||!plainTraining(t,key))return;
   const p=t[key];
+  if(key==='runic'&&p.kind==='evolve-runic-trait'&&!runicEvolutionCandidates(s,actorId).some(x=>JSON.stringify(x.runic)===JSON.stringify(p)))return;
   if(key==='martial'&&p.subject&&s.martialLaws[m.law].pathways[p.subject]?.trait)return;
   const state=source==='contextual'?{...s,targets:{...s.targets,[id]:t}}:s;
   const intent='cultivate-'+key,plan=planAction(state,{actorId,targetId:id,intent},principal);
   if(plan.reason)return;
-  options.push({targetId:id,intent,kind:p.kind,...(p.subject!==undefined?{subject:p.subject}:{}),...(p.amount!==undefined?{amount:p.amount}:{}),seconds:plan.action.seconds,manaCost:plan.action.cost,source});
+  options.push({targetId:id,intent,kind:p.kind,...(p.subject!==undefined?{subject:p.subject}:{}),...(p.amount!==undefined?{amount:p.amount}:{}),...(key==='runic'&&p.kind==='evolve-runic-trait'?{artifact:p.other}:{}),seconds:plan.action.seconds,manaCost:plan.action.cost,source});
  };
  for(const [id,t] of Object.entries(s.targets))for(const key of Object.keys(conventionalTraining))if(t[key])inspect(id,key,t,'registered');
  for(const [id,{key,target}] of Object.entries(generated))inspect(id,key,target,'contextual');
+ for(const x of inheritanceTrainingView(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal)))options.push({targetId:x.targetId,intent:x.intent,kind:x.kind,label:x.label,source:'inheritance'});
  return options;
 }
 
