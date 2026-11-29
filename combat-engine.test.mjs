@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,resolve,validate,view} from './engine.mjs';
+import {fixture,resolve,resolveEncounter,validate,view} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {decode} from './cloud-adapter.mjs';
@@ -1006,23 +1006,23 @@ test('earned local Arcane perception permits paid first-contact defence without 
    target(n,'conceal','a',mode==='sheltered'?{kind:'position',mode:'sheltered'}:{kind:'position',mode:'flanking',opponent:'b'});
    const conceal=act(n,'conceal');n=commit(conceal);assert.equal(conceal.result.combat.established,true);
   }
-  const out=act(n,'native-cast');commit(out);assert.equal(out.result.combat.exchange,undefined,mode);
+  const out=resolveEncounter(n,req(n,'native-cast'),'player');commit(out);assert.equal(out.result.combat.exchange,undefined,mode);
  }
  // A flanking relation to a third person does not conceal this caster from b.
  const flank=structuredClone(s);
  flank.actors.c={...structuredClone(flank.actors.a),controller:'third',living:ordinaryHuman('Third person')};
  target(flank,'other-flank','a',{kind:'position',mode:'flanking',opponent:'c'});
  const positioned=act(flank,'other-flank');assert.equal(positioned.result.combat.established,true);
- const other=act(commit(positioned),'native-cast');commit(other);assert.equal(other.result.combat.exchange?.reaction.kind,'guard');
+ const flanked=commit(positioned),other=resolveEncounter(flanked,req(flanked,'native-cast'),'player');commit(other);assert.equal(other.result.combat.exchange?.reaction.kind,'guard');
  // The same earned opening supports both ordinary and fast sensory cues.
  for(const seconds of [5,2]){
   const n=structuredClone(s);n.targets['native-cast'].context.seconds=seconds;
-  const before=n.actors.b.living.health.stamina,mana=n.actors.b.mana,q=req(n,'native-cast'),out=resolve(n,q,'player'),after=commit(out);
+  const before=n.actors.b.living.health.stamina,mana=n.actors.b.mana,q=req(n,'native-cast'),out=resolveEncounter(n,q,'player'),after=commit(out);
   const exchange=out.result.combat.exchange;assert.ok(exchange,JSON.stringify(out.result));assert.equal(exchange.reaction.kind,'guard');
   assert.equal(exchange.reaction.actorId,'b');assert.equal(exchange.reaction.awareness,undefined);
   assert.ok(exchange.reaction.at<exchange.scheduledAt);assert.equal(after.actors.b.living.health.stamina,before-5);assert.equal(after.actors.b.mana,mana);
   assert.equal(after.time,n.time+seconds);
-  const replay=resolve(after,q,'player');assert.deepEqual(replay,{state:after,result:out.result});
+  const replay=resolveEncounter(after,q,'player');assert.deepEqual(replay,{state:after,result:out.result});
   assert.deepEqual(decode(JSON.stringify(after),after.campaignId),after);
  }
 });

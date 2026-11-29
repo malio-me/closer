@@ -2,7 +2,7 @@ import {deepenSoulLaw} from './soul-architecture.mjs';
 import {soulHeritage,soulAptitudes,supremeSoulNames} from './soul-identity.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,resolve,validate,view,worldView,nextNpcTurn,nativeProgressionOptions} from './engine.mjs';
+import {fixture,resolve,resolveEncounter,validate,view,worldView,nextNpcTurn,nativeProgressionOptions} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {candidateSoulLaw,transformations,soulGroups,soulStructures} from './soul.mjs';
@@ -366,4 +366,57 @@ test('earned incarnated consciousness funds physical precision without increasin
  assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);assert.equal(out.result.combat.reinforcement.system,'soul');assert.ok(out.result.combat.reinforcement.addedReflexes>0);assert.equal(out.result.dc,Math.max(1,plain.result.dc-out.result.combat.reinforcement.addedReflexes));assert.equal(out.state.souls.a.su,before-out.result.combat.reinforcement.suCost);assert.equal(out.result.combat.damage,plain.result.combat.damage);assert.deepEqual(embodiedCapability(out.state,'a'),body);validate(out.state);assert.deepEqual(resolve(out.state,req,'player'),out);
  const empty=structuredClone(s);empty.souls.a.su=0;assert.equal(act(empty,'precise','attempt').result.reason,'soul-units');
  const expired=structuredClone(s);expired.time=expired.souls.a.manifestations.incarnation.until;assert.equal(act(expired,'precise','attempt').result.reason,'soul-presence-inactive');
+});
+
+
+test('earned Soul perception distinguishes spiritual preparation from visual cover and chooses a funded earlier response',()=>{
+ // Two disposable specimens branch a real earned projection opening, not
+ // fabricated anatomy or a second campaign progression record.
+ let s=projected(2);s.soulLaws.sc=withSoulRefinement(s.soulLaws.sc);s.embodiedAscension=true;
+ s=fill(s);
+ if(s.souls.a.manifestations.projection.until-s.time<15){
+  // Wait through actual study/meditation is unnecessary if the opening
+  // already has sufficient duration. Otherwise use its established expiry.
+  s.time=s.souls.a.manifestations.projection.until;s=step(s,'project-soul');
+ }
+ s.actors.a.attribute=200;
+ s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ s.actors.b={...structuredClone(s.actors.a),controller:'world',attribute:100,combatCoordinates:{location:'yard',x:2,y:0}};
+ s.actors.b.living.name='Spiritual defender';
+ s.souls.b=structuredClone(s.souls.a);
+ s.world.entities['local-projector']={kind:'person',name:'Recognised projector',summary:'A known local person.',links:[{kind:'actor',id:'a'}],revision:s.revision};
+ s.world.facts['fact-projector']={entityId:'local-projector',text:'The local person is recognised.',kind:'fact',discovery:'narrative',revision:s.revision};
+ s.actors.b.knowledge.push('fact-projector');
+ s.actors.b.agency={personality:{ambition:0,diligence:20,caution:100,compassion:20,sociability:10},relationships:{},goals:[{id:'counter',intent:'attempt',targetId:'spirit-counter',motive:'survival',priority:90,repeat:true,done:false},{id:'brace',intent:'attempt',targetId:'brace',motive:'survival',priority:30,repeat:true,done:false}],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+ const context=(actorId,seconds,cost)=>({actorId,description:'Local spiritual exchange',dc:1,cost,seconds,uses:1,requiresKnowledge:[],successFacts:[]});
+ s.targets.shelter={location:'yard',progress:0,context:context('a',1,1),combat:{kind:'position',mode:'sheltered'}};
+ s.targets.project={location:'yard',progress:0,context:context('a',5,0),soulAccess:{law:'sc',minimum:9,su:3,form:'projection'},combat:{kind:'strike',opponent:'b',damage:3,damageKind:'spiritual',scaling:'native',repeatable:true,reach:30}};
+ s.targets['spirit-counter']={location:'yard',progress:0,context:context('b',2,0),soulAccess:{law:'sc',minimum:9,su:3,form:'projection'},combat:{kind:'guard',mode:'counter',against:'spiritual',scaling:'native',repeatable:true}};
+ s.targets.brace={location:'yard',progress:0,context:context('b',1,3),combat:{kind:'guard',mode:'brace',repeatable:true}};
+ s=step(s,'shelter','attempt');
+ // Blindness alone is not a spiritual perception injury.
+ s.actors.b.living.health.injuries.push({id:'blind-eye',site:'eye',description:'Obstructed sight',blocks:['sight']});
+ validate(s);
+ for(const mode of ['unrecognised','perception-blocked','distant']){
+  const n=structuredClone(s);
+  if(mode==='unrecognised')n.actors.b.knowledge=n.actors.b.knowledge.filter(k=>k!=='fact-projector');
+  if(mode==='perception-blocked')n.actors.b.living.health.injuries.push({id:'blocked-perception',site:'soul-anchor',description:'Obstructed spiritual perception',blocks:['perception']});
+  if(mode==='distant')n.actors.b.combatCoordinates.x=29;
+  const out=resolveEncounter(n,q(n,'project','attempt'),'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(out.state);assert.equal(out.result.combat.exchange,undefined,mode);
+ }
+ for(const mode of ['funded','depleted','too-slow']){
+  const n=structuredClone(s);
+  if(mode==='depleted')n.souls.b.su=0;
+  if(mode==='too-slow')n.targets['spirit-counter'].context.seconds=6;
+  const request=q(n,'project','attempt'),out=resolveEncounter(n,request,'player'),after=out.state;
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(after);
+  const reaction=out.result.combat.exchange?.reaction;assert.ok(reaction,JSON.stringify(out.result));
+  assert.equal(reaction.kind,'guard');assert.equal(reaction.mode,mode==='funded'?'counter':'brace');
+  assert.equal(reaction.awareness,undefined);assert.equal(reaction.at,n.time+(mode==='funded'?2:1));
+  assert.equal(after.time,n.time+5);
+  assert.equal(after.souls.b.su,n.souls.b.su-(mode==='funded'?3:0));
+  assert.equal(after.souls.a.su,n.souls.a.su-3);
+  const replay=resolveEncounter(after,request,'player');assert.deepEqual(replay,{state:after,result:out.result});
+  assert.deepEqual(decode(JSON.stringify(after),after.campaignId),after);
+ }
 });

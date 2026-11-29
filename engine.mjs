@@ -894,7 +894,12 @@ function preparationCue(s,q,p,b){
  const position=combatView(s,a).combatPosition;
  // A flanking position is an established relation to one opponent, not
  // an invisibility effect against every other nearby observer.
- if(position?.mode==='sheltered'||position?.mode==='flanking'&&position.opponent===b)return null;
+ const concealed=position?.mode==='sheltered'||position?.mode==='flanking'&&position.opponent===b;
+ // Ordinary cover obstructs sight, not a Soul practitioner's local spiritual
+ // perception. A native projection is still a specific prepared channel;
+ // do not extend this to remote, secret or unrelated spiritual effects.
+ const spiritualProjection=c.damageKind==='spiritual'&&t.soulAccess?.form==='projection';
+ if(concealed&&!spiritualProjection)return null;
  const from=x.combatCoordinates,to=y.combatCoordinates;
  if(from.location!==to.location)return null;
  const distance=Math.hypot(from.x-to.x,from.y-to.y);
@@ -913,9 +918,9 @@ function preparationCue(s,q,p,b){
  let score=0;
  if(c.damageKind==='magical'&&t.arcaneUse&&!blocked&&s.arcane?.[b]?.circle>=1)
   score=nativeEvasion(s,b,'magical');
- if(c.damageKind==='spiritual'&&t.soulAccess?.form==='projection'){
+ if(spiritualProjection){
   const soul=s.souls?.[b],law=s.soulLaws?.[soul?.law];
-  if(law?.refinementLaw&&soul.perception===law.perception&&!y.living.health.injuries.some(i=>i.blocks?.includes('perception')))
+  if(law?.refinementLaw&&soul.proofs.includes('perceive')&&soul.perception===law.perception&&!y.living.health.injuries.some(i=>i.blocks?.includes('perception')))
    score=nativeEvasion(s,b,'spiritual');
  }
  // Strong native sensory control can identify a short manifestation;
@@ -950,6 +955,10 @@ function earlyReaction(s,q,p){
   if(candidate.contextualTarget&&!candidate.q.targetId.startsWith('composed-combat-'))return false;
   if(candidate.q.targetId.startsWith('composed-combat-')&&!['guard','reposition'].includes(x.combat.kind)&&!preparableStrike(s,x))return false;
   if(x.action.seconds>p.action.seconds||x.combat.kind==='strike'&&x.combat.opponent!==q.actorId)return false;
+  // A newly recognized channel is actual knowledge, unlike the private
+  // incoming definition. Do not commit a mismatched typed counter against
+  // that cue merely because its authored priority exceeds other responses.
+  if(cue&&x.combat.kind==='guard'&&x.combat.mode==='counter'&&x.combat.counter?.against!==p.t.combat.damageKind)return false;
   return x.action.seconds<p.action.seconds||!first&&simultaneousStrikes(s,p,x);
  },awareness);
  if(!chosen)return null;
