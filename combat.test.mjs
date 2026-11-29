@@ -225,10 +225,10 @@ test('ordinary composed retaliation enters earlier and equal-time contact using 
   assert.equal(exchange.reaction.damage,Math.min(hp,6));
   const response=Object.values(n.history).map(x=>x.result).find(x=>x.npcAction?.targetId?.startsWith('composed-combat-'));
   assert.ok(response);assert.equal(n.targets[response.npcAction.targetId].combat.tempo,'quick');
-  assert.equal(response.staminaDelta,-5);assert.equal(n.actors.b.living.health.stamina,s.actors.b.living.health.stamina-5);
+  assert.equal(response.staminaDelta,-2);assert.equal(n.actors.b.living.health.stamina,s.actors.b.living.health.stamina-2);
   assert.equal(n.actors.a.mana,0);assert.equal(n.actors.b.mana,0);
   assert.equal(n.actors.a.living.health.hp,Math.max(0,hp-6));
-  assert.equal(n.actors.a.living.health.stamina,s.actors.a.living.health.stamina-(tempo==='heavy'?8:5));
+  assert.equal(n.actors.a.living.health.stamina,s.actors.a.living.health.stamina-(tempo==='heavy'?8:2));
   if(tempo==='quick'){
    assert.equal(exchange.simultaneous,true);assert.equal(n.time,s.time+2);
    assert.ok(Number.isInteger(receipt.roll));assert.equal(receipt.combat.interrupted,undefined);
@@ -246,7 +246,7 @@ test('ordinary composed retaliation enters earlier and equal-time contact using 
  run('heavy',100);run('heavy',5);run('quick',5);
  // No secret reaction against an attacker with no prior observation, and
  // no ability to bypass actual stamina even with a witnessed threat.
- for(const options of [{observed:false},{stamina:4}]){
+ for(const options of [{observed:false},{stamina:1}]){
   const {s,request}=setup(options),snapshot={text:JSON.stringify(s)};
   const p=inspectComposition(snapshot,s.campaignId,'player','a',{unarmed:{opponent:'b',tempo:'heavy'}});
   assert.ok(p.ready);
