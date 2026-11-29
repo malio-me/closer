@@ -348,7 +348,7 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  const h=harness(fresh('covenant','elaris')),m=()=>h.state.covenant.a,l=h.state.covenantLaws['foundation-covenant'],spirit='root-echo',pact=()=>h.state.covenantPacts['root-player-pact'].state;
  let maintain=()=>{};
  const local=()=>h.state.actors.a.location,annex=()=>local()==='rootwater-echo-annex';
- const raw=id=>h.step('cultivate-covenant',id),step=k=>{maintain();if(h.state.actors.a.mana<20){h.step('rest','mana-rest-'+local());maintain();}return raw('root-'+k);};
+ const raw=id=>{const r=h.act('cultivate-covenant',id);if(r.status!=='committed'||!r.success)assert.fail(JSON.stringify({target:id,result:r,time:h.state.time,location:local(),mana:h.state.actors.a.mana,cru:m().cru,strain:m().strain,pacts:Object.fromEntries(Object.entries(h.state.covenantPacts).map(([k,p])=>[k,{state:p.state,partnerLocation:h.state.actors[p.spirit].location,partnerMana:h.state.actors[p.spirit].mana,partnerResonance:h.state.covenant[p.spirit],recentGoals:h.state.actors[p.spirit].agency.memory.slice(-5)}]))}));return r;},step=k=>{maintain();if(h.state.actors.a.mana<20){h.step('rest','mana-rest-'+local());maintain();}return raw('root-'+k);};
  const refill=(need=12)=>{if(m().strain>=10)step('regulate-deep');for(let i=0;m().cru<need&&i<20;i++){step('resonate-deep');if(m().strain>=10)step('regulate-deep');}assert.ok(m().cru>=need);};
  const open=(group,n)=>{for(let i=1;i<=n;i++)if(!m().open.includes(group+'-'+i)){refill();step(group+'-'+i);}};
  const study=k=>{refill();step(k);};
@@ -386,24 +386,32 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  const chargeId=()=>annex()?'root-annex-resonate':'root-resonate-deep',regId=()=>annex()?'root-annex-regulate':'root-regulate-deep';
  let busy=false;
  function reserve(need){for(let i=0;m().strain>=10&&i<10;i++){if(h.state.actors.a.mana<4)throw Error('not enough mana to regulate before a time-bound operation');raw(regId());}for(let i=0;m().cru<need&&i<30;i++){if(h.state.actors.a.mana<8)throw Error('not enough mana to replenish before a time-bound operation');raw(chargeId());if(m().strain>=10)raw(regId());}assert.ok(m().cru>=need);}
+ const restLocal=()=>h.step('rest','mana-rest-'+local()+(annex()?'-brief':''));
  function renewPact(id,who,prefix,force=false){
-  const p=stateOf(id);if(p?.status!=='fulfilled'||!p.channeled||h.state.actors[who].location!==local()||!force&&p.until-h.state.time>=2400)return;
-  assert.ok(p.until>h.state.time+60,'pact expired before renewal: '+id);
+  const p=stateOf(id),partner=h.state.actors[who];if(p?.status!=='fulfilled'||!p.channeled||partner.location!==local())return;
+  const fundingNeeded=h.state.actors.a.mana<24||partner.mana<10||sm(who).cru<4||sm(who).strain>20;
+  if(!force&&p.until-h.state.time>=(fundingNeeded?3000:2400))return;
+  const check=phase=>assert.ok(stateOf(id).until>h.state.time+60&&h.state.actors[who].location===local(),JSON.stringify({id,phase,time:h.state.time,until:stateOf(id).until,location:local(),partnerLocation:h.state.actors[who].location,playerMana:h.state.actors.a.mana,partnerMana:h.state.actors[who].mana,recentGoals:h.state.actors[who].agency.memory.slice(-8)}));
+  // Plan recovery before a short renewal is opened, and recheck after real
+  // world actions rather than relying on a deadline snapshot from earlier.
+  check('before funding');
+  if(annex())while(h.state.actors.a.mana<20){restLocal();check('player recovery');}
   reserve(14);
-  // Resolve a willing partner's replenishment before issuing a short proposal.
   until(()=>sm(who).cru>=4&&sm(who).strain<=20&&h.state.actors[who].mana>=2,who);
+  check('partner recovery');
   raw(prefix+'renew');until(()=>stateOf(id).renewal?.accepted===true,who);raw(prefix+'seal-renew');
   assert.ok(stateOf(id).until>h.state.time+3500);
  }
  maintain=()=>{if(busy||m().proofs.length<6)return;busy=true;try{
-  renewPact('root-player-pact',spirit,annex()?'root-annex-':'root-player-');
-  renewPact(secondPact,second,'mist-player-');
+  const pairs=[['root-player-pact',spirit,annex()?'root-annex-':'root-player-'],[secondPact,second,'mist-player-']];
+  pairs.sort((a,b)=>(stateOf(a[0])?.until??Infinity)-(stateOf(b[0])?.until??Infinity));
+  for(const [id,who,prefix] of pairs)renewPact(id,who,prefix);
  }finally{busy=false;}};
- const restFund=()=>{maintain();if(h.state.actors.a.mana<24){h.step('rest','mana-rest-'+local());maintain();}};
+ const restFund=()=>{maintain();while(h.state.actors.a.mana<24){restLocal();maintain();}};
  function train(group,n){for(let i=1;i<=n;i++){const k=group+'-'+i;if(m().open.includes(k))continue;restFund();if(m().cru<12||m().strain>=10)reserve(12);raw((annex()?'annex-':'')+'root-'+k);}}
  function learn(k){restFund();reserve(8);raw((annex()?'annex-':'')+'root-study-'+k);}
  const ready=(need=24)=>{restFund();reserve(need);};
- function fundTimed(need){maintain();for(let i=0;h.state.actors.a.mana<85&&i<12;i++){h.step('rest','mana-rest-'+local());maintain();}assert.ok(h.state.actors.a.mana>=85);reserve(need);}
+ function fundTimed(need){maintain();for(let i=0;h.state.actors.a.mana<85&&i<12;i++){restLocal();maintain();}assert.ok(h.state.actors.a.mana>=85);reserve(need);}
  train('chamber',4);learn('projection');fundTimed(32);
  // Remote training cannot renew a local agreement. Fund the independent
  // spirit before leaving and renew the actual pact while both are present.

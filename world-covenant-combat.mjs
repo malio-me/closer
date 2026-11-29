@@ -60,9 +60,12 @@ export function playerCovenantAgreement(s,{entity,link,route,person,batch}){
  native('root-network-authorize',annex,'authorize-network',{subject:network,target:'root-network-use'});
  for(const [key,kind] of [['resonate','resonate'],['regulate','regulate']])native('root-annex-'+key,annex,kind,{amount:4});
  b.targets['mana-rest-'+annex]={location:annex,progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
+ // A shorter real rest is useful between independent time-bound pact duties.
+ // Same recovery rate and ceiling as the established long rest.
+ b.targets['mana-rest-'+annex+'-brief']={location:annex,progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:720,uses:1,manaRecovery:{amount:10,ceiling:100}}};
  const goal=(id,targetId,priority,repeat=true)=>({id,intent:'cultivate-covenant',targetId,motive:'social',priority,repeat,done:false,...(repeat?{cooldown:8}:{})});
  b.actors[second].agency.routine={interval:8,nextAt:s.time};
- b.actors[second].agency.goals.push(goal('mist-perceive','mist-perceive',100,false),goal('mist-attune-offer','mist-offer-attunement',96),goal('mist-accept','mist-player-accept',95),goal('mist-contribute','mist-player-contribute',94),goal('mist-renew','mist-player-accept-renew',93),goal('mist-join','root-network-join',92),goal('mist-authorize','root-network-authorize',91),goal('mist-resonate','root-annex-resonate',55),goal('mist-regulate','root-annex-regulate',54),{id:'mist-rest',intent:'rest',targetId:'mana-rest-'+annex,motive:'survival',priority:10,repeat:true,done:false,cooldown:8});
+ b.actors[second].agency.goals.push(goal('mist-perceive','mist-perceive',100,false),goal('mist-attune-offer','mist-offer-attunement',96),goal('mist-accept','mist-player-accept',95),goal('mist-contribute','mist-player-contribute',94),goal('mist-renew','mist-player-accept-renew',93),goal('mist-join','root-network-join',92),goal('mist-authorize','root-network-authorize',91),goal('mist-resonate','root-annex-resonate',55),goal('mist-regulate','root-annex-regulate',54),{id:'mist-rest-brief',intent:'rest',targetId:'mana-rest-'+annex+'-brief',motive:'survival',priority:11,repeat:true,done:false,cooldown:8},{id:'mist-rest',intent:'rest',targetId:'mana-rest-'+annex,motive:'survival',priority:10,repeat:true,done:false,cooldown:8});
  return {batch:b,spirit,fact,extraFacts:[annexFact,networkFact],goals:[
   goal('player-communion','root-offer-player-song',100),
   goal('player-renew','root-player-accept-renew',95),
@@ -76,6 +79,7 @@ export function playerCovenantAgreement(s,{entity,link,route,person,batch}){
   goal('player-annex-resonate','root-annex-resonate',60),
   goal('player-annex-regulate','root-annex-regulate',59),
   {id:'root-rest-home',intent:'rest',targetId:'mana-rest-'+location,motive:'survival',priority:10,repeat:true,done:false,cooldown:8},
+  {id:'root-rest-annex-brief',intent:'rest',targetId:'mana-rest-'+annex+'-brief',motive:'survival',priority:11,repeat:true,done:false,cooldown:8},
   {id:'root-rest-annex',intent:'rest',targetId:'mana-rest-'+annex,motive:'survival',priority:10,repeat:true,done:false,cooldown:8},
   {id:'player-pact-accept',intent:'cultivate-covenant',targetId:'root-player-accept',motive:'social',priority:90,repeat:false,done:false},
   {id:'player-pact-contribute',intent:'cultivate-covenant',targetId:'root-player-contribute',motive:'social',priority:89,repeat:false,done:false},

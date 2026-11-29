@@ -27,7 +27,7 @@ export function validateCare(t,s){
  if(!record(c)||!['rest','treat'].includes(c.kind)||!uint(c.hp)||!uint(c.cost)||!uint(c.seconds)||!c.seconds||!uint(c.uses)||!optionalTags(c.requires))throw Error('invalid health care');
  if(c.manaRecovery!==undefined){
   const m=c.manaRecovery;
-  if(c.kind!=='rest'||c.hp!==0||c.cost!==0||c.uses!==1||c.seconds<1800||!record(m)||Object.keys(m).length!==2||!uint(m.amount)||!m.amount||m.amount>25||m.ceiling!==100||Object.keys(c).some(k=>!['kind','hp','cost','seconds','uses','requires','manaRecovery'].includes(k))||Object.keys(t).some(k=>!['location','progress','healthCare'].includes(k)))throw Error('invalid ordinary mana rest');
+  if(c.kind!=='rest'||c.hp!==0||c.cost!==0||c.uses!==1||!record(m)||Object.keys(m).length!==2||!uint(m.amount)||!m.amount||m.amount>25||c.seconds<Math.max(360,72*m.amount)||m.ceiling!==100||Object.keys(c).some(k=>!['kind','hp','cost','seconds','uses','requires','manaRecovery'].includes(k))||Object.keys(t).some(k=>!['location','progress','healthCare'].includes(k)))throw Error('invalid ordinary mana rest');
  } 
  if(c.remedy!==undefined&&(c.remedy!==true||t.portableItem!==true||!c.medicine||c.patient!==undefined||c.injuryId!==undefined||c.kind!=='treat'))throw Error('invalid field remedy');
  if(c.kind==='rest'&&(Object.hasOwn(c,'patient')||Object.hasOwn(c,'injuryId')))throw Error('rest is self-only HP recovery');
