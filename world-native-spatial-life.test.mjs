@@ -352,12 +352,12 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  until(()=>pact().status==='accepted');
  while(h.state.actors.a.mana<90)h.step('rest','mana-rest-elaris-capital');
  refill(16);step('player-seal');assert.equal(m().proofs.length,4);
- open('link',24);open('chamber',3);study('study-harmony');
+ open('link',24);study('study-harmony');
  refill(20);until(()=>pact().paid.spirit===1);step('player-contribute');assert.equal(pact().status,'fulfilled');
- const harmony=h.step('attempt','root-player-harmony-counter');assert.equal(m().proofs.length,5);study('study-specificity');
+ const harmony=h.step('attempt','root-player-harmony-counter');assert.equal(m().proofs.length,5);open('chamber',2);study('study-specificity');
  step('player-amend');until(()=>pact().amendment?.accepted===true);refill(16);step('player-seal-amend');assert.equal(m().proofs.length,6);
  refill(20);const old=pact().until;step('player-renew');until(()=>pact().renewal?.accepted===true);const renewed=step('player-seal-renew');assert.ok(pact().until>old);
- study('study-coordination');refill(16);until(()=>pact().permission?.target==='root-player-cooperative-counter');
+ open('chamber',3);study('study-coordination');refill(16);until(()=>pact().permission?.target==='root-player-cooperative-counter');
  const coordinated=h.step('attempt','root-player-cooperative-counter');assert.equal(m().proofs.length,7);assert.equal(pact().permission,undefined);
  ctx.diagnostic('Native Covenant VII '+JSON.stringify({harmony:harmony.covenant,renewed:renewed.covenant,coordination:coordinated.covenant,proofs:m().proofs}));validate(h.state);
  // VIII-XV: no seeded spirit consent, resonance, anatomy, rank or field.

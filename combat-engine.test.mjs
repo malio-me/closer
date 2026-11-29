@@ -723,3 +723,17 @@ test('sustained physical exchanges spend and recover only actual stamina and per
  const withdrawal=act(s,'b','b','npc-turn');s=commit(withdrawal);assert.equal(withdrawal.result.npcAction.targetId,'escape');assert.equal(s.actors.b.location,'shelter');
  ctx.diagnostic('Actual sustained physical exchanges '+JSON.stringify({exchanges,finalHp:{a:s.actors.a.living.health.hp,b:s.actors.b.living.health.hp},elapsed:s.time}));
 });
+
+test('contextual combat composition preserves known targets, paid effort, native timing and replay',async()=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ let s=setup();s.actors.a.attribute=200;Object.assign(s.actors.a.living.health,{stamina:20,maxStamina:100});s.actors.a.mana=0;
+ s.actors.c={...structuredClone(s.actors.b),living:ordinaryHuman('Second opponent')};
+ strike(s,'practice-strike',{damage:12,repeatable:true});strike(s,'known-encounter',{opponent:'c',damage:5,repeatable:true});
+ const inspect=x=>inspectComposition({text:JSON.stringify(s)},s.campaignId,'player','a',x),x={template:'practice-strike',opponent:'c',tempo:'heavy',investment:1};
+ const before=JSON.stringify(s),p=inspect(x);assert.equal(p.ready,true);assert.equal(p.seconds,8);assert.ok(p.expenditure.some(z=>z.resource==='stamina'&&z.amount===8));assert.equal(JSON.stringify(s),before);
+ assert.equal(inspect({...x,investment:4}).ready,false);assert.equal(inspect({...x,opponent:'hidden'}).ready,false);
+ const request={...req(s,p.targetId),inputs:p.inputs};
+ const tampered=resolve(s,{...request,inputs:{composition:{...x,tempo:'quick'}}},'player');assert.equal(tampered.result.status,'rejected');assert.equal(tampered.state,s);
+ const result=resolve(s,request,'player');s=commit(result);assert.equal(result.result.staminaDelta,-8);assert.equal(result.result.manaDelta,0);assert.equal(result.result.combat.opponent,'c');assert.equal(s.actors.c.living.health.hp,88);assert.equal(s.actors.b.living.health.hp,100);assert.equal(result.result.elapsed,8);
+ assert.deepEqual(resolve(s,request,'player'),result);assert.equal(inspect(x).ready,false);
+});

@@ -1,3 +1,5 @@
+import {tempoProfile} from './combat-timing.mjs';
+import {validInvestment} from './combat-investment.mjs';
 import {runicEvolutionCandidates} from './runic-evolution.mjs';
 import {validateInstincts,prepareInstinct,applyInstinct,instinctView} from './wildlife-instincts.mjs';
 import {validateCreatureTerritories,prepareCreatureTerritory,applyCreatureTerritory,creatureTerritoryView} from './creature-territory.mjs';
@@ -186,13 +188,51 @@ export function nativeProgressionOptions(s,actorId,principal){
  return options;
 }
 
+// Compose a reusable local strike from an already disclosed actor-owned
+// application. Keep the original native definition, difficulty owner and
+// minimum preparation time. Do not duplicate mission-specific permission.
+function validComposition(x){
+ return record(x)&&Object.keys(x).length===4&&validId(x.template)&&validId(x.opponent)&&['quick','committed','heavy'].includes(x.tempo)&&Number.isSafeInteger(x.investment)&&x.investment>=1&&x.investment<=4;
+}
+function composeStrike(s,a,x){
+ if(!validComposition(x)||x.template.startsWith('composed-combat-'))return null;
+ const actor=s.actors[a],t=s.targets[x.template],p=t?.combat,context=t?.context,b=s.actors[x.opponent];
+ const known=t=>t?.location===actor.location&&!t.secret&&t.context?.actorId===a&&t.context.requiresKnowledge.every(k=>actor.knowledge.includes(k));
+ if(!actor.living?.health.hp||!known(t)||p?.kind!=='strike'||p.repeatable!==true||context.successFacts.length||!b?.living?.health.hp||b.location!==actor.location||x.opponent===a)return null;
+ if(t.beastUtility||p.hunterKit||p.naturalForm||p.scaling==='patronage'||t.covenantUse||t.mysticismUse||t.godhoodUse||t.arcaneUse?.origin||t.soulAccess?.trait||t.dimensionalUse?.authority||t.runicUse&&['network','array','construct','relay','authority'].some(k=>Object.hasOwn(t.runicUse,k)))return null;
+ // A target must already be locally disclosed by a known encounter; never
+ // enumerate hidden actors or grant lethal authority against another foe.
+ if(x.opponent!==p.opponent&&(p.fatal||p.injury||!Object.values(s.targets).some(z=>known(z)&&z.combat?.kind==='strike'&&z.combat.opponent===x.opponent&&!z.combat.fatal)))return null;
+ const target=structuredClone(t);target.progress=0;target.context.uses=1;
+ target.context.seconds=Math.max(context.seconds,tempoProfile(x.tempo).seconds);
+ target.combat.opponent=x.opponent;target.combat.tempo=x.tempo;
+ if(x.investment===1)delete target.combat.investment;else target.combat.investment=x.investment;
+ if(!validInvestment(s,target))return null;
+ const id='composed-combat-'+hash([a,x.template,target]).slice(0,32);
+ if(s.targets[id]){
+  const original=structuredClone(s.targets[id]);original.progress=0;
+  if(hash(original)!==hash(target))return null;
+  return {id,target:s.targets[id]};
+ }
+ return {id,target};
+}
+export function inspectCombatComposition(s,actorId,principal,composition){
+ validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
+ const x=composeStrike(s,actorId,composition);if(!x)return {ready:false,reason:'composition-capability'};
+ const planning={...s,targets:{...s.targets,[x.id]:x.target}};
+ // Check existing combat registration and the actual execution planner.
+ try{validateCombat(planning);}catch{return {ready:false,reason:'composition-capability'};}
+ const p=planAction(planning,{actorId,targetId:x.id,intent:'attempt'},principal);
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId:x.id,intent:'attempt',inputs:{composition:structuredClone(composition)},seconds:p.action.seconds,expenditure:combatExpenditure(p)};
+}
+
 export function resolve(s,q,principal) {
  validate(s);
  const reject=reason=>({state:s,result:{status:'rejected',reason}});
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
  if(['gm-register','gm-reveal','gm-populate','gm-expand','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
  if(Object.keys(q).some(k=>!["requestId","campaignId","expectedRevision","actorId","intent","targetId","rulesVersion","inputs"].includes(k))) return reject("request");
- if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
+ if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
  if(q.campaignId!==s.campaignId || q.rulesVersion!==s.rulesVersion) return reject('scope');
  if(!authorized(s,principal,q.actorId)) return reject('unauthorized');
  const fingerprint=hash([principal,q.campaignId,q.expectedRevision,q.actorId,q.intent,q.targetId,q.rulesVersion,q.inputs??null]);
@@ -214,6 +254,10 @@ export function resolve(s,q,principal) {
    if(!option||q.intent!=='cultivate-'+option.key||q.inputs!=null)return reject('unsupported');
    contextualTarget=option.target;
   }
+  if(q.inputs?.composition){
+   const x=composeStrike(s,q.actorId,q.inputs.composition);if(!x||x.id!==q.targetId)return reject('composition-capability');
+   if(!s.targets[x.id]){contextualTarget=x.target;try{validateCombat({...s,targets:{...s.targets,[x.id]:x.target}});}catch{return reject('composition-capability');}}
+  }else if(q.targetId.startsWith('composed-combat-'))return reject('composition-capability');
   const planning=contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s;
   planned=planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
  }
