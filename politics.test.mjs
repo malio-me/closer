@@ -111,3 +111,52 @@ test('civilian economy and linked military reserves conserve population across w
  s=npcStep(s,'b','declare-rivalry','rival');s=npcStep(s,'b','attempt','declare');s=npcStep(s,'b','propose-treaty','peace');s=npcStep(s,'c','ratify-treaty','ratifyPeace');s=npcStep(s,'b','attempt','repatriate');assert.equal(s.civilianSettlements.town.resident,1000);assert.equal(s.militaryUnits.guard.reserve,0);assert.equal(s.militaryUnits.guard.released,100);validate(s);
  const next=author(s,{militaryCampaigns:{later:{sides:['east','west'],name:'Later campaign'}},militaryFronts:{laterFront:{campaign:'later',location:'yard',terrain:'plain',owner:'east',supersedes:'front'}}});assert.equal(next.result.status,'committed',JSON.stringify(next.result));s=next.state;assert.equal(s.militaryFronts.laterFront.supersedes,'front');assert.equal(s.militaryFronts.front.owner,'east');assert.equal(view(s,'b','world').civilianSettlements[0].resident,1000);validate(s);
 });
+
+// A known proposal is not automatic consent, even when both choices are posted.
+const disclosed=(intent)=>({intent,motive:'duty',priority:50,knowledge:'notice',opensAt:0,closesAt:1000,uses:1});
+const relationship=(trust,respect,resentment,loyalty=0)=>({trust,respect,resentment,loyalty,affection:0,fear:0,dependence:0,compatibility:0});
+test('independent leadership evaluates disclosed diplomacy and retains separate treaty settlement',()=>{
+ const offered=npcStep(joined(),'b','propose-treaty','offer');
+ for(const [hostile,expected] of [[false,'active'],[true,'rejected']]){
+  let s=structuredClone(offered);const c=s.actors.c;c.agency.politicalStrategy=true;c.agency.relationships.b=hostile?relationship(-60,-20,50):relationship(40,20,0);
+  s.targets.ratify.opportunity=disclosed('ratify-treaty');s.targets.refuse.opportunity=disclosed('reject-treaty');
+  const unknown=structuredClone(s);unknown.actors.c.knowledge=[];
+  assert.equal(resolve(unknown,req(unknown,'npc-turn','c','c'),'world').result.reason,'no-feasible-goal');
+  validate(s);const q=req(s,'npc-turn','c','c'),o=resolve(s,q,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));
+  assert.equal(o.state.politics.treaties.accord.status,expected);assert.equal(o.state.time,s.time+3);assert.equal(o.state.actors.c.mana,s.actors.c.mana-1);
+  assert.deepEqual(resolve(o.state,q,'world'),{state:o.state,result:o.result});
+  assert.equal(act(o.state,'practice','training').result.status,hostile?'rejected':'committed');validate(o.state);
+ }
+});
+test('a nominated successor independently accepts or explicitly declines without changing offices on refusal',()=>{
+ let s=setup();s.organisations.east.members.c={role:'member',joinedAt:1,standing:0};
+ const r=author(s,{targets:{peerNomination:target('east','nominate-successor',{incoming:'c',fallback:'member'}),peerAccept:{...target('east','accept-succession'),opportunity:disclosed('accept-succession')},peerDecline:{...target('east','reject-succession'),opportunity:disclosed('reject-succession')}}});assert.equal(r.result.status,'committed',JSON.stringify(r.result));
+ s=npcStep(r.state,'b','nominate-successor','peerNomination');assert.equal(act(s,'reject-succession','peerDecline').result.reason,'succession-unavailable');
+ for(const willing of [true,false]){
+  const n=structuredClone(s),c=n.actors.c;c.agency.politicalStrategy=true;c.agency.relationships.b=willing?relationship(40,20,0,20):relationship(-60,-20,50,-20);
+  const q=req(n,'npc-turn','c','c'),out=resolve(n,q,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));
+  assert.equal(out.result.political.kind,willing?'accept-succession':'reject-succession');assert.equal(out.state.organisations.east.members.c.role,willing?'leader':'member');assert.equal(out.state.organisations.east.members.b.role,willing?'member':'leader');assert.deepEqual(out.state.politics.nominations,{});
+  assert.equal(out.state.time,n.time+3);assert.deepEqual(resolve(out.state,q,'world'),{state:out.state,result:out.result});validate(out.state);
+ }
+});
+
+import {inspectCivic,prepareGameplay,reconcileGameplay} from './gameplay.mjs';
+test('shared civic orders follow the actual officeholder, transfer treasury funds and remain executable through the gameplay host',()=>{
+ let s=joined();s.actors.a.knowledge.push('notice');s.economy.balances.east=100;
+ s.goods={items:{food:{name:'Grain',kind:'food'}},recipes:{},stocks:{east:{food:100},west:{}}};
+ const order=(kind,amount)=>({location:'yard',progress:0,context:{description:'Local '+kind,dc:1,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},militaryRoutine:true,warfare:{kind,settlement:'town',org:'east',amount}});
+ const registered=author(s,{entities:{town:entity('Town')},accounts:['town'],stocks:{town:{food:400}},civilianSettlements:{town:{name:'Town',location:'yard',founder:'east',food:'food',population:1000,storage:1000,productivity:10,governance:true,fiscal:{reserveCoins:20,levyPercent:25,dailyCap:20}}},targets:{fund:order('fund-settlement',30),levy:order('collect-levy',2)}});
+ assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;
+ const snap=n=>({revision:'one',text:JSON.stringify(n)}),inspect=n=>inspectCivic(snap(n),n.campaignId,'player','a');
+ assert.equal(inspect(s).options.length,0);assert.equal(act(s,'attempt','fund').result.reason,'civilian-capability');
+ s=npcStep(s,'b','attempt','fund');assert.equal(s.economy.balances.town,30);assert.equal(s.economy.balances.east,70);
+ s=npcStep(s,'b','nominate-successor','nominate');s=step(s,'accept-succession','accept');
+ assert.equal(inspect(s).options.some(x=>x.targetId==='fund'),true);
+ const q=req(s,'attempt','fund'),plan=prepareGameplay(snap(s),q,'player',{worldTurns:0});assert.equal(plan.kind,'write',JSON.stringify(plan));
+ let n=decode(plan.after,s.campaignId);assert.equal(n.economy.balances.town,60);assert.equal(n.economy.balances.east,40);assert.equal(n.targets.fund.context.uses,1);
+ const confirmed=reconcileGameplay({text:plan.after},q,'player');assert.equal(confirmed.action.windows.some(x=>x.kind==='civic-update'),true);
+ assert.equal(prepareGameplay({revision:'two',text:plan.after},q,'player',{worldTurns:0}).kind,'result');
+ assert.equal(turn(n,'b','attempt','fund').result.reason,'no-feasible-goal');
+ n=step(n,'attempt','levy');assert.equal(n.economy.balances.town,58);assert.equal(n.economy.balances.east,42);assert.equal(n.civilianSettlements.town.governance.grievances,1);
+ assert.equal(act(n,'attempt','levy').result.reason,'civilian-fiscal-capability');validate(n);
+});

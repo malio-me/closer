@@ -1,3 +1,4 @@
+import {validateAssessmentTarget,prepareAssessment,applyAssessment} from './academy-assessments.mjs';
 import {artisanAwards} from './artisan-distinction.mjs';
 // Trusted profession definitions and finite employer funds. No universal trade rank.
 const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -48,6 +49,7 @@ export function advanceMastery(c,skills,challenge,actor,definition){
  }
  return growth;
 }
+import {validateHuntReport,prepareHuntReport,validateSurveyReport,prepareSurveyReport} from './adventurer-contracts.mjs';
 export function validateProfessions(s){
  const e=s.economy;
  if(e!==undefined){
@@ -72,6 +74,7 @@ export function validateProfessions(s){
   if(p.development!==undefined&&(!only(p.development,['skills','challenge'])||!list(p.development.skills)||!p.development.skills.length||p.development.skills.some(k=>!d.skills.includes(k))||!uint(p.development.challenge)||p.development.challenge<10||p.development.challenge>100||p.dc===0))throw Error('invalid professional development');
   if(p.recognition!==undefined&&!validRecognition(d,p.recognition))throw Error('invalid professional recognition requirement');
   if(p.minimumReputation!==undefined&&(!Number.isSafeInteger(p.minimumReputation)||Math.abs(p.minimumReputation)>100))throw Error('invalid reputation requirement');
+  validateAssessmentTarget(s,t);validateHuntReport(s,t);validateSurveyReport(s,t);
   if(p.kind==='qualify'&&p.wage!==0)throw Error('invalid qualification wage');
  }
 }
@@ -83,20 +86,28 @@ export function prepareProfession(s,a,t,q){
  if(c.cp<p.minimumCP||p.requiresSkills.some(x=>!c.skills.includes(x))||p.requiresQualifications.some(x=>!c.qualifications.includes(x))||!meetsMastery(c,p.minimumMastery)||p.specialisation!==undefined&&!eligibleSpecialisation(a,s.economy.professions[p.profession],c,p.specialisation)||p.development?.skills.some(k=>!c.skills.includes(k)&&k!==p.skill))return {reason:'professional-capability'};
  if(!meetsRecognition(s,q.actorId,p.profession,p.recognition))return {reason:'professional-recognition'};
  if(p.minimumReputation!==undefined&&c.reputation<p.minimumReputation)return {reason:'professional-reputation'};
+ const hunt=prepareHuntReport(s,q,t);if(hunt?.reason)return hunt;
+ const survey=prepareSurveyReport(s,q,t);if(survey?.reason)return survey;
+ const assessment=prepareAssessment(s,q.actorId,t);if(assessment?.reason)return assessment;
  if(p.kind==='qualify'&&c.qualifications.includes(p.qualification))return {reason:'already-qualified'};
  const b=s.economy.balances,worker=b[q.actorId],employer=b[p.employer];
- if(worker<p.fee||employer<p.wage)return {reason:'funds'};
- if(worker-p.fee>Number.MAX_SAFE_INTEGER-p.wage||employer>Number.MAX_SAFE_INTEGER-p.fee||c.cp>Number.MAX_SAFE_INTEGER-p.cp)return {reason:'overflow'};
- return {p,action:{cost:p.cost,seconds:p.seconds,dc:p.dc}};
+ const fee=p.fee-(survey?.feeShare??0),wage=p.wage-(survey?.wageShare??0);
+ if(worker<fee||employer<p.wage)return {reason:'funds'};
+ if(worker-fee>Number.MAX_SAFE_INTEGER-wage||employer>Number.MAX_SAFE_INTEGER-p.fee||c.cp>Number.MAX_SAFE_INTEGER-p.cp)return {reason:'overflow'};
+ return {p,assessment,...(hunt?{hunt}:{}),...(survey?{survey}:{}),action:{cost:p.cost,seconds:p.seconds,dc:p.dc}};
 }
 export function applyProfession(s,q,plan,success){
  const {p}=plan,a=s.actors[q.actorId],balances=s.economy.balances;
- const wage=success?p.wage:0;balances[q.actorId]+=wage-p.fee;balances[p.employer]+=p.fee-wage;
+ const totalWage=success?p.wage:0,share=plan.survey?.companion?plan.survey:null,partnerWage=success?(share?.wageShare??0):0,partnerFee=share?.feeShare??0;
+ const wage=totalWage-partnerWage,fee=p.fee-partnerFee;
+ balances[q.actorId]+=wage-fee;balances[p.employer]+=p.fee-totalWage;
+ if(share)balances[share.companion]+=partnerWage-partnerFee;
  s.targets[q.targetId].profession.uses--;
  const career=a.career??={},c=career[p.profession]??=empty();
  if(success){c.cp+=p.cp;if(p.skill&&!c.skills.includes(p.skill))c.skills.push(p.skill);if(p.qualification)c.qualifications.push(p.qualification);c.reputation=Math.max(-100,Math.min(100,c.reputation+p.reputation));}
  const growth=success&&p.development?advanceMastery(c,p.development.skills,p.development.challenge,a,s.economy.professions?.[p.profession]):null;
- return {...(growth?{mastery:growth}:{}),profession:p.profession,cpDelta:success?p.cp:0,coinDelta:wage-p.fee,...(success&&p.qualification?{qualification:p.qualification}:{}),...(success&&p.skill?{skill:p.skill}:{}),reputation:c.reputation};
+ const assessment=applyAssessment(s,q,plan.assessment,success);
+ return {...(success&&plan.hunt?{huntReport:plan.hunt.target}:{}),...(success&&plan.survey?{surveyReport:plan.survey}:{}),...(assessment?{assessment}:{}),...(growth?{mastery:growth}:{}),profession:p.profession,cpDelta:success?p.cp:0,coinDelta:wage-fee,...(share?{companionCoinDelta:partnerWage-partnerFee}:{}),...(success&&p.qualification?{qualification:p.qualification}:{}),...(success&&p.skill?{skill:p.skill}:{}),reputation:c.reputation};
 }
 // Other systems may require a named credential without owning professional advancement.
 export function validateCredential(s,r){

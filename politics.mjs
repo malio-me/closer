@@ -9,7 +9,7 @@ const uint=x=>Number.isSafeInteger(x)&&x>=0;
 const positive=x=>uint(x)&&x>0;
 const text=x=>typeof x==='string'&&x.trim().length>0;
 const only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
-export const politicalIntents=['propose-treaty','ratify-treaty','reject-treaty','end-treaty','declare-rivalry','end-rivalry','set-objective','nominate-successor','accept-succession','cancel-succession'];
+export const politicalIntents=['propose-treaty','ratify-treaty','reject-treaty','end-treaty','declare-rivalry','end-rivalry','set-objective','nominate-successor','accept-succession','reject-succession','cancel-succession'];
 const treatyKinds=['alliance','trade','truce'];
 const role=(o,a)=>o.roles[o.members[a]?.role];
 const authority=(o,a)=>role(o,a)?.permissions.includes('appoint')??false;
@@ -55,6 +55,8 @@ export function preparePolitics(s,a,t,q){
  if(!a.living||!p.uses)return {reason:'political-unavailable'};
  if(p.kind==='accept-succession'){
   if(!n||n.incoming!==actor||!successionValid(s,o,n)||!familyEligible(s,p.org,actor))return {reason:'succession-unavailable'};
+ }else if(p.kind==='reject-succession'){
+  if(!n||n.incoming!==actor)return {reason:'succession-unavailable'};
  }else if(!authority(o,actor))return {reason:'organisation-authority'};
  const rival=(x,y)=>d.rivalries.some(v=>parties(v,x,y));
  const active=(x,y)=>Object.values(d.treaties).some(v=>v.status==='active'&&parties(v,x,y));
@@ -88,9 +90,35 @@ export function applyPolitics(s,q,{p}){
  else if(p.kind==='set-objective'){o.objectives[p.objective]={description:p.description,required:p.required,progress:0};result.objective=p.objective;}
  else if(p.kind==='nominate-successor'){d.nominations[p.org]={outgoing:actor,incoming:p.incoming,leadRole:o.members[actor].role,oldRole:o.members[p.incoming].role,fallback:p.fallback,revision:s.revision};result.incoming=p.incoming;}
  else if(p.kind==='accept-succession'){const n=d.nominations[p.org];o.members[n.outgoing].role=n.fallback;o.members[actor].role=n.leadRole;delete d.nominations[p.org];result.successor=actor;}
+ else if(p.kind==='reject-succession'){result.declined=actor;delete d.nominations[p.org];}
  else delete d.nominations[p.org];
  if(p.treaty){result.treaty=p.treaty;result.status=d.treaties[p.treaty].status;}if(p.other)result.other=p.other;
  return result;
+}
+// Opt-in leadership decisions over disclosed local opportunities. Explicit authored
+// goals are not rewritten. The ordinary political planner remains the authority.
+export function politicalOpportunityAllowed(s,a,t){
+ const p=t.political,n=a.agency;
+ if(!p||n?.politicalStrategy!==true)return true;
+ if(t.location!==a.location)return false;
+ const actor=Object.keys(s.actors).find(k=>s.actors[k]===a),o=s.organisations[p.org],traits=n.personality;
+ const disposition=other=>{const r=n.relationships[other];return (r?.trust??0)+(r?.respect??0)-(r?.resentment??0);};
+ if(['ratify-treaty','reject-treaty'].includes(p.kind)){
+  const r=s.politics?.treaties[p.treaty];
+  if(!r||r.to!==p.org||r.status!=='offered'||!authority(o,actor))return false;
+  const d=disposition(r.proposedBy);
+  // An uneasy peace can be worthwhile even with an enemy. Alliance and
+  // commerce require a less hostile counterpart; no access before ratification.
+  const willing=r.kind==='truce'?traits.caution+traits.compassion+d>=traits.ambition:traits.diligence+traits.sociability+d>=traits.caution+20&&d>=-20;
+  return (p.kind==='ratify-treaty')===willing;
+ }
+ if(['accept-succession','reject-succession'].includes(p.kind)){
+  const nomination=s.politics?.nominations[p.org];
+  if(nomination?.incoming!==actor)return false;
+  const willing=traits.ambition+(n.relationships[nomination.outgoing]?.loyalty??0)+disposition(nomination.outgoing)>=traits.caution+20;
+  return (p.kind==='accept-succession')===willing;
+ }
+ return true;
 }
 // Treaties remain private to their parties unless the GM reveals a world fact.
 export function politicsView(s,a){if(!s.politics)return {};const belongs=o=>own(s.organisations[o].members,a);return {treaties:Object.entries(s.politics.treaties).filter(([,r])=>belongs(r.from)||belongs(r.to)).map(([id,r])=>({id,...r})),rivalries:s.politics.rivalries.filter(r=>belongs(r.from)||belongs(r.to)).map(r=>({...r})),nominations:Object.entries(s.politics.nominations).filter(([,n])=>[n.outgoing,n.incoming].includes(a)).map(([org,n])=>({org,...n}))};}

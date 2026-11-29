@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {registerPatronage,validatePatronage,preparePatronage,applyPatronage,advancePatronage,patronageView} from './patronage.mjs';
+import {registerPatronage,validatePatronage,preparePatronage,applyPatronage,advancePatronage,patronageView,patronageGoals} from './patronage.mjs';
 import {retained,seaSoulAction,completeSeaAscension} from './sea-of-souls.mjs';
 const g='god',a='departed',b='elder';
 const target=(kind,extra={},location='sea')=>({location,progress:0,patronage:{kind,patron:g,seconds:3,...extra}});
@@ -24,3 +24,18 @@ test('registration refuses seeded discoveries, duplicate actor links and forged 
 import {prepareAscension,applyAscension,validateDivinities} from './divine-identity.mjs';
 test('acceptance is withdrawable before ascension and is never an automatic transition',()=>{const s=discovered();act(s,'proposal',proposal());act(s,'accept',response('accept-transition'),a);act(s,'withdraw',response('decline-transition'),a);assert.equal(s.seaTransitions.proposal.status,'declined');assert.equal(s.actors['new-god'],undefined);});
 test('actual existing ascension completes accepted candidacy without transferring unsupported memory or resources',()=>{const s=discovered();Object.assign(s.targets.ascend.ascension,{name:'Ascended Soul',realm:'heaven',maxHp:10,seconds:3,cost:0});s.actors[a].controller='player';s.actors[a].knowledge=['secret-memory'];act(s,'proposal',proposal());act(s,'accept',response('accept-transition'),a);const q={actorId:a,targetId:'ascend',intent:'ascend'},p=prepareAscension(s,q,s.targets.ascend);assert.equal(p.reason,undefined);s.revision++;s.time+=p.action.seconds;applyAscension(s,q,p);completeSeaAscension(s,q);assert.equal(s.seaTransitions.proposal.status,'fulfilled');assert.equal(s.divinities['new-god'].mortal,a);assert.equal(s.actors['new-god'].mana,0);assert.deepEqual(s.actors['new-god'].knowledge,[]);assert.equal(s.actors[a].living.health.hp,0);assert.equal(retained(s,a),false);validatePatronage(s);});
+
+
+test('an independent compassionate patron may search and offer continuity without deciding for the retained soul',()=>{
+ const s=setup();s.patronages[g].strategy=true;s.actors[g].agency={personality:{ambition:80,diligence:70,compassion:75,caution:30},relationships:{},goals:[]};
+ s.targets.search=search(10);s.targets.proposal=proposal();s.targets.accept=response('accept-transition');
+ assert.ok(patronageGoals(s,g).some(x=>x.targetId==='search'));
+ assert.equal(patronageGoals(s,g).some(x=>x.targetId==='proposal'),false);
+ act(s,'search',search(10));assert.equal(s.divinities.god.dp,4000);
+ assert.ok(patronageGoals(s,g).some(x=>x.targetId==='proposal'));
+ act(s,'proposal',proposal());assert.equal(s.seaTransitions.proposal.status,'offered');
+ assert.equal(s.actors['new-god'],undefined);assert.equal(retained(s,a),true);
+ assert.equal(patronageGoals(s,g).some(x=>x.targetId==='proposal'),false);
+ act(s,'accept',response('accept-transition'),a);assert.equal(s.seaTransitions.proposal.status,'accepted');
+ assert.equal(s.actors['new-god'],undefined);validatePatronage(JSON.parse(JSON.stringify(s)));
+});

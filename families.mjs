@@ -36,7 +36,13 @@ export function registerFamilies(s,inputs){
  for(const [a,v] of Object.entries(inputs.kinship??{})){if(!actor(s,a)||own(k,a)||!rec(v)||own(v,'revision'))throw Error('invalid new kinship');k[a]={...structuredClone(v),revision:s.revision};}
  validateFamilies(s);
  // Parent-first ordering also permits several new generations in one atomic batch.
- const pending=new Set(Object.keys(inputs.kinship??{}).filter(a=>own(inputs.actors,a)));
+ transmitNewDescendants(s,Object.keys(inputs.kinship??{}).filter(a=>own(inputs.actors,a)));
+}
+// Shared hereditary resolution; the fresh-campaign constructor also uses this
+// before exposing the initial player. No runtime request can invoke it directly.
+export function transmitNewDescendants(s,actors){
+ const f=s.families,k=s.kinship;
+ const pending=new Set(actors);
  while(pending.size){let advanced=false;for(const a of [...pending]){
   const v=k[a];if(v.parents.some(p=>pending.has(p)))continue;
   const l=s.actors[a].living,grants=new Map(),governed=new Set();

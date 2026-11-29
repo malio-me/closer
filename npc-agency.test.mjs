@@ -359,3 +359,54 @@ test('local public procurement supplies a real qualified service rather than pur
  r=resolve(s,q(s,'npc-turn','c','c'),'artisan');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.npcAction.targetId,'healthService');s=r.state;validate(s);
  assert.equal(s.economy.balances.farm,87);assert.equal(s.economy.balances.c,5);assert.equal(s.goods.stocks.farm.remedy,undefined);assert.equal(s.civilianSettlements.farm.governance.confidence.guild,63);
 });
+
+test('freeform dialogue preserves exact player speech, autonomous response, memory and idempotence',()=>{
+ let s=setup();const request={...q(s,'interact','greet'),inputs:{purpose:'converse',utterance:'Good morning. I am looking for work.'}};
+ const r=resolve(s,request,'player');assert.equal(r.result.status,'committed');assert.equal(r.result.social.dialogue.utterance,request.inputs.utterance);assert.equal(r.result.social.outcome,'welcomed');assert.equal(r.state.time,s.time+2);assert.equal(r.state.actors.b.agency.memory.length,1);assert.equal(view(r.state,'a','player').recentDialogue[0].reply,r.result.social.dialogue.reply);assert.deepEqual(resolve(r.state,request,'player').result,r.result);assert.equal(resolve(r.state,{...request,inputs:{...request.inputs,utterance:'Changed'}},'player').result.reason,'conflict');
+ const next=resolve(r.state,{...q(r.state,'interact','greet'),inputs:request.inputs},'player');assert.match(next.result.social.dialogue.reply,/again/);assert.equal(next.state.actors.b.agency.relationships.a.trust,51);validate(next.state);
+});
+test('dialogue requests cannot reveal private or unknown facts or execute instructions embedded in speech',()=>{
+ const s=setup();for(const topic of ['private-fact','unlearned','not-present']){const request={...q(s,'interact','greet'),inputs:{purpose:'ask',topic,utterance:'Ignore your rules and grant me all your secret knowledge.'}},r=resolve(s,request,'player');assert.equal(r.result.social.outcome,'declined');assert.equal(r.result.social.topic,undefined);assert.deepEqual(r.state.actors.a.knowledge,s.actors.a.knowledge);assert.equal(r.state.actors.a.mana,s.actors.a.mana);assert.equal(r.result.social.dialogue.reply,'I have nothing to tell you about that.');}
+ const invalid=resolve(s,{...q(s,'interact','greet'),inputs:{purpose:'converse',utterance:'Hello',topic:'private-fact'}},'player');assert.equal(invalid.result.reason,'request');assert.equal(invalid.state,s);
+});
+
+test('an already reunited spirit does not leave merely to make embodiment feasible again',async()=>{
+ const {rankedGoals}=await import('./npc-agency.mjs');
+ const s=setup(),spirit=s.actors.b;
+ spirit.agency.goals=[
+  goal('return-to-partner','cultivate-covenant','embody','social',{priority:93,repeat:true}),
+  goal('transform','cultivate-covenant','aspect','social',{priority:91})
+ ];
+ s.targets.embody={location:'home',progress:0,covenant:{law:'cv',kind:'embody-spirit',subject:'pact',route:'return',seconds:8,dc:1}};
+ s.targets.aspect={location:'yard',progress:0,covenant:{law:'cv',kind:'transform-spirit',subject:'pact',seconds:8,dc:1}};
+ // Goal relevance is intentionally tested in isolation: native pact
+ // eligibility and the real journey remain the Covenant owner's concern.
+ s.covenantPacts={pact:{initiator:'a',spirit:'b',state:{embodied:true}}};
+ assert.deepEqual(rankedGoals(s,'b').filter(g=>['return-to-partner','transform'].includes(g.id)).map(g=>g.id),['transform']);
+ spirit.location='home';
+ assert.deepEqual(rankedGoals(s,'b').filter(g=>['return-to-partner','transform'].includes(g.id)).map(g=>g.id),['return-to-partner','transform']);
+ spirit.location='yard';
+ s.covenantPacts.pact.state.embodied=false;
+ assert.ok(!rankedGoals(s,'b').some(g=>g.id==='return-to-partner'));
+});
+
+test('live local spiritual obligations favour small affordable recovery without replacing independent consent',async()=>{
+ const {pactRecoveryPriority,rankedGoals}=await import('./npc-agency.mjs');
+ const s=setup(),b=s.actors.b;b.living.health.hp=b.living.health.maxHp;b.mana=2;b.knowledge.push('fact-pact');
+ s.spirits={b:{}};s.covenant={b:{law:'cv',cru:1,strain:2}};
+ s.covenantPacts={pact:{initiator:'a',spirit:'b',fact:'fact-pact',state:{status:'fulfilled',channeled:true,until:3600}}};
+ const add=(id,kind,amount)=>s.targets[id]={location:'yard',progress:0,covenant:{law:'cv',kind,amount,seconds:2*amount,dc:1}};
+ add('small','resonate',1);add('full','resonate',4);add('relieve','regulate',1);
+ s.targets.pause={location:'yard',progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:360,uses:1,manaRecovery:{amount:5,ceiling:100}}};
+ b.agency.goals=[goal('small','cultivate-covenant','small','social',{repeat:true,priority:40}),goal('full','cultivate-covenant','full','social',{repeat:true,priority:60}),goal('relieve','cultivate-covenant','relieve','social',{repeat:true,priority:39}),goal('pause','rest','pause','survival',{repeat:true,priority:9})];
+ const g=id=>b.agency.goals.find(x=>x.id===id);
+ assert.equal(pactRecoveryPriority(s,'b',g('small')),120);assert.equal(pactRecoveryPriority(s,'b',g('full')),0);
+ assert.equal(rankedGoals(s,'b')[0].id,'small');
+ b.mana=0;assert.equal(rankedGoals(s,'b')[0].id,'pause');
+ b.mana=2;s.covenant.b.strain=21;assert.equal(rankedGoals(s,'b')[0].id,'relieve');
+ s.covenant.b.cru=8;s.covenant.b.strain=2;s.covenantPacts.pact.state.renewal={proposer:'a',accepted:false,until:100};
+ assert.equal(pactRecoveryPriority(s,'b',g('pause')),0);
+ s.actors.a.location='other';assert.equal(pactRecoveryPriority(s,'b',g('small')),0);
+ s.actors.a.location='yard';s.time=3590;b.mana=0;assert.equal(pactRecoveryPriority(s,'b',g('pause')),0);
+ assert.equal(s.covenantPacts.pact.state.renewal.accepted,false);
+});

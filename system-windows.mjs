@@ -1,0 +1,95 @@
+// Presentation consumes only authorised views and confirmed action receipts.
+// No rolls, resource changes, inferred ranks or undisclosed talent.
+const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),num=Number.isFinite;
+const label=s=>typeof s==='string'?s.replaceAll('-',' '):s;
+const signed=n=>n>0?'+'+n:String(n);
+function row(label,value,unit){return {label,value,...(unit?{unit}:{})};}
+function meter(label,current,maximum,unit){return num(current)&&num(maximum)?{label,current,maximum,...(unit?{unit}:{})}:null;}
+const panel=(kind,title,rows=[],meters=[],extra={})=>({kind,title,rows:rows.filter(x=>x.value!==undefined&&x.value!==null),meters:meters.filter(Boolean),...extra});
+const rank=(x)=>x?.name??(num(x?.number)?'Unawakened / not attained':undefined);
+const pair=(label,x,unit)=>meter(label,x?.current,x?.capacity,unit);
+const systems=[
+ ['arcane','Arcane','circle','Circle',v=>[meter('Mana',v.mana,v.capacity,'MU'),meter('Stability',v.stability,v.maxStability)],v=>[row('Throughput',v.throughput),row('Control',v.control)]],
+ ['runic','Runic','order','Order',()=>[],v=>[row('Known glyph studies',Object.keys(v.study??{}).length),row('Registered patterns',Object.keys(v.patterns??{}).length)]],
+ ['soul','Soul','transformation','Transformation',v=>[meter('Soul units',v.su,v.capacity,'SU'),meter('Essence',v.essence,v.essenceCapacity),meter('Coherence',v.coherence,v.maxCoherence)],()=>[]],
+ ['dimensional','Dimensional','attainment','Attainment',v=>[pair('Spatial resonance',v.resonance,'SRU'),meter('Strain',v.strain?.current,v.strain?.maximum),meter('Integrity',v.integrity?.current,v.integrity?.maximum)],()=>[]],
+ ['transmutation','Transmutation','stage','Stage',v=>[pair('Genesis charge',v.charge,'GCU'),pair('Metabolic reserve',v.metabolic),meter('Matrix',v.matrix?.open,v.matrix?.total)],()=>[]],
+ ['covenant','Covenant','grade','Grade',v=>[pair('Resonance',v.resonance,'CRU'),meter('Nexus',v.nexus?.open,v.nexus?.total)],()=>[]],
+ ['mysticism','Mysticism','consecration','Consecration',v=>[pair('Sacred charge',v.charge)],()=>[]],
+ ['godhood','Divine Firmament','rank','Divine rank',v=>[pair('Divine essence',v.essence,'DEU'),meter('Firmament',v.firmament?.opened,v.firmament?.total)],()=>[]]
+];
+export function statusWindows(v){
+ const out=[],h=v.living?.health;
+ if(v.living)out.push(panel('character',v.living.name,[row('Origin',label(v.living.origin)),row('Race',v.living.race?.name),row('Subtype',v.living.race?.subtypeName),row('Location',label(v.location)),row('Status',v.lifecycle?.status),row('Age',num(v.lifecycle?.ageSeconds)?Math.floor(v.lifecycle.ageSeconds/31536000):undefined,'years'),row('Attained lifespan expectancy',v.lifecycle?.longevity?.typicalLifespanYears,'years'),row('Mana',v.mana),row('Coins',v.coins),row('Injuries',h?.injuries?.length)],[meter('Health',h?.hp,h?.maxHp,'HP')]));
+ if(v.combatReinforcement){const x=v.combatReinforcement;out.push(panel('sustained-reinforcement','Circulating reinforcement',[row('Technique',label(x.technique)),row('Force bonus',x.addedForce),row('Movement bonus',x.addedSpeed),row('Until',x.until)]));}
+ for(const [key,title,field,rankLabel,meters,rows] of systems){
+  const x=v[key];if(!rec(x))continue;
+  out.push(panel(key,title,[row(rankLabel,rank(x[field])),row('Next',x[field]?.next),row('Assessed potential',typeof x.potential==='string'?x.potential:undefined),...rows(x)],meters(x)));
+ }
+ if(v.martial)out.push(panel('martial','Martial',[row('Awakening',typeof v.martial.awake==='boolean'?(v.martial.awake?'Awakened':'Unawakened'):undefined),row('Opened pathways',v.martial.open?.length),row('Assessed potential',typeof v.martial.potential==='string'?v.martial.potential:undefined)],[]));
+ if(v.beastPower)out.push(panel('beast-power','Beast power',[row('Current stage',v.beastPower.stage),row('Threat assessment',v.beastPower.threat?.rank),row('Assessment basis',v.beastPower.threat?.assessment),row('Native ability',v.beastPower.ability?.name),row('Mana cost',v.beastPower.ability?.cost),row('Recovery until',v.beastPower.ability?.readyAt)]));
+ if(v.beastPower?.nature){const n=v.beastPower.nature;out.push(panel('creature-nature',n.existence,[row('Manifestation anchor',n.anchor),...Object.entries(n.resistances).map(([k,v])=>row(k+' resistance',v,'%')),...Object.entries(n.vulnerabilities).map(([k,v])=>row(k+' vulnerability',v,'%'))]));}
+ if(v.beastPower?.utilities?.length)out.push(panel('beast-utilities','Natural utility powers',v.beastPower.utilities.map(p=>row(p.name,p.kind==='rest'?p.hp+' HP':p.kind==='guard'?'30s '+p.mode:p.kind==='move'?p.seconds+'s flight':'Scent discovery'))));
+ if(v.beastPower?.heritage){const h=v.beastPower.heritage;out.push(panel('beast-heritage',h.bloodline+' bloodline',[row('Constitution',h.constitution),row('Biological aptitude',h.aptitude),row('Capability trial bonus',h.talent),row('Inherited power',h.ability.name),row('Damage',h.ability.damage),row('Mana cost',h.ability.cost),row('Recovery until',h.ability.readyAt),...Object.entries(h.resistances).map(([k,n])=>row(k+' resistance',n,'%'))]));}
+ if(v.biologicalForm)out.push(panel('biological-form',v.biologicalForm.name,[row('Natural attack bonus',v.biologicalForm.naturalAttackBonus),row('Kinetic resistance',v.biologicalForm.kineticResistance,'%'),row('Environmental resistance',v.biologicalForm.environmentResistance,'%'),row('Previous form',v.biologicalForm.previousForm),row('Natural ability',v.biologicalForm.ability?.name),row('Ability ready at',v.biologicalForm.ability?.readyAt)]));
+ if(v.wildlifeSurvival)out.push(panel('wildlife-survival','Wildlife survival',[row('Hunger',v.wildlifeSurvival.hungry?'Hungry':'Fed'),row('Location',v.wildlifeSurvival.inRefuge?'Refuge':'Range'),row('Last meal at',v.wildlifeSurvival.lastMealAt)]));
+ if(v.fieldGuide?.length)out.push(panel('field-guide','Known creature assessments',v.fieldGuide.map(x=>row(x.name,x.rank+' · '+x.niche))));
+ if(v.divine)out.push(panel('divinity','Divine legacy',[row('Origin',label(v.divine.origin)),row('Divinity points',v.divine.dp,'DP'),row('Daily income',v.patronage?.rate?.total,'DP/day'),row('Recognition',v.patronage?.status)]));
+ if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
+ if(v.inheritanceTraining?.length)out.push(panel('inheritance-training','Available inherited training',v.inheritanceTraining.map(x=>row(x.label,x.targetId))));
+ const ordinaryRest=(v.combatRecoveryOptions??[]).filter(x=>x.system==='ordinary'&&x.ready);
+ if(ordinaryRest.length)out.push(panel('ordinary-recovery','Ordinary recovery',ordinaryRest.map(x=>row('Rest',[x.hpGain?'+'+x.hpGain+' HP':null,x.gain?'+'+x.gain+' mana':null,x.staminaGain?'+'+x.staminaGain+' stamina':null,x.seconds+'s'].filter(Boolean).join(' · '))),[],{options:ordinaryRest.map(x=>({targetId:x.targetId,intent:x.intent}))}));
+ if(v.genesisRestoration?.length)out.push(panel('genesis-restoration','Genesis restoration',v.genesisRestoration.map(x=>row(x.organ?label(x.organ)+' · '+x.injuryId:'Tissue reconstruction',x.ready?x.gcu+' GCU · '+x.metabolic+' metabolic · '+x.substrate+' substrate':'Requirements not met')),[],{options:v.genesisRestoration.filter(x=>x.ready).map(x=>({targetId:x.targetId,intent:x.intent}))}));
+ const nativeCombat=(v.combatOptions??[]).filter(x=>x.system&&x.ready);
+ if(nativeCombat.length)out.push(panel('native-combat','Ready native combat applications',nativeCombat.map(x=>row(x.description,[x.delivery?x.delivery.amount+' '+label(x.delivery.kind):null,x.seconds+'s',...(x.expenditure??[]).map(e=>e.amount+' '+label(e.resource))].filter(Boolean).join(' · '))),[],{options:nativeCombat.map(x=>({targetId:x.targetId,intent:'attempt',system:x.system,...(x.delivery?{delivery:x.delivery}:{}),...(x.funding?{funding:x.funding}:{}),...(x.renewalRequired?{renewalRequired:x.renewalRequired}:{})}))}));
+ if(v.career?.length)out.push(panel('career','Professions',v.career.map(x=>row(x.title,x.cp,'CP'))));
+ if(v.inventory?.length)out.push(panel('inventory','Inventory',v.inventory.map(x=>row(x.name,x.quantity))));
+ if(v.portableItems?.length)out.push(panel('portable-items','Carried item actions',v.portableItems.map(x=>row(x.name,label(x.intent)+(x.injury?' · '+x.injury:x.hp?' · '+x.hp+' HP':'')))));
+ if(v.worldEvents?.length)out.push(panel('events','Known world events',v.worldEvents.flatMap(x=>[row(x.name,x.status),...(x.service?[row('Requested service',label(x.service)),row('Service wage',x.wage,'coins')]:[])])));
+ if(v.justiceCases?.length||v.justiceOptions?.length)out.push(panel('justice','Judicial record',[...(v.justiceCases??[]).map(x=>row(label(x.law),x.status)),...(v.justiceOptions??[]).map(x=>row(x.description,x.seconds+'s'))],[],{options:(v.justiceOptions??[]).map(x=>({targetId:x.targetId,intent:x.intent,inputs:x.inputs}))}));
+ return {revision:v.revision,time:v.time,...(v.date?{date:structuredClone(v.date)}:{}),windows:out};
+}
+export function actionWindows(r){
+ if(r.status!=='committed')throw Error('unconfirmed action');
+ const out=[],rows=[];
+ if(num(r.manaDelta)&&r.manaDelta)rows.push(row('Mana',signed(r.manaDelta)));
+ if(num(r.staminaDelta)&&r.staminaDelta)rows.push(row('Stamina',signed(r.staminaDelta)));
+ if(num(r.maxStaminaDelta)&&r.maxStaminaDelta)rows.push(row('Stamina capacity',signed(r.maxStaminaDelta)));
+ if(num(r.maxHpDelta)&&r.maxHpDelta)rows.push(row('Health capacity',signed(r.maxHpDelta),'HP'));
+ if(num(r.health?.hpDelta)&&r.health.hpDelta)rows.push(row('Health',signed(r.health.hpDelta),'HP'));
+ if(num(r.occupation?.coinDelta)&&r.occupation.coinDelta)rows.push(row('Coins',signed(r.occupation.coinDelta)));
+ if(num(r.occupation?.cpDelta)&&r.occupation.cpDelta)rows.push(row('Professional progress',signed(r.occupation.cpDelta),'CP'));
+ if(r.occupation?.skill)rows.push(row('Skill',label(r.occupation.skill)));
+ if(r.occupation?.qualification)rows.push(row('Qualification',label(r.occupation.qualification)));
+ if(r.movement)rows.push(row('Arrived',label(r.movement.to)));
+ if(r.death)rows.push(row('Condition','Death recorded'));
+ if(r.discovery?.learned?.length)rows.push(row('New facts',r.discovery.learned.length));
+ if(rows.length||r.success===false)out.push(panel('action',r.success===false?'Attempt unsuccessful':'Action resolved',rows,[],{tone:r.success===false?'warning':'neutral'}));
+ if(r.social?.dialogue)out.push(panel('dialogue','Conversation',[],[],{dialogue:structuredClone(r.social.dialogue)}));
+ else if(r.social?.topic)out.push(panel('knowledge','Information shared',[row('Fact',r.social.topic)]));
+ if(r.health?.medicineConsumed)out.push(panel('field-medicine','Medicine used',[row('Item',label(r.health.medicineConsumed.item)),row('HP recovered',r.health.hpDelta),row('Injury treated',r.health.treatedInjury)]));
+ if(r.inventory?.huntContract)out.push(panel('hunt-contract','Verified hunt completed',[row('Creature',label(r.inventory.huntContract.creature)),row('Guild reward',r.inventory.coinDelta,'coins')]));
+ if(r.occupation?.huntReport)out.push(panel('hunt-report','Hunt assessed',[row('Career progress',r.occupation.cpDelta),row('Reputation',r.occupation.reputation)]));
+ if(r.combat?.kind==='reinforce')out.push(panel('sustained-reinforcement','Circulating reinforcement',[row('Result',r.combat.established?'Established':'Failed'),row('Vital Force spent',r.techniqueUse?.vitalDelta),row('Until',r.combat.until)]));
+ if(r.combat?.kind==='control')out.push(panel('combat-control','Physical control',[row('Action',label(r.combat.mode)),row('Result',r.combat.established?'Succeeded':'Failed'),row('Condition',r.combat.phase?label(r.combat.phase):undefined),row('Until',r.combat.until),row('Surrender accepted',r.combat.acceptedSurrender?'Yes':undefined),row('Weapon unready',r.combat.disarmed)]));
+ if(r.combat?.exchange){const x=r.combat.exchange,y=x.reaction;out.push(panel('combat-exchange','Combat exchange',[row('Opponent response',label(y.kind)),row(x.simultaneous?'Simultaneous contact':'Response after',y.at-x.startedAt,'s'),row('Your action',r.combat.interrupted?'Interrupted: '+label(r.combat.interrupted):r.combat.hit?'Contact made':'Missed'),row('Exchange duration',x.endedAt-x.startedAt,'s'),row('Incoming damage',y.kind==='strike'?y.damage:undefined,'HP'),row('Outgoing damage',r.combat.damage,'HP'),row('Mana during response',y.ownManaDelta?signed(y.ownManaDelta):undefined),row('Stamina during response',y.ownStaminaDelta?signed(y.ownStaminaDelta):undefined)]));}
+ if(r.combat?.hunterKit)out.push(panel('hunter-kit',r.combat.hunterKit.name,[row('Channel',r.combat.hunterKit.channel),row('Consumed',r.combat.hunterKit.consumed)]));
+ if(r.inventory)out.push(panel('inventory-change','Inventory transaction',[row('Action',label(r.inventory.kind)),row('Coins',num(r.inventory.coinDelta)&&r.inventory.coinDelta?signed(r.inventory.coinDelta):undefined),...Object.entries(r.inventory.items??{}).filter(([,v])=>num(v)&&v!==0).map(([item,v])=>row(label(item),signed(v)))],[],{tone:r.success===false?'warning':'neutral'}));
+ for(const [key,title] of [['cultivation','Martial cultivation'],['arcaneCultivation','Arcane cultivation'],['runicCultivation','Runic cultivation'],['soulCultivation','Soul cultivation'],['dimensional','Dimensional cultivation'],['transmutation','Transmutation'],['covenant','Covenant'],['mysticism','Mysticism'],['godhood','Divine Firmament'],['patronage','Divine patronage']]){
+  const x=r[key];if(!rec(x))continue;
+  const changes=Object.entries(x).filter(([k,v])=>k.endsWith('Delta')&&num(v)&&v!==0).map(([k,v])=>row(label(k.replace(/Delta$/,'').replace(/([a-z])([A-Z])/g,'$1 $2')),signed(v)));
+  if(typeof x.kind==='string')changes.unshift(row('Action',label(x.kind)));
+  if(changes.length)out.push(panel(key,title,changes));
+ }
+ if(r.transmutation?.scopeEffect){const x=r.transmutation.scopeEffect;out.push(panel('ecological-consequence','Ecological consequence',[row('Scope',label(x.scope)),row('Effect',label(x.kind)),row('Affected population',x.affected),row('Population before',x.populationBefore),row('Population after',x.populationAfter),row('Regions affected',x.regions?.length)]));}
+ if(r.wildlifeMeal)out.push(panel('wildlife-meal','Foraging resolved',[row('Prey',label(r.wildlifeMeal.prey)),row('Consumed',r.wildlifeMeal.consumed)]));
+ if(r.evolvedAbility)out.push(panel('natural-ability',r.evolvedAbility.name,[row('Manifestation',r.evolvedAbility.utility),row('Recovery until',r.evolvedAbility.readyAt)]));
+ if(r.evolution)out.push(panel('evolution',r.evolution.name,[row('Previous form',r.evolution.previousForm),row('Maximum health',signed(r.evolution.maxHpDelta),'HP'),row('Natural attack bonus',r.evolution.naturalAttackBonus)]));
+ if(r.military?.settlement&&r.military.governance){const x=r.military;out.push(panel('civic-update','Settlement administration',[row('Settlement',label(x.settlement)),row('Action',label(x.kind)),row('Coins transferred',x.coinsTransferred,'coins'),row('Coins spent',x.coinsSpent,'coins'),row('Service',label(x.service)),row('Wage',x.wage,'coins'),row('Material consumed',x.consumed),row('Confidence',x.governance.confidence),row('Grievances',x.governance.grievances)]));}
+ if(r.justice)out.push(panel('justice','Judicial update',[row('Status',r.justice.status),row('Fine',r.justice.fine,'coins')]));
+ for(const x of r.worldEvents??[])out.push(panel('event','World event',[row('Event',label(x.id)),row('Status',x.status)]));
+ // The receipt's elapsed value is its own clock increment. The host
+ // presents the whole committed exchange, including the earlier action.
+ const exchange=r.combat?.exchange;
+ return {revision:r.revision,elapsed:exchange?exchange.endedAt-exchange.startedAt:r.elapsed,windows:out};
+}

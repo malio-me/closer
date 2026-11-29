@@ -1,0 +1,235 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {fixture,resolve,validate,view} from './engine.mjs';
+import {ordinaryHuman} from './living-actor.mjs';
+import {emptyWorld} from './world-registry.mjs';
+import {candidateDimensionalLaw,withIntermediateDimensional} from './dimensional.mjs';
+import {decode} from './cloud-adapter.mjs';
+import {scopeTotals,advanceNaturalEcology,untrackedPopulation} from './world-scope.mjs';
+function setup(ecology,walkable=false){
+ let s=fixture('emergence-test');s.world=emptyWorld('gm');s.actors.a.living=ordinaryHuman('Surveyor');s.actors.a.attribute=50;
+ const req={requestId:'register-source',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs:{entities:{source:{kind:'object',name:'Source landmark',summary:'A potential natural source.',links:[]}},facts:{'fact-source':{entityId:'source',text:'Source landmark.',kind:'fact',discovery:'resolved'}},dimensionalLaws:{da:withIntermediateDimensional(candidateDimensionalLaw())},dimensionalAnchors:{source:{law:'da',location:'yard',fact:'fact-source',emergence:{key:'violet-dawn',opensAt:12,closesAt:72,period:100,stability:{initial:80,loss:20,interval:10},profile:{stratum:'higher',category:'violet-dawn',aether:'rich',fabric:'variable'}}}},targets:{wait:{location:'yard',progress:0},wait2:{location:'yard',progress:0}},accounts:['a'],stocks:{a:{}}}};
+ if(ecology)req.inputs.dimensionalAnchors.source.emergence.ecology=ecology;
+ if(walkable)Object.assign(req.inputs.dimensionalAnchors.source.emergence,{walkable:true,closesAt:1000,period:1200,stability:{initial:100,loss:1,interval:1000}});
+ const invalid=structuredClone(req);invalid.inputs.dimensionalAnchors.source.emergence.profile.category='not valid';assert.equal(resolve(s,invalid,'gm').result.status,'rejected');
+ const out=resolve(s,req,'gm');assert.equal(out.result.status,'committed',JSON.stringify(out.result));return out.state;
+}
+const base='natural-violet-dawn',q=(s,intent,targetId)=>({requestId:'act-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
+function act(s,intent,targetId){const request=q(s,intent,targetId),out=resolve(s,request,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.deepEqual(resolve(out.state,request,'player').result,out.result);validate(out.state);return out;}
+test('ordinary elapsed actions autonomously create one durable natural frontier, without disclosing distant facts',()=>{
+ let s=setup();assert.equal(s.dimensionalRifts?.[base+'-out'],undefined);
+ s=act(s,'practice','wait').state;assert.equal(s.time,6);assert.equal(s.worldScopes?.[base+'-realm'],undefined);
+ const before=structuredClone(s),request=q(s,'practice','wait2'),out=act(s,'practice','wait2');s=out.state;assert.equal(s.time,12);
+ assert.deepEqual(resolve(before,request,'player'),out);
+ assert.equal(s.dimensionalRifts[base+'-out'].opensAt,12);assert.equal(s.dimensionalRifts[base+'-back'].from,base+'-anchor');
+ assert.equal(s.worldScopes[base+'-region'].locations[0],base+'-landing');assert.deepEqual(scopeTotals(s,base+'-realm'),{capacity:100,population:0,species:{}});
+ assert.equal(view(s,'a','player').knownRifts,undefined);assert.equal(view(s,'a','player').knownRealms.length,0);
+ assert.deepEqual(view(s,'a','player').localSurveys.map(x=>x.targetId),[base+'-survey-out']);
+ const hp=s.actors.a.living.health.hp;s=act(s,'attempt',base+'-survey-out').state;assert.equal(s.actors.a.living.health.hp,hp-6);
+ assert.equal(view(s,'a','player').knownRifts[0].id,base+'-out');assert.equal(view(s,'a','player').knownRealms.length,0);
+ assert.equal(resolve(s,q(s,'attempt',base+'-survey-site'),'player').result.reason,'access');
+ assert.equal(resolve(s,q(s,'attempt',base+'-survey-out'),'player').result.reason,'already-surveyed');
+ assert.equal(resolve(s,q(s,'cultivate-dimensional',base+'-cross-out'),'player').result.reason,'dimensional-capability');
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+ // Local explorer fixture deliberately supplies presence, not traversal
+ // proof. Site discovery and extraction work even after natural collapse.
+ s.time=52;s.actors.a.location=base+'-landing';const stock=s.goods.stocks[base+'-deposit'][base+'-ore'];
+ assert.deepEqual(view(s,'a','player').localSurveys.map(x=>x.targetId),[base+'-survey-site']);
+ s=act(s,'attempt',base+'-survey-site').state;assert.equal(view(s,'a','player').knownRealms[0].id,base+'-realm');
+ s=act(s,'gather',base+'-gather').state;assert.equal(s.goods.stocks[base+'-deposit'][base+'-ore'],stock-2);
+ assert.equal(s.goods.stocks.a[base+'-ore'],2);assert.equal(s.dimensional?.a,undefined);
+ assert.equal(s.dimensionalRifts[base+'-out'].opensAt,12);assert.equal(Object.keys(s.dimensionalRifts).length,2);
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+test('reserved natural identities cannot be overwritten and missed first openings do not reset destinations',()=>{
+ let s=setup();const req={requestId:'collision',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs:{entities:{[base+'-realm']:{kind:'realm',name:'Collision',summary:'Invalid collision.',links:[]}}}};
+ assert.equal(resolve(s,req,'gm').result.status,'rejected');
+ s.time=80;s=act(s,'practice','wait').state;assert.equal(s.dimensionalRifts[base+'-out'].opensAt,12);
+ assert.equal(view(s,'a','player').localSurveys,undefined);const stock=structuredClone(s.goods.stocks);
+ s.time=112;s=act(s,'practice','wait2').state;assert.deepEqual(s.goods.stocks,stock);
+ assert.equal(view(s,'a','player').localSurveys[0].targetId,base+'-survey-out');validate(s);
+});
+
+test('living frontier harvest consumes actual populations, known shelter restores health, and ecology continues during closure',()=>{
+ let s=setup({producer:'Violet frond',grazer:'Dawn grazer',exposure:20});
+ s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const region=base+'-region',plant=base+'-flora',grazer=base+'-grazer',food=base+'-food',b=s.biospheres[region];
+ assert.ok(b.populations[plant]>=40);assert.ok(b.populations[grazer]>=8);assert.equal(b.abstract,undefined);
+ assert.equal(view(s,'a','player').fieldGuide,undefined);assert.equal(view(s,'a','player').frontierOptions,undefined);
+ s.time=52;s.actors.a.location=base+'-landing';
+ assert.equal(resolve(s,q(s,'gather',base+'-forage'),'player').result.reason,'goods-knowledge');
+ assert.equal(resolve(s,q(s,'rest',base+'-rest'),'player').result.reason,'care-unknown');
+ const hp=s.actors.a.living.health.hp;s=act(s,'attempt',base+'-survey-site').state;
+ assert.equal(s.actors.a.living.health.hp,hp-20);
+ assert.equal(view(s,'a','player').fieldGuide.length,2);
+ assert.ok(view(s,'a','player').frontierOptions.some(x=>x.targetId===base+'-forage'));
+ const before=s.biospheres[region].populations[plant],out=act(s,'gather',base+'-forage');s=out.state;
+ assert.equal(out.result.success,true);assert.equal(s.biospheres[region].populations[plant],before-2);assert.equal(s.goods.stocks.a[food],2);assert.equal(s.actors.a.living.health.hp,hp-30);
+ s=act(s,'rest',base+'-rest').state;assert.equal(s.actors.a.living.health.hp,hp-18);assert.equal(s.targets[base+'-rest'].healthCare.uses,23);
+ s=act(s,'rest',base+'-recover-mana').state;assert.equal(s.actors.a.mana,100);
+ const depleted=structuredClone(s);depleted.biospheres[region].populations[plant]=1;assert.equal(resolve(depleted,q(depleted,'gather',base+'-forage'),'player').result.reason,'wild-population');
+ const stock=structuredClone(s.goods.stocks),oldTime=s.time;s.time=3*86400;advanceNaturalEcology(s,oldTime);
+ assert.notDeepEqual(s.biospheres[region].populations,b.populations);assert.deepEqual(s.goods.stocks,stock);
+ validate(s);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+
+test('late materialisation catches up exactly the new habitat without replaying existing world ecology',()=>{
+ const ecology={producer:'Violet frond',grazer:'Dawn grazer',exposure:12};
+ let early=setup(ecology),late=structuredClone(early);
+ early=act(act(early,'practice','wait').state,'practice','wait2').state;
+ const end=4*86400;
+ early.time=end-6;advanceNaturalEcology(early,12);early=act(early,'practice','wait').state;
+ late.time=end-6;late=act(late,'practice','wait').state;
+ assert.deepEqual(late.biospheres[base+'-region'],early.biospheres[base+'-region']);
+ assert.deepEqual(late.goods.stocks,early.goods.stocks);validate(late);
+});
+test('independent frontier visitor surveys, recovers and provisions through real NPC turns',()=>{
+ let s=setup({producer:'Violet frond',grazer:'Dawn grazer',exposure:12});s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const actorId='explorer',region=base+'-region',food=base+'-food';
+ s.actors[actorId]={controller:'world',location:base+'-landing',mana:100,attribute:50,proficiency:3,knowledge:[],living:ordinaryHuman('Independent explorer'),agency:{personality:{ambition:70,diligence:70,caution:65,compassion:50,sociability:50},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0}}};
+ s.goods.stocks[actorId]={};
+ // Visitor position is fixture setup only; no traversal proof is seeded.
+ s.time=52;
+ function turn(){s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const request={...q(s,'npc-turn',actorId),actorId},out=resolve(s,request,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true,JSON.stringify(out.result));s=out.state;validate(s);return out.result;}
+ assert.equal(turn().npcAction.targetId,base+'-survey-site');assert.ok(s.actors[actorId].knowledge.includes('fact-'+region));
+ const before=s.biospheres[region].populations[base+'-flora'];assert.equal(turn().npcAction.targetId,base+'-rest');
+ assert.equal(turn().npcAction.targetId,base+'-forage');assert.equal(s.goods.stocks[actorId][food],2);assert.equal(s.biospheres[region].populations[base+'-flora'],before-2);
+ assert.equal(s.dimensional?.[actorId],undefined);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+
+test('embodied frontier grazer is reserved once, independently feeds and defends only after provocation',()=>{
+ let s=setup({producer:'Violet frond',grazer:'Dawn grazer',exposure:12,embodied:true});
+ s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const creature=base+'-resident',region=base+'-region',species=base+'-grazer',plant=base+'-flora',landing=base+'-landing';
+ const initial=s.biospheres[region].populations[species];
+ assert.equal(untrackedPopulation(s,region,species),initial-1);assert.equal(s.actors[creature].location,landing);
+ assert.equal(view(s,'a','player').frontierEncounters,undefined);
+ // Local visitor fixture; no traversal, health or cultivation proof seeded.
+ s.time=52;s.actors.a.location=landing;s=act(s,'attempt',base+'-survey-site').state;
+ const encounter=view(s,'a','player').frontierEncounters[0];assert.equal(encounter.creature,creature);assert.equal(encounter.disposition,'wary');
+ const strike=encounter.strike;assert.ok(strike);
+ const request=()=>({...q(s,'npc-turn',creature),actorId:creature});
+ const idle=resolve(s,request(),'world');assert.equal(idle.result.status,'rejected');assert.equal(idle.state,s);
+ const attack=act(s,'attempt',strike);s=attack.state;assert.equal(attack.result.success,true);
+ const before=s.actors.a.living.health.hp;
+ const response=resolve(s,request(),'world');assert.equal(response.result.status,'committed',JSON.stringify(response.result));s=response.state;
+ assert.equal(response.result.npcAction.intent,'attempt');assert.equal(response.result.combat.kind,'strike');assert.ok(s.actors.a.living.health.hp<before||response.result.success===false);
+ assert.equal(s.biospheres[region].populations[species],initial);
+ // Shared survival law consumes food only through an actual feeding turn.
+ s.time=43200;const stock=s.biospheres[region].populations[plant];
+ function turn(){s.time=Math.max(s.time,s.actors[creature].agency.routine.nextAt);const req=request(),o=resolve(s,req,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;validate(s);assert.deepEqual(resolve(s,req,'world').result,o.result);return o.result;}
+ assert.equal(turn().npcAction.targetId,base+'-instinct-retreat');
+ // Each rest restores at most its configured amount. Allow the animal's
+ // actual recovery priority to run until it is healed, then require feeding.
+ let meal=turn();for(let i=0;meal.npcAction.intent==='rest'&&i<4;i++)meal=turn();
+ assert.equal(meal.npcAction.targetId,base+'-instinct-feed');assert.equal(meal.wildlifeMeal.prey,plant);assert.equal(s.biospheres[region].populations[plant],stock-1);
+ assert.equal(untrackedPopulation(s,region,species),initial-1);
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+test('fatal frontier encounter and single carcass recovery conserve population and stock',()=>{
+ let s=setup({producer:'Violet frond',grazer:'Dawn grazer',exposure:12,embodied:true});s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const creature=base+'-resident',region=base+'-region',species=base+'-grazer';
+ s.time=52;s.actors.a.location=base+'-landing';s=act(s,'attempt',base+'-survey-site').state;
+ const strike=view(s,'a','player').frontierEncounters[0].strike,n=s.biospheres[region].populations[species],hp=s.actors[creature].living.health.hp;
+ assert.equal(resolve(s,q(s,'gather',base+'-recover-hide'),'player').result.reason,'carcass-access');
+ for(let i=0;i<Math.ceil(hp/18)+2&&!s.lifecycles[creature].death;i++){s=act(s,'attempt',strike).state;}
+ assert.ok(s.lifecycles[creature].death);assert.equal(s.biospheres[region].populations[species],n-1);assert.equal(untrackedPopulation(s,region,species),n-1);
+ const recovered=act(s,'gather',base+'-recover-hide');s=recovered.state;assert.equal(s.goods.stocks.a[base+'-hide'],1);assert.equal(s.biospheres[region].populations[species],n-1);
+ assert.equal(resolve(s,q(s,'gather',base+'-recover-hide'),'player').result.reason,'goods-unavailable');
+ assert.equal(view(s,'a','player').frontierEncounters,undefined);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+
+
+test('a naturally walkable expedition surveys, crosses, extracts, returns and crafts a real piece of equipment without native enrolment',async()=>{
+ const {executeGameplay}=await import('./gameplay.mjs');
+ let s=setup(undefined,true);
+ const register=inputs=>{const o=resolve(s,{requestId:'define-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs},'gm');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;validate(s);};
+ // Local artisan's starting experience and workshop are scenario setup;
+ // no materials, traversal, discovery, native proofs or creation granted.
+ register({professions:{smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}},items:{example:{name:'Known crystal',kind:'material',material:{grade:2,rarity:'uncommon',purity:60,condition:100,origin:'yard',form:'crystal',unit:'piece',properties:{hardness:15,resonance:20},traits:[]}},blade:{name:'Resonant blade',kind:'weapon'}},recipes:{blade:{inputs:{example:2},outputs:{blade:1},tools:{},failure:{},creation:{profession:'smith',skills:['forging'],challenge:50,properties:{hardness:['example'],resonance:['example']},alternatives:{example:{form:'crystal',minimumGrade:2,minimumPurity:60,properties:{hardness:15,resonance:20}}},equipment:{slot:'weapon',channel:'kinetic',property:'hardness',divisor:5}}}},targets:{forge:{location:'yard',progress:0,goods:{kind:'craft',recipe:'blade',cost:1,seconds:60,dc:10,uses:2}}}});
+ s.actors.a.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:70}}};
+ s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const ore=base+'-ore',deposit=base+'-deposit',out=base+'-pass-out',back=base+'-pass-back',stock=s.goods.stocks[deposit][ore];
+ assert.equal(view(s,'a','player').localPassages,undefined);
+ assert.equal(resolve(s,q(s,'move',out),'player').result.reason,'route-unknown');
+ assert.equal(resolve(s,q(s,'craft','forge'),'player').result.reason,'materials-or-tools');
+ s=act(s,'attempt',base+'-survey-out').state;
+ assert.equal(view(s,'a','player').localPassages[0].available,true);
+ const closed=structuredClone(s);closed.time=998;
+ assert.equal(view(closed,'a','player').localPassages[0].available,false);
+ assert.equal(resolve(closed,q(closed,'move',out),'player').result.reason,'rift-closed');
+ const injured=structuredClone(s);injured.actors.a.living.health.injuries.push({id:'leg',site:'leg',description:'Immobilised leg',blocks:['walk']});
+ assert.equal(resolve(injured,q(injured,'move',out),'player').result.reason,'physical-capability');
+ const mana=s.actors.a.mana,cross=act(s,'move',out);s=cross.state;
+ assert.equal(s.actors.a.location,base+'-landing');assert.equal(s.actors.a.mana,mana-5);assert.equal(s.dimensional?.a,undefined);
+ assert.equal(resolve(s,q(s,'move',back),'player').result.reason,'route-unknown');
+ assert.equal(resolve(s,q(s,'gather',base+'-gather'),'player').result.reason,'goods-knowledge');
+ s=act(s,'attempt',base+'-survey-site').state;s=act(s,'attempt',base+'-survey-back').state;
+ s=act(s,'gather',base+'-gather').state;
+ assert.equal(s.goods.stocks[deposit][ore],stock-2);assert.equal(s.goods.stocks.a[ore],2);
+ assert.equal(s.goods.items[ore].material.origin,base+'-landing');
+ s=act(s,'move',back).state;assert.equal(s.actors.a.location,'yard');assert.equal(s.dimensional?.a,undefined);
+ const input={...q(s,'craft','forge'),inputs:{materials:{example:ore}}};
+ let state=s,writes=0;const provider={read:async()=>({revision:String(writes),text:JSON.stringify(state)}),replace:async(rev,before,after)=>{assert.equal(rev,String(writes));assert.equal(before,JSON.stringify(state));state=decode(after,state.campaignId);writes++;}};
+ const made=await executeGameplay(provider,input,'player',{worldTurns:0});assert.equal(made.status,'committed',JSON.stringify(made));assert.equal(made.success,true);
+ const creation=state.history[input.requestId].result.inventory.creation,blade=creation.item;
+ assert.deepEqual(creation.components,{[ore]:2});assert.equal(state.goods.stocks.a[ore],undefined);assert.equal(state.goods.stocks.a[blade],1);assert.equal(state.goods.stocks[deposit][ore],stock-2);
+ assert.ok(creation.properties.hardness>0);assert.ok(creation.properties.resonance>0);assert.equal(creation.maker,'a');
+ assert.deepEqual(await executeGameplay(provider,input,'player',{worldTurns:0}),made);assert.equal(writes,1);
+ s=state;register({targets:{equip:{location:'yard',progress:0,goods:{kind:'equip',item:blade,cost:0,seconds:2,dc:0,uses:1}}}});s=act(s,'equip','equip').state;
+ assert.equal(s.goods.equipment.a.weapon,blade);validate(s);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+
+
+test('independent fieldworker carries a real frontier sample home and receives a finite survey wage; closure cannot teleport a stranded explorer',async()=>{
+ let s=setup(undefined,true);s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const ore=base+'-ore',deposit=base+'-deposit',initial=s.goods.stocks[deposit][ore],id='explorer';
+ const register=inputs=>{const o=resolve(s,{requestId:'define-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs},'gm');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;validate(s);};
+ register({entities:{patron:{kind:'business',name:'Survey office',summary:'A finite funded fieldwork employer',links:[]}},professions:{adventuring:{skills:['fieldcraft'],qualifications:[],levels:[{cp:0,title:'Explorer'}]}},accounts:[id,'patron'],stocks:{[id]:{}},actors:{[id]:{controller:'world',location:'yard',mana:100,attribute:50,proficiency:3,knowledge:[],living:ordinaryHuman('Independent surveyor'),agency:{personality:{ambition:80,diligence:70,caution:60,compassion:40,sociability:40},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0}}}},targets:{report:{location:'yard',progress:0,profession:{kind:'work',profession:'adventuring',minimumCP:0,cost:0,seconds:12,dc:1,cp:1,uses:1,requiresSkills:['fieldcraft'],requiresQualifications:[],wage:8,fee:0,employer:'patron',reputation:2,surveyReport:{survey:base+'-survey-site',sample:ore}}}}});
+ // Starting credentials/contract are authored employment, not travel,
+ // survey, material, wage or native cultivation outcomes.
+ s.actors[id].career={adventuring:{cp:0,skills:['fieldcraft'],qualifications:[],reputation:0}};
+ s.economy.balances.patron=20;
+ s.actors[id].agency.goals.push({id:'report',intent:'work',targetId:'report',motive:'duty',priority:100,repeat:false,done:false});
+ validate(s);
+ const turn=(n)=>{n.time=Math.max(n.time,n.actors[id].agency.routine.nextAt);const request={...q(n,'npc-turn',id),actorId:id},o=resolve(n,request,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));assert.equal(o.result.success,true);validate(o.state);assert.deepEqual(resolve(o.state,request,'world').result,o.result);return o;};
+ const {prepareProfession}=await import('./professions.mjs');
+ const {prepareTravel}=await import('./travel-law.mjs');
+ const early=resolve(s,{...q(s,'work','report'),actorId:id},'world');assert.equal(early.result.reason,'npc-autonomous');
+ assert.equal(prepareProfession(s,s.actors[id],s.targets.report,{actorId:id,intent:'work'}).reason,'survey-report-evidence');
+ const solo=structuredClone(s);
+ // Same frontier, independently chosen companion and a single agreed
+ // professional split. The parties still pay their own travel costs.
+ s.actors.a.career={adventuring:{cp:0,skills:['fieldcraft'],qualifications:[],reputation:0}};
+ s.economy.balances.a=2;s.economy.balances[id]=2;
+ s.actors[id].agency.relationships.a={trust:80,respect:40,affection:20,fear:0,resentment:0,loyalty:20,dependence:0,compatibility:30};
+ register({targets:{joint:{...structuredClone(s.targets.report),profession:{...s.targets.report.profession,wage:12,fee:2,surveyReport:{survey:base+'-survey-site',sample:ore,companion:id,agreement:'agree',wageShare:5,feeShare:1}}},agree:{location:'yard',progress:0,social:{kind:'expedition-agreement',npc:id,leader:'a',report:'joint',seconds:2}}}});
+ const rejected=structuredClone(s);rejected.actors[id].agency.relationships.a.trust=-20;
+ const refusal=act(rejected,'interact','agree');assert.equal(refusal.result.social.outcome,'declined');assert.equal(refusal.state.actors[id].location,'yard');
+ const agreed=act(s,'interact','agree');assert.equal(agreed.result.social.outcome,'accepted');s=agreed.state;
+ // No shared action/teleportation. The player surveys and crosses on
+ // their own, the companion subsequently undertakes independent turns.
+ for(const [intent,k] of [['attempt','survey-out'],['move','pass-out'],['attempt','survey-back'],['attempt','survey-site'],['gather','gather'],['move','pass-back']])s=act(s,intent,base+'-'+k).state;
+ assert.equal(resolve(s,q(s,'work','joint'),'player').result.reason,'expedition-agreement');
+ for(const k of ['survey-out','pass-out','survey-back','survey-site','gather','pass-back']){
+  const o=turn(s);assert.equal(o.result.npcAction.targetId,base+'-'+k,JSON.stringify(o.result));s=o.state;
+ }
+ const paidTogether=act(s,'work','joint');assert.equal(paidTogether.result.success,true);assert.equal(paidTogether.result.occupation.coinDelta,6);assert.equal(paidTogether.result.occupation.companionCoinDelta,4);
+ assert.equal(paidTogether.state.economy.balances.a,8);assert.equal(paidTogether.state.economy.balances[id],6);assert.equal(paidTogether.state.economy.balances.patron,10);
+ assert.equal(paidTogether.state.goods.stocks.a[ore],2);assert.equal(paidTogether.state.goods.stocks[id][ore],2);assert.equal(paidTogether.state.goods.stocks[deposit][ore],initial-4);
+ assert.equal(resolve(paidTogether.state,q(paidTogether.state,'work','joint'),'player').result.reason,'job-unavailable');
+ s=solo;
+ for(const expected of ['survey-out','pass-out','survey-back','survey-site','gather']){
+  const o=turn(s);assert.equal(o.result.npcAction.targetId,base+'-'+expected,JSON.stringify(o.result));s=o.state;
+ }
+ assert.equal(s.actors[id].location,base+'-landing');assert.equal(s.goods.stocks[id][ore],2);assert.equal(s.goods.stocks[deposit][ore],initial-2);
+ const stranded=structuredClone(s);stranded.time=1001;
+ assert.equal(prepareTravel(stranded.actors[id],stranded.targets[base+'-pass-back'],stranded).reason,'rift-closed');
+ assert.equal(resolve(stranded,{...q(stranded,'move',base+'-pass-back'),actorId:id},'world').result.reason,'npc-autonomous');
+ assert.equal(stranded.actors[id].location,base+'-landing');assert.equal(stranded.goods.stocks[id][ore],2);
+ stranded.time=1212;const returned=turn(stranded);assert.equal(returned.result.npcAction.targetId,base+'-pass-back');assert.equal(returned.state.actors[id].location,'yard');
+ s=returned.state;const paid=turn(s);s=paid.state;
+ assert.equal(paid.result.npcAction.targetId,'report');assert.deepEqual(paid.result.occupation.surveyReport,{survey:base+'-survey-site',sample:ore});
+ assert.equal(s.economy.balances[id],8);assert.equal(s.economy.balances.patron,12);assert.equal(s.goods.stocks[id][ore],2);assert.equal(s.targets.report.profession.uses,0);assert.equal(s.dimensional?.[id],undefined);
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});

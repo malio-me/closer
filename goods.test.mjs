@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
+import {fixture,resolve,resolveEncounter,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {decode} from './cloud-adapter.mjs';
@@ -274,6 +274,34 @@ test('crafted armor reduces matching direct impact without duplicating native he
  s.targets.kinetic=strike('kinetic');s.targets.magical=strike('magical');validate(s);
  const hit=act(s,'attempt','kinetic','b','attacker');assert.equal(hit.result.success,true);assert.equal(hit.result.combat.damage,30-capacity);assert.deepEqual(hit.result.combat.armor,{item:plate,absorbed:capacity});validate(hit.state);
  const magic=act(hit.state,'attempt','magical','b','attacker');assert.equal(magic.result.success,true);assert.equal(magic.result.combat.damage,30);assert.equal(magic.result.combat.armor,undefined);validate(magic.state);
+ // A unique crafted plate with a single remaining contact of integrity.
+ // Both participants commit on the same instant; only the actual incoming
+ // matching hit wears the plate, and the next attack sees degraded armor.
+ s.goods.recipes.plateDesign.creation.equipment.durability={property:'hardness',divisor:100000,wear:1};
+ s.actors.a.attribute=80;s.actors.b.attribute=80;s.actors.b.controller='world';
+ s.actors.a.combatCoordinates={location:'yard',x:0,y:0};s.actors.b.combatCoordinates={location:'yard',x:1,y:0};
+ s.targets.probe={location:'yard',progress:0,context:{actorId:'a',description:'Observed contact',cost:1,seconds:1,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',repeatable:true}};
+ s.targets.reply=strike('kinetic');s.targets.reply.combat.repeatable=true;
+ s.targets.answer={...structuredClone(s.targets.reply),context:{...s.targets.reply.context,actorId:'a'},combat:{...s.targets.reply.combat,opponent:'b'}};
+ s.actors.b.agency={personality:{ambition:80,diligence:60,caution:20,compassion:20,sociability:10},relationships:{},goals:[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+ s=step(s,'attempt','probe');
+ let joint;
+ for(let seed=1;seed<100&&!joint;seed++){
+  const n=structuredClone(s);n.rng=seed;
+  const request=req(n,'attempt','answer'),out=resolveEncounter(n,request,'player');
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(out.state);
+  assert.equal(out.result.combat.exchange?.simultaneous,true);
+  if(!out.result.combat.exchange.reaction.hit)continue;
+  const armor=out.result.combat.exchange.reaction.ownArmor;
+  assert.equal(armor.item,plate);assert.equal(armor.absorbed,capacity);assert.equal(armor.integrity.broken,true);assert.equal(out.state.goods.wear[plate],1);
+  assert.equal(out.state.actors.a.living.health.hp,n.actors.a.living.health.hp-(30-capacity));
+  assert.equal(out.state.time,n.time+5);assert.equal(out.state.goods.stocks.a[plate],1);
+  assert.deepEqual(resolveEncounter(out.state,request,'player'),{state:out.state,result:out.result});
+  assert.deepEqual(decode(JSON.stringify(out.state),out.state.campaignId),out.state);joint=out.state;
+ }
+ assert.ok(joint);assert.equal(view(joint,'a','player').equipment.armor.capacity,0);
+ const next=structuredClone(joint);next.actors.a.attribute=10;next.actors.b.attribute=100;next.actors.b.controller='attacker';delete next.actors.b.agency;
+ const broken=act(next,'attempt','kinetic','b','attacker');assert.equal(broken.result.status,'committed');assert.equal(broken.result.combat.damage,30);assert.equal(broken.result.combat.armor,undefined);assert.equal(broken.state.goods.wear[plate],1);
 });
 
 import {candidateArcaneLaw,registerArcane,arcaneView} from './arcane.mjs';
@@ -431,4 +459,165 @@ test('prestigious designs and professional work require independent earned recog
  const r=act(s,'craft','prestige');assert.equal(r.result.success,true,JSON.stringify(r.result));validate(r.state);assert.equal(r.result.inventory.creation.design,'prestige');
  const w=act(r.state,'work','prestigeWork');assert.equal(w.result.success,true);validate(w.state);assert.equal(w.result.occupation.coinDelta,1);
  const bad=structuredClone(s);bad.goods.recipes.prestige.creation.recognition.distinctions=0;assert.throws(()=>validate(bad),/invalid creation recognition/);
+});
+
+test('local rift industry uses site knowledge, reusable tools, finite stock and real environmental protection without native traversal proof',async()=>{
+ const {candidateDimensionalLaw,withIntermediateDimensional}=await import('./dimensional.mjs');
+ const {mortalBody}=await import('./species.mjs');
+ let s=setup();
+ const entity=(kind,name)=>({kind,name,summary:'A surveyed resource site.',links:[]});
+ const fact=id=>({entityId:id,text:'Surveyed '+id,kind:'fact',discovery:'narrative'});
+ const material={name:'Pressure quartz',kind:'material',material:{grade:4,rarity:'uncommon',purity:80,condition:100,origin:'Test higher-realm deposit',form:'crystal',unit:'piece',properties:{hardness:35},traits:[]}};
+ const local=target('gather',{item:'pressure-quartz',vendor:'deposit',quantity:2,price:0,rift:'passage',riftAccess:'local',requiresKnowledge:['fact-local-anchor'],tools:{hammer:1}});
+ local.physical={requires:['grip'],onSuccess:{damage:20,damageKind:'environment'}};
+ const expedition=target('gather',{item:'pressure-quartz',vendor:'deposit',quantity:2,price:0,rift:'passage',requiresKnowledge:['fact-local-anchor']});
+ const inputs={entities:{deposit:entity('site','Pressure quartz deposit'),passage:entity('rift','Seasonal passage'),'local-anchor':entity('object','Local landmark'),'distant-anchor':entity('object','Distant landmark')},facts:{'fact-passage':fact('passage'),'fact-local-anchor':fact('local-anchor'),'fact-distant-anchor':fact('distant-anchor')},dimensionalLaws:{da:withIntermediateDimensional(candidateDimensionalLaw())},dimensionalAnchors:{'local-anchor':{law:'da',location:'yard',fact:'fact-local-anchor'},'distant-anchor':{law:'da',location:'elsewhere',fact:'fact-distant-anchor'}},dimensionalRifts:{passage:{law:'da',from:'distant-anchor',to:'local-anchor',fact:'fact-passage',opensAt:0,closesAt:1,requires:['walk'],mana:5}},items:{'pressure-quartz':material},stocks:{deposit:{'pressure-quartz':4}},targets:{localQuartz:local,expeditionQuartz:expedition,sellQuartz:target('sell',{item:'pressure-quartz',vendor:'shop',quantity:2,price:8})}};
+ const invalid=structuredClone(inputs);invalid.targets.localQuartz.goods.requiresKnowledge=['fact-passage'];assert.equal(author(s,invalid).result.status,'rejected');
+ const invalidTools=structuredClone(inputs);invalidTools.targets.localQuartz.goods.tools={ore:1};assert.equal(author(s,invalidTools).result.status,'rejected');
+ const built=author(s,inputs);assert.equal(built.result.status,'committed',JSON.stringify(built.result));s=built.state;
+ reject(s,'gather','localQuartz','goods-knowledge');
+ const q={requestId:'learn-local-site',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-local-anchor','fact-passage']}};
+ const learned=resolve(s,q,'gm');assert.equal(learned.result.status,'committed',JSON.stringify(learned.result));s=learned.state;
+ reject(s,'gather','localQuartz','materials-or-tools');reject(s,'gather','expeditionQuartz','rift-resource-access');
+ s=step(s,'buy','hammer');assert.ok(s.time>=s.dimensionalRifts.passage.closesAt);
+ const dwarf=structuredClone(s);dwarf.actors.a.living=mortalBody('Worker','dwarf');validate(dwarf);
+ const gather=req(s,'gather','localQuartz'),out=resolve(s,gather,'player'),adapted=resolve(dwarf,gather,'player');
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);
+ assert.equal(adapted.result.status,'committed',JSON.stringify(adapted.result));assert.equal(adapted.result.success,true);
+ assert.equal(s.actors.a.living.health.hp-out.state.actors.a.living.health.hp,20);
+ assert.ok(dwarf.actors.a.living.health.hp-adapted.state.actors.a.living.health.hp<20);
+ assert.equal(out.result.inventory.coinDelta,0);assert.equal(adapted.result.inventory.coinDelta,0);
+ s=out.state;assert.equal(s.goods.stocks.deposit['pressure-quartz'],2);assert.equal(s.goods.stocks.a['pressure-quartz'],2);assert.equal(s.goods.stocks.a.hammer,1);assert.equal(s.dimensional?.a,undefined);
+ assert.deepEqual(resolve(s,gather,'player').result,out.result);
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+ s=step(s,'sell','sellQuartz');assert.equal(s.economy.balances.a,15);assert.equal(s.goods.stocks.shop['pressure-quartz'],2);assert.equal(s.goods.stocks.a['pressure-quartz'],undefined);
+ s=step(s,'gather','localQuartz');assert.equal(s.goods.stocks.deposit['pressure-quartz'],undefined);reject(s,'gather','localQuartz','stock');validate(s);
+});
+
+
+test('contextual disarm removes actual equipped readiness without transferring the unique crafted weapon',async()=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ let {s,blade}=equipmentFixture();s=step(s,'equip','readyBlade');
+ s.actors.b.attribute=200;s.actors.b.combatCoordinates={location:'yard',x:1,y:0};s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ Object.assign(s.actors.b.living.health,{stamina:30,maxStamina:100});
+ s.world.entities['known-fighter']={kind:'person',name:'Fighter',summary:'A recognised fighter',links:[{kind:'actor',id:'a'}],revision:s.revision};
+ s.world.facts['fact-known-fighter']={entityId:'known-fighter',text:'Recognised fighter',kind:'fact',discovery:'narrative',revision:s.revision};s.actors.b.knowledge.push('fact-known-fighter');
+ const p=inspectComposition({text:JSON.stringify(s)},s.campaignId,'defender','b',{control:{mode:'disarm',opponent:'a'}});assert.ok(p.ready,JSON.stringify(p));
+ const q={...req(s,'attempt',p.targetId,'b'),inputs:p.inputs},out=resolve(s,q,'defender');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);
+ assert.equal(out.result.combat.disarmed,blade);assert.equal(s.goods.stocks.a[blade],1);assert.equal(s.goods.stocks.b[blade],undefined);assert.equal(s.goods.equipment.a,undefined);assert.equal(out.result.staminaDelta,-5);
+ reject(s,'attempt','strike','equipment-capability');assert.deepEqual(resolve(s,q,'defender'),{state:s,result:out.result});
+ s=step(s,'equip','readyBlade');assert.equal(s.goods.equipment.a.weapon,blade);
+});
+
+
+for(const powered of [false,true])test('earlier independent disarm interrupts a real forged '+(powered?'powered':'ordinary')+' weapon preparation without contact wear or transfer',()=>{
+ let {s,blade}=equipmentFixture();s=step(s,'equip','readyBlade');
+ s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:10,wear:1};
+ s.actors.a.attribute=50;s.actors.b.attribute=200;s.actors.b.controller='world';
+ s.actors.a.combatCoordinates={location:'yard',x:0,y:0};s.actors.b.combatCoordinates={location:'yard',x:1,y:0};
+ Object.assign(s.actors.b.living.health,{stamina:30,maxStamina:100});
+ s.world.entities['known-fighter']={kind:'person',name:'Fighter',summary:'A recognised fighter',links:[{kind:'actor',id:'a'}],revision:s.revision};
+ s.world.facts['fact-known-fighter']={entityId:'known-fighter',text:'Recognised fighter',kind:'fact',discovery:'narrative',revision:s.revision};s.actors.b.knowledge.push('fact-known-fighter');
+ if(powered){
+  const learned=author(s,{facts:{'fact-resonant-edge':{entityId:'deposit',text:'The resonant edge can be activated by mana.',kind:'fact',discovery:'narrative'}}});assert.equal(learned.result.status,'committed');s=learned.state;
+  s.goods.recipes.design.creation.equipment.activation={name:'Resonant Edge',fact:'fact-resonant-edge',mana:7,property:'spatial',divisor:10,maximum:20,cooldown:30};
+  s.actors.a.knowledge.push('fact-resonant-edge');s.targets.strike.combat.weaponPower=true;
+ }
+ s.targets.strike.combat.repeatable=true;s.targets.strike.context.seconds=8;
+ s.targets.disarm={location:'yard',progress:0,context:{actorId:'b',description:'Disarm the attacker',cost:1,seconds:5,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'control',mode:'disarm',opponent:'a',requires:['grip','movement'],repeatable:true}};
+ s.actors.b.agency={personality:{ambition:80,diligence:60,caution:60,compassion:20,sociability:20},relationships:{},goals:[{id:'disarm',intent:'attempt',targetId:'disarm',motive:'survival',priority:100,repeat:true,done:false}],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+ validate(s);
+ const request=req(s,'attempt','strike'),out=resolveEncounter(s,request,'player'),after=out.state;
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(after);
+ assert.equal(out.result.combat.exchange?.reaction.disarmed,blade,JSON.stringify(out.result));
+ assert.equal(out.result.combat.interrupted,'equipment-capability');assert.equal(out.result.combat.damage,0);
+ assert.equal(after.time,s.time+5);assert.equal(after.actors.a.mana,s.actors.a.mana-(powered?10:3));
+ assert.equal(after.actors.b.living.health.stamina,25);
+ assert.equal(after.goods.stocks.a[blade],1);assert.equal(after.goods.stocks.b[blade],undefined);assert.equal(after.goods.equipment.a,undefined);
+ assert.equal(after.goods.activationUntil?.[blade],s.goods.activationUntil?.[blade]);
+ assert.ok(!out.result.combat.execution.expenditure.some(x=>x.resource==='equipment-integrity'));
+ assert.equal(after.goods.wear?.[blade],s.goods.wear?.[blade]);assert.equal(after.actors.b.living.health.hp,s.actors.b.living.health.hp);
+ assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
+ assert.deepEqual(decode(JSON.stringify(after),after.campaignId),after);
+ const tooFar=structuredClone(s);tooFar.actors.b.combatCoordinates.x=3;tooFar.targets.strike.combat.reach=4;
+ const full=resolveEncounter(tooFar,req(tooFar,'attempt','strike'),'player');assert.equal(full.result.status,'committed');validate(full.state);
+ assert.equal(full.result.combat.exchange,undefined);assert.equal(full.state.goods.wear[blade],1);assert.equal(full.state.goods.equipment.a.weapon,blade);
+ if(powered)assert.equal(full.state.goods.activationUntil[blade],full.state.time+30);
+ // Already observed ordinary reciprocal contact can finish at the same
+ // instant; actual weapon contact pays wear/activation exactly once.
+ let tie=structuredClone(s);tie.targets.probe={location:'yard',progress:0,context:{...tie.targets.strike.context,seconds:1},combat:{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',repeatable:true}};
+ const observed=act(tie,'attempt','probe');assert.equal(observed.result.status,'committed');tie=observed.state;
+ tie.targets.reply={location:'yard',progress:0,context:{...tie.targets.strike.context,actorId:'b',cost:1},combat:{kind:'strike',opponent:'a',damage:1,damageKind:'kinetic',repeatable:true}};
+ tie.actors.b.agency.goals=[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}];delete tie.targets.disarm;
+ const joint=resolveEncounter(tie,req(tie,'attempt','strike'),'player');assert.equal(joint.result.status,'committed',JSON.stringify(joint.result));validate(joint.state);
+ assert.equal(joint.result.combat.exchange?.simultaneous,true);assert.equal(joint.state.time,tie.time+8);assert.equal(joint.state.goods.wear[blade],1);
+ assert.equal(joint.state.actors.a.mana,tie.actors.a.mana-(powered?10:3));
+ if(powered)assert.equal(joint.state.goods.activationUntil[blade],joint.state.time+30);
+});
+
+
+test('natural equipped weapon intent uses real crafted properties through the persistent gameplay host without authored attacks',async()=>{
+ const {inspectComposition,executeGameplay}=await import('./gameplay.mjs');
+ let {s,blade}=equipmentFixture();s=step(s,'equip','readyBlade');
+ s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:10,wear:1};
+ Object.assign(s.actors.a.living.health,{stamina:40,maxStamina:100});
+ s.actors.a.attribute=100;s.actors.b.attribute=14;
+ s.world.entities['local-opponent']={kind:'person',name:'Defender',summary:'A recognised opponent',links:[{kind:'actor',id:'b'}],revision:s.revision};
+ s.world.facts['fact-local-opponent']={entityId:'local-opponent',text:'The opponent is recognised.',kind:'fact',discovery:'narrative',revision:s.revision};s.actors.a.knowledge.push('fact-local-opponent');
+ delete s.targets.strike;
+ let state=s,revision=0,writes=0;
+ const provider={read:async()=>({revision:String(revision),text:JSON.stringify(state)}),replace:async(r,b,a)=>{assert.equal(r,String(revision));assert.equal(b,JSON.stringify(state));state=decode(a,state.campaignId);revision++;writes++;}};
+ const composition={weapon:{opponent:'b',tempo:'committed'}},inspect=(n,x=composition)=>inspectComposition({text:JSON.stringify(n)},n.campaignId,'player','a',x);
+ const plan=inspect(s);assert.ok(plan.ready,JSON.stringify(plan));assert.equal(plan.seconds,5);
+ assert.ok(plan.expenditure.some(x=>x.resource==='equipment-integrity'&&x.owner===blade));
+ const stowed=structuredClone(s);delete stowed.goods.equipment.a;assert.equal(inspect(stowed).reason,'equipment-capability');
+ assert.equal(inspect(s,{weapon:{opponent:'b',tempo:'committed',powered:true}}).reason,'equipment-technique');
+ assert.equal(inspect(s,{weapon:{opponent:'b',tempo:'committed',damage:999}}).ready,false);
+ const request={...req(s,'attempt',plan.targetId),inputs:plan.inputs};
+ const out=await executeGameplay(provider,request,'player',{worldTurns:0});
+ assert.equal(out.status,'committed');assert.equal(out.success,true);
+ assert.equal(state.goods.wear[blade],1);assert.equal(state.goods.stocks.a[blade],1);assert.equal(state.actors.a.living.health.stamina,35);
+ assert.ok(state.actors.b.living.health.hp<s.actors.b.living.health.hp);
+ assert.deepEqual(await executeGameplay(provider,request,'player',{worldTurns:0}),out);assert.equal(writes,1);
+});
+
+
+test('independent workshop demand acquires compatible frontier material and retains its protected reserve',()=>{
+ let s=creationFixture(70);const r=s.goods.recipes.design;
+ r.creation.alternatives={channel:{minimumGrade:4,properties:{spatial:90}}};
+ s.actors.b={...structuredClone(s.actors.a),controller:'world',knowledge:['notice'],agency:{personality:{ambition:50,diligence:80,caution:20,compassion:50,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},livelihood:{coinReserve:0,stock:{riftMetal:1,sword:1},opportunities:{metal:'notice',createSword:'notice'}}}};
+ s.economy.balances.b=0;s.goods.stocks.b={riftMetal:2,hammer:1};delete s.goods.stocks.a.riftMetal;delete s.goods.stocks.a.hammer;
+ const initial=s.goods.stocks.deposit.riftMetal;validate(s);
+ const take=n=>{n.time=Math.max(n.time,n.actors.b.agency.routine.nextAt);const request=nextNpcTurn(n,'world');assert.ok(request);const o=resolve(n,request,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));assert.equal(o.result.success,true);validate(o.state);return o;};
+ let acquired=take(s);assert.equal(acquired.result.npcAction.targetId,'metal');assert.equal(acquired.state.goods.stocks.b.riftMetal,4);assert.equal(acquired.state.goods.stocks.deposit.riftMetal??0,initial-2);
+ const forged=take(acquired.state);assert.equal(forged.result.npcAction.targetId,'createSword');
+ const c=forged.result.inventory.creation;assert.deepEqual(c.selection,{channel:'riftMetal'});assert.deepEqual(c.components,{riftMetal:3});assert.equal(forged.state.goods.stocks.b.riftMetal,1);assert.equal(forged.state.goods.stocks.b[c.item],1);assert.equal(forged.state.goods.stocks.b.hammer,1);
+ assert.ok(forged.state.actors.b.career.smith.mastery.forging>s.actors.b.career.smith.mastery.forging);assert.equal(forged.state.goods.stocks.a.channel,1);
+ forged.state.time=forged.state.actors.b.agency.routine.nextAt;assert.equal(nextNpcTurn(forged.state,'world'),null);validate(forged.state);
+ assert.deepEqual(decode(JSON.stringify(forged.state),forged.state.campaignId),forged.state);
+});
+
+
+test('research and alchemical creation produce a portable medicine with actual material potency and conserved commercial ownership',()=>{
+ let s=prepared();
+ const material=(name,purity,medicine)=>({name,kind:'material',material:{grade:3,rarity:'uncommon',purity,condition:100,origin:'Frontier herb garden',form:'herb',unit:'piece',properties:{medicine},traits:[]}});
+ const register=inputs=>{const out=author(s,inputs);assert.equal(out.result.status,'committed',JSON.stringify(out.result));s=out.state;validate(s);};
+ register({entities:{garden:{kind:'site',name:'Frontier garden',summary:'A finite medicinal herb supply.',links:[]}},facts:{'fact-herb-potency':{entityId:'garden',text:'The herb contains restorative essence.',kind:'fact',discovery:'resolved'},'fact-draught-insight':{entityId:'garden',text:'The preparation preserves restorative essence.',kind:'fact',discovery:'resolved'}},professions:{alchemy:{skills:['preparation'],qualifications:[],levels:[{cp:0,title:'Alchemist'}]}},items:{herb:{...material('Frontier herb',80,100),appraisal:{'property-medicine':'fact-herb-potency'}},draught:{name:'Frontier restorative',kind:'medicine'}},stocks:{garden:{herb:4}},recipes:{draught:{inputs:{herb:2},outputs:{draught:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'alchemy',skills:['preparation'],challenge:50,knowledge:['fact-herb-potency'],insight:'fact-draught-insight',properties:{medicine:['herb']},medicine:{property:'medicine',divisor:2,maximum:40,seconds:30}}}},targets:{gatherHerb:target('gather',{item:'herb',vendor:'garden',quantity:2,price:0}),assayHerb:target('appraise',{item:'herb',dc:8,appraisal:{profession:'alchemy',skill:'preparation',minimumMastery:20,challenge:50,fact:'fact-herb-potency',tool:'hammer'}}),makeDraught:target('craft',{recipe:'draught',dc:10})}});
+ s.actors.a.career={alchemy:{cp:0,skills:['preparation'],qualifications:[],reputation:0,mastery:{preparation:40}}};
+ s=step(s,'gather','gatherHerb');assert.equal(view(s,'a','player').inventory.find(x=>x.item==='herb').material.properties.medicine,undefined);
+ reject(s,'craft','makeDraught','professional-capability');
+ s=step(s,'appraise','assayHerb');assert.ok(s.actors.a.knowledge.includes('fact-herb-potency'));
+ assert.equal(s.goods.stocks.a.herb,2);const created=act(s,'craft','makeDraught');assert.equal(created.result.success,true,JSON.stringify(created.result));s=created.state;validate(s);
+ const c=created.result.inventory.creation,item=c.item,use='use-'+item,hp=Math.floor(c.properties.medicine/2);
+ assert.deepEqual(c.components,{herb:2});assert.equal(s.goods.stocks.a.herb,undefined);assert.equal(s.goods.stocks.a[item],1);assert.ok(s.actors.a.knowledge.includes('fact-draught-insight'));
+ assert.equal(s.targets[use].healthCare.hp,hp);assert.ok(hp>0&&hp<=40);
+ const forged=structuredClone(s);forged.goods.items[item].creationRecord.properties.medicine++;assert.throws(()=>validate(forged),/invalid crafted item provenance|invalid portable medicine action/);
+ register({targets:{sellDraught:target('sell',{item,vendor:'shop',quantity:1,price:3}),buyDraught:target('buy',{item,vendor:'shop',quantity:1,price:4})}});
+ const before=s.economy.balances.a;
+ s=step(s,'sell','sellDraught');assert.equal(s.goods.stocks.shop[item],1);assert.equal(s.goods.stocks.a[item],undefined);reject(s,'treat',use,'medicine-stock');
+ s=step(s,'buy','buyDraught');assert.equal(s.goods.stocks.shop[item],undefined);assert.equal(s.economy.balances.a,before-1);
+ s.actors.a.living.health.hp=20;s.actors.a.location='field';
+ const request=req(s,'treat',use),out=resolve(s,request,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(out.state);
+ assert.equal(out.result.health.hpDelta,hp);assert.equal(out.state.actors.a.living.health.hp,20+hp);assert.equal(out.state.goods.stocks.a[item],undefined);assert.equal(out.state.targets[use].healthCare.uses,0);
+ assert.deepEqual(resolve(out.state,request,'player'),out);assert.deepEqual(decode(JSON.stringify(out.state),out.state.campaignId),out.state);
 });
