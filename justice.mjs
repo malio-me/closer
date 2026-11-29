@@ -69,5 +69,8 @@ export function justiceOptions(s,who,ready=()=>true){
 export function justiceGoals(s,who){
  const actor=s.actors[who],p=actor.agency?.personality;
  if(!p)return [];
- return justiceOptions(s,who).filter(x=>x.kind==='pay'?p.caution+p.diligence>=100:p.diligence>=60).map(x=>({id:x.targetId+'-'+x.inputs.justiceCase,source:'justice',targetId:x.targetId,inputs:x.inputs,intent:x.intent,motive:'duty',priority:95,repeat:true,done:false}));
+ // Voluntary debt settlement competes with the offender's own livelihood
+ // plans as a personal interest, not an institutional duty. Preserve the
+ // disposition gate and the existing planner's actual affordability check.
+ return justiceOptions(s,who).filter(x=>x.kind==='pay'?p.caution+p.diligence>=100:p.diligence>=60).map(x=>({id:x.targetId+'-'+x.inputs.justiceCase,source:'justice',targetId:x.targetId,inputs:x.inputs,intent:x.intent,motive:x.kind==='pay'?'growth':'duty',priority:x.kind==='pay'?100:95,repeat:true,done:false}));
 }

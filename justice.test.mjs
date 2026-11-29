@@ -27,7 +27,7 @@ test('judgment requires independent officials and unpaid fines persist without f
  s.economy.balances.seller=10;act(s,'seller','pay');assert.equal(s.economy.balances.seller,4);assert.equal(s.economy.balances.court,26);assert.equal(prepareJustice(s,q('seller','pay')).reason,'justice-capability');
 });
 
-import {justiceOptions} from './justice.mjs';
+import {justiceOptions,justiceGoals} from './justice.mjs';
 test('one local shared court procedure can handle separate cases without revealing unknown audit leads',()=>{
  const s=setup();
  s.world.facts['audit-lead']={entityId:'court'};s.actors.inspector.location=s.actors.judge.location=s.actors.seller.location='port';
@@ -58,4 +58,15 @@ test('one local shared court procedure can handle separate cases without reveali
  s.economy.balances.seller=12;
  for(const key of ['sale','sale2'])procedure('seller','pay',key);
  assert.equal(s.economy.balances.court,32);assert.equal(s.economy.balances.seller,0);assert.deepEqual(justiceOptions(s,'seller'),[]);validateJustice(s);
+});
+
+test('voluntary fine settlement competes with personal development but remains disposition and funds dependent',()=>{
+ const s=sold();act(s,'inspector','investigate');act(s,'judge','adjudicate');
+ delete s.targets.pay.context.actorId;s.targets.pay.context.sharedJustice=true;delete s.justiceActions.pay.offense;
+ const a=s.actors.seller;a.location='port';a.agency={personality:{ambition:82,diligence:85,caution:63,compassion:68,sociability:61}};
+ validateJustice(s);
+ const [g]=justiceGoals(s,'seller');assert.equal(g.motive,'growth');assert.equal(g.priority,100);assert.equal(g.inputs.justiceCase,'sale');
+ a.agency.personality.caution=10;assert.deepEqual(justiceGoals(s,'seller'),[]);
+ a.agency.personality.caution=63;s.economy.balances.seller=5;assert.deepEqual(justiceGoals(s,'seller'),[]);
+ assert.equal(s.justiceCases.sale.status,'assessed');assert.equal(s.economy.balances.court,20);
 });
