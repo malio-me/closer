@@ -1,3 +1,4 @@
+import {mcRealm} from './martial-mc01.mjs';
 import {fieldRemedy} from './field-items.mjs';
 import {deceased} from './lifecycle.mjs';
 import {hasCredential} from './professions.mjs';
@@ -66,7 +67,7 @@ export function prepareCare(s,a,t,q,principal){
  if(c.manaRecovery){
   if(a.combatRecovery?.until>s.time)return {reason:'combat-recovery'};
   const manaGain=Math.max(0,Math.min(c.manaRecovery.amount,c.manaRecovery.ceiling-a.mana));
-  const staminaGain=Object.hasOwn(h,'stamina')?Math.min(c.manaRecovery.amount,h.maxStamina-h.stamina):0;
+  const staminaGain=Object.hasOwn(h,'stamina')?staminaRecovery(h,c.manaRecovery.amount):0;
   return manaGain||staminaGain?{patientId,actorId:q.actorId,hp:0,manaGain,staminaGain,action:{cost:0,seconds:c.seconds,dc:0}}:{reason:'no-recovery-needed'};
  }
  if(c.injuryId&&!h.injuries.some(i=>i.id===c.injuryId))return {reason:'injury-absent'};
@@ -91,9 +92,32 @@ export function preparePhysicalExertion(a,t,combat,action){
  if(!h||!Object.hasOwn(h,'stamina')||!combat||!c)return {cost:0,mana:action.cost};
  const bodily=c.kind==='strike'&&c.damageKind==='kinetic'||c.kind==='guard'&&c.mode!=='counter'||['team','position'].includes(c.kind);
  if(!bodily)return {cost:0,mana:action.cost};
- const native=!!c.scaling||!!t.martialUse||!!t.martialIntentUse||!!t.arcaneUse||!!t.runicUse||!!t.soulAccess||!!t.dimensionalUse||!!t.transmutationUse||!!t.covenantUse||!!t.mysticismUse||!!t.godhoodUse||!!c.weaponPower;
+ const native=!!c.scaling||!!t.martialUse||!!t.martialIntentUse||!!t.arcaneUse||!!t.runicUse||!!t.soulAccess||!!t.dimensionalUse||!!t.transmutationUse||!!t.covenantUse||!!t.mysticismUse||!!t.godhoodUse||!!c.weaponPower||!!combat.weapon?.activation;
  const tempo=c.tempo==='heavy'?8:c.tempo==='quick'?2:5;
  const cost=native?tempo:Math.max(1,action.cost,tempo);
  if(h.stamina<cost)return {reason:'stamina'};
  return {cost,mana:native?action.cost:0};
+}
+
+// Only earned bodily capabilities extend endurance. Aptitude affects the
+// route to attainment, not an arbitrary second stamina grade.
+export function enduranceDevelopment(s,id){
+ const m=s.martial?.[id],g=s.transmutation?.[id];
+ const realm=m?.mc01?mcRealm(m):m?.proofs?.length??0;
+ const integrated=['heart','lung'].every(k=>g?.integrated?.includes(k));
+ return 10*realm+(integrated?20:0)+(integrated&&g.refinement==='endurance'?30:0);
+}
+export function growEndurance(before,after,id){
+ const h=after.actors[id].living?.health;
+ if(!h||!Object.hasOwn(h,'stamina'))return 0;
+ const gain=Math.max(0,enduranceDevelopment(after,id)-enduranceDevelopment(before,id));
+ if(!gain)return 0;
+ const delta=Math.min(gain,Number.MAX_SAFE_INTEGER-h.maxStamina);
+ h.maxStamina+=delta;
+ // Capacity is earned, not a free refill of spent stamina.
+ return delta;
+}
+export function staminaRecovery(h,base){
+ if(!Object.hasOwn(h,'stamina'))return 0;
+ return Math.min(h.maxStamina-h.stamina,Number(BigInt(base)*BigInt(h.maxStamina)/100n));
 }

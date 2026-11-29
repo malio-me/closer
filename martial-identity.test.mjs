@@ -78,3 +78,21 @@ test('ordinary, talented and exceptional Martial practitioners earn the same awa
  assert.ok(results.every(x=>x.rank===6));assert.ok(results[0].recovery<results[1].recovery&&results[1].recovery<results[2].recovery);
  ctx.diagnostic('Actual comparative Martial aptitude '+JSON.stringify(results));
 });
+
+test('earned physical conditioning increases endurance capacity without refilling spent stamina or granting talent a rank',()=>{
+ for(const profile of ['F','SS']){
+  let s=setup('vital-regulation',false,profile);
+  Object.assign(s.actors.a.living.health,{stamina:40,maxStamina:100});
+  for(const tissue of tissues){
+   for(let i=0;s.martial.a.training[tissue]<12&&i<20;i++)s=step(s,'train-'+tissue);
+   const q0=q(s,'prove-'+tissue),r0=resolve(s,q0,'player');
+   assert.equal(r0.result.status,'committed');assert.equal(r0.result.maxStaminaDelta,10);
+   assert.equal(r0.state.actors.a.living.health.stamina,40);
+   assert.deepEqual(resolve(r0.state,q0,'player'),r0);s=r0.state;
+  }
+  s=step(s,'awake');assert.equal(s.actors.a.living.health.maxStamina,160);
+  assert.equal(s.actors.a.living.health.stamina,40);
+  s.targets.breathe={location:'yard',progress:0,context:{actorId:'a',description:'Recover physical endurance',dc:1,cost:0,seconds:10,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'recover',repeatable:true}};
+  const result=act(s,'breathe','attempt');assert.equal(result.result.status,'committed');assert.equal(result.result.staminaDelta,8);assert.equal(result.state.actors.a.living.health.stamina,48);validate(result.state);
+ }
+});

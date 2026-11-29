@@ -1,3 +1,4 @@
+import {enduranceDevelopment} from './physical-health.mjs';
 import {adventurerProfession,adventurerFoundation} from './adventurer-contracts.mjs';
 import {huntCraftProfessions,huntCraftFoundation} from './hunt-crafting.mjs';
 import {greatBestiary} from './starting-world-bestiary.mjs';
@@ -362,6 +363,6 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy',...(creation?opening.facts:[])]}};
  const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;
  // Opt-in for new campaigns only while physical endurance is calibrated.
- if(physicalEndurance===true)for(const [id,a] of Object.entries(s.actors))if(a.living?.health&&a.living.origin!=='divine'&&a.living.health.hp>0&&!s.spirits?.[id])Object.assign(a.living.health,{stamina:100,maxStamina:100});
+ if(physicalEndurance===true)for(const [id,a] of Object.entries(s.actors))if(a.living?.health&&a.living.origin!=='divine'&&a.living.health.hp>0&&!s.spirits?.[id]){const capacity=100+enduranceDevelopment(s,id);Object.assign(a.living.health,{stamina:capacity,maxStamina:capacity});}
  validate(s);return s;
 }

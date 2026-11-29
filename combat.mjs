@@ -1,3 +1,4 @@
+import {staminaRecovery} from './physical-health.mjs';
 import {evolvedAttack} from './biological-evolution.mjs';
 // Actor-targeted combat uses the engine's contextual action, roll and health owners.
 import {validatePhysical,preparePhysical} from './physical-health.mjs';
@@ -72,7 +73,7 @@ export function activeCombatGuard(s,a,seconds=0){const g=s.actors[a]?.combatGuar
 export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)return null;const a=q.actorId,bad={reason:'combat-capability'};
  if(q.intent!=='attempt'||t.context.actorId!==a||!live(s,a)||s.actors[a].location!==t.location||s.actors[a].living.health.injuries.some(i=>i.blocks?.some(k=>c.requires?.includes(k))))return bad;
  if(c.kind==='recover'){
-  const h=s.actors[a].living.health,staminaGain=Object.hasOwn(h,'stamina')?Math.min(h.maxStamina-h.stamina,Math.floor(seconds/2)):0;
+  const h=s.actors[a].living.health,staminaGain=Object.hasOwn(h,'stamina')?staminaRecovery(h,Math.floor(seconds/2)):0;
   return activeRecovery(s,a)||staminaGain?{kind:'recover',...(staminaGain?{staminaGain}:{})}:{reason:'combat-recovery-unneeded'};
  }
  if(activeRecovery(s,a))return {reason:'combat-recovering'};
