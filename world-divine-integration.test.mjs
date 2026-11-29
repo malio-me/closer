@@ -41,4 +41,36 @@ test('mortal sacred enrollment starts uninitiated and requires actual independen
  const charge=s.mysticism.a.charge,request=q(s,'cultivate-mysticism','hearth-benediction');
  const blessing=resolve(s,request,'player');assert.equal(blessing.result.success,true,JSON.stringify(blessing.result));s=blessing.state;validate(s);
  assert.equal(s.mysticism.a.proofs.length,3);assert.equal(s.mysticism.a.charge,charge-4);assert.equal(s.mysticismBlessings.a.status,'ready');assert.deepEqual(resolve(s,request,'player').result,blessing.result);
+ const prefix='hearth-pilgrim-',worker='power-hearth-worker',m=()=>s.mysticism.a;
+ const sacred=id=>step(prefix+id),fill=need=>{for(let i=0;m().charge<need&&i<20;i++){if(s.actors.a.mana<15){const rest=act('rest','mana-rest-valedorn-capital');assert.equal(rest.status,'committed',JSON.stringify(rest));}sacred('prepare');}assert.ok(m().charge>=need);};
+ const approve=purpose=>{sacred('petition-'+purpose);const z=act('npc-turn',deity,deity);assert.equal(z.status,'committed',JSON.stringify(z));assert.equal(s.mysticismRequests.a.status,'approved');};
+ const attempt=id=>{const z=act('attempt',prefix+id);assert.equal(z.status,'committed',JSON.stringify(z));assert.equal(z.success,true,JSON.stringify(z));return z;};
+ attempt('blessing-work');assert.equal(s.mysticismBlessings.a.status,'spent');
+ fill(10);approve('intercession');sacred('offer-intercession');assert.equal(m().proofs.length,3);
+ assert.equal(act('cultivate-mysticism',prefix+'accept-intercession').status,'rejected');
+ // Test harness isolates the already authored recipient decision goal;
+ // neither the offer nor acceptance is inserted into state.
+ s.actors[worker].agency.goals=s.actors[worker].agency.goals.filter(x=>x.targetId===prefix+'accept-intercession');s.actors[worker].agency.routine.nextAt=0;
+ const consent=act('npc-turn',worker,worker);assert.equal(consent.status,'committed',JSON.stringify(consent));assert.equal(consent.npcAction.targetId,prefix+'accept-intercession');assert.equal(m().proofs.length,4);
+ fill(10);approve('vessel');sacred('vessel');assert.equal(m().proofs.length,5);
+ while(s.actors.a.mana<75){const rest=act('rest','mana-rest-valedorn-capital');assert.equal(rest.status,'committed',JSON.stringify(rest));}
+ fill(24);approve('manifestation');sacred('manifest');assert.equal(m().proofs.length,6);
+ const uses=m().manifestation.remaining;approve('legate');attempt('legate-work');assert.equal(m().proofs.length,7);assert.equal(m().manifestation.remaining,uses-1);
+ fill(12);approve('sanctification');sacred('sanctify');assert.equal(m().proofs.length,8);
+ const shared=m().sanctification.remaining;attempt('sanctified-work');assert.equal(m().sanctification.remaining,shared-1);validate(s);
+});
+
+test('higher sacred opportunities are real mission definitions without seeded charge, approval, injury or treasury expenditure',()=>{
+ const s=fresh({origin:'commoner',discipline:'mysticism'});validate(s);
+ for(const slug of ['hearth','stars','tides']){
+  const p=slug+'-pilgrim-',site='sacred-site-'+slug,patient='power-'+slug+'-worker';
+  assert.equal(s.targets[p+'petition-legate'].mysticism.mission,p+'legate-work');
+  assert.equal(s.targets[p+'ministry'].mysticism.patient,patient);
+  assert.equal(s.targets[p+'ministry'].mysticism.organisation,'power-'+slug);
+  assert.equal(s.targets[p+'mandate-work'].mysticismUse.site,site);
+  assert.ok(s.actors[patient].agency.goals.some(x=>x.targetId===p+'accept-miracle'));
+  assert.ok(s.actors['power-'+slug+'-leader'].agency.goals.some(x=>x.targetId===p+'approve-ministry'));
+ }
+ assert.equal(s.mysticism.a.proofs.length,0);assert.equal(s.mysticism.a.charge,0);assert.equal(s.mysticismRequests?.a,undefined);
+ for(const key of ['vessel','manifest','sanctify','miracle','domain','ministry'])assert.equal(resolve(s,q(s,'cultivate-mysticism','hearth-pilgrim-'+key),'player').result.status,'rejected');
 });

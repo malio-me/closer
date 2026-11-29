@@ -18,7 +18,7 @@ import {academyExpansion,EXAM_EDITION,EXAM_FACT,EXAM_CLOSE} from './starting-wor
 import {eventBatch} from './starting-world-events.mjs';
 import {justiceBatch} from './starting-world-justice.mjs';
 import {ancestralLegacies,addAncestralPrelude,legacyBatch} from './starting-world-ancestors.mjs';
-import {divineFoundation,attachDivineTradition} from './starting-world-divine.mjs';
+import {divineFoundation,attachDivineTradition,sacredCurriculum} from './starting-world-divine.mjs';
 import {archaeologyBatches} from './starting-world-archaeology.mjs';
 import {wildernessBatches} from './starting-world-wilderness.mjs';
 import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,buildIndependentOrder,clandestineBatches} from './starting-world-faiths.mjs';
@@ -330,6 +330,12 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
    const result=resolve(s,q,'gm');if(result.result.status!=='committed')throw Error(JSON.stringify(result.result));s=result.state;
    s.actors[actorId].agency.goals.push(...structuredClone(apex.goals));
   }
+ }
+ // Attach sacred opportunities after actors, sites, accounts and the player
+ // have been enrolled. Definitions and missions register atomically.
+ for(const player of [false,true])for(const curriculum of sacredCurriculum(s,player)){
+  s=register(s,curriculum.batch,'sacred-curriculum-'+curriculum.slug+'-'+(player?'player':'worker'));
+  for(const [actorId,goals] of Object.entries(curriculum.goals))s.actors[actorId].agency.goals.push(...goals);
  }
  const inheritedTraining=inheritanceTrainingTargets(s,Object.keys(s.actors));if(Object.keys(inheritedTraining).length)s=register(s,{targets:inheritedTraining},'inherited-training');
  // Ordinary local knowledge only; no automatic access to the GM's facts.
