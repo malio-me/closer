@@ -295,3 +295,33 @@ test('an interrupted direct charged Runic application pays actual core and wear 
  assert.equal(n.time,s.time+2);assert.equal(n.runicArtifacts['site-4'].charge,v.charge-4);assert.equal(n.runicArtifacts['site-4'].integrity,v.integrity-2);assert.equal(receipt.manaDelta,0);
  assert.equal(n.actors.b.living.health.hp,s.actors.b.living.health.hp);assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').status,'committed');
 });
+
+test('a demonstrated original Runic manual can be offered and independently read without transferring mastery or artifacts',async()=>{
+ const {inspectRunicDesign,inspectShareFormula,inspectOfferedFormulas}=await import('./gameplay.mjs');
+ let s=through(5);
+ const learner={controller:'world',location:'yard',mana:100,attribute:50,proficiency:2,knowledge:[],living:ordinaryHuman('Independent scribe'),agency:{personality:{ambition:80,diligence:70,caution:20,compassion:50,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0}}};
+ const registered=gm(s,{actors:{b:learner},runicEnroll:{b:{law:'ra'}},entities:{scribe:{kind:'person',name:'Scribe',summary:'A local practitioner.',links:[{kind:'actor',id:'b'}]}},facts:{'fact-scribe':{entityId:'scribe',kind:'fact',discovery:'narrative',text:'The scribe is present.'}}});
+ assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;s.actors.a.knowledge.push('fact-scribe');
+ const d=inspectRunicDesign({text:JSON.stringify(s)},s.campaignId,'player','a',{name:'Reinforced thermal circuit',glyphs:['thermal-warm','reinforcement-1'],material:'plate',core:'crystal'});assert.ok(d.ready);
+ const out=resolve(s,{...q(s,d.targetId,d.intent),inputs:d.inputs},'player');assert.equal(out.result.success,true);s=out.state;
+ const id=d.patternId,site=d.siteId,manual=s.runicPatterns[id].manual,share=()=>inspectShareFormula({text:JSON.stringify(s)},s.campaignId,'player','a',{pattern:id,recipient:'b'});
+ assert.equal(share().ready,false);
+ for(let i=0;i<s.runicLaws.ra.mastery;i++)s=step(s,id+'-practice');
+ s=step(s,id+'-inscribe');s=step(s,id+'-charge');s=step(s,id+'-use-0','attempt');
+ const offer=share();assert.ok(offer.ready);const request={...q(s,offer.targetId,offer.intent),inputs:offer.inputs},before=structuredClone(s.runicArtifacts[site]);
+ const shared=resolve(s,request,'player');assert.equal(shared.result.status,'committed');s=shared.state;
+ assert.equal(shared.result.formulaShare.offered,true);assert.equal(shared.result.elapsed,20);assert.ok(!s.actors.b.knowledge.includes(manual));assert.deepEqual(resolve(s,request,'player'),shared);
+ const turn=nextNpcTurn(s,'world');assert.ok(turn);const read=resolve(s,turn,'world');assert.equal(read.result.status,'committed',JSON.stringify(read.result));s=read.state;
+ assert.ok(s.actors.b.knowledge.includes(manual));assert.equal(read.result.elapsed,12);assert.equal(s.runic.b.order,0);assert.equal(s.runic.b.patterns[id],undefined);assert.deepEqual(s.runicArtifacts[site],before);assert.equal(share().ready,false);validate(s);
+});
+
+test('motivated independent artificer originates and demonstrates a personal Runic design through ordinary native actions',()=>{
+ let s=through(5);s.actors.a.controller='world';
+ s.actors.a.agency={personality:{ambition:90,diligence:80,caution:20,compassion:40,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open'};
+ const turn=()=>{const out=resolve(s,{...q(s,'a','npc-turn')},'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));s=out.state;validate(s);return out.result;};
+ const before=Object.keys(s.runicPatterns),start=s.time,stock={...s.goods.stocks.a};
+ turn();const id=Object.keys(s.runicPatterns).find(k=>!before.includes(k));assert.ok(id?.startsWith('original-pattern-'));assert.equal(s.runic.a.patterns[id],0);
+ const site=id+'-site';for(let i=0;i<12&&!s.runicArtifacts?.[site]?.proven;i++)turn();
+ assert.ok(s.runicArtifacts[site]?.proven);assert.equal(s.runicArtifacts[site].owner,'a');assert.equal(s.runic.a.patterns[id],s.runicLaws.ra.mastery);
+ assert.equal(s.goods.stocks.a.plate,stock.plate-1);assert.equal(s.runic.a.order,5);assert.ok(s.time>start);validate(s);
+});

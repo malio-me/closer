@@ -295,18 +295,21 @@ export function inspectOriginalRunic(s,actorId,principal,design){
 // A manuscript offer and its independent reading are ordinary contextual
 // actions. Neither knowledge nor a woven/proven circuit is transferred on
 // the teacher's action. Only a proven, known original may be offered.
-function validFormulaShare(x){return record(x)&&Object.keys(x).length===2&&validId(x.spell)&&validId(x.recipient);}
+function validFormulaShare(x){return record(x)&&Object.keys(x).length===2&&validId(x.recipient)&&(validId(x.spell)||validId(x.pattern));}
 function formulaSharePlan(s,a,x){
- if(!validFormulaShare(x)||!x.spell.startsWith('original-spell-')||x.recipient===a)return null;
- const teacher=s.actors[a],learner=s.actors[x.recipient],spell=s.arcaneSpells?.[x.spell];
- if(!teacher?.living?.health.hp||!learner?.living?.health.hp||teacher.location!==learner.location||!spell?.manual||!teacher.knowledge.includes(spell.manual)||!s.arcane?.[a]?.spells?.[x.spell]?.proven||learner.knowledge.includes(spell.manual))return null;
+ if(!validFormulaShare(x)||x.recipient===a)return null;
+ const runic=Object.hasOwn(x,'pattern'),subject=runic?x.pattern:x.spell;
+ if(!subject.startsWith(runic?'original-pattern-':'original-spell-'))return null;
+ const teacher=s.actors[a],learner=s.actors[x.recipient],spell=runic?s.runicPatterns?.[subject]:s.arcaneSpells?.[subject];
+ const proven=runic?Object.entries(s.runicArtifacts??{}).some(([site,v])=>s.runicSites[site]?.pattern===subject&&(v.creator??v.owner)===a&&v.proven):s.arcane?.[a]?.spells?.[subject]?.proven;
+ if(!teacher?.living?.health.hp||!learner?.living?.health.hp||teacher.location!==learner.location||!spell?.manual||!teacher.knowledge.includes(spell.manual)||!proven||learner.knowledge.includes(spell.manual))return null;
  // Require an already disclosed local actor, rather than probing hidden IDs.
  const disclosed=teacher.controller===learner.controller&&!teacher.agency&&!learner.agency||Object.values(s.targets).some(t=>t.location===teacher.location&&!t.secret&&(t.social?.npc===x.recipient||t.context?.actorId===a&&t.combat?.opponent===x.recipient&&t.context.requiresKnowledge.every(k=>teacher.knowledge.includes(k))))||teacher.knowledge.some(k=>s.world?.entities[s.world.facts[k]?.entityId]?.links.some(z=>z.kind==='actor'&&z.id===x.recipient));
  if(!disclosed)return null;
- const key=hash([a,x.recipient,x.spell,teacher.location]).slice(0,32),readId='formula-read-'+key,id='formula-share-'+key;
+ const key=hash([a,x.recipient,subject,teacher.location]).slice(0,32),readId='formula-read-'+key,id='formula-share-'+key;
  if(s.targets[readId]||s.targets[id])return null;
  const context=(actorId,description,seconds,requiresKnowledge,successFacts)=>({actorId,description,dc:1,cost:0,seconds,uses:1,requiresKnowledge,successFacts});
- return {id,readId,target:{location:teacher.location,progress:0,context:context(a,'Prepare a manuscript of '+spell.name,20,[spell.manual],[])},readTarget:{location:teacher.location,progress:0,context:context(x.recipient,'Study the offered formula manuscript',12,[],[spell.manual])}};
+ return {id,readId,target:{location:teacher.location,progress:0,context:context(a,'Prepare a manuscript of '+spell.name,20,[spell.manual],[])},readTarget:{location:teacher.location,progress:0,context:context(x.recipient,runic?'Study the offered inscription design':'Study the offered formula manuscript',12,[],[spell.manual])}};
 }
 export function inspectFormulaShare(s,actorId,principal,share){
  validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
@@ -924,6 +927,27 @@ function npcOriginalFormula(s,a){
  }
  return null;
 }
+// Original Runic invention competes with normal autonomous development.
+// Start from a personally demonstrated pattern and studied modifier;
+// existing grammar, materials and native planning remain authoritative.
+function npcOriginalRunic(s,a){
+ const m=s.runic?.[a],l=s.runicLaws?.[m?.law],actor=s.actors[a];
+ if(!l||actor.agency.personality.ambition<70||actor.agency.personality.diligence<60)return null;
+ const ownPattern=id=>s.world?.entities[id]?.links.some(x=>x.kind==='actor'&&x.id===a);
+ const demonstrated=id=>Object.entries(s.runicArtifacts??{}).some(([site,v])=>s.runicSites[site]?.pattern===id&&(v.creator??v.owner)===a&&v.proven);
+ if(Object.keys(s.runicPatterns??{}).some(id=>id.startsWith('original-pattern-')&&ownPattern(id)&&!demonstrated(id)))return null;
+ for(const id of Object.keys(m.patterns).sort()){
+  if(!demonstrated(id))continue;
+  const p=s.runicPatterns[id];
+  for(const k of Object.keys(l.glyphs).sort()){
+   if(l.glyphs[k].kind!=='modifier'||m.study[k]!==l.glyphs[k].study||p.glyphs.includes(k))continue;
+   const design={name:('Personal '+[...p.glyphs,k].join(' ')).slice(0,80),glyphs:[...p.glyphs,k],material:p.material,...(p.core?{core:p.core}:{})};
+   const x=originalRunicPlan(s,a,design);
+   if(x&&x.state!==s)return x;
+  }
+ }
+ return null;
+}
 function npcDevelopmentChoices(s,actorId,principal){
  const a=s.actors[actorId],n=a.agency,choices=[],targets={};
  if(!a.living?.health.hp||n.personality.ambition+n.personality.diligence<120)return {choices,targets};
@@ -936,8 +960,14 @@ function npcDevelopmentChoices(s,actorId,principal){
  };
  for(const x of inheritanceTrainingView(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal)))add(x.system,s.targets[x.targetId],x.targetId,'growth',45);
  for(const [id,t] of Object.entries(s.targets)){
-  if(id.startsWith('formula-read-')&&t.context?.actorId===actorId&&t.context.uses&&t.location===a.location&&s.arcane?.[actorId]&&t.context.successFacts.some(k=>!a.knowledge.includes(k))&&!n.goals.some(g=>!g.done&&g.targetId===id))choices.push({id,source:'native-development',targetId:id,intent:'attempt',motive:'growth',priority:35,repeat:false,done:false});
+  if(id.startsWith('formula-read-')&&t.context?.actorId===actorId&&t.context.uses&&t.location===a.location&&t.context.successFacts.some(k=>!a.knowledge.includes(k)&&(k.startsWith('fact-original-pattern-')?!!s.runic?.[actorId]:!!s.arcane?.[actorId]))&&!n.goals.some(g=>!g.done&&g.targetId===id))choices.push({id,source:'native-development',targetId:id,intent:'attempt',motive:'growth',priority:35,repeat:false,done:false});
   if(t.arcane?.subject?.startsWith?.('original-spell-')&&plainTraining(t,'arcane')&&a.knowledge.includes(s.arcaneSpells?.[t.arcane.subject]?.manual))add('arcane',t,id);
+  const runic=t.runic,patternId=runic&&(['draft-pattern','practice-pattern'].includes(runic.kind)?runic.subject:s.runicSites?.[runic.subject]?.pattern);
+  if(patternId?.startsWith('original-pattern-')&&a.knowledge.includes(s.runicPatterns?.[patternId]?.manual)){
+   const creator=s.world?.entities[patternId]?.links.some(x=>x.kind==='actor'&&x.id===actorId);
+   if(['draft-pattern','practice-pattern'].includes(runic.kind)||creator&&['inscribe','charge-core'].includes(runic.kind)&&runic.subject===patternId+'-site'&&!s.runicArtifacts?.[runic.subject]?.proven)add('runic',t,id);
+  }
+  if(id.startsWith('original-pattern-')&&t.runicUse?.site&&t.context?.actorId===actorId&&t.location===a.location&&t.context.uses&&s.runicArtifacts?.[t.runicUse.site]?.owner===actorId&&!s.runicArtifacts[t.runicUse.site].proven&&!n.goals.some(g=>!g.done&&g.targetId===id))choices.push({id,source:'native-development',targetId:id,intent:'attempt',motive:'growth',priority:35,repeat:false,done:false});
  }
  for(const [id,x] of Object.entries(contextualTraining(s,actorId)))if(x.key==='arcane'&&x.target.arcane.subject?.startsWith?.('original-spell-'))add('arcane',x.target,id);
  for(const t of runicEvolutionCandidates(s,actorId))add('runic',t);
@@ -952,8 +982,8 @@ function npcDevelopmentChoices(s,actorId,principal){
   if(kind==='harmonize-resonance'&&s.dimensional[actorId].strain<8)continue;
   add(key,t,undefined,'survival',55);
  }
- const invention=npcOriginalFormula(s,actorId);
- if(invention)choices.push({id:invention.targetId,source:'native-development',targetId:invention.targetId,intent:'cultivate-arcane',motive:'growth',priority:25,repeat:false,done:false});
+ const arcaneInvention=npcOriginalFormula(s,actorId),invention=arcaneInvention??npcOriginalRunic(s,actorId);
+ if(invention)choices.push({id:invention.targetId,source:'native-development',targetId:invention.targetId,intent:arcaneInvention?'cultivate-arcane':'cultivate-runic',motive:'growth',priority:25,repeat:false,done:false});
  return {choices,targets,invention};
 }
 function selectNpc(s,q,principal,eligible=()=>true){
