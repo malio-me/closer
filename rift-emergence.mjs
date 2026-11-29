@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {validRiftWindow,canCrossRift,riftWindow} from './rift-window.mjs';
 import {prepareTravel} from './travel-law.mjs';
+import {prepareGateTravel} from './dimensional-infrastructure.mjs';
 import {validRealmProfile,advanceNaturalEcology,untrackedPopulation} from './world-scope.mjs';
 import {fieldProfile} from './wildlife-field-guide.mjs';
 import {installWildlifeInstinct} from './wildlife-instinct-authoring.mjs';
@@ -171,6 +172,13 @@ function expeditionGoals(s,actorId){
   if(!surveyed&&surveys.some(x=>x.targetId===base+'-survey-site'))return goal(base+'-survey-site','attempt','growth',60);
   if(surveyed&&pass?.available&&h.hp>Math.ceil(h.maxHp/2)&&a.mana>=route.travel.cost+gather.cost&&!(stock[gather.item]>0)&&pass.windowClosesAt-s.time>=gather.seconds+interval+route.travel.seconds)return goal(base+'-gather','gather','growth',60);
   if(pass?.available)return goal(back,'move','survival',90);
+  // A separately funded, known engineered return service can evacuate
+  // the traveller even while the natural passage is closed. No remote
+  // activation, free fares, waived capacity or manufactured rescue.
+  const rescue=Object.entries(s.targets).find(([,t])=>!t.secret&&t.location===a.location&&t.travel?.to===anchor.location&&t.dimensionalGateAccess&&!prepareGateTravel(s,actorId,t)?.reason);
+  if(rescue)return goal(rescue[0],'move','survival',100);
+  const rest=frontierOptions(s,actorId).find(x=>x.targetId===base+'-recover-mana');
+  if(rest&&a.mana<route.travel.cost+2)return goal(rest.targetId,'rest','survival',90);
  }
  return [];
 }

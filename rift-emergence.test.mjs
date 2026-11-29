@@ -181,7 +181,7 @@ test('a naturally walkable expedition surveys, crosses, extracts, returns and cr
 });
 
 
-test('independent fieldworker carries a real frontier sample home and receives a finite survey wage; closure cannot teleport a stranded explorer',()=>{
+test('independent fieldworker carries a real frontier sample home and receives a finite survey wage; closure cannot teleport a stranded explorer',async()=>{
  let s=setup(undefined,true);s=act(act(s,'practice','wait').state,'practice','wait2').state;
  const ore=base+'-ore',deposit=base+'-deposit',initial=s.goods.stocks[deposit][ore],id='explorer';
  const register=inputs=>{const o=resolve(s,{requestId:'define-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs},'gm');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;validate(s);};
@@ -193,13 +193,39 @@ test('independent fieldworker carries a real frontier sample home and receives a
  s.actors[id].agency.goals.push({id:'report',intent:'work',targetId:'report',motive:'duty',priority:100,repeat:false,done:false});
  validate(s);
  const turn=(n)=>{n.time=Math.max(n.time,n.actors[id].agency.routine.nextAt);const request={...q(n,'npc-turn',id),actorId:id},o=resolve(n,request,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));assert.equal(o.result.success,true);validate(o.state);assert.deepEqual(resolve(o.state,request,'world').result,o.result);return o;};
- const early=resolve(s,{...q(s,'work','report'),actorId:id},'world');assert.equal(early.result.reason,'survey-report-evidence');
+ const {prepareProfession}=await import('./professions.mjs');
+ const {prepareTravel}=await import('./travel-law.mjs');
+ const early=resolve(s,{...q(s,'work','report'),actorId:id},'world');assert.equal(early.result.reason,'npc-autonomous');
+ assert.equal(prepareProfession(s,s.actors[id],s.targets.report,{actorId:id,intent:'work'}).reason,'survey-report-evidence');
+ const solo=structuredClone(s);
+ // Same frontier, independently chosen companion and a single agreed
+ // professional split. The parties still pay their own travel costs.
+ s.actors.a.career={adventuring:{cp:0,skills:['fieldcraft'],qualifications:[],reputation:0}};
+ s.economy.balances.a=2;s.economy.balances[id]=2;
+ s.actors[id].agency.relationships.a={trust:80,respect:40,affection:20,fear:0,resentment:0,loyalty:20,dependence:0,compatibility:30};
+ register({targets:{joint:{...structuredClone(s.targets.report),profession:{...s.targets.report.profession,wage:12,fee:2,surveyReport:{survey:base+'-survey-site',sample:ore,companion:id,agreement:'agree',wageShare:5,feeShare:1}}},agree:{location:'yard',progress:0,social:{kind:'expedition-agreement',npc:id,leader:'a',report:'joint',seconds:2}}}});
+ const rejected=structuredClone(s);rejected.actors[id].agency.relationships.a.trust=-20;
+ const refusal=act(rejected,'interact','agree');assert.equal(refusal.result.social.outcome,'declined');assert.equal(refusal.state.actors[id].location,'yard');
+ const agreed=act(s,'interact','agree');assert.equal(agreed.result.social.outcome,'accepted');s=agreed.state;
+ // No shared action/teleportation. The player surveys and crosses on
+ // their own, the companion subsequently undertakes independent turns.
+ for(const [intent,k] of [['attempt','survey-out'],['move','pass-out'],['attempt','survey-back'],['attempt','survey-site'],['gather','gather'],['move','pass-back']])s=act(s,intent,base+'-'+k).state;
+ assert.equal(resolve(s,q(s,'work','joint'),'player').result.reason,'expedition-agreement');
+ for(const k of ['survey-out','pass-out','survey-back','survey-site','gather','pass-back']){
+  const o=turn(s);assert.equal(o.result.npcAction.targetId,base+'-'+k,JSON.stringify(o.result));s=o.state;
+ }
+ const paidTogether=act(s,'work','joint');assert.equal(paidTogether.result.success,true);assert.equal(paidTogether.result.occupation.coinDelta,6);assert.equal(paidTogether.result.occupation.companionCoinDelta,4);
+ assert.equal(paidTogether.state.economy.balances.a,8);assert.equal(paidTogether.state.economy.balances[id],6);assert.equal(paidTogether.state.economy.balances.patron,10);
+ assert.equal(paidTogether.state.goods.stocks.a[ore],2);assert.equal(paidTogether.state.goods.stocks[id][ore],2);assert.equal(paidTogether.state.goods.stocks[deposit][ore],initial-4);
+ assert.equal(resolve(paidTogether.state,q(paidTogether.state,'work','joint'),'player').result.reason,'job-unavailable');
+ s=solo;
  for(const expected of ['survey-out','pass-out','survey-back','survey-site','gather']){
   const o=turn(s);assert.equal(o.result.npcAction.targetId,base+'-'+expected,JSON.stringify(o.result));s=o.state;
  }
  assert.equal(s.actors[id].location,base+'-landing');assert.equal(s.goods.stocks[id][ore],2);assert.equal(s.goods.stocks[deposit][ore],initial-2);
  const stranded=structuredClone(s);stranded.time=1001;
- assert.equal(resolve(stranded,{...q(stranded,'move',base+'-pass-back'),actorId:id},'world').result.reason,'rift-closed');
+ assert.equal(prepareTravel(stranded.actors[id],stranded.targets[base+'-pass-back'],stranded).reason,'rift-closed');
+ assert.equal(resolve(stranded,{...q(stranded,'move',base+'-pass-back'),actorId:id},'world').result.reason,'npc-autonomous');
  assert.equal(stranded.actors[id].location,base+'-landing');assert.equal(stranded.goods.stocks[id][ore],2);
  stranded.time=1212;const returned=turn(stranded);assert.equal(returned.result.npcAction.targetId,base+'-pass-back');assert.equal(returned.state.actors[id].location,'yard');
  s=returned.state;const paid=turn(s);s=paid.state;

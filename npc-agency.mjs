@@ -42,7 +42,11 @@ export function validateAgency(s,actorId){
 }
 export function validateSocial(s,t){
  const p=t.social;
- if(!rec(p)||!id(p.npc)||!s.actors[p.npc]?.agency||!['greet','request-knowledge'].includes(p.kind)||!uint(p.seconds)||p.seconds===0||p.kind==='request-knowledge'&&!label(p.topic)||p.kind==='greet'&&Object.hasOwn(p,'topic')||t.healthCare||t.nativePractice||t.nativeChallenge||t.physical)throw Error('invalid social target');
+ if(!rec(p)||!id(p.npc)||!s.actors[p.npc]?.agency||!['greet','request-knowledge','expedition-agreement'].includes(p.kind)||!uint(p.seconds)||p.seconds===0||p.kind==='request-knowledge'&&!label(p.topic)||p.kind==='greet'&&Object.hasOwn(p,'topic')||t.healthCare||t.nativePractice||t.nativeChallenge||t.physical)throw Error('invalid social target');
+ if(p.kind==='expedition-agreement'){
+  const job=s.targets[p.report],r=job?.profession?.surveyReport;
+  if(Object.keys(p).some(k=>!['npc','kind','seconds','leader','report'].includes(k))||!s.actors[p.leader]?.living||p.leader===p.npc||r?.companion!==p.npc||s.targets[r.agreement]!==t||job.location!==t.location)throw Error('invalid expedition agreement');
+ }
 }
 function relation(n,other){return n.relationships[other]??Object.fromEntries(dimensions.map(k=>[k,0]));}
 function adjust(n,other,delta){const r=n.relationships[other]??=relation(n,other);for(const [k,v] of Object.entries(delta))r[k]=Math.max(-100,Math.min(100,r[k]+v));}
@@ -204,6 +208,15 @@ export function prepareInteraction(s,a,t,q){
  if(q.inputs){if(consent||p.kind!=='greet')return {reason:'unsupported'};const d=dialogueDecision(s,q,npcId,disposition);return {npcId,...d,window:0,action:{cost:0,seconds,dc:0}};}
  let outcome,topic;
  if(consent)outcome=willingCare(npc,q.actorId)?'accepted':'declined';
+ else if(p.kind==='expedition-agreement'){
+  const job=s.targets[p.report],r=job.profession.surveyReport;
+  if(q.actorId!==p.leader||a.location!==job.location||!job.profession.uses)return {reason:'expedition-agreement'};
+  // Terms are known when offered; the companion decides independently.
+  // A refusal does not create an obligation or move either participant.
+  const prior=n.memory.filter(e=>e.actorId===q.actorId&&e.targetId===r.agreement&&e.intent==='interact').at(-1);
+  if(prior)return {reason:'expedition-already-decided'};
+  outcome=disposition>=25+Math.floor(n.personality.caution/4)&&n.personality.ambition+n.personality.diligence>=110&&npc.career?.adventuring?.skills.includes('fieldcraft')&&npc.living.health.hp>=Math.ceil(npc.living.health.maxHp/2)&&s.economy.balances[p.npc]>=r.feeShare?'accepted':'declined';
+ }
  else if(p.kind==='greet')outcome=disposition+n.personality.sociability>=25?'welcomed':'reserved';
  else if(territoryConsent(s,q,npcId)){outcome=territoryConsent(s,q,npcId).allowed?'shared':'declined';if(outcome==='shared')topic=p.topic;}
  else {outcome=n.shareable.includes(p.topic)&&npc.knowledge.includes(p.topic)&&disposition>=20+Math.floor(n.personality.caution/4)?'shared':'declined';if(outcome==='shared')topic=p.topic;}

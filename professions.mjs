@@ -91,19 +91,23 @@ export function prepareProfession(s,a,t,q){
  const assessment=prepareAssessment(s,q.actorId,t);if(assessment?.reason)return assessment;
  if(p.kind==='qualify'&&c.qualifications.includes(p.qualification))return {reason:'already-qualified'};
  const b=s.economy.balances,worker=b[q.actorId],employer=b[p.employer];
- if(worker<p.fee||employer<p.wage)return {reason:'funds'};
- if(worker-p.fee>Number.MAX_SAFE_INTEGER-p.wage||employer>Number.MAX_SAFE_INTEGER-p.fee||c.cp>Number.MAX_SAFE_INTEGER-p.cp)return {reason:'overflow'};
+ const fee=p.fee-(survey?.feeShare??0),wage=p.wage-(survey?.wageShare??0);
+ if(worker<fee||employer<p.wage)return {reason:'funds'};
+ if(worker-fee>Number.MAX_SAFE_INTEGER-wage||employer>Number.MAX_SAFE_INTEGER-p.fee||c.cp>Number.MAX_SAFE_INTEGER-p.cp)return {reason:'overflow'};
  return {p,assessment,...(hunt?{hunt}:{}),...(survey?{survey}:{}),action:{cost:p.cost,seconds:p.seconds,dc:p.dc}};
 }
 export function applyProfession(s,q,plan,success){
  const {p}=plan,a=s.actors[q.actorId],balances=s.economy.balances;
- const wage=success?p.wage:0;balances[q.actorId]+=wage-p.fee;balances[p.employer]+=p.fee-wage;
+ const totalWage=success?p.wage:0,share=plan.survey?.companion?plan.survey:null,partnerWage=success?(share?.wageShare??0):0,partnerFee=share?.feeShare??0;
+ const wage=totalWage-partnerWage,fee=p.fee-partnerFee;
+ balances[q.actorId]+=wage-fee;balances[p.employer]+=p.fee-totalWage;
+ if(share)balances[share.companion]+=partnerWage-partnerFee;
  s.targets[q.targetId].profession.uses--;
  const career=a.career??={},c=career[p.profession]??=empty();
  if(success){c.cp+=p.cp;if(p.skill&&!c.skills.includes(p.skill))c.skills.push(p.skill);if(p.qualification)c.qualifications.push(p.qualification);c.reputation=Math.max(-100,Math.min(100,c.reputation+p.reputation));}
  const growth=success&&p.development?advanceMastery(c,p.development.skills,p.development.challenge,a,s.economy.professions?.[p.profession]):null;
  const assessment=applyAssessment(s,q,plan.assessment,success);
- return {...(success&&plan.hunt?{huntReport:plan.hunt.target}:{}),...(success&&plan.survey?{surveyReport:plan.survey}:{}),...(assessment?{assessment}:{}),...(growth?{mastery:growth}:{}),profession:p.profession,cpDelta:success?p.cp:0,coinDelta:wage-p.fee,...(success&&p.qualification?{qualification:p.qualification}:{}),...(success&&p.skill?{skill:p.skill}:{}),reputation:c.reputation};
+ return {...(success&&plan.hunt?{huntReport:plan.hunt.target}:{}),...(success&&plan.survey?{surveyReport:plan.survey}:{}),...(assessment?{assessment}:{}),...(growth?{mastery:growth}:{}),profession:p.profession,cpDelta:success?p.cp:0,coinDelta:wage-fee,...(share?{companionCoinDelta:partnerWage-partnerFee}:{}),...(success&&p.qualification?{qualification:p.qualification}:{}),...(success&&p.skill?{skill:p.skill}:{}),reputation:c.reputation};
 }
 // Other systems may require a named credential without owning professional advancement.
 export function validateCredential(s,r){

@@ -37,12 +37,25 @@ export function prepareHuntReport(s,q,t){
 export function validateSurveyReport(s,t){
  const p=t.profession,r=p.surveyReport;if(r===undefined)return;
  const survey=s.targets[r?.survey],item=s.goods?.items[r?.sample];
- if(!r||Object.keys(r).some(k=>!['survey','sample'].includes(k))||p.kind!=='work'||p.profession!=='adventuring'||p.uses>1||!p.requiresSkills.includes('fieldcraft')||!survey?.context?.sharedSurvey||!survey.context.siteSurvey||!survey.context.successFacts.length||survey.location===t.location||item?.kind!=='material'||item.material?.origin!==survey.location)throw Error('invalid survey report');
+ if(!r||Object.keys(r).some(k=>!['survey','sample','companion','agreement','wageShare','feeShare'].includes(k))||p.kind!=='work'||p.profession!=='adventuring'||p.uses>1||!p.requiresSkills.includes('fieldcraft')||!survey?.context?.sharedSurvey||!survey.context.siteSurvey||!survey.context.successFacts.length||survey.location===t.location||item?.kind!=='material'||item.material?.origin!==survey.location)throw Error('invalid survey report');
+ const joint=['companion','agreement','wageShare','feeShare'].some(k=>Object.hasOwn(r,k));
+ if(joint){const a=s.targets[r.agreement]?.social,report=Object.keys(s.targets).find(k=>s.targets[k]===t);
+  if(!a||a.kind!=='expedition-agreement'||a.report!==report||a.npc!==r.companion||!s.actors[a.leader]?.living||a.leader===a.npc||!Object.hasOwn(s.economy.balances,r.companion)||!Number.isSafeInteger(r.wageShare)||r.wageShare<=0||r.wageShare>=p.wage||!Number.isSafeInteger(r.feeShare)||r.feeShare<0||r.feeShare>p.fee)throw Error('invalid cooperative survey terms');
+ }
 }
 export function prepareSurveyReport(s,q,t){
  const r=t.profession.surveyReport;if(!r)return null;
  const a=s.actors[q.actorId],survey=s.targets[r.survey];
  if(!survey.context.successFacts.every(k=>a.knowledge.includes(k))||!(s.goods?.stocks?.[q.actorId]?.[r.sample]>0))return {reason:'survey-report-evidence'};
+ if(r.companion){
+  const b=s.actors[r.companion],agreement=s.targets[r.agreement].social;
+  const acceptance=b.agency.memory.filter(e=>e.actorId===q.actorId&&e.targetId===r.agreement&&e.intent==='interact').at(-1);
+  const contribution=b.agency.memory.some(e=>e.actorId===r.companion&&e.targetId===r.survey&&e.intent==='attempt'&&e.outcome==='success'&&e.revision>(acceptance?.revision??Number.MAX_SAFE_INTEGER));
+  if(agreement.leader!==q.actorId||acceptance?.outcome!=='accepted'||!contribution||!b.living.health.hp||b.location!==t.location||!survey.context.successFacts.every(k=>b.knowledge.includes(k)))return {reason:'expedition-agreement'};
+  if(s.economy.balances[r.companion]<r.feeShare)return {reason:'funds'};
+  if(s.economy.balances[r.companion]-r.feeShare>Number.MAX_SAFE_INTEGER-r.wageShare)return {reason:'overflow'};
+  return {survey:r.survey,sample:r.sample,companion:r.companion,wageShare:r.wageShare,feeShare:r.feeShare};
+ }
  return {survey:r.survey,sample:r.sample};
 }
 export function validateHunterCounter(s,t){
