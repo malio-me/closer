@@ -37,7 +37,7 @@ export function wildernessBatches(h){
  const empty=()=>({...batch(),items:{},worldScopes:{},wildSpecies:{},biospheres:{}});let b=empty();const batches=[b];
  for(const [id,name,kind,parent] of [['elyndra-realm','Mortal Realm','realm'],['elyndra-world','Elyndra','world','elyndra-realm']]){
   b.entities[id]=entity(kind,name,'Shared ecological scope of the mortal world.');const info='fact-'+id;b.facts[info]=fact(id,name+' contains distinct regional ecologies.');
-  b.worldScopes[id]={kind,...(parent?{parent}:{}),fact:info,resistance:2};
+  b.worldScopes[id]={kind,...(parent?{parent}:{}),fact:info,resistance:2,...(kind==='realm'?{realmProfile:{stratum:'mortal',category:'mortal',aether:'ordinary',fabric:'stable'}}:{})};
  }
  for(const [region,name,guide,animal,animalName,family,plant,plantName,plantFamily,drop,dropName,n,m,cap] of wildRegions){
   b=empty();batches.push(b);

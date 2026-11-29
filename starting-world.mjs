@@ -28,6 +28,7 @@ import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './star
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
 import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,spatialRiftFoundation,spatialPlayerPocket,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden,genesisConservationGrounds} from './world-native-spatial-life.mjs';
 import {settlementManaRest} from './world-native-recovery.mjs';
+import {glassreachCivilization} from './world-realms.mjs';
 import {arcaneApexCurriculum,runicApexWorkshop} from './world-native-apex.mjs';
 import {advancedArcaneSpells,arcaneHigherCurriculum,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop,runicHigherWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
@@ -235,6 +236,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const [i,b] of genesisAdvancedTraining(s).entries())s=register(s,b,'genesis-advanced-'+i);
  s=register(s,regionalMarketBatch({batch,entity,link,fact,person,career}),'regional-markets');
  const helpers={batch,entity,link,fact,person,career,institution,leaderRoles,work,relation};
+ s=register(s,glassreachCivilization({...helpers,route}),'glassreach-civilization');
  if(!beastHeritages||typeof beastHeritages!=='object'||Array.isArray(beastHeritages)||Object.keys(beastHeritages).some(k=>!['wildlife-valedorn','wildlife-asteria','wildlife-dravaryn','wildlife-lythria','wildlife-elaris','wildlife-crownwind'].includes(k)))throw Error('invalid beast heritage selection');
  // One deliberately rare encounter in the normal opening world. Other
  // packages are available for trusted campaign authoring, not player choice.

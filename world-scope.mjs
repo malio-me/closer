@@ -8,6 +8,13 @@ const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!
 const id=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
 const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
 const sizes={region:0,world:1,realm:2};
+// Cosmological stratum and realm environment are independent of native
+// cultivation rank, threat classification and the scale of an effect.
+const strata=['mortal','greater-mortal','higher','divine'];
+const realmKinds=['mortal','elemental','verdant','dense-matter','astral','spirit','foreign-mortal','corrupted','divine','artificial'];
+function validRealmProfile(p){return only(p,['stratum','category','aether','fabric'])&&strata.includes(p.stratum)&&realmKinds.includes(p.category)&&['sparse','ordinary','rich','extreme'].includes(p.aether)&&['stable','dense','variable','fractured'].includes(p.fabric);}
+export function realmAt(s,loc){const r=regionAt(s,loc);return r?s.worldScopes[s.worldScopes[r].parent]?.parent:undefined;}
+export function realmAtlasView(s,a){const actor=s.actors[a],local=realmAt(s,actor?.location);return Object.entries(s.worldScopes??{}).filter(([k,x])=>x.kind==='realm'&&x.realmProfile&&actor?.knowledge.includes(x.fact)).sort(([a],[b])=>a.localeCompare(b)).map(([id,x])=>({id,name:s.world.entities[id].name,...structuredClone(x.realmProfile),local:id===local}));}
 export function scopeLeaves(s,k){const x=s.worldScopes?.[k];if(!x)return [];if(x.kind==='region')return [k];return Object.keys(s.worldScopes).filter(j=>s.worldScopes[j].parent===k).sort().flatMap(j=>scopeLeaves(s,j));}
 export function regionAt(s,loc){return Object.keys(s.worldScopes??{}).find(k=>s.worldScopes[k].kind==='region'&&s.worldScopes[k].locations.includes(loc));}
 export function scopeContains(s,k,loc){return scopeLeaves(s,k).includes(regionAt(s,loc));}
@@ -19,7 +26,8 @@ export function validateWorldScopes(s){
  if(Object.keys(scopes).length>512||Object.keys(species).length>128)throw Error('world scope capacity');
  for(const [k,x] of Object.entries(species))if(!id(k)||!only(x,['fact','family','fieldProfile'])||own(x,'fieldProfile')&&!validFieldProfile(x.fieldProfile)||!id(x.family)||s.world?.facts[x.fact]?.entityId!==k||s.world.facts[x.fact].kind!=='fact'||s.world.entities[k]?.kind!=='species')throw Error('invalid wild species');
  for(const [k,x] of Object.entries(scopes)){
- if(!id(k)||!only(x,['kind','parent','locations','fact','resistance'])||!own(sizes,x.kind)||s.world?.entities[k]?.kind!==x.kind||s.world?.facts[x.fact]?.entityId!==k||s.world.facts[x.fact].kind!=='fact'||!int(x.resistance,0,12))throw Error('invalid world scope');
+ if(!id(k)||!only(x,['kind','parent','locations','fact','resistance','realmProfile'])||!own(sizes,x.kind)||s.world?.entities[k]?.kind!==x.kind||s.world?.facts[x.fact]?.entityId!==k||s.world.facts[x.fact].kind!=='fact'||!int(x.resistance,0,12))throw Error('invalid world scope');
+ if(own(x,'realmProfile')&&(x.kind!=='realm'||!validRealmProfile(x.realmProfile)))throw Error('invalid cosmological realm profile');
  if(x.kind==='realm'?own(x,'parent'):!own(scopes,x.parent)||sizes[scopes[x.parent].kind]!==sizes[x.kind]+1)throw Error('invalid scope hierarchy');
  if(x.kind==='region'){if(!Array.isArray(x.locations)||!x.locations.length||x.locations.some(loc=>!id(loc)||locations.has(loc)||(locations.add(loc),false))||!own(bios,k))throw Error('invalid regional locations');}
  else if(own(x,'locations')||own(bios,k))throw Error('invalid parent ecology');

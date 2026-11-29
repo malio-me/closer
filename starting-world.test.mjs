@@ -7,8 +7,8 @@ import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
 const start=(region='valedorn',detailedWildlife=false)=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region,detailedWildlife});
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
- const s=start();validate(s);assert.equal(Object.keys(s.actors).length,159);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,61);
- assert.equal(Object.keys(s.lifecycles).length,157);assert.equal(Object.keys(s.backgrounds).length,132);
+ const s=start();validate(s);assert.equal(Object.keys(s.actors).length,160);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,61);
+ assert.equal(Object.keys(s.lifecycles).length,158);assert.equal(Object.keys(s.backgrounds).length,133);
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
@@ -327,7 +327,7 @@ test('a religious initiate actually perceives an independent spirit through the 
 import {wildRegions} from './starting-world-wilderness.mjs';
 import {scopeTotals,advanceNaturalEcology} from './world-scope.mjs';
 test('five wilderness districts share the authoritative regional ecology, and aggregate totals do not duplicate life',()=>{
- const s=start();const leaves=scopeLeaves(s,'elyndra-world');assert.equal(leaves.length,16);assert.equal(Object.keys(s.biospheres).length,18);assert.equal(Object.keys(s.wildSpecies).length,29);assert.equal(scopeTotals(s,'elyndra-world').population,leaves.reduce((sum,id)=>sum+Object.values(s.biospheres[id].populations).reduce((x,y)=>x+y,0),0));assert.equal(scopeTotals(s,'genesis-conservation-realm').population,90);
+ const s=start();const leaves=scopeLeaves(s,'elyndra-world');assert.equal(leaves.length,16);assert.equal(Object.keys(s.biospheres).length,19);assert.equal(Object.keys(s.wildSpecies).length,30);assert.equal(scopeTotals(s,'elyndra-world').population,leaves.reduce((sum,id)=>sum+Object.values(s.biospheres[id].populations).reduce((x,y)=>x+y,0),0));assert.equal(scopeTotals(s,'genesis-conservation-realm').population,90);
  for(const [region,,,,,,,,,,] of wildRegions){assert.ok(s.targets['road-wild-'+region]);assert.ok(s.targets['road-wild-'+region+'-ruin']);assert.ok(s.actors['guide-'+region]);}validate(s);
 });
 test('successful actual harvest transfers living resources into inventory once; exhausted species cannot be harvested',()=>{
