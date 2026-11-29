@@ -327,7 +327,12 @@ test('a shared Soul method requires an independently earned demonstration before
  const devised=resolve(s,{...q(s,p.targetId,p.intent),inputs:p.inputs},'player');assert.equal(devised.result.success,true);s=devised.state;
  const id=p.methodId,manual='fact-'+id,proof=manual+'-proven';
  const observation=(description,fact)=>({location:'yard',progress:0,context:{actorId:'b',description,dc:1,cost:0,seconds:2,uses:1,requiresKnowledge:['fact-echo'],successFacts:[fact]},soulAccess:{law:'sc',minimum:2,su:3}});
- const registered=gm(s,{actors:{b:{controller:'player',location:'yard',mana:100,attribute:50,proficiency:2,knowledge:[],living:ordinaryHuman('Disciple')}},soulEnroll:{b:{law:'sc',talent:{group:'spirit',disciplines:['soul'],profile:'F'}}},facts:{'fact-other-echo':{entityId:'echo',kind:'fact',discovery:'resolved',text:'Another echo is understood.'}},targets:{'b-observe':observation('Read the observed echo','fact-origin'),'b-apply':observation('Read another echo','fact-other-echo')}});
+ // A disposable second player-owned actor is part of the test fixture,
+ // not an NPC created via the GM registration API. Native enrollment and
+ // all later anatomy and learning are still resolved normally.
+ s.actors.b={controller:'player',location:'yard',mana:100,attribute:50,proficiency:2,knowledge:[],living:ordinaryHuman('Disciple')};
+ validate(s);
+ const registered=gm(s,{soulEnroll:{b:{law:'sc',talent:{group:'spirit',disciplines:['soul'],profile:'F'}}},facts:{'fact-other-echo':{entityId:'echo',kind:'fact',discovery:'resolved',text:'Another echo is understood.'}},targets:{'b-observe':observation('Read the observed echo','fact-origin'),'b-apply':observation('Read another echo','fact-other-echo')}});
  assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;
  const snap=()=>({text:JSON.stringify(s)}),offer=inspectShareFormula(snap(),s.campaignId,'player','a',{method:id,recipient:'b'});assert.ok(offer.ready);
  const offered=resolve(s,{...q(s,offer.targetId,offer.intent),inputs:offer.inputs},'player');assert.equal(offered.result.success,true);s=offered.state;assert.ok(!s.actors.b.knowledge.includes(manual));

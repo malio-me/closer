@@ -8,13 +8,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# Only the current PR head matters for routine feedback. Main and manual
-# milestones have separate groups; no history rewrite or branch merge.
-concurrency:
-  group: engine-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 jobs:
   test:
+    # Routine feedback coalesces; explicitly requested native milestones
+    # run separately below and cannot be cancelled by a newer routine head.
+    concurrency:
+      group: engine-routine-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -61,7 +61,7 @@ jobs:
               changed=git('diff','--name-only','-z',before,head).split('\0').filter(Boolean);
             }catch{full=true;console.log('No trustworthy incremental range; full regression');}
           }
-          if(changed.some(f=>!f.endsWith('.md')&&!/\.(mjs|js|cjs)$/.test(f)))full=true;
+          if(changed.some(f=>!f.endsWith('.md')&&!/\.(mjs|js|cjs)$/.test(f)&&!(explicit&&f==='.github/workflows/engine.yml')))full=true;
           for(const f of (full?modules:changed.filter(f=>modules.includes(f))))run('--check',f);
           let selected=tests;
           if(!full&&explicit){
@@ -102,3 +102,32 @@ jobs:
           console.log(selected.join('\n'));
           run('--test',...selected);
           NODE
+  native-milestone:
+    # A commit-message marker explicitly requests this existing long suite.
+    # No concurrency group: a later routine PR update must not cancel it.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Determine whether native milestone requested
+        id: milestone
+        shell: bash
+        run: |
+          if git log -1 --format=%B | grep -Fq '[native regression]'; then
+            echo 'requested=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'requested=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.milestone.outputs.requested == 'true'
+        with:
+          node-version: '22'
+      - name: Native world-scale regression at exact revision
+        if: steps.milestone.outputs.requested == 'true'
+        run: |
+          echo "Exact tested revision: $(git rev-parse HEAD)"
+          node --test world-native-spatial-life.test.mjs
