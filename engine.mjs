@@ -846,6 +846,7 @@ function preparableStrike(s,p){
  if(!localExchange(p)||c.kind!=='strike'||c.weapon||c.naturalForm||c.hunterKit)return false;
  if(!exchangeNative.some(k=>Object.hasOwn(t,k)))return !c.scaling&&c.damageKind==='kinetic';
  if(c.reinforcement===true&&t.martialUse)return c.damageKind==='kinetic'&&!!p.technique;
+ if(c.reinforcement===true&&t.transmutationUse)return c.damageKind==='kinetic'&&p.transmutation?.metamorph&&!p.transmutation.proof&&!p.transmutation.consume&&!p.transmutation.vital;
  if(c.scaling!=='native')return false;
  if(t.arcaneUse)return c.damageKind==='magical'&&Object.keys(t.arcaneUse).every(k=>['spell','application'].includes(k))&&!s.arcaneSpells[t.arcaneUse.spell]?.sustained;
  if(t.martialUse||t.martialIntentUse)return c.damageKind==='kinetic'&&!!p.technique;

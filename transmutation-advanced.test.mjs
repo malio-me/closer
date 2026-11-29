@@ -64,7 +64,7 @@ test('living architecture uses material-backed creation at registered local site
 test('cultivation and harvest use shared inventory, cap stock and bar ordinary trade access',()=>{const s=prepareXIII(extended());act(s,grow);refill(s);act(s,cultivate,false);assert.equal(s.goods.stocks.grove.fruit,6);refill(s);for(let j=0;j<3;j++){act(s,cultivate);refill(s);}assert.equal(s.goods.stocks.grove.fruit,24);assert.equal(plan(s,cultivate).reason,'genesis-capability');const prior=s.goods.stocks.a.fruit;act(s,harvest);assert.equal(s.goods.stocks.grove.fruit,19);assert.equal(s.goods.stocks.a.fruit,prior+5);const trade={location:'garden',progress:0,goods:{kind:'gather',item:'fruit',vendor:'grove',quantity:1,price:0,cost:0,seconds:1,dc:0,uses:1}};assert.ok(prepareGoods(s,s.actors.a,trade,{actorId:'a',intent:'gather'}).reason);s.targets.trade=trade;assert.throws(()=>validateGoods(s),/trade target/);});
 test('all thirteen stages earned from enrollment; no fabricated proof, lineage or site',()=>{const s=prepareXIII(extended());act(s,grow);assert.deepEqual(m(s).proofs.slice(-4),['heredity','symbiosis','metamorphosis','architecture']);assert.equal(v(s).stage.next,'Species Reconstruction');s.actors.a.living.development.constitutions=[];assert.throws(()=>validateTransmutation(s),/invalid Genesis actor/);});
 
-import {validateCombat,prepareCombat,incomingCombat} from './combat.mjs';
+import {validateCombat,prepareCombat,incomingCombat,applyReposition} from './combat.mjs';
 test('native metamorphic strike uses its own active form and reserves without rewriting the opponent',()=>{
  const s=prepareXII(extended());act(s,form);s.revision=0;s.actors.c={location:'garden',attribute:10,proficiency:0,living:{health:{hp:100,maxHp:100,injuries:[]}}};
  const strike={...use('metamorphic'),combat:{kind:'strike',opponent:'c',damage:10,damageKind:'kinetic',scaling:'native'}};s.targets.strike=strike;validateTransmutation(s);validateCombat(s);
@@ -72,4 +72,20 @@ test('native metamorphic strike uses its own active form and reserves without re
  const expired=structuredClone(s);expired.time=expired.transmutation.a.form.until;assert.equal(plan(expired,strike).reason,'genesis-capability');
  const prior={gcu:m(s).gcu,metabolic:m(s).metabolic,remaining:m(s).form.remaining,hp:s.actors.a.living.health.hp};act(s,strike);const damage=applyPhysical(s.actors.c,incomingCombat(s,combat,true),true);
  assert.equal(m(s).gcu,prior.gcu-6);assert.equal(m(s).metabolic,prior.metabolic-2);assert.equal(m(s).form.remaining,prior.remaining-1);assert.equal(s.actors.a.living.health.hp,prior.hp);assert.equal(damage.hpDelta,-combat.offense.potentialDamage);assert.equal(s.actors.c.living.health.hp,100-combat.offense.potentialDamage);assert.equal(s.transmutation.c,undefined);validateTransmutation(s);
+});
+
+
+test('earned Genesis endurance form funds local movement, expends actual form use and respects expiry',()=>{
+ const s=prepareXIII(extended());s.embodiedAscension=true;s.revision=0;Object.assign(s.actors.a.living.health,{stamina:100,maxStamina:100});s.actors.a.combatCoordinates={location:'garden',x:0,y:0};
+ // Existing form has already proved metamorphosis; renew only through
+ // native activation if its duration was consumed by further training.
+ if(m(s).form.until<=s.time||!m(s).form.remaining){refill(s);act(s,form);}
+ const context={actorId:'a',description:'Known corridor',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat={kind:'reposition',from:{x:0,y:0},to:{x:60,y:0},requires:['movement'],repeatable:true};
+ s.targets.walk={location:'garden',progress:0,context,combat};s.targets.dash={location:'garden',progress:0,context,combat:{...combat,reinforcement:true},transmutationUse:{law:'lt',application:'metamorphic'}};
+ validateCombat(s);const request={actorId:'a',intent:'attempt',targetId:'dash'},native=plan(s,s.targets.dash),p=prepareCombat(s,request,s.targets.dash,2,{transmutation:native}),ordinary=prepareCombat(s,{...request,targetId:'walk'},s.targets.walk,2);
+ assert.equal(p.reason,undefined);assert.equal(p.reinforcement.form,'endurance');assert.ok(p.seconds<ordinary.seconds);
+ const expired=structuredClone(s);expired.transmutation.a.form.until=expired.time+2;const expiredNative=plan(expired,expired.targets.dash);assert.equal(prepareCombat(expired,request,expired.targets.dash,2,{transmutation:expiredNative}).reason,'combat-reinforcement-expiring');
+ const before={gcu:m(s).gcu,metabolic:m(s).metabolic,remaining:m(s).form.remaining};
+ s.time+=p.seconds;applyTransmutation(s,request,native,true);const moved=applyReposition(s,request,p,true);
+ assert.equal(moved.moved,true);assert.equal(s.actors.a.combatCoordinates.x,60);assert.equal(m(s).gcu,before.gcu-6);assert.equal(m(s).metabolic,before.metabolic-2);assert.equal(m(s).form.remaining,before.remaining-1);assert.equal(m(s).proofs.length,12);validateTransmutation(s);
 });

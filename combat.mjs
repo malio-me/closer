@@ -43,7 +43,8 @@ function contact(s,a,b,c,seconds){
 // from genuine mastery preserve the authored nominal technique intensity.
 function reinforcementDefinition(t){
  const c=t.combat;
- return c.reinforcement===true&&t.martialUse?.application==='reinforcement'&&native.filter(k=>own(t,k)).length===1&&['strike','reposition','reinforce'].includes(c.kind)&&!c.scaling&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!c.fatal&&!c.injury&&!own(c,'forceCap')&&!own(c,'investment')&&(c.kind!=='strike'||c.damageKind==='kinetic');
+ const martial=t.martialUse?.application==='reinforcement',arcane=t.arcaneUse?.application==='bodily-enchantment'&&Object.keys(t.arcaneUse).every(k=>['spell','application'].includes(k)),genesis=t.transmutationUse?.application==='metamorphic',spatial=['weave','fold'].includes(t.dimensionalUse?.application)&&!t.dimensionalUse.authority;
+ return c.reinforcement===true&&native.filter(k=>own(t,k)).length===1&&(c.kind==='reinforce'?martial:c.kind==='reposition'?(martial||arcane||genesis||spatial):c.kind==='strike'&&c.damageKind==='kinetic'&&(martial||arcane||genesis))&&!c.scaling&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!c.fatal&&!c.injury&&!own(c,'forceCap')&&!own(c,'investment');
 }
 const SUSTAIN_WINDOW=12,SUSTAIN_COST=3;
 function activeReinforcement(s,a,seconds=0){
@@ -62,9 +63,41 @@ export function applySustainedReinforcement(s,q,p,success){
  s.actors[q.actorId].combatReinforcement=x;
  return {kind:'reinforce',established:true,actorId:q.actorId,targetId:q.targetId,until:x.until,condition:x.condition,reinforcement:{...x.effect}};
 }
+// Native enhancements are distinct prepared effects, never conversions
+// between energy units. Arcane enchantment uses its proven maintained
+// formula and pays per use; Genesis spends active form capacity; spatial
+// compression changes traversed distance rather than bodily force.
+function prepareForeignReinforcement(s,a,t,plans){
+ const bad={reason:'combat-reinforcement-capability'},depth=k=>embodiedDevelopment(s,a).find(([id])=>id===k)?.[1]??0;
+ const motion=(system,extra)=>Math.floor(extra*architectureCondition(s,a,system)/100);
+ if(t.arcaneUse){
+  const m=s.arcane?.[a],p=plans.arcaneUse,spell=s.arcaneSpells?.[t.arcaneUse.spell],window=m?.middle?.sustained;
+  if(!depth('arcane')||!p?.sustained||!spell?.sustained||window?.spell!==p.spell||!int(p.cost,1))return bad;
+  const bonus=motion('arcane',Math.min(depth('arcane')+1,Math.floor(s.arcaneLaws[m.law].control[m.circle]/3)));
+  if(!bonus)return bad;
+  return {system:'arcane',spell:p.spell,manaCost:p.cost,until:window.until,addedSpeed:bonus,addedAcceleration:bonus,addedReflexes:bonus};
+ }
+ if(t.transmutationUse){
+  const m=s.transmutation?.[a],p=plans.transmutation,form=m?.form?.kind;
+  if(!depth('transmutation')||!p?.metamorph||p.proof||!int(p.gcu,1)||!int(p.metabolic,1)||!['endurance','resilience','regulation'].includes(form))return bad;
+  const bonus=motion('transmutation',depth('transmutation'));
+  if(!bonus||t.combat.kind==='reposition'&&form!=='endurance'||t.combat.kind==='strike'&&form==='endurance')return bad;
+  return {system:'transmutation',form,gcuCost:p.gcu,metabolicCost:p.metabolic,until:m.form.until,...(form==='endurance'?{addedSpeed:bonus,addedAcceleration:bonus}:form==='resilience'?{addedForce:bonus*2}:{addedReflexes:bonus*2})};
+ }
+ if(t.dimensionalUse){
+  const m=s.dimensional?.[a],p=plans.dimensional;
+  if(!depth('dimensional')||!p||p.proof||p.travel||p.authorityUsed||!int(p.sru,1)||!m.integrity)return bad;
+  const compression=1+motion('dimensional',Math.min(depth('dimensional'),p.kind==='fold'?3:1));
+  if(compression<2)return bad;
+  return {system:'dimensional',application:p.kind,sruCost:p.sru,strainCost:p.strain,compression};
+ }
+ return bad;
+}
 function prepareReinforcement(s,a,t,plans){
  if(!own(t.combat,'reinforcement'))return null;
  if(activeReinforcement(s,a))return {reason:'combat-reinforcement-active'};
+ if(s.embodiedAscension!==true||!reinforcementDefinition(t)||!Object.hasOwn(s.actors[a].living.health,'stamina')||s.actors[a].living.health.injuries.some(i=>i.blocks?.includes('reinforcement')))return {reason:'combat-reinforcement-capability'};
+ if(!t.martialUse)return prepareForeignReinforcement(s,a,t,plans);
  const m=s.martial?.[a],p=plans.technique,body=embodiedCapability(s,a),depth=embodiedDevelopment(s,a).find(([k])=>k==='martial')?.[1]??0;
  if(s.embodiedAscension!==true||!reinforcementDefinition(t)||!depth||!m?.awake||!p||p.technique!==t.martialUse.technique||!int(p.cost,1)||!Object.hasOwn(s.actors[a].living.health,'stamina'))return {reason:'combat-reinforcement-capability'};
  const nominal=s.martialTechniques[p.technique].vitalCost,condition=architectureCondition(s,a,'martial');
@@ -80,14 +113,15 @@ function prepareReposition(s,a,t,seconds,reinforcement){
  const d=distance(c.from,c.to),body=embodiedCapability(s,a);
  const travelTime=effect=>{
   const speed=(body.speed??1+body.agility)+(effect?.addedSpeed??0),accel=(body.acceleration??0)+(effect?.addedAcceleration??0);
-  const travel=body.system&&accel?d<=speed*speed/accel?2*Math.sqrt(d/accel):d/speed+speed/accel:d/speed;
+  const traversed=d/(effect?.compression??1),travel=body.system&&accel?traversed<=speed*speed/accel?2*Math.sqrt(traversed/accel):traversed/speed+speed/accel:traversed/speed;
   return Math.max(seconds,Math.ceil(travel));
  };
  // Only claim accelerated arrival if the paid window covers the full
  // route. Otherwise resolve ordinary movement without a fictitious refill.
  const candidate=reinforcement??activeReinforcement(s,a),duration=travelTime(candidate);
  const usable=candidate?.prepaid&&!activeReinforcement(s,a,duration)?null:candidate;
- return {kind:'reposition',from:{...c.from},to:{...c.to},distance:d,seconds:travelTime(usable),staminaCost:Math.max(1,Math.ceil(d/4)),...(usable?{reinforcement:usable}: {})};
+ if(usable&&!usable.prepaid&&usable.until!==undefined&&usable.until-s.time<duration)return {reason:'combat-reinforcement-expiring'};
+ return {kind:'reposition',from:{...c.from},to:{...c.to},distance:d,seconds:travelTime(usable),staminaCost:Math.max(1,Math.ceil(d/(4*(usable?.compression??1)))),...(usable?{reinforcement:usable}: {})};
 }
 export function applyReposition(s,q,p,success){
  if(!success)return {kind:'reposition',moved:false};
@@ -207,7 +241,7 @@ export function validateCombat(s){
    continue;
   }
   if(c.kind==='reposition'){
-   if(!only(c,['kind','from','to','requires','repeatable','reinforcement'])||!coordinate(c.from)||!coordinate(c.to)||samePoint(c.from,c.to)||(own(c,'reinforcement')?!reinforcementDefinition(t):native.some(k=>own(t,k)))||!int(t.context.cost,1)||t.context.dc!==1||t.context.successFacts.length)throw Error('invalid combat reposition');
+   if(!only(c,['kind','from','to','requires','repeatable','reinforcement'])||!coordinate(c.from)||!coordinate(c.to)||samePoint(c.from,c.to)||(own(c,'reinforcement')?!reinforcementDefinition(t):native.some(k=>own(t,k)))||!int(t.context.cost,t.arcaneUse?0:1)||t.context.dc!==1||t.context.successFacts.length)throw Error('invalid combat reposition');
    validatePhysical({physical:{requires:c.requires}});continue;
   }
   if(c.kind==='recover'){
@@ -307,6 +341,7 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  const body=embodiedCapability(s,a),unarmed=c.damageKind==='kinetic'&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!offense&&(!native.some(k=>own(t,k))||!!reinforcement);
  if(c.forceCap!==undefined&&(!unarmed||!Object.hasOwn(s.actors[a].living.health,'stamina')||s.actors[a].wildlife))return {reason:'combat-force-capability'};
  if(unarmed&&!reinforcement)reinforcement=activeReinforcement(s,a,seconds);
+ if(reinforcement?.until!==undefined&&reinforcement.until-s.time<seconds)return {reason:'combat-reinforcement-expiring'};
  const maximum=body.force+(reinforcement?.addedForce??0);
  const force=unarmed?Math.min(maximum,c.forceCap??maximum):1;
  const damage=unarmed?Number([BigInt(baseDamage)*BigInt(force),BigInt(Number.MAX_SAFE_INTEGER)].reduce((x,y)=>x<y?x:y)):baseDamage;

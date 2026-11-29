@@ -616,3 +616,23 @@ test('earned depleted mage performs actual load and sensory feats through existi
  s=out.state;const observed=act(s,'observe','attempt');assert.equal(observed.result.success,true);assert.equal(observed.result.staminaDelta,-1);assert.equal(observed.state.targets.observe.progress,1);assert.equal(observed.state.actors.a.mana,0);validate(observed.state);
  const tired=structuredClone(s);tired.actors.a.living.health.stamina=0;assert.equal(act(tired,'observe','attempt').result.reason,'stamina');
 });
+
+
+test('earned Circle VII mage sustains a proven bodily enchantment, pays for each accelerated route and retains depleted innate strength',async()=>{
+ const {embodiedCapability}=await import('./native-durability.mjs');
+ const initial=middleSetup();initial.embodiedAscension=true;let s=midReady(8,initial);
+ const spell={law:'ac',name:'Vigor weave',components:['vigor','lance','focus','persist'],seconds:2,sustained:true,manual:'fact-manual'};
+ const targets={weaveVigor:t('weave-spell',{subject:'vigor-weave'}),practiceVigor:t('practice-spell',{subject:'vigor-weave',effort:6}),proveVigor:t('prove-spell',{subject:'vigor-weave'}),sustainVigor:t('sustain-spell',{subject:'vigor-weave'})};
+ let defined=gm(s,{arcaneSpells:{'vigor-weave':spell},targets});assert.equal(defined.result.status,'committed',JSON.stringify(defined.result));s=defined.state;
+ for(const k of ['study-vigor','weaveVigor','practiceVigor','proveVigor'])s=step(fill(s),k);
+ s=fill(s);s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ const context={actorId:'a',description:'Known corridor',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat={kind:'reposition',from:{x:0,y:0},to:{x:60,y:0},requires:['movement'],repeatable:true};
+ s.targets.walkVigor={location:'yard',progress:0,context,combat};
+ s.targets.dashVigor={location:'yard',progress:0,context:{...context,cost:0},combat:{...combat,reinforcement:true},arcaneUse:{spell:'vigor-weave',application:'bodily-enchantment'}};
+ validate(s);reject(s,'dashVigor','arcane-capability','attempt');
+ s=step(s,'sustainVigor');const body=embodiedCapability(s,'a'),mana=s.actors.a.mana,walk=act(s,'walkVigor','attempt');
+ const req=q(s,'dashVigor','attempt'),dash=resolve(s,req,'player');assert.equal(dash.result.status,'committed',JSON.stringify(dash.result));assert.equal(dash.result.success,true);assert.ok(dash.result.elapsed<walk.result.elapsed);
+ assert.equal(dash.result.combat.reinforcement.system,'arcane');assert.ok(dash.result.manaDelta<0);assert.equal(dash.state.actors.a.mana,mana+dash.result.manaDelta);assert.equal(dash.state.actors.a.combatCoordinates.x,60);assert.deepEqual(embodiedCapability(dash.state,'a'),body);assert.deepEqual(resolve(dash.state,req,'player'),dash);validate(dash.state);
+ const expired=structuredClone(s);expired.time=expired.arcane.a.middle.sustained.until-2;reject(expired,'dashVigor','combat-reinforcement-expiring','attempt');
+ const drained=structuredClone(s);drained.actors.a.mana=0;reject(drained,'dashVigor','resource','attempt');assert.deepEqual(embodiedCapability(drained,'a'),body);
+});

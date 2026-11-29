@@ -61,6 +61,18 @@ test('original anchored spatial routing is earned through native lattice actions
  action('awaken');open('axis',6);open('facet',6);refill();action('orientation');action('orient','attempt');open('pathway',6);open('anchor',4);refill();action('anchoring');action('attune');open('facet',12);open('pathway',12);open('junction',6);refill();action('fabric');
  const design={name:'Twin Junction Weave',template:'weave',junctions:['junction-1','junction-2']},snapshot=()=>({text:JSON.stringify(s)}),inspect=x=>inspectSpatialDesign(snapshot(),s.campaignId,'player','a',x);
  assert.equal(inspect(design).ready,false);refill();action('weave','attempt');assert.equal(s.dimensional.a.proofs.length,4);refill();
+ // Disposable branch of the actually earned weave opening: spatial
+ // compression uses existing SRU/strain rather than bodily force.
+ {
+  const b=structuredClone(s);b.embodiedAscension=true;Object.assign(b.actors.a.living.health,{stamina:100,maxStamina:100});b.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+  const context={actorId:'a',description:'Known corridor',dc:1,cost:1,seconds:4,uses:1,requiresKnowledge:['fact-west'],successFacts:[]},combat={kind:'reposition',from:{x:0,y:0},to:{x:60,y:0},requires:['movement'],repeatable:true};
+  b.targets.walk={location:'yard',progress:0,context,combat};b.targets.compress={location:'yard',progress:0,context,combat:{...combat,reinforcement:true},dimensionalUse:{law:'da',application:'weave',anchor:'west'}};
+  validate(b);const rq=k=>({...request('attempt',k),expectedRevision:b.revision});
+  const ordinary=resolve(b,rq('walk'),'player'),out=resolve(b,rq('compress'),'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);
+  assert.ok(out.result.elapsed<ordinary.result.elapsed);assert.equal(out.result.combat.reinforcement.compression,2);assert.equal(out.result.dimensional.sruDelta,-5);assert.equal(out.result.dimensional.strainDelta,2);assert.equal(out.result.staminaDelta,-8);assert.equal(out.state.actors.a.combatCoordinates.x,60);assert.equal(out.state.dimensional.a.proofs.length,4);validate(out.state);assert.deepEqual(resolve(out.state,rq('compress'),'player'),out);
+  const empty=structuredClone(b);empty.dimensional.a.sru=0;assert.equal(resolve(empty,rq('compress'),'player').result.reason,'spatial-resonance');
+  const unanchored=structuredClone(b);unanchored.dimensional.a.anchors=[];assert.equal(resolve(unanchored,rq('compress'),'player').result.reason,'dimensional-capability');
+ }
  assert.equal(inspect({...design,junctions:['junction-1','junction-7']}).ready,false);
  const before=JSON.stringify(s),p=inspect(design);assert.ok(p.ready);assert.equal(JSON.stringify(s),before);assert.equal(p.sruCost,7);assert.equal(p.strain,1);
  const req=request(p.intent,p.targetId,p.inputs),prior=s.dimensional.a.sru,out=resolve(s,req,'player');assert.equal(out.result.success,true);s=out.state;validate(s);assert.equal(s.dimensional.a.sru,prior-7);assert.ok(s.actors.a.knowledge.includes('fact-'+p.methodId+'-proven'));assert.deepEqual(resolve(s,req,'player'),out);assert.equal(inspect({...design,name:'Renamed weave'}).ready,false);
