@@ -10,11 +10,11 @@ permissions:
   contents: read
 jobs:
   test:
-    # Routine feedback coalesces; explicitly requested native milestones
-    # run separately below and cannot be cancelled by a newer routine head.
+    # Let running routine checks finish; GitHub may coalesce queued runs.
+    # Explicit native milestones are protected separately below.
     concurrency:
       group: engine-routine-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -51,7 +51,11 @@ jobs:
           // changes to the shared engine that otherwise fan out to all tests.
           // Unknown names or an untrusted diff fall back to the full suite.
           const explicit=requested.length>0&&requested.every(f=>tests.includes(f));
-          let full=process.env.EVENT!=='pull_request'||process.env.ACTION!=='synchronize'||message.includes('[full regression]')||(!!directive&&!explicit);
+          const nativeRequested=message.includes('[native regression]');
+          const nativeLong='world-native-spatial-life.test.mjs';
+          const routine=process.env.EVENT==='pull_request'&&process.env.ACTION==='synchronize'&&!message.includes('[full regression]');
+          if(routine&&directive&&!explicit)throw Error('Invalid Focused-tests directive; name existing test files');
+          let full=!routine;
           let changed=[];
           if(!full){
             const before=process.env.BEFORE;
@@ -59,7 +63,14 @@ jobs:
               if(!/^[a-f0-9]{40}$/.test(before??''))throw Error('missing previous head');
               git('merge-base','--is-ancestor',before,head);
               changed=git('diff','--name-only','-z',before,head).split('\0').filter(Boolean);
-            }catch{full=true;console.log('No trustworthy incremental range; full regression');}
+            }catch{
+              if(explicit){
+                // The explicit package names its coverage. If PR metadata is
+                // unavailable, use the exact commit's parent, not a full run.
+                changed=git('diff','--name-only','-z','HEAD^','HEAD').split('\0').filter(Boolean);
+                console.log('No trustworthy PR range; explicit package with parent diff');
+              }else{full=true;console.log('No trustworthy incremental range or explicit coverage; full regression');}
+            }
           }
           if(changed.some(f=>!f.endsWith('.md')&&!/\.(mjs|js|cjs)$/.test(f)&&!(explicit&&f==='.github/workflows/engine.yml')))full=true;
           for(const f of (full?modules:changed.filter(f=>modules.includes(f))))run('--check',f);
@@ -97,8 +108,16 @@ jobs:
             }
           }
           if(full)selected=tests;
-          // A broad shared-engine change is effectively a full regression.
-          console.log((selected.length===tests.length?'FULL':'FOCUSED')+' regression: '+selected.length+' / '+tests.length+' test files');
+          // The long natural I-to-apex trajectories are a milestone suite,
+          // not routine feedback. A directly requested or edited long suite
+          // must be deliberately covered by the protected job or full run.
+          const splitNative=nativeRequested&&process.env.EVENT==='pull_request';
+          if(!full&&!splitNative&&(requested.includes(nativeLong)||changed.includes(nativeLong)))throw Error('Use [native regression] for direct native milestone coverage');
+          if(!full||splitNative){
+            if(selected.includes(nativeLong))console.log(splitNative?'Native trajectory covered once in protected milestone job':'Native trajectory deferred to deliberate milestone');
+            selected=selected.filter(f=>f!==nativeLong);
+          }
+          console.log((full?(splitNative?'FULL (split native milestone)':'FULL'):'FOCUSED')+' regression: '+selected.length+' / '+tests.length+' test files');
           console.log(selected.join('\n'));
           run('--test',...selected);
           NODE
