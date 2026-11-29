@@ -296,7 +296,7 @@ test('crafted armor reduces matching direct impact without duplicating native he
   assert.equal(armor.item,plate);assert.equal(armor.absorbed,capacity);assert.equal(armor.integrity.broken,true);assert.equal(out.state.goods.wear[plate],1);
   assert.equal(out.state.actors.a.living.health.hp,n.actors.a.living.health.hp-(30-capacity));
   assert.equal(out.state.time,n.time+5);assert.equal(out.state.goods.stocks.a[plate],1);
-  assert.deepEqual(resolveEncounter(out.state,request,'player'),out);
+  assert.deepEqual(resolveEncounter(out.state,request,'player'),{state:out.state,result:out.result});
   assert.deepEqual(decode(JSON.stringify(out.state),out.state.campaignId),out.state);joint=out.state;
  }
  assert.ok(joint);assert.equal(view(joint,'a','player').equipment.armor.capacity,0);
@@ -553,4 +553,30 @@ for(const powered of [false,true])test('earlier independent disarm interrupts a 
  assert.equal(joint.result.combat.exchange?.simultaneous,true);assert.equal(joint.state.time,tie.time+8);assert.equal(joint.state.goods.wear[blade],1);
  assert.equal(joint.state.actors.a.mana,tie.actors.a.mana-(powered?10:3));
  if(powered)assert.equal(joint.state.goods.activationUntil[blade],joint.state.time+30);
+});
+
+
+test('natural equipped weapon intent uses real crafted properties through the persistent gameplay host without authored attacks',async()=>{
+ const {inspectComposition,executeGameplay}=await import('./gameplay.mjs');
+ let {s,blade}=equipmentFixture();s=step(s,'equip','readyBlade');
+ s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:10,wear:1};
+ Object.assign(s.actors.a.living.health,{stamina:40,maxStamina:100});
+ s.actors.a.attribute=100;s.actors.b.attribute=14;
+ s.world.entities['local-opponent']={kind:'person',name:'Defender',summary:'A recognised opponent',links:[{kind:'actor',id:'b'}],revision:s.revision};
+ s.world.facts['fact-local-opponent']={entityId:'local-opponent',text:'The opponent is recognised.',kind:'fact',discovery:'narrative',revision:s.revision};s.actors.a.knowledge.push('fact-local-opponent');
+ delete s.targets.strike;
+ let state=s,revision=0,writes=0;
+ const provider={read:async()=>({revision:String(revision),text:JSON.stringify(state)}),replace:async(r,b,a)=>{assert.equal(r,String(revision));assert.equal(b,JSON.stringify(state));state=decode(a,state.campaignId);revision++;writes++;}};
+ const composition={weapon:{opponent:'b',tempo:'committed'}},inspect=(n,x=composition)=>inspectComposition({text:JSON.stringify(n)},n.campaignId,'player','a',x);
+ const plan=inspect(s);assert.ok(plan.ready,JSON.stringify(plan));assert.equal(plan.seconds,5);
+ assert.ok(plan.expenditure.some(x=>x.resource==='equipment-integrity'&&x.owner===blade));
+ const stowed=structuredClone(s);delete stowed.goods.equipment.a;assert.equal(inspect(stowed).reason,'equipment-capability');
+ assert.equal(inspect(s,{weapon:{opponent:'b',tempo:'committed',powered:true}}).reason,'equipment-technique');
+ assert.equal(inspect(s,{weapon:{opponent:'b',tempo:'committed',damage:999}}).ready,false);
+ const request={...req(s,'attempt',plan.targetId),inputs:plan.inputs};
+ const out=await executeGameplay(provider,request,'player',{worldTurns:0});
+ assert.equal(out.status,'committed');assert.equal(out.success,true);
+ assert.equal(state.goods.wear[blade],1);assert.equal(state.goods.stocks.a[blade],1);assert.equal(state.actors.a.living.health.stamina,35);
+ assert.ok(state.actors.b.living.health.hp<s.actors.b.living.health.hp);
+ assert.deepEqual(await executeGameplay(provider,request,'player',{worldTurns:0}),out);assert.equal(writes,1);
 });

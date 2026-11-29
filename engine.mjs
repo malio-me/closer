@@ -704,6 +704,7 @@ export function inspectRunicApplication(s,actorId,principal,targetId,siteId){
 }
 function validComposition(x){
  if(record(x)&&Object.hasOwn(x,'control'))return Object.keys(x).length===1&&record(x.control)&&Object.keys(x.control).length===2&&validId(x.control.opponent)&&['grapple','escape','release','disarm','maintain','pin','capture','surrender'].includes(x.control.mode);
+ if(record(x)&&Object.hasOwn(x,'weapon'))return Object.keys(x).length===1&&record(x.weapon)&&Object.keys(x.weapon).every(k=>['opponent','tempo','powered'].includes(k))&&validId(x.weapon.opponent)&&['quick','committed','heavy'].includes(x.weapon.tempo)&&(!Object.hasOwn(x.weapon,'powered')||x.weapon.powered===true);
  if(record(x)&&Object.hasOwn(x,'unarmed'))return Object.keys(x).length===1&&record(x.unarmed)&&Object.keys(x.unarmed).every(k=>['opponent','tempo','forceCap'].includes(k))&&validId(x.unarmed.opponent)&&['quick','committed','heavy'].includes(x.unarmed.tempo)&&(!Object.hasOwn(x.unarmed,'forceCap')||Number.isSafeInteger(x.unarmed.forceCap)&&x.unarmed.forceCap>=1);
  // Ordinary bodily defence does not need a learned supernatural template.
  if(record(x)&&Object.hasOwn(x,'stance'))return Object.keys(x).length===1&&['brace','evade'].includes(x.stance);
@@ -733,8 +734,8 @@ function composeCombat(s,a,x,awareness){
   const p=controlProfile(mode),target={location:actor.location,progress:0,context:{actorId:a,description:'Physical '+mode,dc:1,cost:p.cost,seconds:p.seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'control',mode,opponent,requires:p.requires,repeatable:true}};
   return composedTarget(s,a,'ordinary-control',target);
  }
- if(x.unarmed){
-  const {opponent,tempo,forceCap}=x.unarmed,b=s.actors[opponent],h=actor.living?.health;
+ if(x.unarmed||x.weapon){
+  const armed=!!x.weapon,{opponent,tempo,forceCap,powered}=x.weapon??x.unarmed,b=s.actors[opponent],h=actor.living?.health;
   if(!h?.hp||!Object.hasOwn(h,'stamina')||a===opponent||!b?.living?.health.hp||b.location!==actor.location||actor.wildlife)return null;
   // Same local disclosure boundary as other contextual interactions.
   // An independently observed attacker also becomes an eligible opponent
@@ -743,8 +744,8 @@ function composeCombat(s,a,x,awareness){
   // Candidate ordinary impact values; attained force, actual opposing
   // protection and the shared exertion/tempo law determine delivered harm.
   const damage={quick:6,committed:12,heavy:18}[tempo];
-  const target={location:actor.location,progress:0,context:{actorId:a,description:'Unarmed '+tempo+' strike',dc:1,cost:1,seconds:tempoProfile(tempo).seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',requires:['grip','movement'],tempo,repeatable:true,...(forceCap!==undefined?{forceCap}:{})}};
-  return composedTarget(s,a,'ordinary-unarmed',target);
+  const target={location:actor.location,progress:0,context:{actorId:a,description:(armed?'Equipped weapon ':'Unarmed ')+tempo+' strike',dc:1,cost:1,seconds:tempoProfile(tempo).seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',requires:['grip','movement'],tempo,repeatable:true,...(armed?{weapon:true,...(powered?{weaponPower:true}:{})}:{}),...(forceCap!==undefined?{forceCap}:{})}};
+  return composedTarget(s,a,armed?'ordinary-weapon':'ordinary-unarmed',target);
  }
  if(x.stance){
   // The stamina-enabled bodily pilot owns the cost; no free legacy mana
@@ -885,34 +886,29 @@ function preparableStrike(s,p){
 // Direct refined Arcane pairs can also reserve their already committed
 // casting cost against their own mana barrier. Other protection owners
 // still require separate joint expenditure arbitration.
+// Contact eligibility follows independent actor-owned settlement, not a
+// matrix of attacker/defender discipline combinations. Retain exclusions
+// for currently unarbitrated shared or state-changing native effects.
+function independentContact(s,plan,incoming){
+ const t=plan.t,c=t.combat,p=plan.combat,a=t.context.actorId,x=s.actors[a],m=s.arcane?.[a],z=s.souls?.[a],v=s.martial?.[a];
+ const projection=t.soulAccess?.form==='projection'&&c.damageKind==='spiritual'&&plan.soulAccess?.su>0&&!plan.soulAccess.coherence&&!plan.soulAccess.consume;
+ if(!preparableStrike(s,plan)||c.fatal||c.scaling&&!t.arcaneUse&&!projection||p.ward||p.biological||p.group?.opening||p.group?.cover||p.guard==='counter')return false;
+ // Ordinary prepaid brace/evade and positional adjustments belong to
+ // distinct participants. Neither consumes another actor's resource.
+ if(x.wildlife||x.living.development?.constitutions?.length||x.living.race||s.goods?.equipment?.[a]?.weapon&&s.goods.equipment[a].weapon!==p.weapon?.item)return false;
+ if(['runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]))return false;
+ if((m||z||v)&&(c.injury||incoming.t.combat.injury))return false;
+ if(v&&(!v.awake||Object.keys(v.gifts??{}).length||t.martialIntentUse||t.martialUse&&!(c.reinforcement===true&&plan.technique)||c.damageKind!=='kinetic'))return false;
+ // Direct cast reserves MU; an early unrefined passive Arcane enrollee
+ // has no funded barrier and no competing Arcane state to settle.
+ if(m&&!(t.arcaneUse&&m.circle<8&&m.stability>=2&&!m.middle?.field&&!m.middle?.sustained||!m.barrier&&m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw&&(t.arcaneUse||incoming.t.arcaneUse)))return false;
+ if(z&&!(projection&&z.proofs.length===9&&!z.resonanceWard&&!z.architecture&&!z.origins&&z.coherence>0&&z.integrity>0&&z.consciousness>0))return false;
+ return true;
+}
 function simultaneousStrikes(s,p,other){
- const projection=x=>x.t.soulAccess?.form==='projection'&&x.t.combat.damageKind==='spiritual'&&x.soulAccess?.su>0&&!x.soulAccess.coherence&&!x.soulAccess.consume;
- const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse||projection(x))&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
- if(!plain(p)||!plain(other))return false;
- // Independent equipment slots may settle in either journal order. A
- // malformed/shared object cannot be degraded twice by the same contact.
+ if(!independentContact(s,p,other)||!independentContact(s,other,p))return false;
  const items=[p,other].flatMap(x=>Object.values(s.goods?.equipment?.[x.t.context.actorId]??{}));
- if(new Set(items).size!==items.length)return false;
- const magical=p.t.arcaneUse||other.t.arcaneUse,spiritual=projection(p)||projection(other);
- const martialPair=[p,other].some(x=>!!s.martial?.[x.t.context.actorId]);
- // The plain participant owns no competing native reserves; it may
- // commit alongside a direct cast or projection. Stateful equipment and
- // every other native owner are still excluded below.
- const compatiblePair=[p,other].every(x=>!!x.t.arcaneUse||projection(x)||!x.t.combat.scaling&&!exchangeNative.some(k=>Object.hasOwn(x.t,k)));
- if((magical||spiritual||martialPair)&&(p.t.combat.injury||other.t.combat.injury))return false;
- return [p,other].every(plan=>{
-  const a=plan.t.context.actorId,x=s.actors[a],m=s.arcane?.[a],z=s.souls?.[a],v=s.martial?.[a];
-  // The ordinary/paid kinetic Martial path owns a separate finite shield
-  // and prepaid reinforcement; no heritage reaction or delegated source
-  // may spend the committed vital reserve in this bounded tie.
-  const martialSafe=!v||v.awake&&!Object.keys(v.gifts??{}).length&&!plan.t.martialIntentUse&&(!plan.t.martialUse||plan.t.combat.reinforcement===true&&!!plan.technique)&&plan.t.combat.damageKind==='kinetic';
-  // Projection-stage souls without inherited/advanced resource reactions
-  // have only their own SU ward competing for casting expenditure.
-  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&(!s.goods?.equipment?.[a]?.weapon||s.goods.equipment[a].weapon===plan.combat.weapon?.item)&&martialSafe&&
-   (!m||magical&&(!m.barrier&&m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||compatiblePair&&plan.t.arcaneUse&&m.circle<8&&m.stability>=2&&!m.middle?.field&&!m.middle?.sustained))&&
-   (!z||compatiblePair&&projection(plan)&&z.proofs.length===9&&!z.resonanceWard&&!z.architecture&&!z.origins&&z.coherence>0&&z.integrity>0&&z.consciousness>0)&&
-   !['runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
- });
+ return new Set(items).size===items.length;
 }
 // First-contact cues are local observations, not knowledge of a target
 // definition, incoming damage, reserves or an undisclosed assailant.

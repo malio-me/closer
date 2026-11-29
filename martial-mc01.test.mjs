@@ -254,12 +254,16 @@ test('earned proven Martial reinforcement funds one contact or movement and exis
  tie.targets.probe=make('a',{...blow,damage:1},false,1);
  tie.actors.b.agency={personality:{ambition:80,diligence:60,caution:20,compassion:20,sociability:10},relationships:{},goals:[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
  tie=step(tie,'probe','attempt');
+ // Prepaid bodily defence is another independently owned contact effect.
+ // No extra native allocation or pair-specific resolver is needed.
+ tie.targets.brace=make('a',{kind:'guard',mode:'brace'},false,1);
+ tie=step(tie,'brace','attempt');
  const request=q(tie,'normal','attempt'),sim=resolveEncounter(tie,request,'player');
  assert.equal(sim.result.status,'committed',JSON.stringify(sim.result));validate(sim.state);
  assert.equal(sim.result.combat.exchange?.simultaneous,true,JSON.stringify(sim.result));
  assert.equal(sim.result.combat.reinforcement.prepaid,true);assert.equal(sim.result.combat.reinforcement.vitalCost,0);
- assert.equal(sim.state.time,tie.time+5);
+ assert.equal(sim.state.time,tie.time+5);assert.equal(sim.state.actors.a.combatGuard,undefined);
  for(const id of ['a','b']){assert.equal(sim.state.martial[id].vital,vital-12);assert.ok(sim.state.actors[id].living.health.stamina<tie.actors[id].living.health.stamina);}
- assert.deepEqual(resolveEncounter(sim.state,request,'player'),sim);
+ assert.deepEqual(resolveEncounter(sim.state,request,'player'),{state:sim.state,result:sim.result});
  assert.deepEqual(decode(JSON.stringify(sim.state),sim.state.campaignId),sim.state);
 });
