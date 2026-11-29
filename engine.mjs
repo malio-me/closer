@@ -840,12 +840,15 @@ export function resolveEncounter(s,q,principal){return resolveAction(s,q,princip
 const exchangeNative=['martialUse','martialIntentUse','arcaneUse','runicUse','soulAccess','dimensionalUse','transmutationUse','covenantUse','mysticismUse','godhoodUse'];
 function localExchange(p){
  const t=p.t,c=t.combat;
- return c?.repeatable===true&&(['strike','guard','reposition','reinforce'].includes(c.kind)||c.kind==='control'&&c.mode==='grapple')&&Object.keys(t).every(k=>['location','progress','context','combat',...exchangeNative].includes(k))&&
+ return c?.repeatable===true&&(['strike','guard','reposition','reinforce'].includes(c.kind)||c.kind==='control'&&['grapple','disarm'].includes(c.mode))&&Object.keys(t).every(k=>['location','progress','context','combat',...exchangeNative].includes(k))&&
   !p.arena&&!p.sponsorship&&!p.circlePrize&&!p.patronageEffect&&!p.utility&&!p.grand&&!p.support&&!p.travel;
 }
 function preparableStrike(s,p){
  const t=p.t,c=t.combat;
- if(!localExchange(p)||c.kind!=='strike'||c.weapon||c.naturalForm||c.hunterKit)return false;
+ if(!localExchange(p)||c.kind!=='strike'||c.weaponPower||c.naturalForm||c.hunterKit)return false;
+ // Ordinary readied weapons can be interrupted before contact. Powered
+ // or native equipment still needs its own activation settlement policy.
+ if(c.weapon)return !c.scaling&&!c.reinforcement&&c.damageKind==='kinetic'&&!!p.combat.weapon&&!p.combat.weapon.activation&&!exchangeNative.some(k=>Object.hasOwn(t,k));
  if(!exchangeNative.some(k=>Object.hasOwn(t,k)))return !c.scaling&&c.damageKind==='kinetic';
  if(c.reinforcement===true&&t.martialUse)return c.damageKind==='kinetic'&&!!p.technique;
  if(c.reinforcement===true&&t.transmutationUse)return c.damageKind==='kinetic'&&p.transmutation?.metamorph&&!p.transmutation.proof&&!p.transmutation.consume&&!p.transmutation.vital;
@@ -879,18 +882,21 @@ function preparableStrike(s,p){
 // still require separate joint expenditure arbitration.
 function simultaneousStrikes(s,p,other){
  const projection=x=>x.t.soulAccess?.form==='projection'&&x.t.combat.damageKind==='spiritual'&&x.soulAccess?.su>0&&!x.soulAccess.coherence&&!x.soulAccess.consume;
- const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse||projection(x))&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
+ const plain=x=>preparableStrike(s,x)&&!x.t.combat.weapon&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse||projection(x))&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
  if(!plain(p)||!plain(other))return false;
  const magical=p.t.arcaneUse||other.t.arcaneUse,spiritual=projection(p)||projection(other);
- const nativePair=[p,other].every(x=>!!x.t.arcaneUse||projection(x));
+ // The plain participant owns no competing native reserves; it may
+ // commit alongside a direct cast or projection. Stateful equipment and
+ // every other native owner are still excluded below.
+ const compatiblePair=[p,other].every(x=>!!x.t.arcaneUse||projection(x)||!x.t.combat.scaling&&!exchangeNative.some(k=>Object.hasOwn(x.t,k)));
  if((magical||spiritual)&&(p.t.combat.injury||other.t.combat.injury))return false;
  return [p,other].every(plan=>{
   const a=plan.t.context.actorId,x=s.actors[a],m=s.arcane?.[a],z=s.souls?.[a];
   // Projection-stage souls without inherited/advanced resource reactions
   // have only their own SU ward competing for casting expenditure.
   return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&
-   (!m||magical&&(!m.barrier&&m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||nativePair&&plan.t.arcaneUse&&m.circle<8&&m.stability>=2&&!m.middle?.field&&!m.middle?.sustained))&&
-   (!z||nativePair&&projection(plan)&&z.proofs.length===9&&!z.resonanceWard&&!z.architecture&&!z.origins&&z.coherence>0&&z.integrity>0&&z.consciousness>0)&&
+   (!m||magical&&(!m.barrier&&m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||compatiblePair&&plan.t.arcaneUse&&m.circle<8&&m.stability>=2&&!m.middle?.field&&!m.middle?.sustained))&&
+   (!z||compatiblePair&&projection(plan)&&z.proofs.length===9&&!z.resonanceWard&&!z.architecture&&!z.origins&&z.coherence>0&&z.integrity>0&&z.consciousness>0)&&
    !['martial','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
  });
 }
@@ -968,6 +974,8 @@ function earlyReaction(s,q,p){
   // incoming definition. Do not commit a mismatched typed counter against
   // that cue merely because its authored priority exceeds other responses.
   if(cue&&x.combat.kind==='guard'&&x.combat.mode==='counter'&&x.combat.counter?.against!==p.t.combat.damageKind)return false;
+  // Disarm responds to a real readied weapon, not a guessed hidden item.
+  if(x.combat.kind==='control'&&x.combat.mode==='disarm'&&!p.t.combat.weapon)return false;
   return x.action.seconds<p.action.seconds||!first&&simultaneousStrikes(s,p,x);
  },awareness);
  if(!chosen)return null;
@@ -984,7 +992,7 @@ function earlyReaction(s,q,p){
  const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
  // Only the player's actual resource changes and visible response are
  // projected, not the opponent's reserve, roll or undisclosed capability.
- return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(cue==='visible-preparation'?{awareness:cue}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...((after&&out.state.souls?.[q.actorId]?.su)!==s.souls?.[q.actorId]?.su?{ownSoulDelta:out.state.souls[q.actorId].su-s.souls[q.actorId].su}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:['guard','control'].includes(c.kind)?{mode:c.mode,established:c.established}:c.kind==='reinforce'?{established:c.established,...(c.established?{until:c.until}:{})}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
+ return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(cue==='visible-preparation'?{awareness:cue}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...((after&&out.state.souls?.[q.actorId]?.su)!==s.souls?.[q.actorId]?.su?{ownSoulDelta:out.state.souls[q.actorId].su-s.souls[q.actorId].su}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:['guard','control'].includes(c.kind)?{mode:c.mode,established:c.established,...(c.disarmed?{disarmed:c.disarmed}:{})}:c.kind==='reinforce'?{established:c.established,...(c.established?{until:c.until}:{})}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
 }
 function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  validate(s);

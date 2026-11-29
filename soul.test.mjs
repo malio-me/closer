@@ -219,6 +219,39 @@ test('cross-system calibration: attained Soul and Arcane applications respect in
  assert.ok(ar.state.actors.b.mana<magical.actors.b.mana);assert.equal(ar.state.souls.a.su,magical.souls.a.su);
  assert.deepEqual(ar.state.souls.a.ward,magical.souls.a.ward);
  for(const r of [sr,ar]){const x=r.result.combat.impact;assert.equal(x.output,x.guardAndCover+x.nativeAbsorbed+x.delivered);}
+ // Both distinct native paths were independently earned above. Establish
+ // an observed local threat, then commit equal-time reciprocal contacts.
+ for(const orientation of ['soul-first','arcane-first','ordinary-reply']){
+  let tie=structuredClone(s);
+  const player=orientation==='arcane-first'?'b':'a',opponent=player==='a'?'b':'a';
+  tie.actors[player].controller='player';tie.actors[opponent].controller='world';
+  tie.actors.a.combatCoordinates={location:'yard',x:0,y:0};tie.actors.b.combatCoordinates={location:'yard',x:1,y:0};
+  tie.actors.a.attribute=100;tie.actors.b.attribute=100;
+  const primary=player==='a'?'spiritStrike':'arcStrike',reply=player==='a'?'arcStrike':'spiritStrike';
+  tie.targets.probe={location:'yard',progress:0,context:{actorId:player,description:'Observed local contact',dc:1,cost:1,seconds:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage:1,damageKind:'kinetic',repeatable:true}};
+  const target=orientation==='ordinary-reply'?'ordinary':reply;
+  if(orientation==='ordinary-reply'){
+   // Isolate a mortal opponent on the same location; never remove a
+   // trained actor's native proof or alter its earned progression.
+   tie.actors.c={...combatDummy(),controller:'world',attribute:100,combatCoordinates:{location:'yard',x:1,y:0}};
+   tie.actors.b.controller='defender';tie.targets.probe.combat.opponent='c';tie.targets[primary].combat.opponent='c';
+   tie.targets.ordinary={location:'yard',progress:0,context:{actorId:'c',description:'Ordinary response',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage:1,damageKind:'kinetic',repeatable:true}};
+  }
+  const defender=orientation==='ordinary-reply'?'c':opponent;
+  tie.actors[defender].agency={personality:{ambition:80,diligence:60,caution:20,compassion:20,sociability:10},relationships:{},goals:[{id:'reply',intent:'attempt',targetId:target,motive:'survival',priority:100,repeat:true,done:false}],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+  const probe=resolve(tie,{...q(tie,'probe','attempt'),actorId:player},'player');assert.equal(probe.result.status,'committed',JSON.stringify(probe.result));tie=probe.state;validate(tie);
+  const request={...q(tie,primary,'attempt'),actorId:player},out=resolveEncounter(tie,request,'player'),after=out.state;
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(after);
+  assert.equal(out.result.combat.exchange?.simultaneous,true,JSON.stringify({orientation,result:out.result}));
+  assert.equal(after.time,tie.time+2);assert.equal(out.result.combat.exchange.reaction.at,tie.time+2);
+  assert.equal(out.result.combat.interrupted,undefined);
+  assert.equal(after.souls.a.su,tie.souls.a.su-3);
+  if(orientation!=='ordinary-reply')assert.ok(after.actors.b.mana<tie.actors.b.mana);
+  else assert.equal(after.actors.c.mana,tie.actors.c.mana-1);
+  assert.deepEqual(after.arcane.b.barrier,tie.arcane.b.barrier);
+  assert.deepEqual(after.souls.a.ward,tie.souls.a.ward);
+  assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
+ }
  return {profile,arcaneCircle:magical.arcane.b.circle,soulTransformation:spiritual.souls.a.proofs.length,arcaneMana:-ar.result.manaDelta,arcaneDamage:ar.result.combat.damage,soulUnits:spiritual.souls.a.su-sr.state.souls.a.su,soulDamage:sr.result.combat.damage};
  }
  const results=['F','B','SS'].map(encounter);assert.ok(results.every(x=>x.arcaneCircle===2&&x.soulTransformation===9));assert.ok(results[0].arcaneMana>=results[1].arcaneMana&&results[1].arcaneMana>=results[2].arcaneMana);ctx.diagnostic('Actual native cross-discipline delivery '+JSON.stringify(results));
