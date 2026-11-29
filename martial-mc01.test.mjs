@@ -2,7 +2,7 @@ import {deepenMartialLaw,deepenSupremeLaw,architectureTechniqueCost} from './mar
 import {martialHeritage} from './martial-heritage.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,resolve,validate,view} from './engine.mjs';
+import {fixture,resolve,resolveEncounter,validate,view} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {realms,meridians,gates,meridianGroups,gateGroups} from './martial-mc01.mjs';
@@ -244,4 +244,22 @@ test('earned proven Martial reinforcement funds one contact or movement and exis
  const wounded=structuredClone(defensive.state);wounded.actors.b.living.health.injuries.push({id:'blocked',site:'leg',description:'Immobile leg',blocks:['movement']});
  assert.equal(act(wounded,'normal','attempt').result.dc,plain.result.dc);
  const replay=q(s,'sustainA','attempt');assert.deepEqual(resolve(activation.state,replay,'player'),activation);
+ // Actual attained matched peers may exchange prepaid blows in one
+ // contact window, without charging the established circulation again.
+ let tie=structuredClone(activation.state);
+ const second=resolve(tie,{...q(tie,'sustainB','attempt'),actorId:'b'},'defender');assert.equal(second.result.success,true);tie=second.state;
+ tie.actors.b.controller='world';
+ tie.targets.normal.combat.damage=1;
+ tie.targets.reply=make('b',{...blow,opponent:'a',damage:1});
+ tie.targets.probe=make('a',{...blow,damage:1},false,1);
+ tie.actors.b.agency={personality:{ambition:80,diligence:60,caution:20,compassion:20,sociability:10},relationships:{},goals:[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+ tie=step(tie,'probe','attempt');
+ const request=q(tie,'normal','attempt'),sim=resolveEncounter(tie,request,'player');
+ assert.equal(sim.result.status,'committed',JSON.stringify(sim.result));validate(sim.state);
+ assert.equal(sim.result.combat.exchange?.simultaneous,true,JSON.stringify(sim.result));
+ assert.equal(sim.result.combat.reinforcement.prepaid,true);assert.equal(sim.result.combat.reinforcement.vitalCost,0);
+ assert.equal(sim.state.time,tie.time+5);
+ for(const id of ['a','b']){assert.equal(sim.state.martial[id].vital,vital-12);assert.ok(sim.state.actors[id].living.health.stamina<tie.actors[id].living.health.stamina);}
+ assert.deepEqual(resolveEncounter(sim.state,request,'player'),sim);
+ assert.deepEqual(decode(JSON.stringify(sim.state),sim.state.campaignId),sim.state);
 });

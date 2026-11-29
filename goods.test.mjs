@@ -274,6 +274,34 @@ test('crafted armor reduces matching direct impact without duplicating native he
  s.targets.kinetic=strike('kinetic');s.targets.magical=strike('magical');validate(s);
  const hit=act(s,'attempt','kinetic','b','attacker');assert.equal(hit.result.success,true);assert.equal(hit.result.combat.damage,30-capacity);assert.deepEqual(hit.result.combat.armor,{item:plate,absorbed:capacity});validate(hit.state);
  const magic=act(hit.state,'attempt','magical','b','attacker');assert.equal(magic.result.success,true);assert.equal(magic.result.combat.damage,30);assert.equal(magic.result.combat.armor,undefined);validate(magic.state);
+ // A unique crafted plate with a single remaining contact of integrity.
+ // Both participants commit on the same instant; only the actual incoming
+ // matching hit wears the plate, and the next attack sees degraded armor.
+ s.goods.recipes.plateDesign.creation.equipment.durability={property:'hardness',divisor:100000,wear:1};
+ s.actors.a.attribute=80;s.actors.b.attribute=80;s.actors.b.controller='world';
+ s.actors.a.combatCoordinates={location:'yard',x:0,y:0};s.actors.b.combatCoordinates={location:'yard',x:1,y:0};
+ s.targets.probe={location:'yard',progress:0,context:{actorId:'a',description:'Observed contact',cost:1,seconds:1,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',repeatable:true}};
+ s.targets.reply=strike('kinetic');s.targets.reply.combat.repeatable=true;
+ s.targets.answer={...structuredClone(s.targets.reply),context:{...s.targets.reply.context,actorId:'a'},combat:{...s.targets.reply.combat,opponent:'b'}};
+ s.actors.b.agency={personality:{ambition:80,diligence:60,caution:20,compassion:20,sociability:10},relationships:{},goals:[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+ s=step(s,'attempt','probe');
+ let joint;
+ for(let seed=1;seed<100&&!joint;seed++){
+  const n=structuredClone(s);n.rng=seed;
+  const request=req(n,'attempt','answer'),out=resolveEncounter(n,request,'player');
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(out.state);
+  assert.equal(out.result.combat.exchange?.simultaneous,true);
+  if(!out.result.combat.exchange.reaction.hit)continue;
+  const armor=out.result.combat.exchange.reaction.ownArmor;
+  assert.equal(armor.item,plate);assert.equal(armor.absorbed,capacity);assert.equal(armor.integrity.broken,true);assert.equal(out.state.goods.wear[plate],1);
+  assert.equal(out.state.actors.a.living.health.hp,n.actors.a.living.health.hp-(30-capacity));
+  assert.equal(out.state.time,n.time+5);assert.equal(out.state.goods.stocks.a[plate],1);
+  assert.deepEqual(resolveEncounter(out.state,request,'player'),out);
+  assert.deepEqual(decode(JSON.stringify(out.state),out.state.campaignId),out.state);joint=out.state;
+ }
+ assert.ok(joint);assert.equal(view(joint,'a','player').equipment.armor.capacity,0);
+ const next=structuredClone(joint);next.actors.a.attribute=10;next.actors.b.attribute=100;next.actors.b.controller='attacker';delete next.actors.b.agency;
+ const broken=act(next,'attempt','kinetic','b','attacker');assert.equal(broken.result.status,'committed');assert.equal(broken.result.combat.damage,30);assert.equal(broken.result.combat.armor,undefined);assert.equal(broken.state.goods.wear[plate],1);
 });
 
 import {candidateArcaneLaw,registerArcane,arcaneView} from './arcane.mjs';

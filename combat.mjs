@@ -50,7 +50,7 @@ function reinforcementDefinition(t){
 const SUSTAIN_WINDOW=12,SUSTAIN_COST=3;
 function activeReinforcement(s,a,seconds=0){
  const actor=s.actors[a],x=actor?.combatReinforcement,t=x&&s.targets[x.targetId],m=s.martial?.[a];
- if(!x||s.embodiedAscension!==true||!live(s,a)||t?.location!==actor.location||x.until<=s.time||x.until-s.time<seconds||m?.law!==t.martialUse?.law||!m.depth?.techniques[t.martialUse.technique]?.proven||architectureCondition(s,a,'martial')<x.condition||actor.living.health.injuries.some(i=>i.blocks?.includes('reinforcement')))return null;
+ if(!x||s.embodiedAscension!==true||!live(s,a)||t?.location!==actor.location||x.until<=s.time||x.until-s.time<seconds||m?.law!==t.martialUse?.law||!m.depth?.techniques[t.martialUse.technique]?.proven||architectureCondition(s,a,'martial')<x.condition||combatNativeFunctionBlocked(s,a,t)||actor.living.health.injuries.some(i=>i.blocks?.includes('reinforcement')))return null;
  return {...x.effect,vitalCost:0,prepaid:true,until:x.until};
 }
 function validateReinforcement(s,a){

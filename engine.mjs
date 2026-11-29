@@ -888,21 +888,30 @@ function preparableStrike(s,p){
 function simultaneousStrikes(s,p,other){
  const projection=x=>x.t.soulAccess?.form==='projection'&&x.t.combat.damageKind==='spiritual'&&x.soulAccess?.su>0&&!x.soulAccess.coherence&&!x.soulAccess.consume;
  const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse||projection(x))&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
- if(!plain(p)||!plain(other)||p.combat.weapon&&p.combat.weapon.item===other.combat.weapon?.item)return false;
+ if(!plain(p)||!plain(other))return false;
+ // Independent equipment slots may settle in either journal order. A
+ // malformed/shared object cannot be degraded twice by the same contact.
+ const items=[p,other].flatMap(x=>Object.values(s.goods?.equipment?.[x.t.context.actorId]??{}));
+ if(new Set(items).size!==items.length)return false;
  const magical=p.t.arcaneUse||other.t.arcaneUse,spiritual=projection(p)||projection(other);
+ const martialPair=[p,other].some(x=>!!s.martial?.[x.t.context.actorId]);
  // The plain participant owns no competing native reserves; it may
  // commit alongside a direct cast or projection. Stateful equipment and
  // every other native owner are still excluded below.
  const compatiblePair=[p,other].every(x=>!!x.t.arcaneUse||projection(x)||!x.t.combat.scaling&&!exchangeNative.some(k=>Object.hasOwn(x.t,k)));
- if((magical||spiritual)&&(p.t.combat.injury||other.t.combat.injury))return false;
+ if((magical||spiritual||martialPair)&&(p.t.combat.injury||other.t.combat.injury))return false;
  return [p,other].every(plan=>{
-  const a=plan.t.context.actorId,x=s.actors[a],m=s.arcane?.[a],z=s.souls?.[a];
+  const a=plan.t.context.actorId,x=s.actors[a],m=s.arcane?.[a],z=s.souls?.[a],v=s.martial?.[a];
+  // The ordinary/paid kinetic Martial path owns a separate finite shield
+  // and prepaid reinforcement; no heritage reaction or delegated source
+  // may spend the committed vital reserve in this bounded tie.
+  const martialSafe=!v||v.awake&&!Object.keys(v.gifts??{}).length&&!plan.t.martialIntentUse&&(!plan.t.martialUse||plan.t.combat.reinforcement===true&&!!plan.technique)&&plan.t.combat.damageKind==='kinetic';
   // Projection-stage souls without inherited/advanced resource reactions
   // have only their own SU ward competing for casting expenditure.
-  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&(!s.goods?.equipment?.[a]||!s.goods.equipment[a].armor&&s.goods.equipment[a].weapon===plan.combat.weapon?.item)&&
+  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&(!s.goods?.equipment?.[a]?.weapon||s.goods.equipment[a].weapon===plan.combat.weapon?.item)&&martialSafe&&
    (!m||magical&&(!m.barrier&&m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||compatiblePair&&plan.t.arcaneUse&&m.circle<8&&m.stability>=2&&!m.middle?.field&&!m.middle?.sustained))&&
    (!z||compatiblePair&&projection(plan)&&z.proofs.length===9&&!z.resonanceWard&&!z.architecture&&!z.origins&&z.coherence>0&&z.integrity>0&&z.consciousness>0)&&
-   !['martial','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
+   !['runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
  });
 }
 // First-contact cues are local observations, not knowledge of a target
@@ -1005,7 +1014,7 @@ function earlyReaction(s,q,p){
  const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
  // Only the player's actual resource changes and visible response are
  // projected, not the opponent's reserve, roll or undisclosed capability.
- return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(cue==='visible-preparation'?{awareness:cue}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...((after&&out.state.souls?.[q.actorId]?.su)!==s.souls?.[q.actorId]?.su?{ownSoulDelta:out.state.souls[q.actorId].su-s.souls[q.actorId].su}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:['guard','control'].includes(c.kind)?{mode:c.mode,established:c.established,...(c.disarmed?{disarmed:c.disarmed}:{})}:c.kind==='reinforce'?{established:c.established,...(c.established?{until:c.until}:{})}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
+ return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(cue==='visible-preparation'?{awareness:cue}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...((after&&out.state.souls?.[q.actorId]?.su)!==s.souls?.[q.actorId]?.su?{ownSoulDelta:out.state.souls[q.actorId].su-s.souls[q.actorId].su}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage,...(c.armor?{ownArmor:c.armor}:{})}:['guard','control'].includes(c.kind)?{mode:c.mode,established:c.established,...(c.disarmed?{disarmed:c.disarmed}:{})}:c.kind==='reinforce'?{established:c.established,...(c.established?{until:c.until}:{})}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
 }
 function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  validate(s);
