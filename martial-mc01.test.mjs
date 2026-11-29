@@ -271,6 +271,7 @@ test('earned proven Martial reinforcement funds one contact or movement and exis
 
 test('independently invented Martial routing is demonstrated, taught and applied without a predecessor technique or authored attack',async()=>{
  const {inspectTechniqueDesign,inspectShareFormula,inspectOfferedFormulas,inspectComposition,executeGameplay}=await import('./gameplay.mjs');
+ const {nextNpcTurn}=await import('./engine.mjs');
  let s=coreReady(true,true);s.embodiedAscension=true;s.actors.a.attribute=100;s=step(s,'fill');
  s.actors.b={...structuredClone(s.actors.a),living:structuredClone(s.actors.a.living)};s.actors.b.living.name='Peer';s.martial.b=structuredClone(s.martial.a);
  s.actors.b.attribute=30;
@@ -289,14 +290,28 @@ test('independently invented Martial routing is demonstrated, taught and applied
  const method=s.martialTechniques[id];assert.equal(method.vitalCost,4);
  while(s.martial.a.depth.techniques[id].practice<method.benchmark)s=step(step(s,'fill'),id+'-study');
  s=step(step(s,'fill'),id+'-prove');assert.equal(s.martial.a.depth.techniques[id].proven,true);
+ // An independent teacher may offer the very same demonstrated manual.
+ const autonomous=structuredClone(s);autonomous.actors.a.controller='world';
+ autonomous.actors.a.agency={personality:{ambition:20,diligence:40,caution:20,compassion:90,sociability:60},relationships:{b:{trust:75,respect:40,affection:20,fear:0,resentment:0,loyalty:20,dependence:0,compatibility:30}},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted',routine:{interval:1,nextAt:0}};
+ const turn=nextNpcTurn(autonomous,'world');assert.ok(turn);const taught=resolve(autonomous,turn,'world');assert.equal(taught.result.formulaShare?.offered,true,JSON.stringify(taught.result));validate(taught.state);
+ assert.equal(inspectOfferedFormulas(snap(taught.state),s.campaignId,'player','b').length,1);
+ assert.ok(!taught.state.actors.b.knowledge.includes(method.knowledge));
+ const distrust=structuredClone(autonomous);distrust.actors.a.agency.relationships.b.trust=0;assert.equal(nextNpcTurn(distrust,'world'),null);
+ // Reuse the invented route as a sustained capability; no authored
+ // reinforcement target and no new expenditure on each prepaid use.
+ const ready=step(s,'fill'),sustain=inspectComposition(snap(ready),s.campaignId,'player','a',{reinforce:id});assert.ok(sustain.ready,JSON.stringify(sustain));
+ const raised=resolve(ready,{...q(ready,sustain.targetId,sustain.intent),inputs:sustain.inputs},'player');assert.equal(raised.result.success,true);validate(raised.state);
+ assert.equal(raised.result.combat.reinforcement.technique,id);assert.equal(raised.result.techniqueUse.vitalDelta,-12);
+ const plain={unarmed:{opponent:'b',tempo:'quick'}},blow=inspectComposition(snap(raised.state),s.campaignId,'player','a',plain);assert.ok(blow.ready,JSON.stringify(blow));
+ const paid=resolve(raised.state,{...q(raised.state,blow.targetId,blow.intent),inputs:blow.inputs},'player');assert.equal(paid.result.status,'committed');assert.equal(paid.result.combat.reinforcement.prepaid,true);assert.equal(paid.state.martial.a.vital,raised.state.martial.a.vital);
  const offer=inspectShareFormula(snap(s),s.campaignId,'player','a',{technique:id,recipient:'b'});assert.ok(offer.ready,JSON.stringify(offer));
  const shared=resolve(s,{...q(s,offer.targetId,offer.intent),inputs:offer.inputs},'player');assert.equal(shared.result.formulaShare.offered,true);s=shared.state;
  assert.ok(!s.actors.b.knowledge.includes(method.knowledge));assert.ok(!s.martial.b.depth.techniques[id]);
  const offers=inspectOfferedFormulas(snap(s),s.campaignId,'player','b');assert.equal(offers.length,1);
  const read=resolve(s,{...q(s,offers[0].targetId,'attempt'),actorId:'b'},'player');assert.equal(read.result.success,true);s=read.state;assert.ok(s.actors.b.knowledge.includes(method.knowledge));assert.ok(!s.martial.b.depth.techniques[id]);
  const peerStep=(n,k)=>{const out=resolve(n,{...q(n,k),actorId:'b'},'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);validate(out.state);return out.state;};
- while((s.martial.b.depth.techniques[id]?.practice??0)<method.benchmark){s=peerStep(s,'fill');s=peerStep(s,id+'-study');}
- s=peerStep(peerStep(s,'fill'),id+'-prove');assert.equal(s.martial.b.depth.techniques[id].proven,true);
+ while((s.martial.b.depth.techniques[id]?.practice??0)<method.benchmark){if(s.martial.b.vital<method.vitalCost)s=peerStep(s,'fill');s=peerStep(s,id+'-study');}
+ if(s.martial.b.vital<method.vitalCost)s=peerStep(s,'fill');s=peerStep(s,id+'-prove');assert.equal(s.martial.b.depth.techniques[id].proven,true);
  s=step(s,'fill');const combat=inspectComposition(snap(s),s.campaignId,'player','a',composition);assert.ok(combat.ready,JSON.stringify(combat));assert.ok(combat.expenditure.some(x=>x.resource==='vital'&&x.amount>0));
  let state=s,writes=0;const provider={read:async()=>({revision:String(writes),text:JSON.stringify(state)}),replace:async(rev,before,after)=>{assert.equal(rev,String(writes));assert.equal(before,JSON.stringify(state));state=decode(after,state.campaignId);writes++;}};
  const request={...q(s,combat.targetId,combat.intent),inputs:combat.inputs},out=await executeGameplay(provider,request,'player',{worldTurns:0});

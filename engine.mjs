@@ -722,8 +722,9 @@ function validComposition(x){
  if(record(x)&&Object.hasOwn(x,'weapon'))return Object.keys(x).length===1&&record(x.weapon)&&Object.keys(x.weapon).every(k=>['opponent','tempo','powered'].includes(k))&&validId(x.weapon.opponent)&&['quick','committed','heavy'].includes(x.weapon.tempo)&&(!Object.hasOwn(x.weapon,'powered')||x.weapon.powered===true);
  if(record(x)&&Object.hasOwn(x,'unarmed'))return Object.keys(x).length===1&&record(x.unarmed)&&Object.keys(x.unarmed).every(k=>['opponent','tempo','forceCap','technique'].includes(k))&&(!Object.hasOwn(x.unarmed,'technique')||validId(x.unarmed.technique)&&!Object.hasOwn(x.unarmed,'forceCap'))&&validId(x.unarmed.opponent)&&['quick','committed','heavy'].includes(x.unarmed.tempo)&&(!Object.hasOwn(x.unarmed,'forceCap')||Number.isSafeInteger(x.unarmed.forceCap)&&x.unarmed.forceCap>=1);
  // Ordinary bodily defence does not need a learned supernatural template.
+ if(record(x)&&Object.hasOwn(x,'reinforce'))return Object.keys(x).length===1&&validId(x.reinforce);
  if(record(x)&&Object.hasOwn(x,'stance'))return Object.keys(x).length===1&&['brace','evade'].includes(x.stance);
- if(record(x)&&Object.hasOwn(x,'movement'))return Object.keys(x).length===1&&record(x.movement)&&Object.keys(x.movement).length===2&&validId(x.movement.template)&&record(x.movement.to)&&Object.keys(x.movement.to).length===2&&['x','y'].every(k=>Number.isSafeInteger(x.movement.to[k])&&Math.abs(x.movement.to[k])<=1000000);
+ if(record(x)&&Object.hasOwn(x,'movement'))return Object.keys(x).length===1&&record(x.movement)&&Object.keys(x.movement).every(k=>['template','to','technique'].includes(k))&&(!Object.hasOwn(x.movement,'technique')||validId(x.movement.technique))&&validId(x.movement.template)&&record(x.movement.to)&&Object.keys(x.movement.to).length===2&&['x','y'].every(k=>Number.isSafeInteger(x.movement.to[k])&&Math.abs(x.movement.to[k])<=1000000);
  return record(x)&&Object.keys(x).every(k=>['template','opponent','tempo','investment','spell','technique'].includes(k))&&(!Object.hasOwn(x,'spell')||validId(x.spell))&&(!Object.hasOwn(x,'technique')||validId(x.technique)&&!Object.hasOwn(x,'spell'))&&validId(x.template)&&Number.isSafeInteger(x.investment)&&x.investment>=1&&x.investment<=4&&
   (Object.hasOwn(x,'opponent')||Object.hasOwn(x,'tempo')?validId(x.opponent)&&['quick','committed','heavy'].includes(x.tempo):true);
 }
@@ -737,6 +738,10 @@ function disclosedCombatOpponent(s,a,opponent,awareness){
  return knownCombatActor(s,a,opponent)||
   Object.values(s.targets).some(t=>t.location===actor.location&&!t.secret&&(t.social?.npc===opponent||t.context?.actorId===a&&t.combat?.opponent===opponent&&!t.combat.fatal&&t.context.requiresKnowledge.every(k=>actor.knowledge.includes(k))))||
   actor.agency?.combatTactics===true&&(awareness??combatAwareness(s,a)).threats.has(opponent);
+}
+function knownMartialReinforcement(s,a,id){
+ const m=s.martial?.[a],method=s.martialTechniques?.[id];
+ return m?.depth?.techniques[id]?.proven&&method?.law===m.law&&method.applications.includes('reinforcement')&&(!method.knowledge||s.actors[a].knowledge.includes(method.knowledge))?{law:m.law,technique:id,application:'reinforcement'}:null;
 }
 function composeCombat(s,a,x,awareness){
  if(!validComposition(x))return null;
@@ -761,13 +766,17 @@ function composeCombat(s,a,x,awareness){
   const damage={quick:6,committed:12,heavy:18}[tempo];
   const target={location:actor.location,progress:0,context:{actorId:a,description:(armed?'Equipped weapon ':'Unarmed ')+tempo+' strike',dc:1,cost:1,seconds:tempoProfile(tempo).seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',requires:['grip','movement'],tempo,repeatable:true,...(armed?{weapon:true,...(powered?{weaponPower:true}:{})}:{}),...(forceCap!==undefined?{forceCap}:{})}};
   if(technique){
-   const m=s.martial?.[a],method=s.martialTechniques?.[technique];
-   if(!m?.depth?.techniques[technique]?.proven||method?.law!==m.law||!method.applications.includes('reinforcement')||method.knowledge&&!actor.knowledge.includes(method.knowledge))return null;
-   target.context.description=method.name+' · '+tempo+' strike';
-   target.martialUse={law:m.law,technique,application:'reinforcement'};
+   const use=knownMartialReinforcement(s,a,technique);if(!use)return null;
+   target.context.description=s.martialTechniques[technique].name+' · '+tempo+' strike';
+   target.martialUse=use;
    target.combat.reinforcement=true;
   }
   return composedTarget(s,a,technique?'personal-reinforcement':armed?'ordinary-weapon':'ordinary-unarmed',target);
+ }
+ if(x.reinforce){
+  const use=knownMartialReinforcement(s,a,x.reinforce);if(!use)return null;
+  const target={location:actor.location,progress:0,context:{actorId:a,description:'Sustain '+s.martialTechniques[x.reinforce].name,dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},martialUse:use,combat:{kind:'reinforce',reinforcement:true,requires:['movement','reinforcement'],repeatable:true}};
+  return composedTarget(s,a,'personal-sustained-reinforcement',target);
  }
  if(x.stance){
   // The stamina-enabled bodily pilot owns the cost; no free legacy mana
@@ -791,6 +800,11 @@ function composeCombat(s,a,x,awareness){
   if(!onSegment(pos)||!onSegment(to)||forward<=0)return null;
   const ratio=Math.hypot(to.x-pos.x,to.y-pos.y)/length;
   const target={location:actor.location,progress:0,context:{...ctx,description:'Move along known local route',seconds:Math.max(1,Math.ceil(ctx.seconds*ratio)),cost:Math.max(1,Math.ceil(ctx.cost*ratio)),uses:1},combat:{kind:'reposition',from:{x:pos.x,y:pos.y},to:{...to},requires:[...new Set([...(c.requires??[]),'movement'])],repeatable:true}};
+  if(x.movement.technique){
+   const use=knownMartialReinforcement(s,a,x.movement.technique);
+   if(!use||exchangeNative.some(k=>Object.hasOwn(t,k)))return null;
+   target.martialUse=use;target.combat.reinforcement=true;
+  }
   return composedTarget(s,a,template,target);
  }
  if(x.template.startsWith('composed-combat-'))return null;
@@ -1054,7 +1068,7 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
   if(!due(s.actors[q.actorId],s.time))return reject('routine-not-due');
   const selected=selectedReaction??selectNpc(s,q,principal);
   if(!selected)return reject('no-feasible-goal');
-  ({goal,planned,traveling,q,contextualTarget,creationState}=selected);
+  ({goal,planned,traveling,q,contextualTarget,creationState,formulaShare}=selected);
  }else{
   if(npc)return reject('npc-autonomous');
   if(!Object.hasOwn(s.targets,q.targetId)&&q.targetId.startsWith('native-training-')){
@@ -1492,6 +1506,11 @@ function npcOriginalMartial(s,a){
    }
   }
  }
+ // An inventor without a predecessor may explore one refined route.
+ if(!Object.values(m.depth.techniques).some(t=>t.proven))for(const k of Object.keys(m.depth.refined).sort()){
+  const x=originalTechniquePlan(s,a,{name:('Personal circulation '+k).slice(0,80),application:'reinforcement',pathways:[k]});
+  if(x&&x.state!==s)return x;
+ }
  return null;
 }
 function npcOriginalSoul(s,a,principal){
@@ -1581,8 +1600,25 @@ function npcOriginalMystic(s,a,principal){
  return null;
 }
 function npcDevelopmentChoices(s,actorId,principal){
- const a=s.actors[actorId],n=a.agency,choices=[],targets={};
- if(!a.living?.health.hp||n.personality.ambition+n.personality.diligence<120)return {choices,targets};
+ const a=s.actors[actorId],n=a.agency,choices=[],targets={},shares={};
+ if(!a.living?.health.hp)return {choices,targets,shares};
+ // Teaching is a voluntary ordinary aid goal, not a forced transfer.
+ // Limit to one locally known trusted compatible recipient per decision.
+ if(n.personality.compassion>=65){
+  const methods=[...Object.keys(s.martial?.[actorId]?.depth?.techniques??{}).filter(k=>k.startsWith('original-technique-')).map(technique=>({technique})),...Object.keys(s.arcane?.[actorId]?.spells??{}).filter(k=>k.startsWith('original-spell-')).map(spell=>({spell}))];
+  offer: for(const [recipient,relation] of Object.entries(n.relationships).sort(([a],[b])=>a<b?-1:a>b?1:0)){
+   if(relation.trust<40||relation.resentment>20||s.actors[recipient]?.location!==a.location)continue;
+   for(const method of methods){
+    const compatible=method.technique?s.martial?.[recipient]?.law===s.martial?.[actorId]?.law:s.arcane?.[recipient]?.law===s.arcane?.[actorId]?.law;
+    if(!compatible)continue;
+    const share=formulaSharePlan(s,actorId,{...method,recipient});if(!share)continue;
+    targets[share.id]=share.target;shares[share.id]=share;
+    choices.push({id:share.id,source:'native-development',targetId:share.id,intent:'attempt',motive:'aid',priority:70,repeat:false,done:false});
+    break offer;
+   }
+  }
+ }
+ if(n.personality.ambition+n.personality.diligence<120)return {choices,targets,shares};
  const add=(key,t,id='native-training-'+hash([key,t]).slice(0,32),motive='growth',priority=35)=>{
   if(n.goals.some(g=>!g.done&&g.targetId===id))return;
   const actual=s.targets[id]??t;
@@ -1639,7 +1675,7 @@ function npcDevelopmentChoices(s,actorId,principal){
    if(k==='nourish'&&genesis.metabolic<4||k==='generate-charge'&&genesis.gcu<7||k==='regulate'&&genesis.strain>=s.transmutationLaws[genesis.law].strain-1)add('transmutation',t,id,'growth',20);
   }
  }
- return {choices,targets,invention};
+ return {choices,targets,invention,shares};
 }
 function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
  const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,strategic=!!a.agency.militaryStrategy,awareness=tactical?(contactAwareness??combatAwareness(s,q.actorId)):null;
@@ -1693,7 +1729,7 @@ function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
   }
   if(planned.reason)continue;
   if(goal.source==='military'&&strategicAdjustment(s,q.actorId,goal,planned)<=0)continue;
-  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected,contextualTarget,creationState:invention?.state};if(!tactical&&!strategic&&eligible(candidate))return candidate;consider(candidate);}continue;}
+  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected,contextualTarget,creationState:invention?.state,formulaShare:growth.shares?.[goal.targetId]};if(!tactical&&!strategic&&eligible(candidate))return candidate;consider(candidate);}continue;}
   for(const targetId of routeToward(s,a,destination)){
    const step={...q,intent:'move',targetId},leg=planAction(s,step,principal);
    if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time)){const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic&&eligible(candidate))return candidate;consider(candidate);break;}
