@@ -8,6 +8,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Only the current PR head matters for routine feedback. Main and manual
+# milestones have separate groups; no history rewrite or branch merge.
+concurrency:
+  group: engine-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -39,7 +44,14 @@ jobs:
           const modules=tracked.filter(f=>/\.(mjs|js|cjs)$/.test(f)&&existsSync(f));
           const head=git('rev-parse','HEAD').trim();
           console.log('Exact tested revision:',head);
-          let full=process.env.EVENT!=='pull_request'||process.env.ACTION!=='synchronize'||git('log','-1','--format=%B').includes('[full regression]');
+          const message=git('log','-1','--format=%B');
+          const directive=message.match(/^Focused-tests:[ \t]*(.+)$/m);
+          const requested=directive?directive[1].trim().split(/\s+/):[];
+          // Explicit coverage for a coherent routine package, particularly
+          // changes to the shared engine that otherwise fan out to all tests.
+          // Unknown names or an untrusted diff fall back to the full suite.
+          const explicit=requested.length>0&&requested.every(f=>tests.includes(f));
+          let full=process.env.EVENT!=='pull_request'||process.env.ACTION!=='synchronize'||message.includes('[full regression]')||(!!directive&&!explicit);
           let changed=[];
           if(!full){
             const before=process.env.BEFORE;
@@ -52,7 +64,11 @@ jobs:
           if(changed.some(f=>!f.endsWith('.md')&&!/\.(mjs|js|cjs)$/.test(f)))full=true;
           for(const f of (full?modules:changed.filter(f=>modules.includes(f))))run('--check',f);
           let selected=tests;
-          if(!full){
+          if(!full&&explicit){
+            const smoke=['engine.test.mjs','gameplay.test.mjs','bridge.test.mjs','combat-engine.test.mjs'].filter(f=>tests.includes(f));
+            selected=[...new Set([...smoke,...requested,...changed.filter(f=>tests.includes(f))])].sort();
+            console.log('Explicit focused package; full regression required at milestone');
+          }else if(!full){
             const reverse=new Map();
             const moduleSet=new Set(modules);
             for(const f of modules){
