@@ -70,7 +70,7 @@ import {martialCapacity,martialIntent,validateMartial,prepareMartial,applyMartia
 import {validateImmersion,calendarAllows,reflect,immersionView} from './immersion.mjs';
 import {validateBackgrounds,backgroundView} from './character-history.mjs';
 import {seaSoulAction,completeSeaAscension} from './sea-of-souls.mjs';
-import {registerPatronage,patronageIntent,validatePatronage,preparePatronage,applyPatronage,advancePatronage,awardPatronage,patronageView,preparePatronageEffect,applyPatronageEffect} from './patronage.mjs';
+import {registerPatronage,patronageIntent,validatePatronage,preparePatronage,applyPatronage,advancePatronage,awardPatronage,patronageView,patronageGoals,preparePatronageEffect,applyPatronageEffect} from './patronage.mjs';
 import {divineIntents,validateDivinities,prepareAscension,applyAscension,divineView} from './divine-identity.mjs';
 import {deceased,estateIntents,validateLifecycles,prepareEstate,applyEstate,recordDeath,lifecycleView} from './lifecycle.mjs';
 import {validateFamilies,prepareKinship,familyView} from './families.mjs';
@@ -1725,7 +1725,7 @@ function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
  let best=null,bestScore=-Infinity;
  const consider=candidate=>{if(!eligible(candidate))return;const score=goalScore(s,q.actorId,candidate.goal)+(tactical?tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness):0)+strategicAdjustment(s,q.actorId,candidate.goal,candidate.planned);if(score>bestScore){bestScore=score;best=candidate;}};
  const growth=tactical||strategic?{choices:[],targets:{}}:npcDevelopmentChoices(s,q.actorId,principal);
- const goals=[...rankedGoals(s,q.actorId,awareness),...growth.choices].sort((x,y)=>goalScore(s,q.actorId,y)-goalScore(s,q.actorId,x)||(x.id<y.id?-1:x.id>y.id?1:0));
+ const goals=[...rankedGoals(s,q.actorId,awareness),...patronageGoals(s,q.actorId),...growth.choices].sort((x,y)=>goalScore(s,q.actorId,y)-goalScore(s,q.actorId,x)||(x.id<y.id?-1:x.id>y.id?1:0));
  for(const goal of goals){
   if(!runicRoutineRelevant(s,goal))continue;
   if(tactical&&!tacticalAllowed(s,q.actorId,goal,awareness))continue;

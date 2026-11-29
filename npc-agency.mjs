@@ -1,4 +1,3 @@
-import {patronageGoals} from './patronage.mjs';
 import {careMedicine} from './physical-health.mjs';
 import {sovereignConsentRelevant} from './covenant-apex.mjs';
 import {territoryConsent} from './creature-territory.mjs';
@@ -172,7 +171,7 @@ function nativeGoalRelevant(s,a,g){
 }
 export function rankedGoals(s,actorId,awareness){
  const a=s.actors[actorId],n=a.agency;
- return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))&&nativeGoalRelevant(s,actorId,g)),...opportunityGoals(s,a),...eventGoals(s,a),...surveyGoals(s,actorId),...frontierProvisionGoals(s,actorId),...militaryGoals(s,actorId),...reactiveCombatGoals(s,actorId,awareness),...rehabilitationGoals(s,actorId),...healerGoals(s,actorId),...sacredResponseGoals(s,actorId),...livelihoodGoals(s,actorId),...civilianGoals(s,actorId),...patronageGoals(s,actorId),...sponsorshipGoals(s,actorId),...circleCompetitionGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
+ return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))&&nativeGoalRelevant(s,actorId,g)),...opportunityGoals(s,a),...eventGoals(s,a),...surveyGoals(s,actorId),...frontierProvisionGoals(s,actorId),...militaryGoals(s,actorId),...reactiveCombatGoals(s,actorId,awareness),...rehabilitationGoals(s,actorId),...healerGoals(s,actorId),...sacredResponseGoals(s,actorId),...livelihoodGoals(s,actorId),...civilianGoals(s,actorId),...sponsorshipGoals(s,actorId),...circleCompetitionGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
 }
 export function finishGoal(s,actorId,goal,targetId,intent,result,traveling=false){
  const a=s.actors[actorId],n=a.agency,g=['opportunity','military','combat','rehabilitation','livelihood','commerce','civilian','sponsorship','circle-competition','event','native-development','rift-survey','frontier-provision','patronage-strategy'].includes(goal.source)?goal:n.goals.find(g=>g.id===goal.id);

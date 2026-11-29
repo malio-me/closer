@@ -101,9 +101,16 @@ export function patronageGoals(s,a){
   const p=t.patronage,d=acct(s,p?.patron);
   if(!d?.strategy||t.secret||t.location!==actor.location||!known(s,a,d.fact)||n.goals.some(g=>!g.done&&g.targetId===targetId))continue;
   const god=a===p.patron,kind=p.kind,personality=n.personality;
+  const friendly=other=>{const r=n.relationships[other];return (r?.trust??0)-(r?.resentment??0)>=20;};
   let priority=0,motive='duty';
   if(god&&personality.ambition+personality.diligence>=100){
    if(kind==='offer-patronage')priority=35;
+   if(['offer-territory','offer-pantheon','propose-world-anchor','release-kingdom-world','consecrate-kingdom-world'].includes(kind))priority=38;
+   if(kind==='invite-deity'&&friendly(p.recipient))priority=35;
+   if(kind==='offer-pantheon-aid'&&friendly(p.recipient)&&personality.compassion>=60){priority=40;motive='aid';}
+   if(kind==='offer-world-supply'&&personality.compassion>=50){priority=42;motive='aid';}
+   if(kind==='search-sea'&&personality.ambition>=65&&personality.caution<=60&&s.divinities[a].dp>=200*p.count){priority=25;motive='growth';}
+   if(['offer-transition','offer-preservation'].includes(kind)&&personality.compassion>=65){priority=35;motive='aid';}
    if(kind==='fund-shrine'||kind==='fund-investment'){
     const z=kind==='fund-shrine'?site(s,p.site):investment(s,p.investment);
     const materials=s.goods?.stocks?.[d.organisation];
@@ -117,6 +124,12 @@ export function patronageGoals(s,a){
     if((r?.trust??0)-(r?.resentment??0)>=0&&personality.compassion>=35)priority=35;
    }
    if(kind==='build-shrine'||kind==='build-investment')priority=45;
+   if(['recognise-territory','ratify-pantheon','accept-world-anchor','recognise-kingdom-domain','resume-kingdom-world'].includes(kind)&&friendly(p.patron))priority=40;
+   if(kind==='build-kingdom-settlement')priority=45;
+   if(kind==='petition-world-residence'&&friendly(p.patron)&&personality.ambition>=60){priority=35;motive='growth';}
+   if(kind==='accept-world-residence'&&personality.compassion>=50&&friendly(s.targets[p.offer]?.patronage?.resident)){priority=42;motive='aid';}
+   if(kind==='receive-world-supply'&&friendly(p.patron))priority=45;
+   if(['accept-pantheon','accept-pantheon-aid'].includes(kind)&&friendly(p.patron))priority=40;
   }
   if(!priority)continue;
   const plan=preparePatronage(s,{actorId:a,targetId,intent:patronageIntent},t);
