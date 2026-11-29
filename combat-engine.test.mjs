@@ -829,7 +829,7 @@ test('an ambitious independent ordinary defender can retaliate against an observ
  assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
  // NPC turns have a real routine interval. A separate owned local action
  // advances the shared clock without clearing the quick strike's recovery.
- s.targets['watch-assailant']={location:'yard',progress:0,context:{actorId:'a',description:'Observe the opponent',dc:1,cost:0,seconds:1,uses:2,requiresKnowledge:[],successFacts:[]}};
+ for(const id of ['watch-assailant','watch-again'])s.targets[id]={location:'yard',progress:0,context:{actorId:'a',description:'Observe the opponent',dc:1,cost:0,seconds:1,uses:1,requiresKnowledge:[],successFacts:[]}};
  assert.equal(resolve(s,req(s,'b','b','npc-turn'),'world').result.reason,'routine-not-due');
  s=commit(act(s,'watch-assailant'));
  assert.ok(s.actors.b.combatRecovery.until>s.time);
@@ -838,7 +838,7 @@ test('an ambitious independent ordinary defender can retaliate against an observ
  const breath=resolve(s,breathRequest,'world');s=commit(breath);
  assert.equal(breath.result.combat.kind,'recover');assert.ok(s.actors.b.living.health.stamina>before);assert.equal(s.time,time+10);assert.equal(s.actors.b.mana,0);
  assert.equal(s.actors.b.combatRecovery,undefined);assert.deepEqual(resolve(s,breathRequest,'world'),{state:s,result:breath.result});
- s=commit(act(s,'watch-assailant'));
+ s=commit(act(s,'watch-again'));
  const next=resolve(s,req(s,'b','b','npc-turn'),'world');s=commit(next);assert.equal(next.result.combat.kind,'strike');
 });
 

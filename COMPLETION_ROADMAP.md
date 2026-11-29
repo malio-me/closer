@@ -384,3 +384,5 @@ Immediate next pass follows the revised sequence above: A01 inspect confirmed fa
 
 
 - A04/G01 focused follow-up: f077a3a job 141372288861 passed 79/80; original ambitious retaliation and guard-to-strike/cautious contrast passed, but expanded repeated action fixture attempted the next autonomous turn before its one-second routine interval elapsed. Advance the shared clock using two actual ordinary local observation actions, assert premature rejection and ongoing recovery before the paid breath. No engine rule changes or relaxed scheduler. Request focused rerun.
+
+- A04/G01 fixture correction: c7270a9 job 141372630693 passed 79/80; registry correctly rejects ordinary contextual uses above one. Provide two distinct single-use observation targets, preserving shared-clock checks and all engine laws. Focused rerun requested.
