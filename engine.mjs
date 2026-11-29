@@ -267,6 +267,50 @@ export function inspectOriginalTechnique(s,actorId,principal,design){
  const p=planAction(x.state,{actorId,targetId:x.targetId,intent:'cultivate-martial'},principal);
  return p.reason?{ready:false,reason:p.reason}:{ready:true,techniqueId:x.id,targetId:x.targetId,intent:'cultivate-martial',inputs:{techniqueDesign:structuredClone(design)},seconds:p.action.seconds,vitalCost:p.martial.p.vitalCost};
 }
+// A Soul practitioner can devise a focused perception method from an
+// observation they actually resolved. The method routes two additional
+// opened facets for finer control, paying extra SU through the Soul owner.
+function validSoulMethod(x){return record(x)&&Object.keys(x).length===3&&typeof x.name==='string'&&!!x.name.trim()&&x.name.length<=80&&validId(x.template)&&Array.isArray(x.facets)&&x.facets.length===2&&new Set(x.facets).size===2&&x.facets.every(k=>typeof k==='string'&&/^facet-(?:[3-9]|1[012])$/.test(k));}
+function ordinarySoulObservation(t){return !!t?.context&&!!t.soulAccess&&Object.keys(t).every(k=>['location','progress','context','soulAccess'].includes(k))&&Object.keys(t.soulAccess).every(k=>['law','minimum','su'].includes(k))&&t.context.requiresKnowledge.length>0&&t.context.successFacts.length>0;}
+function originalSoulMethodPlan(s,a,x){
+ if(!validSoulMethod(x)||!s.world)return null;
+ const actor=s.actors[a],m=s.souls?.[a],source=s.targets[x.template];
+ if(!actor?.living?.health.hp||!m||m.proofs.length<3||!ordinarySoulObservation(source)||source.context.actorId!==a||source.location!==actor.location||source.soulAccess.law!==m.law||source.progress<1||source.context.uses!==0||[...source.context.requiresKnowledge,...source.context.successFacts].some(k=>!actor.knowledge.includes(k))||x.facets.some(k=>!m.open.includes(k)))return null;
+ const focus=[...x.facets].sort(),id='original-soul-'+hash([a,m.law,x.name.trim(),focus]).slice(0,32),manual='fact-'+id,proof='fact-'+id+'-proven',first=id+'-prove';
+ if(actor.knowledge.includes(proof))return null;
+ const existing=s.targets[first];
+ if(!existing&&Object.entries(s.targets).some(([k,t])=>k.startsWith('original-soul-')&&k.endsWith('-prove')&&t.context?.actorId===a&&t.soulAccess?.law===m.law&&JSON.stringify(t.soulAccess.focus)===JSON.stringify(focus)))return null;
+ const targetId=existing?(existing.context.uses?first:id+'-retry-'+s.revision):first;
+ if(s.targets[targetId])return {id,targetId,state:s};
+ const target=existing?{...structuredClone(existing),progress:0,context:{...existing.context,uses:1}}:{location:actor.location,progress:0,context:{actorId:a,description:'Demonstrate '+x.name.trim()+' through a focused spiritual observation',dc:Math.max(8,source.context.dc),cost:source.context.cost,seconds:Math.max(8,source.context.seconds),uses:1,requiresKnowledge:[...new Set([...source.context.requiresKnowledge,...source.context.successFacts,manual])],successFacts:[proof]},soulAccess:{...source.soulAccess,minimum:Math.max(3,source.soulAccess.minimum),focus}};
+ const n=structuredClone(s);
+ try{
+  if(!existing){applyRegistration(n,{entities:{[id]:{kind:'manual',name:x.name.trim(),summary:'Personal Soul perception method devised by '+actor.living.name+'.',links:[{kind:'actor',id:a}]}},facts:{[manual]:{entityId:id,text:'Focus spiritual perception through '+focus.join(' and ')+'.',kind:'fact',discovery:'narrative'},[proof]:{entityId:id,text:'The focused perception method has been demonstrated.',kind:'fact',discovery:'resolved'}},targets:{[targetId]:target}});applyReveal(n,{actorId:a,facts:[manual]});}
+  else applyRegistration(n,{targets:{[targetId]:target}});
+  validateSoul(n);validateRegistry(n);
+ }catch{return null;}
+ return {id,targetId,state:n};
+}
+export function inspectSoulMethod(s,actorId,principal,design){
+ validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
+ const x=originalSoulMethodPlan(s,actorId,design);if(!x)return {ready:false,reason:'soul-method-capability'};
+ const p=planAction(x.state,{actorId,targetId:x.targetId,intent:'attempt'},principal);
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,methodId:x.id,targetId:x.targetId,intent:'attempt',inputs:{soulMethod:structuredClone(design)},seconds:p.action.seconds,suCost:p.soulAccess.su};
+}
+function planSoulMethodApplication(s,q,principal){
+ const a=q.actorId,id=q.inputs?.soulMethodApplication,actor=s.actors[a],t=s.targets[q.targetId],method=s.targets[id+'-prove'],bad={reason:'soul-method-capability'};
+ if(!validId(id)||!id.startsWith('original-soul-')||!actor?.living?.health.hp||!ordinarySoulObservation(t)||t.context.actorId!==a||t.location!==actor.location||method?.context?.actorId!==a||!method.soulAccess?.focus||method.soulAccess.law!==t.soulAccess.law||!actor.knowledge.includes('fact-'+id+'-proven')||!actor.knowledge.includes('fact-'+id))return bad;
+ const target={...t,soulAccess:{...t.soulAccess,minimum:Math.max(t.soulAccess.minimum,method.soulAccess.minimum),focus:[...method.soulAccess.focus]}},planning={...s,targets:{...s.targets,[q.targetId]:target}};
+ try{validateSoul(planning);}catch{return bad;}
+ const p=planAction(planning,q,principal);if(p.reason)return p;
+ return p.utility||p.support||p.grand||p.patronageEffect||p.sponsorship||p.circlePrize||p.arena?bad:p;
+}
+export function inspectSoulMethodApplication(s,actorId,principal,targetId,methodId){
+ validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
+ if(!validId(targetId)||!validId(methodId))return {ready:false,reason:'soul-method-capability'};
+ const inputs={soulMethodApplication:methodId},p=planSoulMethodApplication(s,{actorId,targetId,intent:'attempt',inputs},principal);
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,suCost:p.soulAccess.su};
+}
 // A new inscription design is an actual native pattern and local workpiece.
 // Draft, practice, material expenditure, charge and proof remain ordinary
 // Runic actions. No fabricated artifact or new invention resource.
@@ -571,7 +615,7 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
  if(['gm-register','gm-reveal','gm-populate','gm-expand','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
  if(Object.keys(q).some(k=>!["requestId","campaignId","expectedRevision","actorId","intent","targetId","rulesVersion","inputs"].includes(k))) return reject("request");
- if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='cultivate-martial'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validTechniqueDesign(q.inputs.techniqueDesign))&&!(q.intent==='cultivate-runic'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validRunicDesign(q.inputs.runicDesign))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validId(q.inputs.spellApplication)||validId(q.inputs.runicApplication)||validId(q.inputs.techniqueApplication)))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
+ if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='cultivate-martial'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validTechniqueDesign(q.inputs.techniqueDesign))&&!(q.intent==='cultivate-runic'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validRunicDesign(q.inputs.runicDesign))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validSoulMethod(q.inputs.soulMethod))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validId(q.inputs.spellApplication)||validId(q.inputs.runicApplication)||validId(q.inputs.techniqueApplication)||validId(q.inputs.soulMethodApplication)))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
  if(q.campaignId!==s.campaignId || q.rulesVersion!==s.rulesVersion) return reject('scope');
  if(!authorized(s,principal,q.actorId)) return reject('unauthorized');
  const fingerprint=hash([principal,q.campaignId,q.expectedRevision,q.actorId,q.intent,q.targetId,q.rulesVersion,q.inputs??null]);
@@ -604,9 +648,11 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
   else if(q.targetId.startsWith('formula-share-'))return reject('formula-share-capability');
   if(q.inputs?.formula){const x=originalFormulaPlan(s,q.actorId,q.inputs.formula);if(!x||x.targetId!==q.targetId)return reject('formula-capability');creationState=x.state;}
   if(q.inputs?.techniqueDesign){const x=originalTechniquePlan(s,q.actorId,q.inputs.techniqueDesign);if(!x||x.targetId!==q.targetId)return reject('technique-design-capability');creationState=x.state;}
+  if(q.inputs?.soulMethod){const x=originalSoulMethodPlan(s,q.actorId,q.inputs.soulMethod);if(!x||x.targetId!==q.targetId)return reject('soul-method-capability');creationState=x.state;}
+  else if(q.targetId.startsWith('original-soul-'))return reject('soul-method-capability');
   if(q.inputs?.runicDesign){const x=originalRunicPlan(s,q.actorId,q.inputs.runicDesign);if(!x||x.targetId!==q.targetId)return reject('pattern-design-capability');creationState=x.state;}
   const planning=creationState??(contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s);
-  planned=q.inputs?.spellApplication?planSpellApplication(s,q,principal):q.inputs?.runicApplication?planRunicApplication(s,q,principal):q.inputs?.techniqueApplication?planTechniqueApplication(s,q,principal):planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
+  planned=q.inputs?.spellApplication?planSpellApplication(s,q,principal):q.inputs?.runicApplication?planRunicApplication(s,q,principal):q.inputs?.techniqueApplication?planTechniqueApplication(s,q,principal):q.inputs?.soulMethodApplication?planSoulMethodApplication(s,q,principal):planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
  }
  let exchange,interrupted;
  if(allowReaction&&!npc&&!creationState&&(!contextualTarget||q.inputs?.composition)){

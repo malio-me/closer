@@ -297,3 +297,23 @@ test('a paid Soul manifestation need only remain active until the original conta
  assert.equal(n.souls.a.su,s.souls.a.su+receipt.soulUse.suDelta);
  assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').action.elapsed,4);
 });
+
+test('a personally demonstrated Soul perception method routes additional facets and pays actual SU to read another known echo',async()=>{
+ const {inspectSoulDesign,inspectSoulApplication}=await import('./gameplay.mjs');
+ let s=fill(fortified());
+ const reveal=resolve(s,{requestId:'observe-method',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-echo']}},'gm');assert.equal(reveal.result.status,'committed');s=reveal.state;
+ const design={name:'Twin Facet Reading',template:'analyse',facets:['facet-3','facet-4']},inspect=x=>inspectSoulDesign({text:JSON.stringify(s)},s.campaignId,'player','a',x);
+ assert.equal(inspect(design).ready,false);s=step(s,'analyse','attempt');s=fill(s);
+ assert.equal(inspect({...design,facets:['facet-3','facet-5']}).ready,false);
+ assert.equal(inspect({...design,facets:['facet-3','facet-3']}).ready,false);
+ const before=JSON.stringify(s),p=inspect(design);assert.ok(p.ready);assert.equal(p.suCost,5);assert.equal(p.seconds,8);assert.equal(JSON.stringify(s),before);
+ const request={...q(s,p.targetId,p.intent),inputs:p.inputs},reserve=s.souls.a.su,out=resolve(s,request,'player');
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);assert.equal(out.result.soulUse.suDelta,-5);s=out.state;validate(s);
+ assert.equal(s.souls.a.su,reserve-5);assert.equal(rank(s),3);assert.ok(s.actors.a.knowledge.includes('fact-'+p.methodId+'-proven'));assert.deepEqual(resolve(s,request,'player'),out);assert.equal(inspect({...design,name:'Renamed method'}).ready,false);
+ const registered=gm(s,{entities:{'second-echo':{kind:'phenomenon',name:'Second echo',summary:'Another lingering presence.',links:[]}},facts:{'fact-second-origin':{entityId:'second-echo',text:'The second echo came from a seal.',kind:'fact',discovery:'resolved'}},targets:{'read-second':{location:'yard',progress:0,context:{actorId:'a',description:'Read another observed echo',dc:1,cost:0,seconds:2,uses:1,requiresKnowledge:['fact-echo'],successFacts:['fact-second-origin']},soulAccess:{law:'sc',minimum:2,su:3}}}});
+ assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=fill(registered.state);
+ const application=(id,state=s)=>inspectSoulApplication({text:JSON.stringify(state)},state.campaignId,'player','a','read-second',id);
+ assert.equal(application('unknown').ready,false);const unproven=structuredClone(s);unproven.actors.a.knowledge=unproven.actors.a.knowledge.filter(k=>k!=='fact-'+p.methodId+'-proven');assert.equal(application(p.methodId,unproven).ready,false);
+ const app=application(p.methodId);assert.ok(app.ready);assert.equal(app.suCost,5);const old=s.souls.a.su,req={...q(s,app.targetId,app.intent),inputs:app.inputs},read=resolve(s,req,'player');
+ assert.equal(read.result.status,'committed',JSON.stringify(read.result));assert.equal(read.result.success,true);assert.equal(read.state.souls.a.su,old-5);assert.deepEqual(read.result.discovery.learned,['fact-second-origin']);assert.equal(read.state.targets['read-second'].context.uses,0);assert.equal(read.state.targets['read-second'].soulAccess.focus,undefined);assert.deepEqual(resolve(read.state,req,'player'),read);validate(read.state);
+});
