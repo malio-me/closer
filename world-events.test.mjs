@@ -26,3 +26,16 @@ test('a disrupted rift supply route and actual shortage jointly trigger a durabl
  const unknown=structuredClone(saved);unknown.worldEventLaws.shortage.disruptionRift='missing';assert.throws(()=>validateEvents(unknown),/rift dependency/);
  const premature=structuredClone(saved);premature.worldEvents.shortage.openedAt=99;premature.worldEvents.shortage.closesAt=219;assert.throws(()=>validateEvents(premature),/invalid world event/);
 });
+
+test('seasonal supply only opens relief during a real closed phase; reopening preserves the historic order',()=>{
+ const s=setup();s.dimensionalRifts={supply:{opensAt:20,closesAt:100,period:200}};
+ s.worldEventLaws.shortage.disruptionRift='supply';s.goods.stocks.market.grain=8;
+ for(const time of [0,20,99,220,299]){s.time=time;s.revision++;assert.deepEqual(advanceEvents(s,q('a','other'),{success:true}),[]);}
+ s.time=300;s.revision++;assert.equal(advanceEvents(s,q('a','other'),{success:true})[0].status,'open');validateEvents(s);
+ s.time=410;s.revision++;assert.deepEqual(advanceEvents(s,q('a','other'),{success:true}),[]);
+ // Reopening coincides with this finite order's expiry; no repeat order.
+ s.time=420;s.revision++;assert.equal(advanceEvents(s,q('a','other'),{success:true})[0].status,'expired');validateEvents(s);
+ const saved=JSON.parse(JSON.stringify(s));validateEvents(saved);
+ const falseHistory=structuredClone(saved);falseHistory.worldEvents.shortage.openedAt=299;falseHistory.worldEvents.shortage.closesAt=419;assert.throws(()=>validateEvents(falseHistory),/invalid world event/);
+ s.time=500;s.revision++;assert.deepEqual(advanceEvents(s,q('a','other'),{success:true}),[]);
+});

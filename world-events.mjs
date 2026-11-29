@@ -1,8 +1,9 @@
 // A finite event is an actual condition and a response, not a separate quest inventory.
+import {riftDisrupted} from './rift-window.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k)),id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x),int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b,MAX=Number.MAX_SAFE_INTEGER;
 // A relief order can depend on the loss of a particular charted route.
 // It does not confiscate stock, fabricate demand or alter the rift itself.
-function disrupted(s,l){return !own(l,'disruptionRift')||s.time>=s.dimensionalRifts[l.disruptionRift].closesAt;}
+function disrupted(s,l,time=s.time){return !own(l,'disruptionRift')||riftDisrupted(s.dimensionalRifts[l.disruptionRift],time);}
 export function registerEvents(s,inputs){
  for(const [key,v] of Object.entries(inputs.worldEventLaws??{})){const m=s.worldEventLaws??={};if(!id(key)||own(m,key)||!rec(v)||s.targets[v.response]?.progress!==0||s.targets[v.response]?.goods?.uses!==1)throw Error('invalid event registration');m[key]=structuredClone(v);}
 }
@@ -16,7 +17,7 @@ export function validateEvents(s){
   targets.add(l.response);
  }
  for(const [key,e] of Object.entries(s.worldEvents??{})){
-  const l=s.worldEventLaws?.[key];if(!l||!only(e,['status','openedAt','closesAt','openedRevision','openingStock','closedAt','closedRevision','actor','receipt'])||!['open','resolved','expired'].includes(e.status)||!int(e.openedAt,0,s.time)||!int(e.openedRevision,1,s.revision)||!int(e.openingStock,0,l.threshold)||e.closesAt!==e.openedAt+l.duration||!int(e.closesAt,1,MAX)||own(l,'disruptionRift')&&e.openedAt<s.dimensionalRifts[l.disruptionRift].closesAt)throw Error('invalid world event');
+  const l=s.worldEventLaws?.[key];if(!l||!only(e,['status','openedAt','closesAt','openedRevision','openingStock','closedAt','closedRevision','actor','receipt'])||!['open','resolved','expired'].includes(e.status)||!int(e.openedAt,0,s.time)||!int(e.openedRevision,1,s.revision)||!int(e.openingStock,0,l.threshold)||e.closesAt!==e.openedAt+l.duration||!int(e.closesAt,1,MAX)||!disrupted(s,l,e.openedAt))throw Error('invalid world event');
   if(e.status==='open'){if(Object.keys(e).length!==5||s.targets[l.response].goods.uses!==1)throw Error('invalid open event');continue;}
   if(!int(e.closedAt,e.openedAt,s.time)||!int(e.closedRevision,e.openedRevision+1,s.revision))throw Error('invalid event closure');
   if(e.status==='expired'){if(e.closedAt<e.closesAt||own(e,'actor')||own(e,'receipt'))throw Error('invalid event expiration');continue;}
