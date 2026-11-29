@@ -299,7 +299,7 @@ test('Genesis practitioner earns I-XVII through actual healing, bilateral symbio
  h.step('gather','genesis-harvest-moss-grove');back();
  provision(0,80,14);while(m().strain>l.strain-20)regulate();outward();
  const lost=step('unmake-conservation-realm');assert.equal(lost.transmutation.scopeEffect.populationBefore,420);assert.equal(lost.transmutation.scopeEffect.populationAfter,0);
- assert.equal(lost.transmutation.scopeEffect.affected,420);assert.deepEqual(lost.transmutation.scopeEffect.regions,[region,other].sort());
+ assert.equal(lost.transmutation.scopeEffect.affected,420);assert.deepEqual([...lost.transmutation.scopeEffect.regions].sort(),[region,other].sort());
  assert.equal(lost.transmutation.gcuDelta,-80);assert.deepEqual(h.state.biospheres[region].populations,{});assert.deepEqual(h.state.biospheres[other].populations,{});
  assert.equal(h.act('cultivate-transmutation','genesis-unmake-conservation-realm').status,'rejected');
  // Use an unconsumed gathering opportunity in the other bounded world.
@@ -358,7 +358,10 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  // never treat an idle response as permission or an earned action.
  const waitInterval=()=>{if(annex()){h.step('move','road-root-annex-return');h.step('move','road-root-annex');}else{h.step('move','road-root-annex');h.step('move','road-root-annex-return');}};
  const spiritTurn=(who=spirit)=>{for(let i=0;h.state.time<h.state.actors[who].agency.routine.nextAt&&i<30;i++)waitInterval();const out=h.npc(who,true);if(out.reason==='no-feasible-goal')waitInterval();return out;};
- const until=(predicate,who=spirit)=>{for(let i=0;!predicate()&&i<36;i++)spiritTurn(who);assert.ok(predicate(),JSON.stringify({who,time:h.state.time,spirit:h.state.covenant[who],pact:pact(),location:local()}));};
+ const until=(predicate,who=spirit)=>{for(let i=0;!predicate()&&i<36;i++){
+  // NPC recovery and routine waits advance shared time too.
+  maintain();if(!predicate())spiritTurn(who);
+ }assert.ok(predicate(),JSON.stringify({who,time:h.state.time,spirit:h.state.covenant[who],pact:pact(),location:local(),partnerLocation:h.state.actors[who].location,partnerMana:h.state.actors[who].mana,playerMana:h.state.actors.a.mana}));};
  step('perceive');open('facet',12);study('communication');refill();
  while(h.state.actors.a.mana<85)h.step('rest','mana-rest-elaris-capital');until(()=>h.state.spiritMessages?.a?.spirit===spirit);step('receive-song');assert.equal(m().proofs.length,2);
  open('axis',8);open('channel',36);study('resonance-study');refill();step('attune');assert.equal(m().proofs.length,3);
@@ -406,7 +409,7 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  // spirit before leaving and renew the actual pact while both are present.
  // A long bodily rest after embodiment could otherwise consume its window.
  until(()=>sm(spirit).cru>=18&&sm(spirit).strain<=4&&h.state.actors[spirit].mana>=40,spirit);
- renewPact('root-player-pact',spirit,'root-player-',true);
+ busy=true;try{renewPact('root-player-pact',spirit,'root-player-',true);}finally{busy=false;}
  assert.ok(pact().until-h.state.time>3500);
  h.step('move','road-root-annex');assert.equal(h.state.actors[spirit].location,'elaris-capital');
  assert.equal(h.act('attempt','root-player-projection').status,'rejected');
@@ -419,9 +422,12 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  maintain();
  until(()=>pact().permission?.target==='root-player-embodiment',spirit);
  const embodied=h.step('attempt','root-player-embodiment');assert.equal(m().proofs.length,9);assert.equal(h.state.actors[spirit].location,local());
+ // The partner can form its own aspect after IX, independently of
+ // the initiator's later anatomy and integration study.
+ maintain();until(()=>sm(spirit).aspect?.pact==='root-player-pact',spirit);
+ assert.ok(pact().until>h.state.time,'pact expired during independent aspect formation');
  train('channel',48);train('node',48);train('link',48);train('chamber',6);learn('transformation');ready(26);
- until(()=>sm(spirit).aspect?.pact==='root-player-pact',spirit);
- const transformed=raw('root-player-integrate');assert.equal(m().proofs.length,10);
+ maintain();const transformed=raw('root-player-integrate');assert.equal(m().proofs.length,10);
  // A second relationship has its own actual knowledge, offer, acceptance
  // and resonance contributions. It is not included by owning the first.
  h.step('attempt','mist-inspect-terms');until(()=>sm(second).proofs.length===1,second);
