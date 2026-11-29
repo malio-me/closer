@@ -55,3 +55,22 @@ test('pocket stock cannot be ordinary vendor stock or share institutional site i
 test('navigation requires directed noncyclic route, learned navigation and each leg knowledge/physical gate',()=>{const s=reachMid(extended(),8);openHere(s,'pathway',36);openHere(s,'anchor',8);openHere(s,'junction',36);learn(s,'navigation');refill(s);const nav=here(s,'navigate',{subject:'east',other:'west',routes:['leg1','leg2'],seconds:8});s.actors.a.knowledge=s.actors.a.knowledge.filter(x=>x!=='fact-leg2');assert.equal(plan(s,nav).reason,'route-unknown');s.actors.a.knowledge.push('fact-leg2');assert.throws(()=>validateDimensionalTarget(s,here(s,'navigate',{subject:'east',other:'west',routes:['leg2','leg1'],seconds:8})),/intermediate dimensional action/);const p=plan(s,nav);assert.equal(p.action.cost,6);act(s,nav,false);assert.equal(s.actors.a.location,'east');refill(s);act(s,nav);assert.equal(s.actors.a.location,'yard');assert.equal(v(s).attainment.number,9);});
 test('Rift traversal respects knowledge, open window, physical function and failure before movement',()=>{const s=reachMid(extended(),9);openHere(s,'pathway',48);openHere(s,'junction',48);openHere(s,'boundary',48);openHere(s,'chamber',3);learn(s,'rift');refill(s);const cross=here(s,'cross-rift',{subject:'rift',seconds:6});s.dimensionalRifts.rift.closesAt=s.time+5;assert.equal(plan(s,cross).reason,'dimensional-capability');s.dimensionalRifts.rift.closesAt=1000000;s.actors.a.knowledge=s.actors.a.knowledge.filter(x=>x!=='fact-rift');assert.equal(plan(s,cross).reason,'dimensional-capability');s.actors.a.knowledge.push('fact-rift');s.actors.a.living.health.injuries=[{blocks:['walk']}];assert.equal(plan(s,cross).reason,'physical-capability');s.actors.a.living.health.injuries=[];act(s,cross,false);assert.equal(s.actors.a.location,'yard');assert.equal(v(s).attainment.number,9);refill(s);act(s,cross);assert.equal(s.actors.a.location,'far-realm');assert.equal(v(s).attainment.number,10);assert.equal(m(s).anchors.includes('far'),false);});
 test('complete earned ten-Attainment trajectory preserves earlier proofs, native resource state and pocket stock',()=>{const s=reachMid(extended(),10);assert.equal(v(s).attainment.number,10);assert.deepEqual(m(s).proofs,['awaken','orient','anchor','weave','fold','passage','boundary','pocket','navigation','rift']);assert.equal(v(s).attainment.next,'Dimensional Sanctuary');assert.equal(v(s).pocket.capacity,24);assert.equal(s.actors.a.location,'far-realm');validateDimensional(s);});
+
+test('rift atlas derives directed connections and schedules without leaking uncharted endpoints or granting traversal',async()=>{
+ const {riftAtlasView}=await import('./world-scope.mjs');
+ const s=extended(),actor=s.actors.a;
+ s.world.entities.rift.name='Charted passage';
+ actor.knowledge=actor.knowledge.filter(k=>k!=='fact-rift');assert.deepEqual(riftAtlasView(s,'a'),[]);
+ actor.knowledge.push('fact-rift');actor.knowledge=actor.knowledge.filter(k=>k!=='fact-far');
+ const first=riftAtlasView(s,'a')[0];assert.equal(first.name,'Charted passage');assert.deepEqual(first.from,{anchor:'west',location:'yard',local:true});assert.equal(first.to,null);assert.equal(first.schedule,'open');
+ actor.knowledge.push('fact-far');assert.equal(riftAtlasView(s,'a')[0].to.location,'far-realm');
+ assert.equal(plan(s,t('cross-rift',{subject:'rift',seconds:6})).reason,'dimensional-capability');
+ s.world.entities['rift-alternate']={name:'Another entrance'};s.world.facts['fact-rift-alternate']={entityId:'rift-alternate',kind:'fact'};
+ registerDimensional(s,{dimensionalRifts:{'rift-alternate':{law:'da',from:'east',to:'far',fact:'fact-rift-alternate',opensAt:60,closesAt:120,requires:['walk'],mana:5}}});
+ actor.knowledge.push('fact-rift-alternate');validateDimensional(s);
+ assert.equal(riftAtlasView(s,'a').find(x=>x.id==='rift-alternate').schedule,'not-yet-open');
+ s.time=60;assert.equal(riftAtlasView(s,'a').find(x=>x.id==='rift-alternate').schedule,'open');
+ s.time=120;assert.equal(riftAtlasView(s,'a').find(x=>x.id==='rift-alternate').schedule,'closed');
+ assert.equal(riftAtlasView(s,'a').find(x=>x.id==='rift').schedule,'open');
+ assert.equal(s.dimensional.a.proofs.length,0);assert.equal(actor.location,'yard');
+});

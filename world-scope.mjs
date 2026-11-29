@@ -11,10 +11,22 @@ const sizes={region:0,world:1,realm:2};
 // Cosmological stratum and realm environment are independent of native
 // cultivation rank, threat classification and the scale of an effect.
 const strata=['mortal','greater-mortal','higher','divine'];
-const realmKinds=['mortal','elemental','verdant','dense-matter','astral','spirit','foreign-mortal','corrupted','divine','artificial'];
-function validRealmProfile(p){return only(p,['stratum','category','aether','fabric'])&&strata.includes(p.stratum)&&realmKinds.includes(p.category)&&['sparse','ordinary','rich','extreme'].includes(p.aether)&&['stable','dense','variable','fractured'].includes(p.fabric);}
+// Categories are authored environment descriptors, not a closed canon enum.
+// A primary label preserves existing saves; additional distinct descriptors
+// allow hybrid and novel environments without assigning new native powers.
+const environmentKind=k=>id(k)&&/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(k);
+function validRealmProfile(p){return only(p,['stratum','category','categories','aether','fabric'])&&strata.includes(p.stratum)&&environmentKind(p.category)&&(!own(p,'categories')||Array.isArray(p.categories)&&p.categories.length>0&&p.categories.length<=16&&p.categories.every(k=>environmentKind(k)&&k!==p.category)&&new Set(p.categories).size===p.categories.length)&&['sparse','ordinary','rich','extreme'].includes(p.aether)&&['stable','dense','variable','fractured'].includes(p.fabric);}
 export function realmAt(s,loc){const r=regionAt(s,loc);return r?s.worldScopes[s.worldScopes[r].parent]?.parent:undefined;}
 export function realmAtlasView(s,a){const actor=s.actors[a],local=realmAt(s,actor?.location);return Object.entries(s.worldScopes??{}).filter(([k,x])=>x.kind==='realm'&&x.realmProfile&&actor?.knowledge.includes(x.fact)).sort(([a],[b])=>a.localeCompare(b)).map(([id,x])=>({id,name:s.world.entities[id].name,...structuredClone(x.realmProfile),local:id===local}));}
+// A charted rift and its endpoints are separate knowledge. Derive schedules
+// from the existing directed rift owner, not a second connection registry.
+export function riftAtlasView(s,a){
+ const actor=s.actors[a],known=k=>actor?.knowledge.includes(k),endpoint=k=>{const x=s.dimensionalAnchors?.[k];return x&&known(x.fact)?{anchor:k,location:x.location,local:actor.location===x.location}:null;};
+ return Object.entries(s.dimensionalRifts??{}).filter(([,r])=>known(r.fact)).sort(([a],[b])=>a.localeCompare(b)).map(([id,r])=>({
+  id,name:s.world.entities[id].name,from:endpoint(r.from),to:endpoint(r.to),
+  opensAt:r.opensAt,closesAt:r.closesAt,schedule:s.time<r.opensAt?'not-yet-open':s.time>=r.closesAt?'closed':'open'
+ }));
+}
 export function scopeLeaves(s,k){const x=s.worldScopes?.[k];if(!x)return [];if(x.kind==='region')return [k];return Object.keys(s.worldScopes).filter(j=>s.worldScopes[j].parent===k).sort().flatMap(j=>scopeLeaves(s,j));}
 export function regionAt(s,loc){return Object.keys(s.worldScopes??{}).find(k=>s.worldScopes[k].kind==='region'&&s.worldScopes[k].locations.includes(loc));}
 export function scopeContains(s,k,loc){return scopeLeaves(s,k).includes(regionAt(s,loc));}

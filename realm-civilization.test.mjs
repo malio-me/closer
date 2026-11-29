@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createStartingWorld} from './starting-world.mjs';
-import {resolve,validate,view} from './engine.mjs';
+import {fixture,resolve,validate,view} from './engine.mjs';
 import {realmAt,scopeTotals,scopeContains,realmAtlasView} from './world-scope.mjs';
 import {prepareTravel} from './travel-law.mjs';
 import {decode} from './cloud-adapter.mjs';
@@ -33,4 +33,20 @@ test('higher realm inhabitants work through shared career, clock and finite mark
  assert.equal(prepareTravel(s.actors[id],s.targets['climb-glassreach-ridge']).reason,'racial-capability');
  assert.equal(prepareTravel(s.actors[id],s.targets['road-glassreach-ridge']).action.seconds,1800);
  assert.deepEqual(resolve(s,q,'world').result,out.result);validate(s);
+});
+
+test('new and hybrid environments register through the existing GM world owner, with durable identity and knowledge boundaries',()=>{
+ let s=fixture('extensible-realms');s.world={gm:'gm',entities:{},facts:{}};
+ const id='mirror-tide-realm',fact='fact-'+id;
+ const inputs={entities:{[id]:{kind:'realm',name:'Mirror Tide',summary:'An unusual hybrid environment.',links:[]}},facts:{[fact]:{entityId:id,text:'Mirror Tide is an independently charted realm.',kind:'fact',discovery:'narrative'}},worldScopes:{[id]:{kind:'realm',fact,resistance:5,realmProfile:{stratum:'higher',category:'mirror-tide',categories:['elemental','inverted-gravity'],aether:'rich',fabric:'variable'}}}};
+ const q={requestId:'register-mirror-tide',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs};
+ const invalid=structuredClone(q);invalid.inputs.worldScopes[id].realmProfile.categories=['mirror-tide'];assert.equal(resolve(s,invalid,'gm').result.status,'rejected');
+ assert.equal(resolve(s,q,'player').result.status,'rejected');
+ const out=resolve(s,q,'gm');assert.equal(out.result.status,'committed',JSON.stringify(out.result));s=out.state;
+ assert.deepEqual(resolve(s,q,'gm').result,out.result);assert.equal(realmAtlasView(s,'a').length,0);
+ const reveal={requestId:'reveal-mirror-tide',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:[fact]}};
+ const learned=resolve(s,reveal,'gm');assert.equal(learned.result.status,'committed',JSON.stringify(learned.result));s=learned.state;
+ assert.deepEqual(realmAtlasView(s,'a')[0],{id,name:'Mirror Tide',stratum:'higher',category:'mirror-tide',categories:['elemental','inverted-gravity'],aether:'rich',fabric:'variable',local:false});
+ const again=decode(JSON.stringify(s),s.campaignId);assert.deepEqual(realmAtlasView(again,'a'),realmAtlasView(s,'a'));assert.equal(again.time,0);
+ for(const bad of ['__proto__','not a category','-bad']){const n=structuredClone(s);n.worldScopes[id].realmProfile.category=bad;assert.throws(()=>validate(n),/invalid cosmological realm profile/);}
 });
