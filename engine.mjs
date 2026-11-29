@@ -840,15 +840,20 @@ export function resolveEncounter(s,q,principal){return resolveAction(s,q,princip
 const exchangeNative=['martialUse','martialIntentUse','arcaneUse','runicUse','soulAccess','dimensionalUse','transmutationUse','covenantUse','mysticismUse','godhoodUse'];
 function localExchange(p){
  const t=p.t,c=t.combat;
- return c?.repeatable===true&&(['strike','guard','reposition','reinforce'].includes(c.kind)||c.kind==='control'&&['grapple','disarm'].includes(c.mode))&&Object.keys(t).every(k=>['location','progress','context','combat',...exchangeNative].includes(k))&&
+ return c?.repeatable===true&&(['strike','guard','reposition','reinforce'].includes(c.kind)||c.kind==='control'&&['grapple','disarm','escape','maintain','pin','capture'].includes(c.mode))&&Object.keys(t).every(k=>['location','progress','context','combat',...exchangeNative].includes(k))&&
   !p.arena&&!p.sponsorship&&!p.circlePrize&&!p.patronageEffect&&!p.utility&&!p.grand&&!p.support&&!p.travel;
 }
 function preparableStrike(s,p){
  const t=p.t,c=t.combat;
- if(!localExchange(p)||c.kind!=='strike'||c.weaponPower||c.naturalForm||c.hunterKit)return false;
- // Ordinary readied weapons can be interrupted before contact. Powered
- // or native equipment still needs its own activation settlement policy.
- if(c.weapon)return !c.scaling&&!c.reinforcement&&c.damageKind==='kinetic'&&!!p.combat.weapon&&!p.combat.weapon.activation&&!exchangeNative.some(k=>Object.hasOwn(t,k));
+ if(!localExchange(p)||c.kind!=='strike'||c.naturalForm||c.hunterKit)return false;
+ // A readied ordinary or direct Arcane weapon is a real planned delivery.
+ // Its preparation cost includes activation mana; contact alone starts
+ // the item cooldown and spends wear. No activation on interruption.
+ if(c.weapon){
+  if(!p.combat.weapon||c.reinforcement)return false;
+  if(!exchangeNative.some(k=>Object.hasOwn(t,k)))return !c.scaling&&c.damageKind==='kinetic';
+  if(!t.arcaneUse)return false;
+ }
  if(!exchangeNative.some(k=>Object.hasOwn(t,k)))return !c.scaling&&c.damageKind==='kinetic';
  if(c.reinforcement===true&&t.martialUse)return c.damageKind==='kinetic'&&!!p.technique;
  if(c.reinforcement===true&&t.transmutationUse)return c.damageKind==='kinetic'&&p.transmutation?.metamorph&&!p.transmutation.proof&&!p.transmutation.consume&&!p.transmutation.vital;
@@ -882,8 +887,8 @@ function preparableStrike(s,p){
 // still require separate joint expenditure arbitration.
 function simultaneousStrikes(s,p,other){
  const projection=x=>x.t.soulAccess?.form==='projection'&&x.t.combat.damageKind==='spiritual'&&x.soulAccess?.su>0&&!x.soulAccess.coherence&&!x.soulAccess.consume;
- const plain=x=>preparableStrike(s,x)&&!x.t.combat.weapon&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse||projection(x))&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
- if(!plain(p)||!plain(other))return false;
+ const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse||projection(x))&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
+ if(!plain(p)||!plain(other)||p.combat.weapon&&p.combat.weapon.item===other.combat.weapon?.item)return false;
  const magical=p.t.arcaneUse||other.t.arcaneUse,spiritual=projection(p)||projection(other);
  // The plain participant owns no competing native reserves; it may
  // commit alongside a direct cast or projection. Stateful equipment and
@@ -894,7 +899,7 @@ function simultaneousStrikes(s,p,other){
   const a=plan.t.context.actorId,x=s.actors[a],m=s.arcane?.[a],z=s.souls?.[a];
   // Projection-stage souls without inherited/advanced resource reactions
   // have only their own SU ward competing for casting expenditure.
-  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&
+  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&(!s.goods?.equipment?.[a]||!s.goods.equipment[a].armor&&s.goods.equipment[a].weapon===plan.combat.weapon?.item)&&
    (!m||magical&&(!m.barrier&&m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||compatiblePair&&plan.t.arcaneUse&&m.circle<8&&m.stability>=2&&!m.middle?.field&&!m.middle?.sustained))&&
    (!z||compatiblePair&&projection(plan)&&z.proofs.length===9&&!z.resonanceWard&&!z.architecture&&!z.origins&&z.coherence>0&&z.integrity>0&&z.consciousness>0)&&
    !['martial','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
@@ -944,12 +949,18 @@ function preparationCue(s,q,p,b){
  return score>=(fast?4:2)&&distance<=2+score?'native-preparation':null;
 }
 function earlyReaction(s,q,p){
- if(q.intent!=='attempt'||q.inputs!=null&&!q.inputs.composition||!preparableStrike(s,p)||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
+ // A held person has direct knowledge of their own restraint. They may
+ // independently finish a feasible escape before its planned renewal or
+ // escalation; voluntary surrender acceptance is not a contested hold.
+ const restraint=p.combat?.kind==='control'&&['maintain','pin','capture'].includes(p.combat.mode)&&!p.combat.acceptedSurrender;
+ if(q.intent!=='attempt'||q.inputs!=null&&!q.inputs.composition||!(restraint||preparableStrike(s,p))||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
  const b=p.combat.opponent,foe=s.actors[b];
  if(!s.actors[q.actorId].combatCoordinates||!foe?.combatCoordinates||foe.controller!=='world'||!foe.agency?.combatTactics||!foe.agency.routine||!due(foe,s.time))return null;
  const awareness=combatAwareness(s,b),first=!awareness.threats.has(q.actorId);
- const cue=preparationCue(s,q,p,b);
- if(first&&!cue)return null;
+ const held=restraint&&activeControl(s,b);
+ if(restraint&&!(held?.role==='held'&&held.holder===q.actorId))return null;
+ const cue=restraint?null:preparationCue(s,q,p,b);
+ if(!restraint&&first&&!cue)return null;
  if(cue){
   // Ephemeral observation for this deliberation only. No fabricated attack
   // receipt, relationship change, or durable memory before actual contact.
@@ -964,6 +975,7 @@ function earlyReaction(s,q,p){
  const chosen=selectNpc(s,turn,'world',candidate=>{
   if(candidate.traveling||candidate.creationState||!localExchange(candidate.planned))return false;
   const x=candidate.planned;
+  if(restraint)return x.combat?.kind==='control'&&x.combat.mode==='escape'&&x.combat.opponent===q.actorId&&x.action.seconds<p.action.seconds;
   // An ordinary contextual strike is the same paid kinetic contact as a
   // registered strike. Allow its first use in the reaction window as well
   // as later uses; keep all native preparation and simultaneous gates.
@@ -976,6 +988,7 @@ function earlyReaction(s,q,p){
   if(cue&&x.combat.kind==='guard'&&x.combat.mode==='counter'&&x.combat.counter?.against!==p.t.combat.damageKind)return false;
   // Disarm responds to a real readied weapon, not a guessed hidden item.
   if(x.combat.kind==='control'&&x.combat.mode==='disarm'&&!p.t.combat.weapon)return false;
+  if(x.combat.kind==='control'&&!['grapple','disarm'].includes(x.combat.mode))return false;
   return x.action.seconds<p.action.seconds||!first&&simultaneousStrikes(s,p,x);
  },awareness);
  if(!chosen)return null;
@@ -1133,7 +1146,7 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  let maxHpDelta=!s.embodiedAscension&&bodilyAttainment?growEmbodiedHealth(s,n,q.actorId):0;
  const {health,formationEffect,divineProtection}=resolveIncomingDamage(n,q.actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId:q.targetId});
  let combatResult;
- if(interrupted)combatResult={kind:'strike',opponent:combat.opponent,hit:false,damage:0,interrupted};
+ if(interrupted)combatResult=combat.kind==='control'?{...applyControl(n,q,combat,false),interrupted}:{kind:'strike',opponent:combat.opponent,hit:false,damage:0,interrupted};
  else if(combat?.kind==='control'){
   combatResult=applyControl(n,q,combat,success);
   if(['grapple','disarm','maintain','pin','capture'].includes(combat.mode)&&!combat.acceptedSurrender)observeCombat(n,combat.opponent,q.actorId,q.targetId,success,null);
@@ -1162,7 +1175,7 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
   combatResult={kind:'area',targetId:q.targetId,tempo:combat.tempo.tempo,offense:combat.offense,impacts,recovery};
  }
  if(exchange)combatResult.exchange={...exchange,endedAt:n.time};
- if(combatResult&&(t.combat.repeatable||t.combat.investment))combatResult.execution={investment:t.combat.investment??1,repeatable:t.combat.repeatable===true,expenditure:combatExpenditure(planned)};
+ if(combatResult&&(t.combat.repeatable||t.combat.investment))combatResult.execution={investment:t.combat.investment??1,repeatable:t.combat.repeatable===true,expenditure:combatExpenditure(planned).filter(x=>!interrupted||x.resource!=='equipment-integrity')};
  const interaction=social?applyInteraction(n,q,social):null;
  const movement=travel&&(!(dimensional?.travel||covenant?.travel)||success)?{from:a.location,to:travel.to}:null;
  const withdrawal=movement&&moveIntent?screen:null;

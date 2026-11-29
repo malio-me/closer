@@ -1079,3 +1079,30 @@ test('an earlier autonomous grapple interrupts a committed strike using the exis
  assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
  assert.deepEqual(decode(JSON.stringify(after),after.campaignId),after);
 });
+
+
+test('a restrained autonomous opponent may complete a paid escape before an attempted pin',()=>{
+ let s=setup();s.actors.a.attribute=100;s.actors.b.attribute=20;
+ for(const [id,x] of [['a',0],['b',1]]){s.actors[id].combatCoordinates={location:'yard',x,y:0};Object.assign(s.actors[id].living.health,{stamina:50,maxStamina:100});}
+ for(const mode of ['grapple','pin']){
+  target(s,mode,'a',{kind:'control',mode,opponent:'b',requires:['grip','movement'],repeatable:true});
+  s.targets[mode].context.cost=1;
+ }
+ s.actors.b.controller='world';
+ s.actors.b.agency={personality:{ambition:90,diligence:60,caution:10,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+ s=commit(act(s,'grapple'));assert.equal(s.actors.b.combatHold.holder,'a');
+ s.actors.a.attribute=80;s.actors.b.attribute=80;
+ let escaped,failed;
+ for(let seed=1;seed<100&&(!escaped||!failed);seed++){
+  const n=structuredClone(s);n.rng=seed;
+  const request=req(n,'pin'),out=resolveEncounter(n,request,'player'),after=commit(out),reaction=out.result.combat.exchange?.reaction;
+  assert.equal(reaction?.mode,'escape',JSON.stringify(out.result));assert.equal(after.actors.b.living.health.stamina,45);assert.equal(after.actors.a.living.health.stamina,40);
+  if(reaction.established){
+   assert.equal(out.result.combat.interrupted,'combat-hold-unavailable');assert.equal(out.result.combat.established,false);assert.equal(after.time,n.time+3);assert.equal(after.actors.b.combatHold,undefined);escaped=out;
+  }else{
+   assert.equal(out.result.combat.interrupted,undefined);assert.equal(after.time,n.time+5);assert.equal(after.actors.b.combatHold.phase??'grappled',out.result.success?'pinned':'grappled');failed=out;
+  }
+  assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
+ }
+ assert.ok(escaped&&failed);
+});

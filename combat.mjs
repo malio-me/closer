@@ -211,7 +211,10 @@ function prepareControl(s,q,t,seconds){
  if(nextPhase&&s.time>Number.MAX_SAFE_INTEGER-seconds-phaseWindow(nextPhase))return {reason:'overflow'};
  const weapon=c.mode==='disarm'?s.goods?.equipment?.[b]?.weapon:null;
  if(c.mode==='disarm'&&!weapon)return {reason:'equipment-unavailable'};
- const ownForce=embodiedCapability(s,a).force,opposingForce=embodiedCapability(s,b).force;
+ // Existing prepaid Martial reinforcement contributes to a contest only
+ // if it remains active through this contact. No reserve is spent twice.
+ const controlForce=id=>embodiedCapability(s,id).force+(activeReinforcement(s,id,seconds)?.addedForce??0);
+ const ownForce=controlForce(a),opposingForce=controlForce(b);
  if(!accepted&&opposingForce>ownForce*4)return {reason:'combat-control-force'};
  const adjustment=Math.round(4*Math.log2(opposingForce/ownForce)),guard=activeCombatGuard(s,b,seconds);
  const escapePressure=c.mode==='escape'?(phase==='captured'?6:phase==='pinned'?3:0):0;

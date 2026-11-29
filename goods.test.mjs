@@ -482,7 +482,7 @@ test('contextual disarm removes actual equipped readiness without transferring t
 });
 
 
-test('earlier independent disarm interrupts a real forged weapon preparation without contact wear or transfer',()=>{
+for(const powered of [false,true])test('earlier independent disarm interrupts a real forged '+(powered?'powered':'ordinary')+' weapon preparation without contact wear or transfer',()=>{
  let {s,blade}=equipmentFixture();s=step(s,'equip','readyBlade');
  s.goods.recipes.design.creation.equipment.durability={property:'hardness',divisor:10,wear:1};
  s.actors.a.attribute=50;s.actors.b.attribute=200;s.actors.b.controller='world';
@@ -490,6 +490,11 @@ test('earlier independent disarm interrupts a real forged weapon preparation wit
  Object.assign(s.actors.b.living.health,{stamina:30,maxStamina:100});
  s.world.entities['known-fighter']={kind:'person',name:'Fighter',summary:'A recognised fighter',links:[{kind:'actor',id:'a'}],revision:s.revision};
  s.world.facts['fact-known-fighter']={entityId:'known-fighter',text:'Recognised fighter',kind:'fact',discovery:'narrative',revision:s.revision};s.actors.b.knowledge.push('fact-known-fighter');
+ if(powered){
+  const learned=author(s,{facts:{'fact-resonant-edge':{entityId:'deposit',text:'The resonant edge can be activated by mana.',kind:'fact',discovery:'narrative'}}});assert.equal(learned.result.status,'committed');s=learned.state;
+  s.goods.recipes.design.creation.equipment.activation={name:'Resonant Edge',fact:'fact-resonant-edge',mana:7,property:'spatial',divisor:10,maximum:20,cooldown:30};
+  s.actors.a.knowledge.push('fact-resonant-edge');s.targets.strike.combat.weaponPower=true;
+ }
  s.targets.strike.combat.repeatable=true;s.targets.strike.context.seconds=8;
  s.targets.disarm={location:'yard',progress:0,context:{actorId:'b',description:'Disarm the attacker',cost:1,seconds:5,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'control',mode:'disarm',opponent:'a',requires:['grip','movement'],repeatable:true}};
  s.actors.b.agency={personality:{ambition:80,diligence:60,caution:60,compassion:20,sociability:20},relationships:{},goals:[{id:'disarm',intent:'attempt',targetId:'disarm',motive:'survival',priority:100,repeat:true,done:false}],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
@@ -498,13 +503,26 @@ test('earlier independent disarm interrupts a real forged weapon preparation wit
  assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(after);
  assert.equal(out.result.combat.exchange?.reaction.disarmed,blade,JSON.stringify(out.result));
  assert.equal(out.result.combat.interrupted,'equipment-capability');assert.equal(out.result.combat.damage,0);
- assert.equal(after.time,s.time+5);assert.equal(after.actors.a.mana,s.actors.a.mana-3);
+ assert.equal(after.time,s.time+5);assert.equal(after.actors.a.mana,s.actors.a.mana-(powered?10:3));
  assert.equal(after.actors.b.living.health.stamina,25);
  assert.equal(after.goods.stocks.a[blade],1);assert.equal(after.goods.stocks.b[blade],undefined);assert.equal(after.goods.equipment.a,undefined);
+ assert.equal(after.goods.activationUntil?.[blade],s.goods.activationUntil?.[blade]);
+ assert.ok(!out.result.combat.execution.expenditure.some(x=>x.resource==='equipment-integrity'));
  assert.equal(after.goods.wear?.[blade],s.goods.wear?.[blade]);assert.equal(after.actors.b.living.health.hp,s.actors.b.living.health.hp);
  assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
  assert.deepEqual(decode(JSON.stringify(after),after.campaignId),after);
  const tooFar=structuredClone(s);tooFar.actors.b.combatCoordinates.x=3;tooFar.targets.strike.combat.reach=4;
  const full=resolveEncounter(tooFar,req(tooFar,'attempt','strike'),'player');assert.equal(full.result.status,'committed');validate(full.state);
  assert.equal(full.result.combat.exchange,undefined);assert.equal(full.state.goods.wear[blade],1);assert.equal(full.state.goods.equipment.a.weapon,blade);
+ if(powered)assert.equal(full.state.goods.activationUntil[blade],full.state.time+30);
+ // Already observed ordinary reciprocal contact can finish at the same
+ // instant; actual weapon contact pays wear/activation exactly once.
+ let tie=structuredClone(s);tie.targets.probe={location:'yard',progress:0,context:{...tie.targets.strike.context,seconds:1},combat:{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',repeatable:true}};
+ const observed=act(tie,'attempt','probe');assert.equal(observed.result.status,'committed');tie=observed.state;
+ tie.targets.reply={location:'yard',progress:0,context:{...tie.targets.strike.context,actorId:'b',cost:1},combat:{kind:'strike',opponent:'a',damage:1,damageKind:'kinetic',repeatable:true}};
+ tie.actors.b.agency.goals=[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}];delete tie.targets.disarm;
+ const joint=resolveEncounter(tie,req(tie,'attempt','strike'),'player');assert.equal(joint.result.status,'committed',JSON.stringify(joint.result));validate(joint.state);
+ assert.equal(joint.result.combat.exchange?.simultaneous,true);assert.equal(joint.state.time,tie.time+8);assert.equal(joint.state.goods.wear[blade],1);
+ assert.equal(joint.state.actors.a.mana,tie.actors.a.mana-(powered?10:3));
+ if(powered)assert.equal(joint.state.goods.activationUntil[blade],joint.state.time+30);
 });
