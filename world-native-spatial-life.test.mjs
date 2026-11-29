@@ -338,7 +338,7 @@ test('Covenant practitioner earns I-VII through independently resolved communion
  open('axis',8);open('channel',36);study('resonance-study');refill();step('attune');assert.equal(m().proofs.length,3);
  open('node',36);open('chamber',1);study('study-reciprocity');refill(16);
  // Terms are disclosed in actual social interaction, not injected.
- h.step('request-knowledge','root-player-read-terms');
+ h.step('interact','root-player-read-terms');
  step('player-offer');assert.equal(pact().status,'offered');
  until(()=>pact().status==='accepted');
  while(h.state.actors.a.mana<90)h.step('rest','mana-rest-elaris-capital');

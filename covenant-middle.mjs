@@ -67,7 +67,7 @@ export function prepareMiddleCovenant(s,q,t,l,m,plan,spend,certain,ready){
  if(k==='seal-renewal')return a===initiator&&r>=6&&renewalLive&&renewal.accepted&&local(s,a,spirit)&&s.time<=MAX-p.seconds-b.duration&&s.time+p.seconds+b.duration>c.until?spend(10,3,{pactId,renewUntil:s.time+p.seconds+b.duration,action:{...plan.action,cost:4}}):bad;
  if(k==='reject-amendment')return am?certain({pactId,cancelAmendment:true}):bad;
  if(k==='revoke-technique')return a===spirit&&c.permission?certain({pactId,revokePermission:true}):bad;
- if(k==='propose-amendment')return ir>=5&&!c.extended&&!am&&local(s,a,peer)&&c.until<=MAX-120?certain({pactId,amendment:{proposer:a,accepted:false}}):bad;
+ if(k==='propose-amendment')return ir>=5&&!c.extended&&!am&&!renewalLive&&local(s,a,peer)&&c.until<=MAX-120?certain({pactId,amendment:{proposer:a,accepted:false}}):bad;
  if(k==='accept-amendment')return am&&!am.accepted&&am.proposer!==a&&local(s,a,peer)?certain({pactId,acceptAmendment:true}):bad;
  if(k==='seal-amendment')return a===initiator&&gate(6)&&am?.accepted&&local(s,a,spirit)&&c.until<=MAX-120?spend(10,3,{pactId,extend:true,proof:r===5?'refinement':null,action:{...plan.action,cost:4}}):bad;
  if(k==='authorize-technique'||k==='project-spirit'){
