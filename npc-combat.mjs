@@ -32,6 +32,16 @@ export function tacticalAllowed(s,a,g,awareness){
 }
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const costPressure=ownedCostPressure;
+// In the open-space pilot, only already observed and still present
+// assailants participate in the choice. Do not inspect their capabilities,
+// reserve balances, hidden actors or remote positions.
+function spatialChange(s,a,c,awareness){
+ if(!s.actors[a].combatCoordinates)return null;
+ const known=[...awareness.threats.keys()].filter(b=>present(s,a,b)).map(b=>s.actors[b].combatCoordinates).filter(Boolean);
+ if(!known.length)return null;
+ const nearest=p=>Math.min(...known.map(x=>Math.hypot(p.x-x.x,p.y-x.y)));
+ return nearest(c.to)-nearest(c.from);
+}
  // Repeated observed failures against a present foe are evidence of danger,
  // not a measurement of its hidden rank. Count only the most recent attempts.
  function failedResistance(awareness){
@@ -60,7 +70,15 @@ export function tacticalAdjustment(s,a,g,p,awareness){
   if(threat)score+=g.intent==='rest'||g.intent==='treat'?hurt-25:-35;return score-costPressure(s,a,p);
  }
  if(c.kind==='recover')return activeRecovery(s,a)?70+Math.min(30,activeRecovery(s,a).until-s.time)*2-costPressure(s,a,p):p.combat?.staminaGain&&h.stamina<=Math.floor(h.maxStamina/4)?45+Math.floor(caution/4)-Math.min(20,p.action.seconds):-100;
- if(c.kind==='team'){
+ if(c.kind==='reposition'){
+  const change=spatialChange(s,a,c,awareness);
+  if(change===null||change===0)return -90-costPressure(s,a,p);
+  const retreat=hurt>=40||exhausted||failedResistance(awareness)>=2;
+  const preference=retreat?caution+hurt+fear:traits.ambition-caution;
+  // Choose an available authored route, not a teleport or guaranteed
+  // escape. Time and physical expenditure still compete with striking.
+  score+=(change>0?(retreat?preference:Math.max(-50,-preference)):(retreat?-preference:35+preference));
+ }else if(c.kind==='team'){
   // Explicit ally-support goals express cooperation; never infer a private alliance.
   if(c.mode==='cover')score+=Math.floor(traits.compassion/2)+(threat?10:0)-Math.floor(hurt/3);
   else score+=Math.floor(traits.diligence/3)+(threat?15:0);
@@ -122,6 +140,7 @@ export function reactiveCombatGoals(s,a){
   if(!observed.threats.size)return false;
   if(c.kind==='guard')return c.mode!=='counter'||[...observed.threats.values()].some(x=>x.kind===c.against);
   if(c.kind==='strike')return observed.threats.has(c.opponent);
+  if(c.kind==='reposition')return spatialChange(s,a,c,observed)!==null;
   // Never generate a reactive area attack that also includes unobserved actors.
   return c.kind==='area'&&c.opponents.every(b=>observed.threats.has(b));
  }).map(([targetId,t])=>({id:targetId,source:'combat',targetId,intent:'attempt',motive:'survival',priority:20,repeat:true,done:false}));

@@ -40,3 +40,25 @@ test('location-bound combat movement and contact use the same paid action clock'
  assert.equal(resolve(s,request('close'),'player').result.reason,'combat-position-unavailable');
  const invalid=structuredClone(s);invalid.actors.a.combatCoordinates.x=Infinity;assert.throws(()=>validate(invalid),/combat coordinates/);
 });
+
+test('observed spatial threat permits an independent NPC to choose a paid approach',async()=>{
+ const {fixture,resolve,validate,nextNpcTurn}=await import('./engine.mjs');
+ const {ordinaryHuman}=await import('./living-actor.mjs');
+ const {emptyWorld}=await import('./world-registry.mjs');
+ let s=fixture();s.world=emptyWorld('gm');
+ const actor=(name,controller,x)=>({controller,location:'yard',attribute:50,proficiency:0,mana:0,knowledge:[],living:ordinaryHuman(name),combatCoordinates:{location:'yard',x,y:0}});
+ s.actors.a=actor('Archer','player',0);s.actors.b=actor('Swordsman','world',12);
+ for(const a of Object.values(s.actors))Object.assign(a.living.health,{stamina:100,maxStamina:100});
+ s.actors.b.agency={personality:{ambition:90,diligence:60,caution:10,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},combatTactics:true};
+ const target=(actorId,combat)=>({location:'yard',progress:0,context:{actorId,description:'Spatial encounter',cost:1,seconds:1,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat});
+ s.targets.arrow=target('a',{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',reach:20,repeatable:true});
+ s.targets.sword=target('b',{kind:'strike',opponent:'a',damage:5,damageKind:'kinetic',reach:2,repeatable:true});
+ s.targets.approach=target('b',{kind:'reposition',from:{x:12,y:0},to:{x:2,y:0},repeatable:true});
+ s.targets.away=target('b',{kind:'reposition',from:{x:12,y:0},to:{x:22,y:0},repeatable:true});
+ validate(s);assert.equal(nextNpcTurn(s,'world'),null);
+ const fire=resolve(s,{requestId:'fire',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent:'attempt',targetId:'arrow'},'player');
+ assert.equal(fire.result.status,'committed',JSON.stringify(fire.result));s=fire.state;validate(s);
+ const turn=nextNpcTurn(s,'world');assert.ok(turn);
+ const moved=resolve(s,turn,'world');assert.equal(moved.result.status,'committed',JSON.stringify(moved.result));assert.equal(moved.result.npcAction.targetId,'approach');assert.equal(moved.result.elapsed,10);assert.equal(moved.result.staminaDelta,-3);assert.equal(moved.state.actors.b.combatCoordinates.x,2);validate(moved.state);
+ assert.deepEqual(resolve(moved.state,turn,'world'),moved);
+});
