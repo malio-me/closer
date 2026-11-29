@@ -196,7 +196,7 @@ function originalFormulaPlan(s,actorId,x){
  if(!validOriginalFormula(x)||!s.world||!s.actors[actorId]?.living?.health.hp)return null;
  const formula=originalFormula(s,actorId,x.name,x.components);if(!formula)return null;
  const id='original-spell-'+hash([actorId,formula.law,formula.name,formula.components]).slice(0,32),manual='fact-'+id,targetId=id+'-weave';
- if(s.arcaneSpells[id]){
+ if(s.arcaneSpells?.[id]){
   if(!s.actors[actorId].knowledge.includes(manual)||!s.targets[targetId])return null;
   return {id,targetId,state:s};
  }

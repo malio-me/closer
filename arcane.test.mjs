@@ -291,11 +291,12 @@ test('refined Arcane combat calibration: actual attainment, stability, investmen
 });
 
 test('original formula is devised and woven through native knowledge and expenditure, then practiced, proven and used',async()=>{
- const {inspectFormula}=await import('./gameplay.mjs');
- let s=fill(ready(setup('SS')));
+ const {inspectFormula,inspectComposition}=await import('./gameplay.mjs');
+ let s=fill(firstFive());
  const inspect=x=>inspectFormula({text:JSON.stringify(s)},s.campaignId,'player','a',x);
  assert.equal(inspect({name:'Impossible',components:['flame','unknown']}).ready,false);
- const formula={name:'Ember Needle',components:['flame','lance']},before=JSON.stringify(s),p=inspect(formula);
+ const formula={name:'Ember Needle',components:['flame','lance','shape']},before=JSON.stringify(s),p=inspect(formula);
+ assert.ok(!Object.values(s.arcaneSpells).some(x=>JSON.stringify([...x.components].sort())===JSON.stringify([...formula.components].sort())));
  assert.ok(p.ready);assert.equal(JSON.stringify(s),before);assert.equal(s.arcaneSpells[p.spellId],undefined);
  const request={...q(s,p.targetId,p.intent),inputs:p.inputs};
  const wrong=resolve(s,{...request,targetId:'forged'},'player');assert.equal(wrong.result.status,'rejected');assert.equal(wrong.state,s);
@@ -307,6 +308,10 @@ test('original formula is devised and woven through native knowledge and expendi
  assert.equal(av(s).spells[p.spellId].name,'Ember Needle');
  const reg=gm(s,{targets:{'original-cast':{...structuredClone(s.targets.cast),arcaneUse:{spell:p.spellId,application:'heat'}}}});assert.equal(reg.result.status,'committed',JSON.stringify(reg.result));s=reg.state;
  const cost=s.actors.a.mana;s=step(s,'original-cast','attempt');assert.ok(s.actors.a.mana<cost);assert.ok(s.actors.a.knowledge.includes('fact-opened'));
+ s=fill(s);s.actors.b={...structuredClone(s.actors.a),controller:'defender',living:ordinaryHuman('Practice opponent'),attribute:10,proficiency:0,knowledge:[]};
+ s.targets['known-lance']={location:'yard',progress:0,context:{actorId:'a',description:'Practiced flame lance',dc:1,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:3,damageKind:'magical',scaling:'native',repeatable:true},arcaneUse:{spell:'spell-1',application:'heat'}};
+ const combat=inspectComposition({text:JSON.stringify(s)},s.campaignId,'player','a',{template:'known-lance',opponent:'b',tempo:'committed',investment:1,spell:p.spellId});assert.ok(combat.ready);
+ const cast=resolve(s,{...q(s,combat.targetId,combat.intent),inputs:combat.inputs},'player');assert.equal(cast.result.status,'committed',JSON.stringify(cast.result));assert.ok(cast.result.combat.damage>0);assert.ok(cast.result.manaDelta<0);assert.equal(cast.state.arcane.a.circle,oldCircle);validate(cast.state);
 });
 
 test('earned Circle V embodied capability persists without mana and alters actual physical combat',async()=>{
