@@ -291,7 +291,7 @@ test('refined Arcane combat calibration: actual attainment, stability, investmen
 });
 
 test('original formula is devised and woven through native knowledge and expenditure, then practiced, proven and used',async()=>{
- const {inspectFormula,inspectComposition}=await import('./gameplay.mjs');
+ const {inspectFormula,inspectComposition,inspectApplication}=await import('./gameplay.mjs');
  let s=fill(firstFive());
  const inspect=x=>inspectFormula({text:JSON.stringify(s)},s.campaignId,'player','a',x);
  assert.equal(inspect({name:'Impossible',components:['flame','unknown']}).ready,false);
@@ -308,8 +308,17 @@ test('original formula is devised and woven through native knowledge and expendi
  const oldCircle=s.arcane.a.circle;while(s.arcane.a.spells[p.spellId].practice<s.arcaneLaws.ac.mastery)s=step(fill(s),p.spellId+'-practice');s=step(fill(s),p.spellId+'-prove');
  assert.equal(s.arcane.a.spells[p.spellId].proven,true);assert.equal(s.arcane.a.circle,oldCircle);
  assert.equal(av(s).spells[p.spellId].name,'Ember Needle');
- const reg=gm(s,{targets:{'original-cast':{...structuredClone(s.targets.cast),arcaneUse:{spell:p.spellId,application:'heat'}}}});assert.equal(reg.result.status,'committed',JSON.stringify(reg.result));s=reg.state;
- const cost=s.actors.a.mana;s=step(s,'original-cast','attempt');assert.ok(s.actors.a.mana<cost);assert.ok(s.actors.a.knowledge.includes('fact-opened'));
+ const application=spell=>inspectApplication({text:JSON.stringify(s)},s.campaignId,'player','a','cast',spell);
+ assert.equal(application('unknown').ready,false);
+ const originalTarget=structuredClone(s.targets.cast),use=application(p.spellId),unchanged=JSON.stringify(s);assert.ok(use.ready);
+ assert.equal(JSON.stringify(s),unchanged);
+ const useRequest={...q(s,use.targetId,use.intent),inputs:use.inputs};
+ const wrongApplication=resolve(s,{...useRequest,targetId:'stone'},'player');assert.equal(wrongApplication.result.reason,'spell-application-capability');assert.equal(wrongApplication.state,s);
+ const work=resolve(s,useRequest,'player');assert.equal(work.result.status,'committed',JSON.stringify(work.result));assert.equal(work.result.success,true);
+ assert.equal(work.result.spellUse.spell,p.spellId);assert.equal(work.result.manaDelta,-use.manaCost);assert.deepEqual(work.result.discovery.learned,['fact-opened']);s=work.state;
+ assert.ok(s.actors.a.knowledge.includes('fact-opened'));assert.equal(s.targets.cast.arcaneUse.spell,originalTarget.arcaneUse.spell);assert.equal(s.targets.cast.context.seconds,originalTarget.context.seconds);
+ assert.equal(s.targets.cast.context.uses,0);assert.equal(s.targets.cast.progress,1);validate(s);
+ assert.deepEqual(resolve(s,useRequest,'player'),work);assert.equal(application('spell-1').reason,'attempt-exhausted');
  s=fill(s);s.actors.b={...structuredClone(s.actors.a),controller:'defender',living:ordinaryHuman('Practice opponent'),attribute:10,proficiency:0,knowledge:[]};
  s.targets['known-lance']={location:'yard',progress:0,context:{actorId:'a',description:'Practiced flame lance',dc:1,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:3,damageKind:'magical',scaling:'native',repeatable:true},arcaneUse:{spell:'spell-1',application:'heat'}};
  // The same proven creation can also be adapted to a known defensive
