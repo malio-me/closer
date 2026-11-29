@@ -503,3 +503,30 @@ test('two independent direct foundational Arcane casts contact simultaneously, e
  assert.equal(n.actors.a.living.health.hp,s.actors.a.living.health.hp-receipt.combat.exchange.reaction.damage);assert.equal(n.actors.b.living.health.hp,s.actors.b.living.health.hp-receipt.combat.damage);
  assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').action.elapsed,5);
 });
+
+test('earned Absolute Magi can exchange real native impacts while an ordinary opponent is decisively outmatched',()=>{
+ let initial=apexSetup();Object.assign(initial.actors.a.living.health,{stamina:100,maxStamina:100});
+ let s=renewWorld(apexReady(20,initial));s=step(s,'unity');s=step(s,'circle-20');s=fill(s);
+ // Apply the established refinement pilot to the actual earned architecture,
+ // as in the earlier eighth-circle comparison. No invented rank or health.
+ s.arcaneLaws.ac=withArcaneRefinement(s.arcaneLaws.ac);
+ const h=s.actors.a.living.health;
+ assert.equal(s.arcane.a.circle,20);assert.ok(h.maxHp>1000);assert.ok(h.maxStamina>1000);
+ s.actors.b={...structuredClone(s.actors.a),controller:'defender'};s.actors.b.living.name='Peer Absolute Magus';s.arcane.b=structuredClone(s.arcane.a);
+ s.actors.c={controller:'mortal',location:'yard',attribute:10,proficiency:0,mana:100,knowledge:[],living:ordinaryHuman('Mortal opponent')};
+ const strike=(actorId,opponent)=>({location:'yard',progress:0,context:{actorId,description:'Proven direct apex formula',dc:1,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage:10,damageKind:'magical',scaling:'native',repeatable:true},arcaneUse:{spell:'spell-20',application:'heat'}});
+ s.targets.apexA=strike('a','b');s.targets.apexB=strike('b','a');s.targets.apexMortal=strike('a','c');
+ validate(s);const before=JSON.stringify(s),start=s.time,initialHp=h.hp,initialMana=s.actors.a.mana;
+ const disparity=act(s,'apexMortal','attempt');assert.equal(disparity.result.status,'committed',JSON.stringify(disparity.result));assert.equal(disparity.result.success,true);assert.equal(disparity.state.actors.c.living.health.hp,0);assert.equal(JSON.stringify(s),before);
+ let damage=0;
+ for(let i=0;i<6;i++){
+  const actorId=i%2?'b':'a',opponent=actorId==='a'?'b':'a',targetId=actorId==='a'?'apexA':'apexB',out=resolve(s,{...q(s,targetId,'attempt'),actorId},actorId==='a'?'player':'defender');
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.ok(out.result.manaDelta<0);
+  if(out.result.combat.hit){const impact=out.result.combat.impact;assert.ok(impact.output>0);assert.equal(impact.output,impact.guardAndCover+impact.nativeAbsorbed+impact.delivered);damage+=out.result.combat.damage;}
+  assert.equal(out.state.actors[opponent].living.health.hp,s.actors[opponent].living.health.hp-out.result.combat.damage);
+  assert.ok(out.state.actors.a.living.health.hp>0&&out.state.actors.b.living.health.hp>0);
+  s=out.state;validate(s);
+ }
+ assert.ok(damage>0);assert.equal(s.time,start+30);assert.ok(s.actors.a.mana<initialMana&&s.actors.b.mana<initialMana);
+ assert.equal(s.actors.a.living.health.hp+s.actors.b.living.health.hp,2*initialHp-damage);
+});

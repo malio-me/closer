@@ -448,7 +448,7 @@ function simultaneousStrikes(s,p,other){
  if(magical&&(p.t.combat.injury||other.t.combat.injury))return false;
  return [p.t.context.actorId,other.t.context.actorId].every(a=>{
   const x=s.actors[a],m=s.arcane?.[a];
-  return !x.wildlife&&!x.living.development&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&m.circle<3&&!m.barrier&&!s.arcaneLaws[m.law]?.refinementLaw)&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
+  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&m.circle<3&&!m.barrier&&!s.arcaneLaws[m.law]?.refinementLaw)&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
  });
 }
 function earlyReaction(s,q,p){
