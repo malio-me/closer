@@ -874,8 +874,9 @@ function preparableStrike(s,p){
 }
 // Equal-time reciprocal contact is already feasible at commitment.
 // Allow ordinary strikes and direct Arcane casts without stateful protection.
-// Cross-draining wards, shared authority and architecture-dependent impacts
-// require joint expenditure arbitration before they can safely share a tie.
+// Direct refined Arcane pairs can also reserve their already committed
+// casting cost against their own mana barrier. Other protection owners
+// still require separate joint expenditure arbitration.
 function simultaneousStrikes(s,p,other){
  const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse)&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
  if(!plain(p)||!plain(other))return false;
@@ -884,7 +885,7 @@ function simultaneousStrikes(s,p,other){
  if(magical&&(p.t.combat.injury||other.t.combat.injury))return false;
  return [p.t.context.actorId,other.t.context.actorId].every(a=>{
   const x=s.actors[a],m=s.arcane?.[a];
-  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&!m.barrier&&(m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||directPair&&m.circle<8&&!m.middle?.field&&!m.middle?.sustained))&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
+  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&(!m.barrier&&m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||directPair&&m.circle<8&&m.stability>=2&&!m.middle?.field&&!m.middle?.sustained))&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
  });
 }
 // First-contact cues are local observations, not knowledge of a target
@@ -967,7 +968,11 @@ function earlyReaction(s,q,p){
  const simultaneous=chosen.planned.action.seconds===p.action.seconds;
  // Commit exactly the independently ranked feasible response. Re-selecting
  // an unrestricted routine here would execute a different, slower action.
- const out=resolveAction(s,turn,'world',false,chosen);
+ // Reserve the player's exact already feasible spell expenditure while
+ // resolving the first journal entry. No deduction yet: the original
+ // resolver pays that cost once, after the shared contact instant.
+ const selected=simultaneous&&p.t.arcaneUse&&chosen.planned.t.arcaneUse?{...chosen,planned:{...chosen.planned,combat:{...chosen.planned.combat,committedContactMana:p.action.cost}}}:chosen;
+ const out=resolveAction(s,turn,'world',false,selected);
  if(out.state===s||out.result.status!=='committed')return null;
  const c=out.result.combat,before=s.actors[q.actorId],after=out.state.actors[q.actorId],manaDelta=after.mana-before.mana;
  const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
@@ -1755,7 +1760,7 @@ import {spendHunterCounter} from './adventurer-contracts.mjs';
 function resolveCombatImpact(n,q,t,p,success){
  const kit=spendHunterCounter(n,q.actorId,p.kit);
  const b=p.opponent,weaponWear=spendEquipmentWear(n,p.weapon),activation=spendEquipmentActivation(n,p.weapon),hit=incomingCombat(n,p,success);let harm=null,death=null;
- if(hit){const scene={location:t.location,combatImpact:true,...(p.breach?{tacticalBreach:p.breach}:{})};harm=resolveIncomingDamage(n,b,scene,hit,true,{dimensionalWard:p.ward,biologicalProtection:p.biological,targetId:q.targetId}).health;
+ if(hit){const scene={location:t.location,combatImpact:true,...(p.committedContactMana?{committedContactMana:p.committedContactMana}:{}),...(p.breach?{tacticalBreach:p.breach}:{})};harm=resolveIncomingDamage(n,b,scene,hit,true,{dimensionalWard:p.ward,biologicalProtection:p.biological,targetId:q.targetId}).health;
   death=recordDeath(n,b,q.targetId,harm);if(death)removeWildDeath(n,b);const soul=retainSoul(n,b,death);retainCovenantSpirit(n,b,death,soul);
  }
  observeCombat(n,b,q.actorId,q.targetId,success,harm);

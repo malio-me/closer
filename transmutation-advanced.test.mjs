@@ -163,6 +163,15 @@ for(const mode of ['kinetic','magical'])test('earned Genesis '+forms[mode]+' res
  // future activation/application without erasing attained development.
  const injury=structuredClone(opening);injury.actors.c.attribute=100;injury.actors.a.attribute=10;
  const hurt=committed(injury,'c','wound');assert.equal(hurt.result.success,true);assert.ok(hurt.result.combat.injury);assert.ok(hurt.state.actors.a.living.health.injuries.some(i=>i.site===pairs[mode][0]));assert.ok(['combat-capability','combat-reinforcement-capability','genesis-capability'].includes(combatAct(hurt.state,'a','powered-a').result.reason));
+ // A delivered core-specific functional wound blocks the paid application,
+ // but the same tag on an unrelated site cannot do so.
+ const core=structuredClone(opening);core.actors.c.attribute=100;core.actors.a.attribute=10;
+ core.targets.wound.combat.injury={site:'genesis-core',description:'Regulatory disruption',blocks:['genesis-regulation']};
+ const damaged=committed(core,'c','wound');assert.equal(damaged.result.combat.injury,true);
+ assert.equal(combatAct(damaged.state,'a','powered-a').result.reason,'combat-native-function-blocked');
+ const unrelated=structuredClone(opening);
+ unrelated.actors.a.living.health.injuries.push({id:'ordinary-wound',site:'arm',description:'Bruised arm',blocks:['genesis-regulation']});
+ assert.equal(combatAct(unrelated,'a','powered-a').result.status,'committed');
  ctx.diagnostic('Genesis '+forms[mode]+' matched '+JSON.stringify({hp,force:body.force,hits,damage,spent,stamina,elapsed:s.time-start,remainingHp:{a:s.actors.a.living.health.hp,c:s.actors.c.living.health.hp},mortalDamage:unequal.result.combat.damage,injuryDamage:hurt.result.combat.damage,recovery:recovered.result.staminaDelta}));
 });
 

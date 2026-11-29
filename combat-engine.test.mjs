@@ -974,7 +974,7 @@ test('earned local Arcane perception permits paid first-contact defence without 
  registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:spells,arcaneEnroll:{a:structuredClone(enrollment),b:structuredClone(enrollment)}});
  function train(a,kind,extra={}){s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};s=commit(act(s,'train',a,'cultivate-arcane'));}
  function fill(a){let n=0;while(s.actors[a].mana<arcaneView(s,a).arcane.capacity){assert.ok(++n<1000);train(a,'circulate',{effort:100});}}
- for(const [a,limit] of [['a',1],['b',4]]){
+ for(const [a,limit] of [['a',2],['b',4]]){
   train(a,'ignite');
   for(let i=1;i<=limit;i++){
    fill(a);const subject='sense-spell-'+i;
@@ -1027,19 +1027,30 @@ test('earned local Arcane perception permits paid first-contact defence without 
  }
  // A previously observed threat permits equal-time direct casts where
  // neither participant owns a funded barrier or stateful interception.
- for(const mode of ['simultaneous','structural-interruption']){
+ for(const mode of ['simultaneous','structural-interruption','funded-tie']){
   let n=structuredClone(s);n.actors.b.attribute=400;
-  n.actors.b.agency.goals=[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}];
-  delete n.targets.brace;
   strike(n,'probe',{damage:1,damageKind:'magical'});n.targets.probe.context.seconds=1;
   n=commit(act(n,'probe'));
   target(n,'reply','b',{kind:'strike',opponent:'a',damage:1,damageKind:'magical',scaling:'native',repeatable:true,...(mode==='structural-interruption'?{injury:{site:'mana-circuit',description:'Disrupted casting circuit',blocks:['arcane-casting']}}:{})},{arcaneUse:{spell:'sense-spell-1',application:'heat'}});
-  Object.assign(n.targets.reply.context,{cost:0,seconds:mode==='simultaneous'?5:2});
+  Object.assign(n.targets.reply.context,{cost:0,seconds:mode==='structural-interruption'?2:5});
+  n.actors.b.agency.goals=[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}];
+  delete n.targets.brace;
+  if(mode==='funded-tie'){
+   n.targets.barrier={location:'yard',progress:0,arcane:{law:'ac',kind:'form-mana-barrier',seconds:2,dc:1}};
+   n=commit(act(n,'barrier','a','cultivate-arcane'));
+   // Five MU for the proven discounted formula, two left for defence.
+   n.actors.a.mana=7;
+  }
   const request=req(n,'native-cast'),out=resolveEncounter(n,request,'player'),after=commit(out),exchange=out.result.combat.exchange;
-  assert.equal(exchange?.reaction.kind,'strike',JSON.stringify(out.result));assert.equal(after.time,n.time+5*(mode==='simultaneous')+2*(mode==='structural-interruption'));
+  assert.equal(exchange?.reaction.kind,'strike',JSON.stringify(out.result));assert.equal(after.time,n.time+(mode==='structural-interruption'?2:5));
   assert.ok(after.actors.b.mana<n.actors.b.mana);assert.ok(after.actors.a.mana<n.actors.a.mana);
-  if(mode==='simultaneous'){assert.equal(exchange.simultaneous,true);assert.equal(out.result.combat.interrupted,undefined);assert.equal(exchange.reaction.at,exchange.scheduledAt);}
+  if(mode!=='structural-interruption'){assert.equal(exchange.simultaneous,true);assert.equal(out.result.combat.interrupted,undefined);assert.equal(exchange.reaction.at,exchange.scheduledAt);}
   else{assert.equal(out.result.combat.interrupted,'combat-native-function-blocked');assert.equal(out.result.combat.damage,0);assert.ok(after.actors.a.living.health.injuries.some(i=>i.blocks?.includes('arcane-casting')));assert.ok(after.actors.a.living.health.hp>0);}
+  if(mode==='funded-tie'){
+   assert.equal(exchange.reaction.hit,true);assert.equal(exchange.reaction.ownManaDelta,-2);
+   assert.equal(out.result.spellUse.manaDelta,-5);assert.equal(after.actors.a.mana,0);
+   assert.equal(after.arcane.a.barrier.remaining,n.arcane.a.barrier.remaining-1);
+  }
   assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
  }
 });

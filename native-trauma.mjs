@@ -45,6 +45,18 @@ export function nativeWound(s,a,system,id){
  return !!native(s,a,system)&&!!s.actors[a]?.living?.health.hp&&
   s.actors[a].living.health.injuries.some(i=>i.id===id&&sites[system]?.includes(i.site));
 }
+// Functional damage is specific to an attained architecture and application.
+// A tag on an unrelated injury cannot disable a native technique.
+export function combatNativeFunctionBlocked(s,a,t){
+ const tags=[
+  [t.martialUse||t.martialIntentUse,'martial','martial-circulation'],
+  [t.arcaneUse,'arcane','arcane-casting'],
+  [t.soulAccess,'soul','soul-projection'],
+  [t.dimensionalUse,'dimensional','spatial-weaving'],
+  [t.transmutationUse,'transmutation','genesis-regulation']
+ ];
+ return tags.some(([used,system,tag])=>used&&native(s,a,system)&&s.actors[a].living.health.injuries.some(i=>sites[system].includes(i.site)&&i.blocks?.includes(tag)));
+}
 export function restoreNativeWound(s,a,system,id){
  if(!nativeWound(s,a,system,id))return false;
  const h=s.actors[a].living.health;h.injuries=h.injuries.filter(i=>i.id!==id);return true;

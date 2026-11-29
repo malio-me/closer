@@ -83,7 +83,7 @@ export function tacticalAdjustment(s,a,g,p,awareness){
   if(c.mode==='cover')score+=Math.floor(traits.compassion/2)+(threat?10:0)-Math.floor(hurt/3);
   else score+=Math.floor(traits.diligence/3)+(threat?15:0);
  }else if(c.kind==='position'){
-  score+=c.mode==='sheltered'?(threat?stress+Math.floor(hurt/2):0):(awareness.threats.has(c.opponent)?20:0)+Math.floor((traits.ambition-caution)/5);
+  score+=c.mode==='soul-veiled'?([...awareness.threats.values()].some(x=>x.kind==='spiritual')?stress+Math.floor(caution/4):-60):c.mode==='sheltered'?(threat?stress+Math.floor(hurt/2):0):(awareness.threats.has(c.opponent)?20:0)+Math.floor((traits.ambition-caution)/5);
  }else if(c.kind==='reinforce'){
   score+=threat?15+Math.floor(traits.ambition/3):-60;
  }else if(c.kind==='guard'){
@@ -150,6 +150,7 @@ export function reactiveCombatGoals(s,a,contactAwareness){
   if(c.kind==='guard')return c.mode!=='counter'||[...observed.threats.values()].some(x=>x.kind===c.against);
   if(c.kind==='strike')return observed.threats.has(c.opponent);
   if(c.kind==='reposition')return spatialChange(s,a,c,observed)!==null;
+  if(c.kind==='position'&&c.mode==='soul-veiled')return [...observed.threats.values()].some(x=>x.kind==='spiritual');
   // Never generate a reactive area attack that also includes unobserved actors.
   return c.kind==='area'&&c.opponents.every(b=>observed.threats.has(b));
  }).map(([targetId,t])=>({id:targetId,source:'combat',targetId,intent:'attempt',motive:'survival',priority:20,repeat:true,done:false}));

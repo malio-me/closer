@@ -1,5 +1,6 @@
 // Group support and local positioning are separate, actor-owned contextual actions.
 import {nativeEvasion} from './native-combat-delivery.mjs';
+import {completedCombat} from './combat-routine.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),only=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k));
 const int=(x,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const kinds=['kinetic','magical','spiritual'],WINDOW=30;
@@ -23,7 +24,7 @@ export function groupDefinition(s,t){
   if(c.mode==='intercept'&&only(c,['kind','mode','opponent','mission','requires'])&&other(s,a,c.opponent)&&own(s.targets,c.mission)){
    const route=s.targets[c.mission];if(route.travel&&!route.secret&&route.location===t.location)return {kind:'position',mode:c.mode,opponent:c.opponent,mission:c.mission};
   }
-  if(c.mode==='soul-veiled'&&only(c,['kind','mode','requires'])&&t.soulAccess?.form==='projection'&&t.soulAccess.minimum>=9&&t.soulAccess.su>=3&&s.soulLaws?.[t.soulAccess.law]?.refinementLaw)return {kind:'position',mode:c.mode};
+  if(c.mode==='soul-veiled'&&only(c,['kind','mode','requires','repeatable'])&&t.soulAccess?.form==='projection'&&t.soulAccess.minimum>=9&&t.soulAccess.su>=3&&s.soulLaws?.[t.soulAccess.law]?.refinementLaw)return {kind:'position',mode:c.mode};
   if(c.mode==='sheltered'&&only(c,['kind','mode','requires']))return {kind:'position',mode:c.mode};
   if(c.mode==='flanking'&&only(c,['kind','mode','opponent','requires'])&&other(s,a,c.opponent))return {kind:'position',mode:c.mode,opponent:c.opponent};
  }
@@ -45,7 +46,7 @@ export function validateGroupState(s,a){
  for(const kind of ['team','position']){
   const key=field(kind),actor=s.actors[a];if(!own(actor,key))continue;
   const x=actor[key],t=s.targets[x?.targetId],r=typeof x?.receipt==='string'&&s.history?.[x.receipt]?.result,e=r?.combat;
-  if(!only(x,['targetId','until','revision','receipt'])||!actor.living||t?.combat?.kind!==kind||t.context.actorId!==a||t.context.uses!==0||t.progress!==1||!groupDefinition(s,t)||!int(x.until,1)||x.until-s.time>WINDOW||!int(x.revision,1,s.revision)||r?.revision!==x.revision||r?.status!=='committed'||r?.success!==true||e?.kind!==kind||e.established!==true||e.actorId!==a||e.targetId!==x.targetId||e.until!==x.until||e.mode!==t.combat.mode||t.combat.mode==='soul-veiled'&&!(r.soulUse?.suDelta<=-3))throw Error('invalid combat group evidence');
+  if(!only(x,['targetId','until','revision','receipt'])||!actor.living||t?.combat?.kind!==kind||t.context.actorId!==a||!completedCombat(t,true)||!groupDefinition(s,t)||!int(x.until,1)||x.until-s.time>WINDOW||!int(x.revision,1,s.revision)||r?.revision!==x.revision||r?.status!=='committed'||r?.success!==true||e?.kind!==kind||e.established!==true||e.actorId!==a||e.targetId!==x.targetId||e.until!==x.until||e.mode!==t.combat.mode||t.combat.mode==='soul-veiled'&&!(r.soulUse?.suDelta<=-3))throw Error('invalid combat group evidence');
  }
 }
 export function prepareGroup(s,q,t,seconds){

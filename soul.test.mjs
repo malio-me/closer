@@ -394,7 +394,7 @@ test('earned Soul perception distinguishes spiritual preparation from visual cov
  s.targets['spirit-counter']={location:'yard',progress:0,context:context('b',2,0),soulAccess:{law:'sc',minimum:9,su:3,form:'projection'},combat:{kind:'guard',mode:'counter',against:'spiritual',scaling:'native',repeatable:true}};
  s.targets.brace={location:'yard',progress:0,context:context('b',1,3),combat:{kind:'guard',mode:'brace',repeatable:true}};
  s=step(s,'shelter','attempt');
- s.targets.veil={location:'yard',progress:0,context:context('a',2,0),soulAccess:{law:'sc',minimum:9,su:3,form:'projection'},combat:{kind:'position',mode:'soul-veiled'}};
+ s.targets.veil={location:'yard',progress:0,context:context('a',2,0),soulAccess:{law:'sc',minimum:9,su:3,form:'projection'},combat:{kind:'position',mode:'soul-veiled',repeatable:true}};
  // A paid veil attenuates only this preparation's spiritual signature.
  // At six metres the unmasked projection is detectable; the same
  // observer cannot recognize the masked preparation from that distance.
@@ -406,6 +406,10 @@ test('earned Soul perception distinguishes spiritual preparation from visual cov
  const close=structuredClone(veiled);close.actors.b.combatCoordinates.x=2;
  const penetrated=resolveEncounter(close,q(close,'project','attempt'),'player');assert.equal(penetrated.result.combat.exchange?.reaction.mode,'counter');validate(penetrated.state);
  const expired=structuredClone(veiled);expired.time=expired.souls.a.manifestations.projection.until;assert.equal(view(expired,'a','player').combatPosition,undefined);
+ const renewed=step(step(expired,'project-soul'),'veil','attempt');
+ assert.equal(renewed.targets.veil.context.uses,1);assert.equal(renewed.targets.veil.progress,2);assert.equal(view(renewed,'a','player').combatPosition.mode,'soul-veiled');
+ assert.notEqual(renewed.actors.a.combatPosition.receipt,veiled.actors.a.combatPosition.receipt);
+ assert.deepEqual(decode(JSON.stringify(renewed),renewed.campaignId),renewed);
  const empty=structuredClone(distant);empty.souls.a.su=0;assert.equal(act(empty,'veil','attempt').result.reason,'soul-units');
  // Blindness alone is not a spiritual perception injury.
  s.actors.b.living.health.injuries.push({id:'blind-eye',site:'eye',description:'Obstructed sight',blocks:['sight']});
