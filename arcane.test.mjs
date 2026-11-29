@@ -386,3 +386,30 @@ test('motivated independent arcanist originates and masters a genuinely new form
  }
  assert.equal(s.arcane.a.spells[id].proven,true);assert.equal(s.arcane.a.circle,circle);assert.equal(Object.keys(s.arcaneSpells).filter(k=>!prior.has(k)).length,1);
 });
+
+test('a faster competing attack can interrupt preparation of a proven original Arcane formula',async()=>{
+ const {inspectFormula,inspectComposition,prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ let s=fill(firstFive());
+ const original=inspectFormula({text:JSON.stringify(s)},s.campaignId,'player','a',{name:'Cinder Thread',components:['flame','lance','shape']});
+ assert.ok(original.ready);const weave=resolve(s,{...q(s,original.targetId,original.intent),inputs:original.inputs},'player');
+ assert.equal(weave.result.success,true);s=weave.state;
+ s=step(fill(s),original.spellId+'-practice');s=step(fill(s),original.spellId+'-prove');s=fill(s);
+ s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ s.actors.b={controller:'world',location:'yard',attribute:50,proficiency:0,mana:100,knowledge:[],living:ordinaryHuman('Rival'),combatCoordinates:{location:'yard',x:2,y:0},agency:{personality:{ambition:90,diligence:60,caution:10,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted',routine:{interval:1,nextAt:0},combatTactics:true}};
+ s.targets.probe={location:'yard',progress:0,context:{actorId:'a',description:'Close probe',dc:1,cost:1,seconds:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',repeatable:true,reach:2}};
+ s.targets.lance={location:'yard',progress:0,context:{actorId:'a',description:'Flame lance',dc:1,cost:0,seconds:12,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:3,damageKind:'magical',scaling:'native',repeatable:true,reach:30,requires:['focus']},arcaneUse:{spell:'spell-1',application:'heat'}};
+ s.targets.response={location:'yard',progress:0,context:{actorId:'b',description:'Disrupting blow',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage:10,damageKind:'kinetic',repeatable:true,reach:2,injury:{site:'head',description:'Disorienting blow',blocks:['focus']}}};
+ s=step(s,'probe','attempt');s=fill(s);
+ const composition=inspectComposition({text:JSON.stringify(s)},s.campaignId,'player','a',{template:'lance',opponent:'b',tempo:'heavy',investment:1,spell:original.spellId});
+ assert.ok(composition.ready);
+ const req={...q(s,composition.targetId,composition.intent),inputs:composition.inputs},before=JSON.stringify(s),cost=composition.expenditure.find(x=>x.resource==='mana').amount;
+ const write=prepareGameplay({revision:'one',text:before},req,'player',{worldTurns:1});assert.equal(write.kind,'write');
+ assert.equal(JSON.stringify(s),before);const n=decode(write.after,s.campaignId),receipt=n.history[req.requestId].result;
+ assert.equal(receipt.success,false);assert.equal(receipt.roll,null);assert.equal(receipt.combat.interrupted,'combat-capability');
+ assert.equal(receipt.combat.exchange.reaction.kind,'strike');assert.equal(receipt.combat.exchange.reaction.hit,true);assert.equal(receipt.combat.exchange.reaction.at,s.time+2);
+ assert.equal(n.time,s.time+2);assert.equal(n.actors.b.living.health.hp,s.actors.b.living.health.hp);
+ assert.equal(receipt.manaDelta,-cost);assert.equal(receipt.spellUse.manaDelta,-cost);assert.equal(n.arcane.a.stability,s.arcane.a.stability-1);
+ assert.equal(n.actors.a.living.health.injuries.at(-1).blocks[0],'focus');assert.equal(n.targets[composition.targetId].progress,0);
+ assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').status,'committed');
+ assert.deepEqual(prepareGameplay({revision:'two',text:write.after},req,'player',{worldTurns:1}).result,receipt);
+});

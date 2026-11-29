@@ -304,25 +304,35 @@ export function inspectCombatComposition(s,actorId,principal,composition){
 }
 
 // The gameplay host may allow one already-aware opponent to finish an
-// independently selected, shorter ordinary action during preparation.
+// independently selected, shorter local action during preparation.
 // Both actions still enter the same resolver and shared clock.
 export function resolve(s,q,principal){return resolveAction(s,q,principal,false);}
 export function resolveEncounter(s,q,principal){return resolveAction(s,q,principal,true);}
-function ordinaryExchange(p){
+// Repeatable local applications already validated by the native owners.
+// The earlier action completes normally, including its own finite costs.
+// Preparation interruption currently supports mundane strikes and direct
+// Arcane casting, whose failure expenditure is already defined.
+const exchangeNative=['martialUse','martialIntentUse','arcaneUse','runicUse','soulAccess','dimensionalUse','transmutationUse','covenantUse','mysticismUse','godhoodUse'];
+function localExchange(p){
  const t=p.t,c=t.combat;
- return c?.repeatable===true&&['strike','guard','reposition'].includes(c.kind)&&Object.keys(t).every(k=>['location','progress','context','combat'].includes(k))&&
-  (c.kind==='strike'?c.damageKind==='kinetic'&&!c.scaling&&!c.weapon&&!c.naturalForm&&!c.hunterKit:c.kind==='guard'?c.mode!=='counter':true)&&
-  !p.arena&&!p.sponsorship&&!p.circlePrize&&!p.patronageEffect&&!p.utility&&!p.grand&&!p.support;
+ return c?.repeatable===true&&['strike','guard','reposition'].includes(c.kind)&&Object.keys(t).every(k=>['location','progress','context','combat',...exchangeNative].includes(k))&&
+  !p.arena&&!p.sponsorship&&!p.circlePrize&&!p.patronageEffect&&!p.utility&&!p.grand&&!p.support&&!p.travel;
+}
+function preparableStrike(s,p){
+ const t=p.t,c=t.combat;
+ if(!localExchange(p)||c.kind!=='strike'||c.weapon||c.naturalForm||c.hunterKit)return false;
+ if(!exchangeNative.some(k=>Object.hasOwn(t,k)))return !c.scaling&&c.damageKind==='kinetic';
+ return c.scaling==='native'&&c.damageKind==='magical'&&t.arcaneUse&&Object.keys(t.arcaneUse).every(k=>['spell','application'].includes(k))&&!s.arcaneSpells[t.arcaneUse.spell]?.sustained;
 }
 function earlyReaction(s,q,p){
- if(q.intent!=='attempt'||q.inputs!=null||p.combat?.kind!=='strike'||!ordinaryExchange(p)||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
+ if(q.intent!=='attempt'||q.inputs!=null&&!q.inputs.composition||!preparableStrike(s,p)||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
  const b=p.combat.opponent,foe=s.actors[b];
  if(!s.actors[q.actorId].combatCoordinates||!foe?.combatCoordinates||foe.controller!=='world'||!foe.agency?.combatTactics||!foe.agency.routine||!due(foe,s.time)||!combatAwareness(s,b).threats.has(q.actorId))return null;
  const requestId='reaction-'+hash([q.requestId,s.revision,b]).slice(0,32);
  if(Object.hasOwn(s.history,requestId)||requestId===q.requestId)return null;
  const turn={requestId,campaignId:s.campaignId,expectedRevision:s.revision,actorId:b,intent:'npc-turn',targetId:b,rulesVersion:s.rulesVersion};
  const chosen=selectNpc(s,turn,'world');
- if(!chosen||chosen.traveling||chosen.contextualTarget||!ordinaryExchange(chosen.planned)||chosen.planned.action.seconds>=p.action.seconds||chosen.planned.combat.kind==='strike'&&chosen.planned.combat.opponent!==q.actorId)return null;
+ if(!chosen||chosen.traveling||chosen.contextualTarget||chosen.formulaState||!localExchange(chosen.planned)||chosen.planned.action.seconds>=p.action.seconds||chosen.planned.combat.kind==='strike'&&chosen.planned.combat.opponent!==q.actorId)return null;
  const out=resolve(s,turn,'world');
  if(out.state===s||out.result.status!=='committed')return null;
  const c=out.result.combat;
@@ -370,20 +380,23 @@ function resolveAction(s,q,principal,allowReaction) {
   planned=planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
  }
  let exchange,interrupted;
- if(allowReaction&&!npc&&!contextualTarget&&!formulaState){
+ if(allowReaction&&!npc&&!formulaState&&(!contextualTarget||q.inputs?.composition)){
   const reaction=earlyReaction(s,q,planned);
   if(reaction){
    const startedAt=s.time,scheduledAt=startedAt+planned.action.seconds;
    s=reaction.state;
    exchange={startedAt,scheduledAt,reaction:reaction.report};
-   const remaining=scheduledAt-s.time,rechecked=planAction(s,q,principal,remaining);
+   const remaining=scheduledAt-s.time,contactState=contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s;
+   const rechecked=planAction(contactState,q,principal,remaining);
    if(rechecked.reason){
-    // No strike or roll when an actual earlier action makes contact
-    // impossible. Charge committed ordinary effort, bounded by what
-    // remains; stop at the interruption rather than advancing twice.
+    // No release or second roll. Direct Arcane preparation follows the
+    // existing failed-cast stability consequence and committed mana cost;
+    // a preceding blow/ward may have depleted some of that balance.
+    // No stale native permission, equipment or target damage is applied.
     interrupted=rechecked.reason;
     const a=s.actors[q.actorId],cost=Math.min(a.mana,planned.action.cost),stamina=Math.min(a.living.health.stamina??0,planned.exertion.cost);
-    planned={...planned,a,action:{...planned.action,cost,seconds:0},exertion:{...planned.exertion,cost:stamina,mana:cost},certain:false};
+    const arcaneUse=planned.arcaneUse&&s.arcane?.[q.actorId]?{...planned.arcaneUse,cost}:null;
+    planned={...planned,a,arcaneUse,action:{...planned.action,cost,seconds:0},exertion:{...planned.exertion,cost:stamina,mana:cost},certain:false};
    }else planned=rechecked;
   }
  }
