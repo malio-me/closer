@@ -23,7 +23,7 @@ import {inheritanceTrainingView,personalGiftCandidates} from './inheritance-trai
 import {combatCatalogue,combatExpenditure} from './combat-options.mjs';
 import {recoveryCatalogue} from './combat-endurance.mjs';
 import {prepareInvestment} from './combat-investment.mjs';
-import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView,applyReposition} from './combat.mjs';
+import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView,applyReposition,activeControl,applyControl,reconcileControl} from './combat.mjs';
 import {commitTempo,activeRecovery} from './combat-timing.mjs';
 import {applyGroup,clearGroupMovement,withdrawalSupport,interceptionSupport} from './combat-team.mjs';
 import {observeDeparture,observePursuitArrival,applyTracking} from './combat-pursuit.mjs';
@@ -700,6 +700,7 @@ export function inspectRunicApplication(s,actorId,principal,targetId,siteId){
  return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,manaCost:p.action.cost,chargeCost:p.runicUse.charge,integrityCost:p.runicUse.wear};
 }
 function validComposition(x){
+ if(record(x)&&Object.hasOwn(x,'control'))return Object.keys(x).length===1&&record(x.control)&&Object.keys(x.control).length===2&&validId(x.control.opponent)&&['grapple','escape','release','disarm'].includes(x.control.mode);
  if(record(x)&&Object.hasOwn(x,'unarmed'))return Object.keys(x).length===1&&record(x.unarmed)&&Object.keys(x.unarmed).length===2&&validId(x.unarmed.opponent)&&['quick','committed','heavy'].includes(x.unarmed.tempo);
  // Ordinary bodily defence does not need a learned supernatural template.
  if(record(x)&&Object.hasOwn(x,'stance'))return Object.keys(x).length===1&&['brace','evade'].includes(x.stance);
@@ -721,6 +722,14 @@ function disclosedCombatOpponent(s,a,opponent,awareness){
 function composeCombat(s,a,x,awareness){
  if(!validComposition(x))return null;
  const actor=s.actors[a];
+ if(x.control){
+  const {opponent,mode}=x.control,hold=activeControl(s,a);
+  if(!actor.living?.health.hp||!Object.hasOwn(actor.living.health,'stamina')||!s.actors[opponent]?.living?.health.hp||opponent===a||s.actors[opponent].location!==actor.location)return null;
+  if(mode==='escape'||mode==='release'){if(!hold||(mode==='escape'?hold.role!=='held'||hold.holder!==opponent:hold.role!=='holder'||hold.victim!==opponent))return null;}
+  else if(!disclosedCombatOpponent(s,a,opponent,awareness)&&!(hold?.role==='holder'&&hold.victim===opponent))return null;
+  const target={location:actor.location,progress:0,context:{actorId:a,description:'Physical '+mode,dc:1,cost:mode==='release'?0:1,seconds:mode==='release'?1:mode==='escape'?3:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'control',mode,opponent,requires:mode==='release'?[]:mode==='escape'?['movement']:['grip','movement'],repeatable:true}};
+  return composedTarget(s,a,'ordinary-control',target);
+ }
  if(x.unarmed){
   const {opponent,tempo}=x.unarmed,b=s.actors[opponent],h=actor.living?.health;
   if(!h?.hp||!Object.hasOwn(h,'stamina')||a===opponent||!b?.living?.health.hp||b.location!==actor.location||actor.wildlife)return null;
@@ -1055,6 +1064,10 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  const {health,formationEffect,divineProtection}=resolveIncomingDamage(n,q.actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId:q.targetId});
  let combatResult;
  if(interrupted)combatResult={kind:'strike',opponent:combat.opponent,hit:false,damage:0,interrupted};
+ else if(combat?.kind==='control'){
+  combatResult=applyControl(n,q,combat,success);
+  if(['grapple','disarm'].includes(combat.mode))observeCombat(n,combat.opponent,q.actorId,q.targetId,success,null);
+ }
  else if(combat?.kind==='guard')combatResult=applyCombatGuard(n,q,combat,success);
  else if(combat&&['team','position'].includes(combat.kind))combatResult=applyGroup(n,q,combat,success);
  else if(combat?.kind==='track')combatResult=applyTracking(s,n,q,combat,success);
@@ -1125,7 +1138,7 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  advanceRiftEmergence(n,applyRegistration);
  advanceFrontierEncounters(n,q.actorId,applyRegistration);
  const machinery=advanceRunicMachinery(n,s.time,q.actorId);if(machinery.length)result.machinery=machinery;
- reconcileEquipment(n);reconcileRunicHosts(n);
+ reconcileEquipment(n);reconcileRunicHosts(n);reconcileControl(n);
  const changedEvents=advanceEvents(n,q,result).filter(x=>n.actors[q.actorId].knowledge.includes(n.worldEventLaws[x.id].fact));if(changedEvents.length)result.worldEvents=changedEvents;
  n.history[q.requestId]={fingerprint,result};
  return {state:n,result,...(exchange?{worldTurnsUsed:1}:{})};
@@ -1159,6 +1172,11 @@ function planAction(s,q,principal,remaining){
  const challengeIntent=['demonstrate','awaken'].includes(q.intent),careIntent=['rest','treat'].includes(q.intent),socialIntent=['interact','request-care'].includes(q.intent),moveIntent=q.intent==='move',professionIntent=['work','qualify','apprentice'].includes(q.intent),contextIntent=q.intent==='attempt',goodsIntent=['craft','buy','sell','gather','appraise','equip','unequip','repair','commission','cancel-commission','certify'].includes(q.intent),organisationIntent=['join','leave','appoint','contribute','withdraw'].includes(q.intent),politicsIntent=politicalIntents.includes(q.intent),estateIntent=estateIntents.includes(q.intent),ascensionIntent=divineIntents.includes(q.intent),martialAction=q.intent===martialIntent,soulAction=q.intent===soulIntent,arcaneAction=q.intent===arcaneIntent,runicAction=q.intent===runicIntent,dimensionalAction=q.intent===dimensionalIntent,transmutationAction=q.intent===transmutationIntent,covenantAction=q.intent===covenantIntent,mysticismAction=q.intent===mysticismIntent,godhoodAction=q.intent===godhoodIntent,patronageAction=q.intent===patronageIntent;
  if(!Object.hasOwn(s.actors,q.actorId)||!Object.hasOwn(s.targets,q.targetId)||(!Object.hasOwn(actions,q.intent)&&!challengeIntent&&!careIntent&&!socialIntent&&!moveIntent&&!professionIntent&&!contextIntent&&!goodsIntent&&!organisationIntent&&!politicsIntent&&!estateIntent&&!ascensionIntent&&!martialAction&&!soulAction&&!arcaneAction&&!runicAction&&!dimensionalAction&&!transmutationAction&&!covenantAction&&!mysticismAction&&!godhoodAction&&!patronageAction)) return fail('unsupported');
  const a=s.actors[q.actorId],t=s.targets[q.targetId];
+ const hold=activeControl(s,q.actorId);
+ // Both participants are physically occupied. A held person retains
+ // speech, ordinary recovery and explicit escape; no movement or equipping
+ // via another action owner while contact persists.
+ if(hold&&!socialIntent&&q.intent!=='rest'&&!(contextIntent&&['control','recover'].includes(t.combat?.kind)))return fail('combat-held');
  // The original full preparation was already feasible. Timed native
  // manifestations must cover the remaining interval, not a second full
  // preparation starting after the opponent's completed action.
@@ -1260,6 +1278,7 @@ function planAction(s,q,principal,remaining){
  const sponsorship=prepareSponsorship(s,q,action.seconds);if(sponsorship?.reason)return fail(sponsorship.reason);
  const circlePrize=prepareCirclePrize(s,q);if(circlePrize?.reason)return fail(circlePrize.reason);
  if(combat?.kind==='recover')action={...action,dc:0};
+ if(combat?.kind==='control')action={...action,dc:combat.dc};
  if(combat?.kind==='battlefield'||combat?.mode==='intercept')action={...action,dc:Math.max(action.dc,combat.dc)};
  if(['strike','area'].includes(combat?.kind)){
   const impacts=combat.kind==='area'?combat.impacts:[combat];
@@ -1497,6 +1516,21 @@ function npcDevelopmentChoices(s,actorId,principal){
 }
 function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
  const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,strategic=!!a.agency.militaryStrategy,awareness=tactical?(contactAwareness??combatAwareness(s,q.actorId)):null;
+ // A restrained NPC chooses its own physical escape through the same
+ // planner, not through player commands or automatic success.
+ const held=activeControl(s,q.actorId);
+ if(held){
+  const options=held.role==='held'?[{control:{mode:'escape',opponent:held.holder}}]:[{control:{mode:'disarm',opponent:held.victim}},{control:{mode:'release',opponent:held.victim}}];
+  for(const option of options){
+   if(held.role==='holder'&&option.control.mode==='release'&&a.agency.personality.compassion<a.agency.personality.ambition)continue;
+   const x=composeCombat(s,q.actorId,option,awareness);if(!x)continue;
+   const contextualTarget=s.targets[x.id]?undefined:x.target,planning=contextualTarget?{...s,targets:{...s.targets,[x.id]:x.target}}:s;
+   const goal={id:x.id,source:'combat',targetId:x.id,intent:'attempt',motive:'survival',priority:20,repeat:true,done:false};
+   const selected={...q,targetId:x.id,intent:'attempt'},planned=planAction(planning,selected,principal);
+   const candidate={goal,planned,traveling:false,q:selected,contextualTarget};
+   if(!planned.reason&&routineFits(a,goal,s.time+planned.action.seconds,false)&&eligible(candidate))return candidate;
+  }
+ }
  let best=null,bestScore=-Infinity;
  const consider=candidate=>{if(!eligible(candidate))return;const score=goalScore(s,q.actorId,candidate.goal)+(tactical?tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness):0)+strategicAdjustment(s,q.actorId,candidate.goal,candidate.planned);if(score>bestScore){bestScore=score;best=candidate;}};
  const growth=tactical||strategic?{choices:[],targets:{}}:npcDevelopmentChoices(s,q.actorId,principal);

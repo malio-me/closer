@@ -4,7 +4,7 @@ export function recurringCombat(t){return t?.combat?.repeatable===true;}
 export function validCombatRoutine(s,t){
  const c=t.combat;
  if(!own(c,'repeatable'))return true;
- if(c.repeatable!==true||t.context.uses!==1||t.context.successFacts.length||!['strike','area','guard','recover','battlefield','reposition'].includes(c.kind) )return false;
+ if(c.repeatable!==true||t.context.uses!==1||t.context.successFacts.length||!['strike','area','guard','recover','battlefield','reposition','control'].includes(c.kind) )return false;
  // Only renewable permissions may recur. A permission-consuming native
  // resolver still has to acquire a new permission or prepaid charge each time.
  if(t.covenantUse&&!['cooperative','projection','embodiment','network'].includes(t.covenantUse.mode))return false;

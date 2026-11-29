@@ -91,7 +91,8 @@ export function applyCare(s,targetId,p){
 export function preparePhysicalExertion(a,t,combat,action){
  const h=a.living?.health,c=t.combat;
  if(!h||!Object.hasOwn(h,'stamina')||!combat||!c)return {cost:0,mana:action.cost};
- const bodily=c.kind==='strike'&&c.damageKind==='kinetic'||c.kind==='guard'&&c.mode!=='counter'||['team','position','reposition'].includes(c.kind);
+ if(c.kind==='control'&&c.mode==='release')return {cost:0,mana:0};
+ const bodily=c.kind==='control'||c.kind==='strike'&&c.damageKind==='kinetic'||c.kind==='guard'&&c.mode!=='counter'||['team','position','reposition'].includes(c.kind);
  if(!bodily)return {cost:0,mana:action.cost};
  const native=!!c.scaling||!!t.martialUse||!!t.martialIntentUse||!!t.arcaneUse||!!t.runicUse||!!t.soulAccess||!!t.dimensionalUse||!!t.transmutationUse||!!t.covenantUse||!!t.mysticismUse||!!t.godhoodUse||!!c.weaponPower||!!combat.weapon?.activation;
  const tempo=c.tempo==='heavy'?8:c.tempo==='quick'?2:5;

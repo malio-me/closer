@@ -465,3 +465,18 @@ test('local rift industry uses site knowledge, reusable tools, finite stock and 
  s=step(s,'sell','sellQuartz');assert.equal(s.economy.balances.a,15);assert.equal(s.goods.stocks.shop['pressure-quartz'],2);assert.equal(s.goods.stocks.a['pressure-quartz'],undefined);
  s=step(s,'gather','localQuartz');assert.equal(s.goods.stocks.deposit['pressure-quartz'],undefined);reject(s,'gather','localQuartz','stock');validate(s);
 });
+
+
+test('contextual disarm removes actual equipped readiness without transferring the unique crafted weapon',async()=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ let {s,blade}=equipmentFixture();s=step(s,'equip','readyBlade');
+ s.actors.b.attribute=200;s.actors.b.combatCoordinates={location:'yard',x:1,y:0};s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ Object.assign(s.actors.b.living.health,{stamina:30,maxStamina:100});
+ s.world.entities['known-fighter']={kind:'person',name:'Fighter',summary:'A recognised fighter',links:[{kind:'actor',id:'a'}],revision:s.revision};
+ s.world.facts['fact-known-fighter']={entityId:'known-fighter',text:'Recognised fighter',kind:'fact',discovery:'narrative',revision:s.revision};s.actors.b.knowledge.push('fact-known-fighter');
+ const p=inspectComposition({text:JSON.stringify(s)},s.campaignId,'defender','b',{control:{mode:'disarm',opponent:'a'}});assert.ok(p.ready,JSON.stringify(p));
+ const q={...req(s,'attempt',p.targetId,'b'),inputs:p.inputs},out=resolve(s,q,'defender');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);
+ assert.equal(out.result.combat.disarmed,blade);assert.equal(s.goods.stocks.a[blade],1);assert.equal(s.goods.stocks.b[blade],undefined);assert.equal(s.goods.equipment.a,undefined);assert.equal(out.result.staminaDelta,-5);
+ reject(s,'attempt','strike','equipment-capability');assert.deepEqual(resolve(s,q,'defender'),{state:s,result:out.result});
+ s=step(s,'equip','readyBlade');assert.equal(s.goods.equipment.a.weapon,blade);
+});

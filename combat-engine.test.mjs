@@ -890,3 +890,36 @@ test('independent NPC can redirect its own repeatable attack against a witnessed
  assert.equal(s.targets['learned-strike'].combat.opponent,'c');assert.equal(s.actors.c.living.health.hp,100);assert.equal(s.targets[out.result.npcAction.targetId].combat.fatal,undefined);
  assert.deepEqual(resolve(s,q,'world'),{state:s,result:out.result});assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
 });
+
+
+test('contextual grapple, restraint, escape and voluntary release use shared body, clock and receipts',async()=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ let s=setup();s.actors.a.attribute=80;s.actors.b.attribute=14;
+ for(const [id,x] of [['a',0],['b',1]]){s.actors[id].combatCoordinates={location:'yard',x,y:0};Object.assign(s.actors[id].living.health,{stamina:40,maxStamina:100});s.actors[id].mana=0;}
+ for(const id of ['a','b']){
+  s.world.entities['person-'+id]={kind:'person',name:s.actors[id].living.name,summary:'Local person',links:[{kind:'actor',id}],revision:0};
+  s.world.facts['fact-person-'+id]={entityId:'person-'+id,text:'Recognised person',kind:'fact',discovery:'narrative',revision:0};
+ }
+ s.actors.a.knowledge.push('fact-person-b');s.actors.b.knowledge.push('fact-person-a');
+ const inspect=(state,actor,mode,opponent)=>inspectComposition({text:JSON.stringify(state)},state.campaignId,state.actors[actor].controller,actor,{control:{mode,opponent}});
+ const action=(state,actor,mode,opponent)=>{const p=inspect(state,actor,mode,opponent);assert.ok(p.ready,JSON.stringify(p));const q={...req(state,p.targetId,actor),inputs:p.inputs};return {q,out:resolve(state,q,state.actors[actor].controller)};};
+ const distant=structuredClone(s);distant.actors.b.combatCoordinates.x=3;assert.equal(inspect(distant,'a','grapple','b').ready,false);
+ const injured=structuredClone(s);injured.actors.a.living.health.injuries.push({id:'hurt',site:'arm',description:'Grip blocked',blocks:['grip']});assert.equal(inspect(injured,'a','grapple','b').ready,false);
+ const {q,out}=action(s,'a','grapple','b');s=commit(out);assert.equal(out.result.success,true);assert.equal(s.time,5);assert.equal(s.actors.a.living.health.stamina,35);assert.equal(s.actors.b.living.health.hp,100);
+ assert.equal(view(s,'b','defender').combatHold.role,'held');assert.equal(view(s,'a','player').combatHold.role,'holder');assert.equal(s.actors.b.combatHold.until,17);
+ assert.deepEqual(resolve(s,q,'player'),{state:s,result:out.result});assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+ const forged=structuredClone(s);forged.actors.b.combatHold.until++;assert.throws(()=>validate(forged),/hold evidence/);
+ s.targets.exit={location:'yard',progress:0,travel:{to:'elsewhere',cost:0,seconds:2,knowledge:'exit-route'}};s.actors.b.knowledge.push('exit-route');
+ assert.equal(act(s,'exit','b','move').result.reason,'combat-held');
+ assert.equal(inspect(s,'b','grapple','a').ready,false);
+ // Equalise actual ability after the hold for the deterministic escape
+ // fixture; no auto-escape, and a weaker impossible contest is rejected.
+ assert.equal(inspect(s,'b','escape','a').ready,false);
+ const release=action(s,'a','release','b');s=commit(release.out);assert.equal(release.out.result.success,true);assert.equal(release.out.result.roll,null);assert.equal(s.actors.b.combatHold,undefined);assert.equal(s.actors.a.living.health.stamina,35);
+ s.actors.a.attribute=14;s.actors.b.attribute=80;
+ const second=action(s,'b','grapple','a');s=commit(second.out);assert.equal(second.out.result.success,true);
+ // A separate comparable hold can be escaped using an actual uncertain roll.
+ const equal=structuredClone(s);equal.actors.a.attribute=80;equal.actors.b.attribute=80;
+ let escaped;for(let seed=1;seed<100&&!escaped;seed++){const x=structuredClone(equal);x.rng=seed;const z=action(x,'a','escape','b');if(z.out.result.success)escaped=z;}
+ assert.ok(escaped);const freed=commit(escaped.out);assert.equal(freed.actors.a.combatHold,undefined);assert.equal(escaped.out.result.staminaDelta,-5);
+});
