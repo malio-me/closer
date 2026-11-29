@@ -21,6 +21,16 @@ export function craftedMedicine(s,key){
  const hp=Math.min(m.maximum,Math.floor((x.properties[m.property]??0)/m.divisor));
  return hp>0?{hp,seconds:m.seconds}:null;
 }
+// A registered design identifies the advertised medicine class; ownership
+// and the individual derived potency decide which real dose is supplied.
+export function validMedicineSupply(s,item,design,minimumPotency){
+ const r=s.goods?.recipes?.[design];
+ return !!r?.creation?.medicine&&Object.keys(r.outputs).length===1&&Object.hasOwn(r.outputs,item)&&Number.isSafeInteger(minimumPotency)&&minimumPotency>=1&&minimumPotency<=r.creation.medicine.maximum;
+}
+export function selectMedicineDose(s,owner,design,minimumPotency){
+ const stock=s.goods?.stocks?.[owner]??{};
+ return Object.keys(stock).sort().find(k=>stock[k]>0&&s.goods.items[k]?.creationRecord?.design===design&&(craftedMedicine(s,k)?.hp??0)>=minimumPotency);
+}
 export function installCraftedMedicine(s,key,location){
  const m=craftedMedicine(s,key);if(!m)return;
  const id='use-'+key;

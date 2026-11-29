@@ -50,7 +50,7 @@ function appraisalDefinition(s,p){
  return rec(a)&&Object.keys(a).every(k=>['profession','skill','minimumMastery','challenge','fact','tool'].includes(k))&&!!d&&d.skills.includes(a.skill)&&uint(a.minimumMastery)&&a.minimumMastery>=10&&a.minimumMastery<=100&&uint(a.challenge)&&a.challenge>=10&&a.challenge<=100&&!!item?.material&&Object.values(item.appraisal??{}).includes(a.fact)&&(a.tool===undefined||s.goods.items[a.tool]?.kind==='tool');
 }
 import {installHuntEquipmentTargets} from './hunt-crafting.mjs';
-import {installCraftedMedicine} from './field-items.mjs';
+import {installCraftedMedicine,validMedicineSupply,selectMedicineDose} from './field-items.mjs';
 import {validateHuntContract,prepareHuntContract} from './adventurer-contracts.mjs';
 export function validateGoods(s){
  const g=s.goods;
@@ -83,6 +83,7 @@ export function validateGoods(s){
   if(p.kind!=='certify'&&own(p,'certification'))throw Error('invalid certification target');
   if(p.kind!=='repair'&&own(p,'repair'))throw Error('invalid repair target');
   if(p.kind!=='appraise'&&own(p,'appraisal'))throw Error('invalid appraisal target');
+  if(p.medicineSupply!==undefined){const m=p.medicineSupply;if(!rec(m)||Object.keys(m).some(k=>!['design','minimumPotency'].includes(k))||p.kind!=='buy'||p.quantity!==1||p.market||p.huntContract||!validMedicineSupply(s,p.item,m.design,m.minimumPotency))throw Error('invalid medicinal supply offer');}
   if(p.market!==undefined){const m=p.market;if(!['buy','sell'].includes(p.kind)||!rec(m)||Object.keys(m).some(k=>!['stockTarget','minPercent','maxPercent'].includes(k))||!positive(m.stockTarget)||m.stockTarget>Math.floor(Number.MAX_SAFE_INTEGER/2)||!positive(m.minPercent)||m.minPercent>100||!uint(m.maxPercent)||m.maxPercent<100||m.maxPercent>300||!positive(p.price)||BigInt(p.price)*BigInt(m.maxPercent)>BigInt(Number.MAX_SAFE_INTEGER)*100n)throw Error('invalid market pricing');}
   if(p.institution!==undefined){const i=p.institution;if(!rec(i)||Object.keys(i).some(k=>!['id','wage'].includes(k))||!own(s.organisations,i.id)||!own(g.stocks,i.id)||!own(s.economy?.balances,i.id)||t.affiliation?.id!==i.id||!uint(i.wage)||p.kind!=='craft'&&i.wage!==0||i.id===p.vendor||own(s.civilianSettlements,i.id)||own(s.militaryDepots,i.id)||own(s.genesisSites,i.id)||own(s.dimensionalPockets,i.id)||s.runicArtifacts?.[i.id]?.enterprise)throw Error('invalid institutional goods target');}
   if(p.carcass!==undefined){const c=p.carcass,animal=s.actors[c?.actor],w=animal?.wildlife;if(p.kind!=='gather'||!rec(c)||Object.keys(c).some(k=>!['actor','species'].includes(k))||!w||!own(s.wildSpecies,c.species)||regionAt(s,t.location)!==w.region||!own(g?.items,p.item)||g.items[p.item].creationRecord||p.quantity!==1||p.dc!==0||p.uses>1||['vendor','price','institution','market','rift','recipe','harvest'].some(k=>own(p,k)))throw Error('invalid carcass recovery');}
@@ -180,7 +181,10 @@ export function prepareTrade(s,owner,p){
  if(own(s.genesisSites,p.vendor)||own(s.dimensionalPockets,p.vendor)||s.runicArtifacts?.[p.vendor]?.enterprise)return {reason:'enterprise-access'};
  if(own(s.civilianSettlements,p.vendor))return {reason:'civilian-stock-access'};
  if(own(s.militaryDepots,p.vendor))return {reason:'military-depot-access'};
- const g=s.goods,m=g.stocks[owner],v=g.stocks[p.vendor],d={[p.item]:p.kind==='sell'?-p.quantity:p.quantity},other={[p.item]:-d[p.item]};
+ const g=s.goods,m=g.stocks[owner],v=g.stocks[p.vendor];
+ const item=p.medicineSupply?selectMedicineDose(s,p.vendor,p.medicineSupply.design,p.medicineSupply.minimumPotency):p.item;
+ if(!item)return {reason:'stock'};
+ const d={[item]:p.kind==='sell'?-p.quantity:p.quantity},other={[item]:-d[item]};
  if(!fits(m,d)||!fits(v,other))return {reason:'stock'};
  // Free trades have canonical zero coin movement, including after JSON replay.
  const price=marketPrice(s,p),coin=price===0?0:p.kind==='sell'?price:-price;

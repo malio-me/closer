@@ -1,3 +1,4 @@
+import {careMedicine} from './physical-health.mjs';
 import {sovereignConsentRelevant} from './covenant-apex.mjs';
 import {territoryConsent} from './creature-territory.mjs';
 import {dialogueDecision} from './dialogue.mjs';
@@ -95,7 +96,7 @@ function healerGoals(s,a){
  return Object.entries(s.targets).filter(([id,t])=>{
   const c=t.healthCare,p=s.actors[c?.patient];
   if(!c||c.kind!=='treat'||!c.patient||c.patient===a||!p?.agency||t.secret||t.opportunity||t.location!==actor.location||p.location!==actor.location||!c.knowledge||!actor.knowledge.includes(c.knowledge)||!c.credential||!hasCredential(actor,c.credential)||!c.uses||!c.consentWindow||n.goals.some(g=>!g.done&&g.targetId===id&&g.intent==='treat'))return false;
-  if(c.medicine&&(s.goods?.stocks?.[a]?.[c.medicine.item]??0)<c.medicine.amount)return false;
+  if(c.medicine&&!careMedicine(s,a,t))return false;
   if(actor.mana<c.cost)return false;
   // Do not badger a patient who refused, or repeat a completed one-shot
   // clinical offer. A new authored care opportunity can be considered.

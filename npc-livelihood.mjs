@@ -69,7 +69,7 @@ function policyGoals(s,a,owner,p){
    required[k]=Math.max(required[k]??0,count);
   }
  }
- const shortage=k=>Math.max(0,(required[k]??0)-have(k));
+ const shortage=k=>Math.max(0,(required[k]??0)-have(k)-Math.min(wanted(k),produced[k]??0));
  // Earn enough for the cheapest known needed purchase while preserving
  // savings. Do not inspect remote sellers' stock or wealth.
  const quote=(t,estimate='upper')=>marketPrice(s,t.goods,t.location===actor.location?'local':estimate);

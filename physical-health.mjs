@@ -1,6 +1,6 @@
 import {embodiedDevelopment,embodiedEnabled,embodiedVitality,embodiedCapability} from './native-durability.mjs';
 import {mcRealm} from './martial-mc01.mjs';
-import {fieldRemedy} from './field-items.mjs';
+import {fieldRemedy,craftedMedicine,validMedicineSupply,selectMedicineDose} from './field-items.mjs';
 import {deceased} from './lifecycle.mjs';
 import {hasCredential} from './professions.mjs';
 import {hasCareConsent,completeCare} from './npc-agency.mjs';
@@ -38,7 +38,11 @@ export function validateCare(t,s){
  if(c.patient!==undefined&&!label(c.patient)||c.injuryId!==undefined&&!label(c.injuryId)||!c.hp&&!c.injuryId&&!c.remedy&&!c.manaRecovery)throw Error('invalid treatment');
  if(Object.hasOwn(c,'consentWindow')||Object.hasOwn(c,'consentSeconds'))if(c.kind!=='treat'||!label(c.patient)||!uint(c.consentWindow)||!c.consentWindow||!uint(c.consentSeconds)||!c.consentSeconds)throw Error('invalid consent conditions');
  if(c.knowledge!==undefined&&!label(c.knowledge))throw Error('invalid care knowledge');
- if(c.medicine!==undefined){const m=c.medicine;if(!record(m)||Object.keys(m).some(k=>!['item','amount'].includes(k))||!label(m.item)||!uint(m.amount)||!m.amount||c.kind!=='treat'||s&&(!Object.hasOwn(s.goods?.items??{},m.item)||s.goods.items[m.item].kind!=='medicine'))throw Error('invalid medicinal treatment');}
+ if(c.medicine!==undefined){const m=c.medicine;if(!record(m)||Object.keys(m).some(k=>!['item','amount','design','minimumPotency','institution'].includes(k))||!label(m.item)||!uint(m.amount)||!m.amount||c.kind!=='treat'||s&&(!Object.hasOwn(s.goods?.items??{},m.item)||s.goods.items[m.item].kind!=='medicine'))throw Error('invalid medicinal treatment');
+  if(m.design!==undefined){if(m.amount!==1||t.portableItem||c.injuryId||c.remedy||!c.credential||!c.hp||s&&(!validMedicineSupply(s,m.item,m.design,m.minimumPotency)||c.seconds<s.goods.recipes[m.design].creation.medicine.seconds))throw Error('invalid crafted medicinal treatment');}
+  else if(m.minimumPotency!==undefined||m.institution!==undefined)throw Error('invalid medicinal treatment');
+  if(m.institution!==undefined&&(!label(m.institution)||t.affiliation?.id!==m.institution||s&&(!Object.hasOwn(s.organisations??{},m.institution)||!Object.hasOwn(s.goods?.stocks??{},m.institution))))throw Error('invalid clinical stock owner');
+ }
  if(t.physical||t.nativePractice||t.nativeChallenge)throw Error('care target cannot be a training target');
 }
 function blocked(l,requires=[]){return l.health.injuries.some(i=>i.blocks?.some(k=>requires.includes(k)));}
@@ -77,6 +81,14 @@ export function applyPhysical(a,plan,success){
  if(e.injury)h.injuries.push({id:plan.id,site:e.injury.site,description:e.injury.description,...(e.injury.blocks?{blocks:[...e.injury.blocks]}:{})});
  return {hpDelta:h.hp-before,hp:h.hp,...(e.injury?{injuryId:plan.id}:{}),incapacitated:h.hp===0,...(e.fatal&&h.hp===0?{fatal:true}:{})};
 }
+export function careMedicine(s,actorId,t){
+ const c=t.healthCare,m=c?.medicine;if(!m)return null;
+ const owner=m.institution??actorId;
+ if(m.institution&&!t.affiliation?.roles.includes(s.organisations?.[owner]?.members[actorId]?.role))return null;
+ const item=m.design?selectMedicineDose(s,owner,m.design,m.minimumPotency):m.item;
+ if(!item||s.goods?.items[item]?.kind!=='medicine'||(s.goods?.stocks?.[owner]?.[item]??0)<m.amount)return null;
+ return {item,amount:m.amount,...(owner!==actorId?{owner}:{}),...(m.design?{potency:craftedMedicine(s,item).hp}:{})};
+}
 export function prepareCare(s,a,t,q,principal){
  const c=t.healthCare;if(!c||c.kind!==q.intent)return {reason:'unsupported'};
  const patientId=c.patient??q.actorId;
@@ -89,7 +101,7 @@ export function prepareCare(s,a,t,q,principal){
  if(c.knowledge&&!a.knowledge.includes(c.knowledge))return {reason:'care-unknown'};
  if(c.credential&&!hasCredential(a,c.credential))return {reason:'professional-capability'};
  if(!c.uses)return {reason:'supplies'};
- if(c.medicine&&(!Object.hasOwn(s.goods?.stocks?.[q.actorId]??{},c.medicine.item)||s.goods.stocks[q.actorId][c.medicine.item]<c.medicine.amount||s.goods?.items[c.medicine.item]?.kind!=='medicine'))return {reason:'medicine-stock'};
+ const medicine=careMedicine(s,q.actorId,t);if(c.medicine&&!medicine)return {reason:'medicine-stock'};
  const h=patient.living.health;
  if(c.manaRecovery){
   if(a.combatRecovery?.until>s.time)return {reason:'combat-recovery'};
@@ -105,14 +117,14 @@ export function prepareCare(s,a,t,q,principal){
  }
  if(c.injuryId&&!h.injuries.some(i=>i.id===c.injuryId))return {reason:'injury-absent'};
  const injuryId=c.remedy?fieldRemedy(c,h):c.injuryId;if(c.remedy&&!injuryId)return {reason:'injury-absent'};
- const hp=Math.min(c.hp,h.maxHp-h.hp);if(!hp&&!injuryId)return {reason:'no-recovery-needed'};
- return {patientId,actorId:q.actorId,hp,injuryId,...(c.medicine?{medicine:{...c.medicine}}:{}),action:{cost:c.cost,seconds:c.seconds,dc:0}};
+ const hp=Math.min(c.hp,h.maxHp-h.hp,medicine?.potency??Number.MAX_SAFE_INTEGER);if(!hp&&!injuryId)return {reason:'no-recovery-needed'};
+ return {patientId,actorId:q.actorId,hp,injuryId,...(medicine?{medicine}:{}),action:{cost:c.cost,seconds:c.seconds,dc:0}};
 }
 export function applyCare(s,targetId,p){
  const h=s.actors[p.patientId].living.health;h.hp+=p.hp;
  if(p.ordinaryRest||p.manaGain||p.staminaGain){s.actors[p.actorId].mana+=p.manaGain;if(p.staminaGain)h.stamina+=p.staminaGain;return {patientId:p.patientId,hpDelta:p.hp,hp:h.hp,manaDelta:p.manaGain,...(p.staminaGain?{staminaDelta:p.staminaGain,stamina:h.stamina}:{}),incapacitated:h.hp===0};}
  if(p.injuryId)h.injuries=h.injuries.filter(i=>i.id!==p.injuryId);
- if(p.medicine){const stock=s.goods.stocks[p.actorId],{item,amount}=p.medicine;stock[item]-=amount;if(!stock[item])delete stock[item];}
+ if(p.medicine){const stock=s.goods.stocks[p.medicine.owner??p.actorId],{item,amount}=p.medicine;stock[item]-=amount;if(!stock[item])delete stock[item];}
  s.targets[targetId].healthCare.uses--;
  completeCare(s,p.patientId,p.actorId,targetId);
  return {patientId:p.patientId,hpDelta:p.hp,hp:h.hp,...(p.injuryId?{treatedInjury:p.injuryId}:{}),...(p.medicine?{medicineConsumed:{...p.medicine}}:{}),incapacitated:h.hp===0};

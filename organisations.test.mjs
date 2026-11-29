@@ -69,3 +69,27 @@ test('a workmanship guarantee preserves workshop ownership and customer funds wh
  const bad=structuredClone(r.state);bad.goods.items[item].creationRecord.institution='nonexistent';assert.throws(()=>validate(bad),/invalid crafted item/);
  assert.equal(step(r.state,'cancel-commission','cancel').goods.commissions.order.status,'cancelled');
 });
+
+
+test('institutional alchemist manufactures disclosed medicinal supply, clinical buyer obtains actual dose and workshop replenishes demand',()=>{
+ let s=fixture();s.world=emptyWorld('gm');s.actors.a.living=ordinaryHuman('Clinician');s.actors.a.attribute=50;
+ const d=definition(),herb={name:'Medicinal herb',kind:'material',material:{grade:4,rarity:'uncommon',purity:100,condition:100,origin:'Guild garden',form:'herb',properties:{medicine:100},traits:[]}};
+ Object.assign(d,{items:{herb,dose:{name:'Guild restorative',kind:'medicine'},tool:{name:'Preparation tools',kind:'tool'},scrap:{name:'Spoiled residue',kind:'material'}},stocks:{guild:{herb:4,tool:1},a:{},b:{}},professions:{alchemy:{skills:['preparation'],qualifications:[],levels:[{cp:0,title:'Alchemist'}]},medicine:{skills:['diagnosis'],qualifications:['clinical-license'],levels:[{cp:0,title:'Clinician'}]}},recipes:{restorative:{inputs:{herb:2},tools:{tool:1},outputs:{dose:1},failure:{scrap:1},creation:{profession:'alchemy',skills:['preparation'],properties:{medicine:['herb']},challenge:50,medicine:{property:'medicine',divisor:2,maximum:40,seconds:30}}}}});
+ d.organisations.guild.livelihood={coinReserve:1,stock:{dose:1},opportunities:{brew:'notice'}};
+ Object.assign(d.targets,{brew:{location:'yard',progress:0,goods:{kind:'craft',recipe:'restorative',cost:1,seconds:10,dc:8,uses:2,institution:{id:'guild',wage:2}},affiliation:{id:'guild',roles:['leader'],standing:1}},buyDose:{location:'yard',progress:0,goods:{kind:'buy',item:'dose',vendor:'guild',quantity:1,price:5,cost:0,seconds:2,dc:0,uses:3,medicineSupply:{design:'restorative',minimumPotency:20}}},clinic:{location:'yard',progress:0,healthCare:{kind:'treat',hp:40,cost:0,seconds:30,uses:3,credential:{profession:'medicine',qualification:'clinical-license'},medicine:{item:'dose',amount:1,design:'restorative',minimumPotency:20}}},license:{location:'yard',progress:0,profession:{kind:'qualify',profession:'medicine',minimumCP:0,cost:0,seconds:3,dc:1,cp:0,uses:1,requiresSkills:[],requiresQualifications:[],wage:0,fee:1,employer:'guild',reputation:1,qualification:'clinical-license'}}});
+ const registered=author(s,d);assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;
+ s.economy.balances.a=12;s.economy.balances.guild=4;
+ s.actors.b.career={alchemy:{cp:0,skills:['preparation'],qualifications:[],reputation:0,mastery:{preparation:70}}};
+ s.actors.a.living.health.hp=30;validate(s);
+ reject(s,'buy','buyDose','stock');reject(s,'treat','clinic','professional-capability');
+ const produce=n=>{n.time=Math.max(n.time,n.actors.b.agency.routine.nextAt);const q=nextNpcTurn(n,'world');assert.ok(q);const out=resolve(n,q,'world');assert.equal(out.result.success,true,JSON.stringify(out.result));assert.equal(out.result.npcAction.targetId,'brew');validate(out.state);return out;};
+ let made=produce(s);s=made.state;const item=made.result.inventory.creation.item,expected=Math.min(40,Math.floor(made.result.inventory.creation.properties.medicine/2));
+ assert.ok(expected>=20);assert.equal(s.goods.stocks.guild[item],1);assert.equal(s.goods.stocks.guild.herb,2);assert.equal(s.economy.balances.b,2);
+ s.time=s.actors.b.agency.routine.nextAt;assert.equal(nextNpcTurn(s,'world'),null);
+ const purchased=act(s,'buy','buyDose');assert.equal(purchased.result.success,true);s=purchased.state;assert.equal(purchased.result.inventory.items[item],1);assert.equal(s.goods.stocks.a.dose,undefined);assert.equal(s.goods.stocks.guild[item],undefined);
+ reject(s,'treat','clinic','professional-capability');s=step(s,'qualify','license');
+ const q=req(s,'treat','clinic'),treated=resolve(s,q,'player');assert.equal(treated.result.status,'committed',JSON.stringify(treated.result));s=treated.state;validate(s);
+ assert.equal(treated.result.health.hpDelta,expected);assert.equal(treated.result.health.medicineConsumed.item,item);assert.equal(s.goods.stocks.a[item],undefined);assert.deepEqual(resolve(s,q,'player'),treated);
+ const replenished=produce(s);s=replenished.state;const second=replenished.result.inventory.creation.item;assert.notEqual(second,item);assert.equal(s.goods.stocks.guild[second],1);assert.equal(s.goods.stocks.guild.herb,undefined);assert.equal(s.goods.stocks.guild.tool,1);assert.deepEqual(s.economy.balances,{a:6,guild:6,b:4});
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
