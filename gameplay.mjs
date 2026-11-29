@@ -1,7 +1,7 @@
 // Trusted campaign host: one player action plus a bounded number of autonomous
 // turns, committed atomically via the existing provider revision contract.
 import {decode,digest} from './cloud-adapter.mjs';
-import {resolve,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers} from './engine.mjs';
+import {resolve,resolveEncounter,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers} from './engine.mjs';
 import {reconcile} from './bridge.mjs';
 import {statusWindows,actionWindows} from './system-windows.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -32,10 +32,10 @@ export function prepareGameplay(snapshot,q,principal,{worldTurns=1}={}){
  if(typeof snapshot.revision!=='string'||!snapshot.revision)throw Error('missing provider revision');
  const s=decode(snapshot.text,q.campaignId);
  if(!eligible(s,q,principal))return {kind:'result',result:{status:'rejected',reason:'gameplay-scope'}};
- const first=resolve(s,q,principal);
+ const first=worldTurns?resolveEncounter(s,q,principal):resolve(s,q,principal);
  if(first.state===s)return {kind:'result',result:first.result};
  let n=first.state;
- for(let i=0;i<worldTurns;i++){
+ for(let i=first.worldTurnsUsed??0;i<worldTurns;i++){
   const turn=nextNpcTurn(n,'world');if(!turn)break;
   const out=resolve(n,turn,'world');
   if(out.state===n||out.result.status!=='committed')throw Error('scheduled world action rejected');

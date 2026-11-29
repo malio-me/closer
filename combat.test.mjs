@@ -62,3 +62,37 @@ test('observed spatial threat permits an independent NPC to choose a paid approa
  const moved=resolve(s,turn,'world');assert.equal(moved.result.status,'committed',JSON.stringify(moved.result));assert.equal(moved.result.npcAction.targetId,'approach');assert.equal(moved.result.elapsed,10);assert.equal(moved.result.staminaDelta,-3);assert.equal(moved.state.actors.b.combatCoordinates.x,2);validate(moved.state);
  assert.deepEqual(resolve(moved.state,turn,'world'),moved);
 });
+
+test('independent earlier defence and movement affect a prepared strike on the shared clock',async()=>{
+ const {fixture,resolve,validate}=await import('./engine.mjs');
+ const {ordinaryHuman}=await import('./living-actor.mjs');
+ const {emptyWorld}=await import('./world-registry.mjs');
+ const {prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ const run=mode=>{
+  let s=fixture('exchange');s.world=emptyWorld('gm');
+  const body=(name,controller,x,attribute)=>({controller,location:'yard',attribute,proficiency:0,mana:0,knowledge:[],living:ordinaryHuman(name),combatCoordinates:{location:'yard',x,y:0}});
+  s.actors.a=body('Attacker','player',0,50);s.actors.b=body('Defender','world',2,10);
+  for(const a of Object.values(s.actors))Object.assign(a.living.health,{stamina:100,maxStamina:100});
+  s.actors.b.agency={personality:{ambition:20,diligence:60,caution:90,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},combatTactics:true};
+  const target=(actorId,combat,seconds)=>({location:'yard',progress:0,context:{actorId,description:'Local exchange',cost:1,seconds,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{...combat,repeatable:true}});
+  s.targets.probe=target('a',{kind:'strike',opponent:'b',damage:45,damageKind:'kinetic',reach:2},1);
+  s.targets.heavy=target('a',{kind:'strike',opponent:'b',damage:30,damageKind:'kinetic',reach:2,tempo:'heavy'},8);
+  s.targets.response=mode==='brace'?target('b',{kind:'guard',mode:'brace'},2):target('b',{kind:'reposition',from:{x:2,y:0},to:{x:6,y:0}},1);
+  const request=targetId=>({requestId:targetId,campaignId:s.campaignId,expectedRevision:s.revision,actorId:'a',intent:'attempt',targetId,rulesVersion:s.rulesVersion});
+  const probe=resolve(s,request('probe'),'player');assert.equal(probe.result.success,true);s=probe.state;validate(s);
+  const q=request('heavy'),before=JSON.stringify(s),snap={revision:'one',text:before};
+  const write=prepareGameplay(snap,q,'player',{worldTurns:1});assert.equal(write.kind,'write');assert.equal(JSON.stringify(s),before);
+  const n=JSON.parse(write.after);validate(n);
+  const r=n.history.heavy.result,exchange=r.combat.exchange;
+  assert.equal(n.revision,s.revision+2);assert.equal(exchange.startedAt,s.time);assert.equal(exchange.scheduledAt,s.time+8);
+  assert.equal(n.actors.a.living.health.stamina,s.actors.a.living.health.stamina-8);
+  if(mode==='brace'){
+   assert.equal(exchange.reaction.kind,'guard');assert.equal(exchange.reaction.at,s.time+2);assert.equal(r.combat.damage,20);assert.equal(n.time,s.time+8);assert.equal(r.combat.contact.at,n.time);
+  }else{
+   assert.equal(exchange.reaction.kind,'reposition');assert.equal(exchange.reaction.at,s.time+4);assert.equal(r.combat.interrupted,'combat-out-of-reach');assert.equal(r.roll,null);assert.equal(r.combat.damage,0);assert.equal(n.time,s.time+4);assert.equal(n.actors.b.living.health.hp,s.actors.b.living.health.hp);
+  }
+  const committed={revision:'two',text:write.after};assert.equal(reconcileGameplay(committed,q,'player').status,'committed');
+  const replay=prepareGameplay(committed,q,'player',{worldTurns:1});assert.equal(replay.kind,'result');assert.deepEqual(replay.result,r);
+ };
+ run('brace');run('retreat');
+});

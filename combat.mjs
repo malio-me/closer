@@ -120,7 +120,7 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
   if(c.mode!=='counter')return {kind:'guard',mode:c.mode};
   const counter=prepareCounter(s,a,t,plans);return counter.reason?counter:{kind:'guard',mode:c.mode,counter};
  }
- const tempo=prepareTempo(s,q,t,seconds);if(tempo?.reason)return tempo;
+ const tempo=prepareTempo(s,q,t,plans.preparationSeconds??seconds);if(tempo?.reason)return tempo;
  if(c.kind==='area'){
   const offense=nativeOffense(s,a,t,plans);if(offense.reason)return offense;
   // Divide the single paid output over the authored footprint, even if some

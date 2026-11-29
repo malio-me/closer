@@ -172,11 +172,6 @@ function contextualTraining(s,actorId){
   }
  }
  for(const x of firmamentTrainingOptions(s,actorId))add('godhood',x.target);
- for(const [id,t] of Object.entries(s.targets)){
-  if(id.startsWith('formula-read-')&&t.context?.actorId===actorId&&t.context.uses&&t.location===a.location&&s.arcane?.[actorId]&&t.context.successFacts.some(k=>!a.knowledge.includes(k))&&!n.goals.some(g=>!g.done&&g.targetId===id))choices.push({id,source:'native-development',targetId:id,intent:'attempt',motive:'growth',priority:35,repeat:false,done:false});
-  if(t.arcane?.subject?.startsWith?.('original-spell-')&&plainTraining(t,'arcane')&&a.knowledge.includes(s.arcaneSpells?.[t.arcane.subject]?.manual))add('arcane',t,id);
- }
- for(const [id,x] of Object.entries(contextualTraining(s,actorId)))if(x.key==='arcane'&&x.target.arcane.subject?.startsWith?.('original-spell-'))add('arcane',x.target,id);
  for(const x of runicEvolutionCandidates(s,actorId))add('runic',x);
  for(const {key,target} of personalGiftCandidates(s,actorId))add(key,target);
  return result;
@@ -304,7 +299,33 @@ export function inspectCombatComposition(s,actorId,principal,composition){
  return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId:x.id,intent:'attempt',inputs:{composition:structuredClone(composition)},seconds:p.action.seconds,expenditure:combatExpenditure(p)};
 }
 
-export function resolve(s,q,principal) {
+// The gameplay host may allow one already-aware opponent to finish an
+// independently selected, shorter ordinary action during preparation.
+// Both actions still enter the same resolver and shared clock.
+export function resolve(s,q,principal){return resolveAction(s,q,principal,false);}
+export function resolveEncounter(s,q,principal){return resolveAction(s,q,principal,true);}
+function ordinaryExchange(p){
+ const t=p.t,c=t.combat;
+ return c?.repeatable===true&&['strike','guard','reposition'].includes(c.kind)&&Object.keys(t).every(k=>['location','progress','context','combat'].includes(k))&&
+  (c.kind==='strike'?c.damageKind==='kinetic'&&!c.scaling&&!c.weapon&&!c.naturalForm&&!c.hunterKit:c.kind==='guard'?c.mode!=='counter':true)&&
+  !p.arena&&!p.sponsorship&&!p.circlePrize&&!p.patronageEffect&&!p.utility&&!p.grand&&!p.support;
+}
+function earlyReaction(s,q,p){
+ if(q.intent!=='attempt'||q.inputs!=null||p.combat?.kind!=='strike'||!ordinaryExchange(p)||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
+ const b=p.combat.opponent,foe=s.actors[b];
+ if(!s.actors[q.actorId].combatCoordinates||!foe?.combatCoordinates||foe.controller!=='world'||!foe.agency?.combatTactics||!foe.agency.routine||!due(foe,s.time)||!combatAwareness(s,b).threats.has(q.actorId))return null;
+ const requestId='reaction-'+hash([q.requestId,s.revision,b]).slice(0,32);
+ if(ownHistory(s,requestId)||requestId===q.requestId)return null;
+ const turn={requestId,campaignId:s.campaignId,expectedRevision:s.revision,actorId:b,intent:'npc-turn',targetId:b,rulesVersion:s.rulesVersion};
+ const chosen=selectNpc(s,turn,'world');
+ if(!chosen||chosen.traveling||chosen.contextualTarget||!ordinaryExchange(chosen.planned)||chosen.planned.action.seconds>=p.action.seconds||chosen.planned.combat.kind==='strike'&&chosen.planned.combat.opponent!==q.actorId)return null;
+ const out=resolve(s,turn,'world');
+ if(out.state===s||out.result.status!=='committed')return null;
+ const c=out.result.combat;
+ return {state:out.state,report:{actorId:b,kind:c.kind,at:out.state.time,...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
+}
+function ownHistory(s,id){return Object.hasOwn(s.history,id);}
+function resolveAction(s,q,principal,allowReaction) {
  validate(s);
  const reject=reason=>({state:s,result:{status:'rejected',reason}});
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
@@ -345,16 +366,34 @@ export function resolve(s,q,principal) {
   const planning=formulaState??(contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s);
   planned=planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
  }
+ let exchange,interrupted;
+ if(allowReaction&&!npc&&!contextualTarget&&!formulaState){
+  const reaction=earlyReaction(s,q,planned);
+  if(reaction){
+   const startedAt=s.time,scheduledAt=startedAt+planned.action.seconds;
+   s=reaction.state;
+   exchange={startedAt,scheduledAt,reaction:reaction.report};
+   const remaining=scheduledAt-s.time,rechecked=planAction(s,q,principal,remaining);
+   if(rechecked.reason){
+    // No strike or roll when an actual earlier action makes contact
+    // impossible. Charge committed ordinary effort, bounded by what
+    // remains; stop at the interruption rather than advancing twice.
+    interrupted=rechecked.reason;
+    const a=s.actors[q.actorId],cost=Math.min(a.mana,planned.action.cost),stamina=Math.min(a.living.health.stamina??0,planned.exertion.cost);
+    planned={...planned,a,action:{...planned.action,cost,seconds:0},exertion:{...planned.exertion,cost:stamina,mana:cost},certain:false};
+   }else planned=rechecked;
+  }
+ }
  const {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,runicTrial,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection,combat,warfare,screen,interception,arena,sponsorship,circlePrize,exertion}=planned;
  const n=structuredClone(formulaState??s);
  if(contextualTarget)n.targets[q.targetId]=structuredClone(contextualTarget);
  let roll=null,total=null;
- if(!certain){
+ if(!certain&&!interrupted){
   // Rejection sampling avoids modulo bias over the uint32 generator output.
   let x; do { n.rng=(Math.imul(n.rng,1664525)+1013904223)>>>0; x=n.rng; } while(x>=4294967280);
   roll=x%20+1;total=roll+modifier;
  }
- const success=Boolean(certain)||total>=action.dc;
+ const success=!interrupted&&(Boolean(certain)||total>=action.dc);
  n.actors[q.actorId].mana-=action.cost;if(exertion.cost)n.actors[q.actorId].living.health.stamina-=exertion.cost; n.time+=action.seconds; n.revision++; advancePatronage(s,n); advanceMilitary(s,n);
  if(success){n.targets[q.targetId].progress++; if(!challengeIntent&&!careIntent&&!socialIntent&&!moveIntent&&!professionIntent&&!goodsIntent&&!organisationIntent&&!politicsIntent&&!estateIntent&&!ascensionIntent&&!martialAction&&!soulAction&&!arcaneAction&&!runicAction&&!dimensionalAction&&!transmutationAction&&!covenantAction&&!mysticismAction&&!godhoodAction&&!patronageAction&&!contextIntent&&!n.actors[q.actorId].knowledge.includes('practice-success')) n.actors[q.actorId].knowledge.push('practice-success');}
  const development=success&&native?(challengeIntent?applyChallenge(n.actors[q.actorId],native,q.targetId,n.revision):applyNative(n.actors[q.actorId],native)):null;
@@ -376,7 +415,8 @@ export function resolve(s,q,principal) {
  const maxStaminaDelta=success&&(martial||transmutation||arcane||soul||runic||dimensional||covenant||mysticism||godhood)?growEndurance(s,n,q.actorId):0;
  const {health,formationEffect,divineProtection}=resolveIncomingDamage(n,q.actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId:q.targetId});
  let combatResult;
- if(combat?.kind==='guard')combatResult=applyCombatGuard(n,q,combat,success);
+ if(interrupted)combatResult={kind:'strike',opponent:combat.opponent,hit:false,damage:0,interrupted};
+ else if(combat?.kind==='guard')combatResult=applyCombatGuard(n,q,combat,success);
  else if(combat&&['team','position'].includes(combat.kind))combatResult=applyGroup(n,q,combat,success);
  else if(combat?.kind==='track')combatResult=applyTracking(s,n,q,combat,success);
  else if(combat?.kind==='reposition')combatResult=applyReposition(n,q,combat,success);
@@ -398,6 +438,7 @@ export function resolve(s,q,principal) {
   }
   combatResult={kind:'area',targetId:q.targetId,tempo:combat.tempo.tempo,offense:combat.offense,impacts,recovery};
  }
+ if(exchange)combatResult.exchange={...exchange,endedAt:n.time};
  if(combatResult&&(t.combat.repeatable||t.combat.investment))combatResult.execution={investment:t.combat.investment??1,repeatable:t.combat.repeatable===true,expenditure:combatExpenditure(planned)};
  const interaction=social?applyInteraction(n,q,social):null;
  const movement=travel&&(!(dimensional?.travel||covenant?.travel)||success)?{from:a.location,to:travel.to}:null;
@@ -446,7 +487,7 @@ export function resolve(s,q,principal) {
  reconcileEquipment(n);reconcileRunicHosts(n);
  const changedEvents=advanceEvents(n,q,result).filter(x=>n.actors[q.actorId].knowledge.includes(n.worldEventLaws[x.id].fact));if(changedEvents.length)result.worldEvents=changedEvents;
  n.history[q.requestId]={fingerprint,result};
- return {state:n,result};
+ return {state:n,result,...(exchange?{worldTurnsUsed:1}:{})};
 }
 // Trusted authoring uses the same revision, journal and persistence boundary.
 function resolveGM(s,q,principal,reject){
@@ -472,7 +513,7 @@ function resolveGM(s,q,principal,reject){
 }
 export function worldView(s,principal,actorId){validate(s);return registryView(s,principal,actorId);}
 // A pure feasibility planner shared by player actions and independent NPC selection.
-function planAction(s,q,principal){
+function planAction(s,q,principal,remaining){
  const fail=reason=>({reason});
  const challengeIntent=['demonstrate','awaken'].includes(q.intent),careIntent=['rest','treat'].includes(q.intent),socialIntent=['interact','request-care'].includes(q.intent),moveIntent=q.intent==='move',professionIntent=['work','qualify','apprentice'].includes(q.intent),contextIntent=q.intent==='attempt',goodsIntent=['craft','buy','sell','gather','appraise','equip','unequip','repair','commission','cancel-commission','certify'].includes(q.intent),organisationIntent=['join','leave','appoint','contribute','withdraw'].includes(q.intent),politicsIntent=politicalIntents.includes(q.intent),estateIntent=estateIntents.includes(q.intent),ascensionIntent=divineIntents.includes(q.intent),martialAction=q.intent===martialIntent,soulAction=q.intent===soulIntent,arcaneAction=q.intent===arcaneIntent,runicAction=q.intent===runicIntent,dimensionalAction=q.intent===dimensionalIntent,transmutationAction=q.intent===transmutationIntent,covenantAction=q.intent===covenantIntent,mysticismAction=q.intent===mysticismIntent,godhoodAction=q.intent===godhoodIntent,patronageAction=q.intent===patronageIntent;
  if(!Object.hasOwn(s.actors,q.actorId)||!Object.hasOwn(s.targets,q.targetId)||(!Object.hasOwn(actions,q.intent)&&!challengeIntent&&!careIntent&&!socialIntent&&!moveIntent&&!professionIntent&&!contextIntent&&!goodsIntent&&!organisationIntent&&!politicsIntent&&!estateIntent&&!ascensionIntent&&!martialAction&&!soulAction&&!arcaneAction&&!runicAction&&!dimensionalAction&&!transmutationAction&&!covenantAction&&!mysticismAction&&!godhoodAction&&!patronageAction)) return fail('unsupported');
@@ -564,8 +605,10 @@ function planAction(s,q,principal){
  const investment=prepareInvestment(s,q,t,nativePlans);if(investment.reason)return fail(investment.reason);nativePlans.investment=investment.factor;
  if(runicUse)action={...action,cost:runicUse.cost};
  if(arcaneUse)action={...action,cost:arcaneUse.cost};
+ const preparationSeconds=action.seconds;
+ if(remaining!==undefined)action={...action,seconds:remaining};
  const patronageEffect=preparePatronageEffect(s,q,t,action.seconds);
- const combat=prepareCombat(s,q,t,action.seconds,{...nativePlans,patronageEffect});if(combat?.reason)return fail(combat.reason);
+ const combat=prepareCombat(s,q,t,action.seconds,{...nativePlans,patronageEffect,...(remaining!==undefined?{preparationSeconds}:{})});if(combat?.reason)return fail(combat.reason);
  if(combat?.kind==='reposition')action={...action,seconds:combat.seconds,dc:0};
  const arena=prepareArena(s,q,t,combat,action.seconds);if(arena?.reason)return fail(arena.reason);
  const sponsoredTraining=prepareSponsoredTraining(s,q.actorId,t,action.seconds);if(sponsoredTraining?.reason)return fail(sponsoredTraining.reason);
@@ -612,6 +655,11 @@ function npcDevelopmentChoices(s,actorId,principal){
   choices.push({id,source:'native-development',targetId:id,intent:'cultivate-'+key,motive,priority,repeat:false,done:false});
  };
  for(const x of inheritanceTrainingView(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal)))add(x.system,s.targets[x.targetId],x.targetId,'growth',45);
+ for(const [id,t] of Object.entries(s.targets)){
+  if(id.startsWith('formula-read-')&&t.context?.actorId===actorId&&t.context.uses&&t.location===a.location&&s.arcane?.[actorId]&&t.context.successFacts.some(k=>!a.knowledge.includes(k))&&!n.goals.some(g=>!g.done&&g.targetId===id))choices.push({id,source:'native-development',targetId:id,intent:'attempt',motive:'growth',priority:35,repeat:false,done:false});
+  if(t.arcane?.subject?.startsWith?.('original-spell-')&&plainTraining(t,'arcane')&&a.knowledge.includes(s.arcaneSpells?.[t.arcane.subject]?.manual))add('arcane',t,id);
+ }
+ for(const [id,x] of Object.entries(contextualTraining(s,actorId)))if(x.key==='arcane'&&x.target.arcane.subject?.startsWith?.('original-spell-'))add('arcane',x.target,id);
  for(const t of runicEvolutionCandidates(s,actorId))add('runic',t);
  for(const {key,target:t} of personalGiftCandidates(s,actorId)){
   const kind=t[key].kind;
