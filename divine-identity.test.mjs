@@ -27,7 +27,8 @@ test('ascension persists and replays without duplicate identity or resource cost
 test('invalid transitions, mismatched controller and malformed link are rejected',()=>{const s=setup();s.targets.dead.ascension.cost=1;assert.throws(()=>validate(s),/ascension target/);s.targets.dead.ascension.cost=0;s.targets.dead.ascension.proof={};assert.throws(()=>validate(s),/ascension target/);const n=step(proven(),'ascend','living');n.actors['divine-a'].controller='other';assert.throws(()=>validate(n),/mortal link/);});
 
 import {candidateGodhoodLaw} from './godhood.mjs';
-test('ascended identity independently cultivates native Firmament, resolves custodian NPC recognition and persists exact-once anchor',()=>{
+test('ascended identity independently cultivates native Firmament, resolves custodian NPC recognition and persists exact-once anchor',async()=>{
+ const {prepareGameplay}=await import('./gameplay.mjs');
  let s=step(proven(),'ascend','living');const a='divine-a',b='custodian',loc='firmament',law='firm';
  const t=(kind,extra={})=>({location:loc,progress:0,godhood:{law,kind,seconds:3,dc:1,...extra}});
  const ctx=mode=>({location:loc,progress:0,context:{actorId:a,description:'Demonstrate a registered hearth capability',dc:1,cost:0,seconds:5,uses:1,requiresKnowledge:['fact-hearth'],successFacts:[]},godhoodUse:{law,domain:'hearth',mode}});
@@ -40,4 +41,26 @@ test('ascended identity independently cultivates native Firmament, resolves cust
  assert.equal(run('spark').result.reason,'divine-essence');take('draw');take('spark');for(const k of one)take('open-'+k);take('circulation');take('draw');for(const k of two)take('open-'+k);take('petition');
  assert.equal(run('domain','attempt').result.reason,'divine-capability');assert.equal(view(s,b,'world').divineDomainPetitions[0].claimant,a);assert.equal(resolve(s,q(s,'npc-turn',b,b),'player').result.reason,'unauthorized');const recognized=resolve(s,q(s,'npc-turn',b,b),'world');assert.equal(recognized.result.status,'committed',JSON.stringify(recognized.result));s=recognized.state;
  take('domain','attempt');assert.equal(view(s,a,'player').godhood.rank.number,3);for(let i=0;i<5;i++)take('draw');for(const k of three)take('open-'+k);const request=q(s,'cultivate-godhood','anchor',a),r=resolve(s,request,'player');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(view(r.state,a,'player').godhood.rank.number,4);assert.equal(r.state.divinities[a].dp,0);assert.equal(r.state.actors[a].mana,0);assert.deepEqual(resolve(r.state,request,'player'),r);assert.deepEqual(decode(JSON.stringify(r.state),s.campaignId),r.state);s=r.state;take('anchorUse','attempt');assert.equal(worldView(s,'gm').divineFirmaments[a].domain,'hearth');assert.equal(worldView(s,'player',a).divineFirmaments,undefined);validate(s);
+ // Disposable local encounter after the actual earned anchor. A separate
+ // ordinary opponent retreats before the committed divine application.
+ const foe=npc();foe.location=loc;foe.attribute=10;foe.agency.combatTactics=true;foe.agency.personality.caution=90;foe.agency.personality.ambition=10;foe.combatCoordinates={location:loc,x:2,y:0};
+ s.actors.rival=foe;s.actors[a].combatCoordinates={location:loc,x:0,y:0};s.actors[a].attribute=80;
+ const local=(actorId,combat,seconds)=>({location:loc,progress:0,context:{actorId,description:'Local divine exchange',dc:1,cost:0,seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{...combat,repeatable:true}});
+ s.targets.probe=local(a,{kind:'strike',opponent:'rival',damage:1,damageKind:'magical',reach:2},1);s.targets.probe.context.cost=1;
+ s.targets.withdraw=local('rival',{kind:'reposition',from:{x:2,y:0},to:{x:4,y:0}},1);s.targets.withdraw.context.cost=1;
+ s.targets.divineStrike={...ctx('anchor'),combat:{kind:'strike',opponent:'rival',damage:10,damageKind:'magical',scaling:'native',repeatable:true,reach:2}};
+ take('draw');const start=run('probe','attempt');
+ // Ascended identity has no shared mana for an ordinary unscaled probe.
+ // A funded domain application supplies awareness instead.
+ assert.equal(start.result.reason,'resource');
+ s.targets.probe={...ctx('domain'),context:{...ctx('domain').context,seconds:1},combat:{kind:'strike',opponent:'rival',damage:1,damageKind:'magical',scaling:'native',repeatable:true,reach:2}};
+ // Keep the rival alive with a conventional disposable training condition;
+ // this is a timing test, not a claim of calibrated divine durability.
+ s.actors.rival.living.health.hp=1000;s.actors.rival.living.health.maxHp=1000;
+ take('probe','attempt');const request2=q(s,'attempt','divineStrike',a),deu=s.divineFirmaments[a].deu;
+ const before=s.time,write=prepareGameplay({revision:'one',text:JSON.stringify(s)},request2,'player',{worldTurns:1});assert.equal(write.kind,'write',JSON.stringify(write));
+ const state=decode(write.after,s.campaignId),out={state,result:state.history[request2.requestId].result};
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.combat.interrupted,'combat-out-of-reach');assert.equal(out.result.roll,null);
+ assert.equal(out.result.godhood.deuSpent,2000);assert.equal(out.state.divineFirmaments[a].deu,deu-2000);assert.equal(out.state.actors.rival.living.health.hp,s.actors.rival.living.health.hp);
+ assert.equal(out.state.time,before+2);assert.deepEqual(resolve(out.state,request2,'player'),out);validate(out.state);
 });

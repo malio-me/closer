@@ -435,6 +435,12 @@ function preparableStrike(s,p){
   return c.damageKind==='magical'&&!!v&&v.owner===t.context.actorId&&v.proven&&!!site&&!site.host&&(site.portable||site.location===t.location)&&!u.apex&&!u.donor&&Object.keys(t.runicUse).every(k=>['site','application'].includes(k));
  }
  if(t.transmutationUse)return c.damageKind==='kinetic'&&p.transmutation?.metamorph&&!p.transmutation.proof&&!p.transmutation.consume&&!p.transmutation.vital;
+ // Single-pact consent is bound to this exact registered application.
+ // Network authorizations, first advancement proofs and delegated sources
+ // are deliberately excluded until their shared permissions can be settled.
+ if(t.covenantUse)return !!p.covenant?.consumePermission&&!p.covenant.proof&&!p.covenant.networkUse;
+ if(t.mysticismUse)return p.mysticism?.kind==='use-manifestation'&&!p.mysticism.source&&!!s.mysticism?.[t.context.actorId]?.manifestation;
+ if(t.godhoodUse)return ['domain','anchor'].includes(t.godhoodUse.mode)&&(s.divineFirmaments?.[t.context.actorId]?.proofs.length??0)>=3&&!!p.godhood?.deu&&!p.godhood.source;
  return false;
 }
 // Equal-time reciprocal contact is already feasible at commitment.
@@ -542,7 +548,16 @@ function resolveAction(s,q,principal,allowReaction) {
     const runicUse=artifact&&artifact.owner===id?{...planned.runicUse,cost,charge:Math.min(artifact.charge,planned.runicUse.charge),wear:Math.min(artifact.integrity,planned.runicUse.wear)}:null;
     const genesis=s.transmutation?.[id],genesisLaw=genesis&&s.transmutationLaws[genesis.law];
     const transmutation=planned.transmutation&&genesisLaw?{...planned.transmutation,gcu:Math.min(genesis.gcu,planned.transmutation.gcu),metabolic:Math.min(genesis.metabolic,planned.transmutation.metabolic),strain:Math.min(planned.transmutation.strain,Math.max(0,genesisLaw.strain-genesis.strain)),metamorph:!!genesis.form?.remaining}:null;
-    planned={...planned,a,arcaneUse,technique,soulAccess,dimensional,runicUse,transmutation,action:{...planned.action,cost,seconds:0},exertion:{...planned.exertion,cost:stamina,mana:cost},certain:false};
+    // Interruption never resurrects a revoked grant or spends a different
+    // spirit's permission. Personal committed resonance remains payable.
+    const cv=s.covenant?.[id],cvLaw=cv&&s.covenantLaws[cv.law],cp=planned.covenant;
+    const pact=cp&&s.covenantPacts?.[cp.pactId],permission=pact?.state?.permission;
+    const consent=permission?.target===q.targetId&&permission.mode===planned.t.covenantUse?.mode&&permission.until>=s.time&&pact.state.until>=s.time&&s.actors[pact.spirit]?.living?.health.hp>0&&s.actors[pact.spirit].location===permission.source;
+    const covenant=cp&&cvLaw?{...cp,cru:Math.min(cv.cru,cp.cru),strain:Math.min(cp.strain,Math.max(0,cvLaw.maxStrain-cv.strain)),consumePermission:!!consent}:null;
+    const sacred=s.mysticism?.[id],mp=planned.mysticism,uses=mp?.combatUses??1;
+    const mysticism=mp&&sacred?.manifestation?.site===mp.p.site&&sacred.manifestation.remaining>=uses?{...mp,charge:Math.min(mp.charge,sacred.charge)}:null;
+    const divine=s.divineFirmaments?.[id],godhood=planned.godhood&&divine?{...planned.godhood,deu:Math.min(divine.deu,planned.godhood.deu)}:null;
+    planned={...planned,a,arcaneUse,technique,soulAccess,dimensional,runicUse,transmutation,covenant,mysticism,godhood,action:{...planned.action,cost,seconds:0},exertion:{...planned.exertion,cost:stamina,mana:cost},certain:false};
    }else planned=rechecked;
    }
   }
@@ -710,11 +725,11 @@ function planAction(s,q,principal,remaining){
  if(!!t.patronage!==patronageAction)return fail('unsupported');
  const patronage=patronageAction?preparePatronage(s,q,t):null;if(patronage?.reason)return fail(patronage.reason);
  if(!!t.godhood!==godhoodAction)return fail('unsupported');
- const godhood=prepareGodhood(s,q,t);if(godhood?.reason)return fail(godhood.reason);
+ const godhood=prepareGodhood(s,q,nativeTarget);if(godhood?.reason)return fail(godhood.reason);
  if(!!t.mysticism!==mysticismAction)return fail('unsupported');
- const mysticism=prepareMysticism(s,q,t);if(mysticism?.reason)return fail(mysticism.reason);
+ const mysticism=prepareMysticism(s,q,nativeTarget);if(mysticism?.reason)return fail(mysticism.reason);
  if(!!t.covenant!==covenantAction)return fail('unsupported');
- const covenant=prepareCovenant(s,q,t);if(covenant?.reason)return fail(covenant.reason);
+ const covenant=prepareCovenant(s,q,nativeTarget);if(covenant?.reason)return fail(covenant.reason);
  if(!!t.transmutation!==transmutationAction)return fail('unsupported');
  const transmutation=prepareTransmutation(s,q,nativeTarget);if(transmutation?.reason)return fail(transmutation.reason);
  const dimensional=prepareDimensional(s,q,nativeTarget);if(dimensional?.reason)return fail(dimensional.reason);
