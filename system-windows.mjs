@@ -20,7 +20,7 @@ const systems=[
 ];
 export function statusWindows(v){
  const out=[],h=v.living?.health;
- if(v.living)out.push(panel('character',v.living.name,[row('Origin',label(v.living.origin)),row('Race',v.living.race?.name),row('Subtype',v.living.race?.subtypeName),row('Location',label(v.location)),row('Status',v.lifecycle?.status),row('Age',num(v.lifecycle?.ageSeconds)?Math.floor(v.lifecycle.ageSeconds/31536000):undefined,'years'),row('Mana',v.mana),row('Coins',v.coins),row('Injuries',h?.injuries?.length)],[meter('Health',h?.hp,h?.maxHp,'HP')]));
+ if(v.living)out.push(panel('character',v.living.name,[row('Origin',label(v.living.origin)),row('Race',v.living.race?.name),row('Subtype',v.living.race?.subtypeName),row('Location',label(v.location)),row('Status',v.lifecycle?.status),row('Age',num(v.lifecycle?.ageSeconds)?Math.floor(v.lifecycle.ageSeconds/31536000):undefined,'years'),row('Attained lifespan expectancy',v.lifecycle?.longevity?.typicalLifespanYears,'years'),row('Mana',v.mana),row('Coins',v.coins),row('Injuries',h?.injuries?.length)],[meter('Health',h?.hp,h?.maxHp,'HP')]));
  for(const [key,title,field,rankLabel,meters,rows] of systems){
   const x=v[key];if(!rec(x))continue;
   out.push(panel(key,title,[row(rankLabel,rank(x[field])),row('Next',x[field]?.next),row('Assessed potential',typeof x.potential==='string'?x.potential:undefined),...rows(x)],meters(x)));
@@ -37,7 +37,7 @@ export function statusWindows(v){
  if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
  if(v.inheritanceTraining?.length)out.push(panel('inheritance-training','Available inherited training',v.inheritanceTraining.map(x=>row(x.label,x.targetId))));
  const ordinaryRest=(v.combatRecoveryOptions??[]).filter(x=>x.system==='ordinary'&&x.ready);
- if(ordinaryRest.length)out.push(panel('ordinary-recovery','Ordinary recovery',ordinaryRest.map(x=>row('Rest',[x.gain?'+'+x.gain+' mana':null,x.staminaGain?'+'+x.staminaGain+' stamina':null,x.seconds+'s'].filter(Boolean).join(' · '))),[],{options:ordinaryRest.map(x=>({targetId:x.targetId,intent:x.intent}))}));
+ if(ordinaryRest.length)out.push(panel('ordinary-recovery','Ordinary recovery',ordinaryRest.map(x=>row('Rest',[x.hpGain?'+'+x.hpGain+' HP':null,x.gain?'+'+x.gain+' mana':null,x.staminaGain?'+'+x.staminaGain+' stamina':null,x.seconds+'s'].filter(Boolean).join(' · '))),[],{options:ordinaryRest.map(x=>({targetId:x.targetId,intent:x.intent}))}));
  if(v.genesisRestoration?.length)out.push(panel('genesis-restoration','Genesis restoration',v.genesisRestoration.map(x=>row(x.organ?label(x.organ)+' · '+x.injuryId:'Tissue reconstruction',x.ready?x.gcu+' GCU · '+x.metabolic+' metabolic · '+x.substrate+' substrate':'Requirements not met')),[],{options:v.genesisRestoration.filter(x=>x.ready).map(x=>({targetId:x.targetId,intent:x.intent}))}));
  const nativeCombat=(v.combatOptions??[]).filter(x=>x.system&&x.ready);
  if(nativeCombat.length)out.push(panel('native-combat','Ready native combat applications',nativeCombat.map(x=>row(x.description,[x.delivery?x.delivery.amount+' '+label(x.delivery.kind):null,x.seconds+'s',...(x.expenditure??[]).map(e=>e.amount+' '+label(e.resource))].filter(Boolean).join(' · '))),[],{options:nativeCombat.map(x=>({targetId:x.targetId,intent:'attempt',system:x.system,...(x.delivery?{delivery:x.delivery}:{}),...(x.funding?{funding:x.funding}:{}),...(x.renewalRequired?{renewalRequired:x.renewalRequired}:{})}))}));

@@ -1,4 +1,4 @@
-import {embodiedDevelopment,embodiedEnabled} from './native-durability.mjs';
+import {embodiedDevelopment,embodiedEnabled,embodiedVitality} from './native-durability.mjs';
 import {mcRealm} from './martial-mc01.mjs';
 import {fieldRemedy} from './field-items.mjs';
 import {deceased} from './lifecycle.mjs';
@@ -69,7 +69,13 @@ export function prepareCare(s,a,t,q,principal){
   if(a.combatRecovery?.until>s.time)return {reason:'combat-recovery'};
   const manaGain=Math.max(0,Math.min(c.manaRecovery.amount,c.manaRecovery.ceiling-a.mana));
   const staminaGain=Object.hasOwn(h,'stamina')?staminaRecovery(h,c.manaRecovery.amount):0;
-  return manaGain||staminaGain?{patientId,actorId:q.actorId,hp:0,manaGain,staminaGain,action:{cost:0,seconds:c.seconds,dc:0}}:{reason:'no-recovery-needed'};
+  // Settlement rest is a real time-consuming action. It can restore HP
+  // from attained physiology, but not structural injuries or native charge.
+  const rate=embodiedVitality(s,patientId).recoveryPerHour;
+  const held=patient.combatHold?.until>s.time||Object.values(s.actors).some(x=>x.combatHold?.holder===patientId&&x.combatHold.until>s.time);
+  const natural=held?0n:BigInt(h.maxHp)*BigInt(rate)*BigInt(c.seconds)/360000n;
+  const hp=Number(natural>BigInt(h.maxHp-h.hp)?BigInt(h.maxHp-h.hp):natural);
+  return manaGain||staminaGain||hp?{patientId,actorId:q.actorId,hp,manaGain,staminaGain,ordinaryRest:true,action:{cost:0,seconds:c.seconds,dc:0}}:{reason:'no-recovery-needed'};
  }
  if(c.injuryId&&!h.injuries.some(i=>i.id===c.injuryId))return {reason:'injury-absent'};
  const injuryId=c.remedy?fieldRemedy(c,h):c.injuryId;if(c.remedy&&!injuryId)return {reason:'injury-absent'};
@@ -78,7 +84,7 @@ export function prepareCare(s,a,t,q,principal){
 }
 export function applyCare(s,targetId,p){
  const h=s.actors[p.patientId].living.health;h.hp+=p.hp;
- if(p.manaGain||p.staminaGain){s.actors[p.actorId].mana+=p.manaGain;if(p.staminaGain)h.stamina+=p.staminaGain;return {patientId:p.patientId,hpDelta:0,hp:h.hp,manaDelta:p.manaGain,...(p.staminaGain?{staminaDelta:p.staminaGain,stamina:h.stamina}:{}),incapacitated:h.hp===0};}
+ if(p.ordinaryRest||p.manaGain||p.staminaGain){s.actors[p.actorId].mana+=p.manaGain;if(p.staminaGain)h.stamina+=p.staminaGain;return {patientId:p.patientId,hpDelta:p.hp,hp:h.hp,manaDelta:p.manaGain,...(p.staminaGain?{staminaDelta:p.staminaGain,stamina:h.stamina}:{}),incapacitated:h.hp===0};}
  if(p.injuryId)h.injuries=h.injuries.filter(i=>i.id!==p.injuryId);
  if(p.medicine){const stock=s.goods.stocks[p.actorId],{item,amount}=p.medicine;stock[item]-=amount;if(!stock[item])delete stock[item];}
  s.targets[targetId].healthCare.uses--;

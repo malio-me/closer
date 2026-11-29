@@ -164,3 +164,21 @@ test('earned Vital Core martial peers can deliberately suppress bodily output wi
  assert.ok(hits>0&&damage>0);assert.equal(s.time-start,20);assert.ok(s.actors.a.living.health.hp>0&&s.actors.b.living.health.hp>0);
  ctx.diagnostic('Vital Core controlled combat '+JSON.stringify({force,mortalModerated:mild.result.combat.damage,mortalFull:hard.result.combat.damage,peerModerated:softPeer.result.combat.damage,damage,hits,elapsed:s.time-start,stamina:{a:s.actors.a.living.health.stamina,b:s.actors.b.living.health.stamina}}));
 });
+
+
+test('completed Phoenix regenerative anatomy enhances resting vitality without waiving paid reconstruction',async()=>{
+ const {embodiedVitality}=await import('./native-durability.mjs');
+ // Disposable attained fixture, using actual expressed and evolved
+ // architecture; the new rule only selects the recovery policy here.
+ let s=architectureReady(['phoenix']);s.embodiedAscension=true;
+ const baseline=embodiedVitality(s,'a').recoveryPerHour;
+ assert.ok(baseline>0);s=awakenArchitecture(s,'phoenix');assert.equal(embodiedVitality(s,'a').recoveryPerHour,baseline);
+ s=step(s,'phoenix-1');assert.equal(embodiedVitality(s,'a').recoveryPerHour,baseline);
+ s=step(step(s,'fill'),'phoenix-2');s=step(s,'fill');assert.equal(embodiedVitality(s,'a').recoveryPerHour,baseline+6);
+ s.actors.a.living.health.hp-=30;s.actors.a.living.health.injuries.push({id:'old',site:'arm',description:'Fracture',blocks:['grip']});
+ s.targets.repose={location:'yard',progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
+ const vital=s.martial.a.vital,old=s.actors.a.living.health.hp,out=act(s,'repose','rest');
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.ok(out.result.health.hpDelta>0);assert.equal(out.state.actors.a.living.health.hp,old+out.result.health.hpDelta);
+ assert.equal(out.state.martial.a.vital,vital);assert.ok(out.state.actors.a.living.health.injuries.some(x=>x.id==='old'));validate(out.state);
+ s=step(out.state,'repair');assert.equal(s.martial.a.vital,vital-25);assert.ok(!s.actors.a.living.health.injuries.some(x=>x.id==='old'));
+});

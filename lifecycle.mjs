@@ -1,4 +1,6 @@
 import {scopeLeaves} from './world-scope.mjs';
+import {racialProfile,raceOf} from './species.mjs';
+import {embodiedVitality} from './native-durability.mjs';
 import {inheritableRunes,inheritRunes} from './runic-industry.mjs';
 // Life history is separate from HP and from any future divine identity.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -61,5 +63,7 @@ export function applyEstate(s,q,{p,coins=0,items={},runes=[]}){
 export function lifecycleView(s,a){
  const l=s.lifecycles?.[a];if(!l)return {};
  const age=BigInt(l.ageSeconds)+BigInt((l.death?.time??s.time)-l.registeredAt);
- return {lifecycle:{ageSeconds:age<=BigInt(Number.MAX_SAFE_INTEGER)?Number(age):age.toString(),status:l.death?'deceased':s.actors[a].living.health.hp===0?'incapacitated':'living',...(l.death?{death:{...l.death}}:{}),...(l.will?{will:{...l.will}}:{}),...(l.settlement?{settlement:{...l.settlement}}:{})}};
+ const vitality=embodiedVitality(s,a),race=racialProfile(raceOf(s.actors[a].living));
+ const longevity=race&&vitality.longevityFactor>1?{typicalLifespanYears:race.typicalLifespan*vitality.longevityFactor,scope:'attained-biological-expectancy'}:null;
+ return {lifecycle:{...(longevity?{longevity}:{}),...(vitality.recoveryPerHour?{restRecoveryPerHour:vitality.recoveryPerHour}:{}),ageSeconds:age<=BigInt(Number.MAX_SAFE_INTEGER)?Number(age):age.toString(),status:l.death?'deceased':s.actors[a].living.health.hp===0?'incapacitated':'living',...(l.death?{death:{...l.death}}:{}),...(l.will?{will:{...l.will}}:{}),...(l.settlement?{settlement:{...l.settlement}}:{})}};
 }

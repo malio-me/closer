@@ -581,3 +581,21 @@ test('default embodied rule grants real permanent capacity at earned Circle mile
  const q1=q(s,'run','attempt'),out=resolve(s,q1,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.elapsed,6);assert.equal(out.result.staminaDelta,-5);assert.equal(out.result.manaDelta,0);
  assert.equal(out.state.actors.a.combatCoordinates.x,20);assert.deepEqual(resolve(out.state,q1,'player'),out);assert.deepEqual(decode(JSON.stringify(out.state),s.campaignId),out.state);
 });
+
+
+test('earned Circle V resting physiology restores real HP with full mana and stamina, never repairs wounds or changes age chronology',async()=>{
+ const initial=middleSetup();initial.embodiedAscension=true;let s=firstFive(initial);
+ s.lifecycles={a:{ageSeconds:18*31536000,registeredAt:0}};
+ const h=s.actors.a.living.health;h.hp-=20;h.stamina=h.maxStamina;s.actors.a.mana=arcaneView(s,'a').arcane.capacity;
+ h.injuries.push({id:'arm-wound',site:'arm',description:'Fracture',blocks:['grip']});
+ s.targets.repose={location:'yard',progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
+ const v=view(s,'a','player'),option=v.combatRecoveryOptions.find(x=>x.targetId==='repose');
+ assert.equal(v.lifecycle.longevity.typicalLifespanYears,320);assert.equal(v.lifecycle.restRecoveryPerHour,4);
+ assert.ok(option.ready);assert.equal(option.hpGain,3);assert.equal(option.gain,0);assert.equal(option.staminaGain,undefined);
+ const q1=q(s,'repose','rest'),out=resolve(s,q1,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.health.hpDelta,3);
+ assert.equal(out.result.manaDelta,0);assert.equal(out.state.actors.a.living.health.hp,h.hp+3);assert.deepEqual(out.state.actors.a.living.health.injuries,h.injuries);
+ assert.equal(out.state.targets.repose.healthCare.uses,1);assert.equal(out.state.time-s.time,1800);assert.equal(view(out.state,'a','player').lifecycle.ageSeconds-v.lifecycle.ageSeconds,1800);
+ assert.deepEqual(out.state.arcane.a,s.arcane.a);validate(out.state);assert.deepEqual(resolve(out.state,q1,'player'),out);
+ const blocked=structuredClone(s);blocked.actors.a.living.health.injuries[0].blocks=['recovery'];assert.equal(act(blocked,'repose','rest').result.reason,'no-recovery-needed');
+ const legacy=structuredClone(s);delete legacy.embodiedAscension;assert.equal(act(legacy,'repose','rest').result.reason,'no-recovery-needed');
+});

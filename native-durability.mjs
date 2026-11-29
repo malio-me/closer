@@ -161,3 +161,40 @@ export function embodiedCapability(s,a){
  }
  return best;
 }
+
+// Permanent living recovery and longevity are independent of active wards,
+// native reserves and the optional mortal stamina reservoir. Only the new
+// campaign rule uses these candidate rates; no rewrite of historical saves.
+// Longevity is an expected biological span, not a death deadline.
+export function embodiedVitality(s,a){
+ const actor=s.actors[a],h=actor?.living?.health;
+ if(s.embodiedAscension!==true||!h||!h.hp)return {recoveryPerHour:0,longevityFactor:1};
+ let recoveryPerHour=0,longevityFactor=1;
+ for(const [system,depth] of embodiedDevelopment(s,a)){
+  if(!depth)continue;
+  let rate=2+depth+(system==='martial'?Math.ceil(depth/2):system==='transmutation'?depth:0);
+  let longevity=2**depth;
+  if(['soul','transmutation','godhood'].includes(system))longevity*=1+Math.floor(depth/3);
+  if(system==='martial'){
+   const m=s.martial?.[a],l=s.martialLaws?.[m?.law];
+   // Only completed regenerative architecture confers this added resting
+   // recovery. The native paid exact-wound reconstruction remains distinct.
+   const earned=expressed(s,a,'martial-v1').some(x=>{
+    const repair=l?.traits?.[x.id]?.architecture?.repair;
+    return !!repair&&(m.architecture?.[x.id]??0)>=repair.stage;
+   });
+   if(earned)rate+=6;
+  }
+  if(system==='transmutation'){
+   const m=s.transmutation?.[a],l=s.transmutationLaws?.[m?.law];
+   if(l?.identity&&genesisGift(s,a,l,m,'regeneration')===3)rate+=6;
+   if(['heart','lung'].every(k=>m.integrated?.includes(k)&&!h.injuries.some(i=>i.site===k)))rate+=2;
+  }
+  recoveryPerHour=Math.max(recoveryPerHour,Math.floor(rate*architectureCondition(s,a,system)/100));
+  longevityFactor=Math.max(longevityFactor,longevity);
+ }
+ // A functional wound can impair rest, but does not retroactively erase
+ // earned anatomical advancement or decrease the recorded lifespan.
+ if(h.injuries.some(i=>i.blocks?.includes('recovery')))recoveryPerHour=0;
+ return {recoveryPerHour,longevityFactor};
+}
