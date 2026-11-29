@@ -66,8 +66,10 @@ function day(s,regions,available){
   if(!Object.keys(b.shortages).length)delete b.shortages;
  }
 }
-export function advancePressure(s,days,available){
- const regions=entries(s.biospheres).filter(([,b])=>b.pressure);
+export function advancePressure(s,days,available,selection){
+ const regions=entries(s.biospheres).filter(([k,b])=>b.pressure&&(!selection||selection.has(k)));
+ // Partial advancement is only safe for isolated newly formed habitats.
+ if(selection&&regions.some(([,b])=>b.pressure.migration.length))throw Error('partial ecology requires isolated habitat');
  if(!regions.length||days<=0)return;
  // The opt-in model is a finite deterministic state machine. Skip repeated
  // states exactly, rather than multiplying a transient first-day shortage.

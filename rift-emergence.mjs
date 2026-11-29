@@ -1,13 +1,16 @@
 import {createHash} from 'node:crypto';
 import {validRiftWindow,canCrossRift} from './rift-window.mjs';
-import {validRealmProfile} from './world-scope.mjs';
+import {validRealmProfile,advanceNaturalEcology,untrackedPopulation} from './world-scope.mjs';
+import {fieldProfile} from './wildlife-field-guide.mjs';
 // A natural source is an optional law on an existing anchor. Its one
 // persistent destination and two directed connections are materialised
 // by the existing world registration transaction when the clock reaches it.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const key=x=>typeof x==='string'&&/^[a-z][a-z0-9-]{0,29}$/.test(x);
+const label=x=>typeof x==='string'&&x.trim().length>0&&x.length<=80;
+const validEcology=e=>rec(e)&&Object.keys(e).length===3&&label(e.producer)&&label(e.grazer)&&Number.isSafeInteger(e.exposure)&&e.exposure>=1&&e.exposure<=100;
 export function validEmergence(e){
- return rec(e)&&Object.keys(e).every(k=>['key','opensAt','closesAt','period','stability','profile'].includes(k))&&key(e.key)&&validRiftWindow(e)&&validRealmProfile(e.profile);
+ return rec(e)&&Object.keys(e).every(k=>['key','opensAt','closesAt','period','stability','profile','ecology'].includes(k))&&key(e.key)&&validRiftWindow(e)&&validRealmProfile(e.profile)&&(!own(e,'ecology')||validEcology(e.ecology));
 }
 function batchFor(s,origin,a){
  const e=a.emergence,base='natural-'+e.key,realm=base+'-realm',world=base+'-world',region=base+'-region',landing=base+'-landing',anchor=base+'-anchor',out=base+'-out',back=base+'-back',deposit=base+'-deposit',ore=base+'-ore';
@@ -40,6 +43,24 @@ function batchFor(s,origin,a){
  b.items[ore]={name:name+' Resonant Mineral',kind:'material',material:{grade,rarity:'uncommon',purity,condition:100,origin:landing,properties:{resonance:20+digest[3]%31,hardness:15+digest[4]%26},traits:['spatially resonant'],form:'crystal',unit:'piece'}};
  b.stocks[deposit]={[ore]:quantity};
  b.targets[base+'-gather']={location:landing,progress:0,goods:{kind:'gather',item:ore,vendor:deposit,quantity:2,price:0,cost:1,seconds:120,dc:0,uses:quantity/2,rift:out,riftAccess:'local',requiresKnowledge:[af,df]},physical:{requires:['grip'],onSuccess:{damage:8,damageKind:'environment'}}};
+ if(e.ecology){
+  const {producer,grazer,exposure}=e.ecology,plant=base+'-flora',animal=base+'-grazer',food=base+'-food',shelter=base+'-shelter';
+  const pf=add(plant,'species',producer,'An edible native producer adapted to this realm; harvesting removes living population.');
+  const gf=add(animal,'species',grazer,'A native grazer dependent on the local producer population.');
+  const sf=add(shelter,'site',name+' Sheltered Refuge','A sheltered local resting site, away from direct frontier exposure.');
+  b.wildSpecies={[plant]:{fact:pf,family:'frontier-producer',fieldProfile:fieldProfile('producer','colony',0,0,1,0,0)},[animal]:{fact:gf,family:'frontier-grazer',fieldProfile:fieldProfile('grazer','herd',2,3,1,1,1)}};
+  // Real cohort ecology: producer and grazer compete for finite capacity;
+  // shortage and starvation use the existing daily pressure law.
+  b.biospheres[region]={capacity:100,populations:{[plant]:40+digest[5]%11,[animal]:8+digest[6]%5},reproduction:{[plant]:3,[animal]:1},diet:{[animal]:{prey:plant,daily:2}},pressure:{cohorts:{[animal]:4},starveAfter:3,loss:2,migration:[]}};
+  b.items[food]={name:producer+' provisions',kind:'food'};
+  b.targets[base+'-survey-site'].context.successFacts.push(pf,gf,sf);
+  b.targets[base+'-survey-site'].physical.onSuccess.damage=exposure;
+  b.targets[base+'-survey-site'].physical.onFailure.damage=exposure+4;
+  b.targets[base+'-gather'].physical.onSuccess.damage=exposure;
+  b.targets[base+'-forage']={location:landing,progress:0,goods:{kind:'gather',item:food,quantity:2,harvest:{species:plant,individuals:2},cost:1,seconds:300,dc:8,uses:1000,requiresKnowledge:[pf]},physical:{requires:['grip'],onSuccess:{damage:Math.ceil(exposure/2),damageKind:'environment'},onFailure:{damage:exposure,damageKind:'environment'}}};
+  b.targets[base+'-rest']={location:landing,progress:0,healthCare:{kind:'rest',cost:0,seconds:1800,hp:12,uses:24,knowledge:sf}};
+  b.targets[base+'-recover-mana']={location:landing,progress:0,healthCare:{kind:'rest',cost:0,seconds:1800,hp:0,uses:1,manaRecovery:{amount:25,ceiling:100}}};
+ }
  return {base,out,b};
 }
 const existing=(s,k)=>k==='entities'||k==='facts'?s.world?.[k]:k==='items'||k==='stocks'?s.goods?.[k]:s[k];
@@ -64,8 +85,11 @@ export function advanceRiftEmergence(s,register){
   const e=a.emergence;if(!e||s.time<e.opensAt||own(s.dimensionalRifts,'natural-'+e.key+'-out'))continue;
   // Respect the existing technical scope limit rather than crashing an
   // otherwise valid action. The source remains latent if capacity is full.
-  if(Object.keys(s.worldScopes??{}).length>509)continue;
-  const {b}=batchFor(s,origin,a);register(s,b);
+  if(Object.keys(s.worldScopes??{}).length>509||e.ecology&&Object.keys(s.wildSpecies??{}).length>126)continue;
+  const {base,b}=batchFor(s,origin,a);register(s,b);
+  // This isolated new habitat did not participate in the preceding global
+  // daily update. Catch up only its own elapsed days since actual formation.
+  if(e.ecology)advanceNaturalEcology(s,e.opensAt,new Set([base+'-region']));
  }
 }
 export function localSurveyOptions(s,actorId){
@@ -76,4 +100,32 @@ export function surveyGoals(s,actorId){
  const a=s.actors[actorId],p=a.agency.personality;
  if(p.ambition<p.caution||a.living.health.hp<=20)return [];
  return localSurveyOptions(s,actorId).map(({targetId})=>({id:targetId,source:'rift-survey',targetId,intent:'attempt',motive:'growth',priority:5,repeat:false,done:false}));
+}
+
+// Existing local survey knowledge reveals actionable resources and refuge,
+// not exact hidden populations or an automatic right to cross the aperture.
+export function frontierOptions(s,actorId){
+ const a=s.actors[actorId];if(!a?.living?.health.hp)return [];
+ const options=[];
+ for(const [id,region] of Object.entries(s.worldScopes??{})){
+  if(region.kind!=='region'||!id.startsWith('natural-')||!id.endsWith('-region')||!region.locations.includes(a.location)||!a.knowledge.includes(region.fact))continue;
+  const base=id.slice(0,-7);
+  for(const suffix of ['gather','forage','rest','recover-mana']){
+   const targetId=base+'-'+suffix,t=s.targets[targetId],g=t?.goods,c=t?.healthCare;
+   if(!t||t.location!==a.location)continue;
+   if(g&&g.uses&&g.requiresKnowledge.every(k=>a.knowledge.includes(k)))options.push({targetId,intent:'gather',item:g.item,seconds:g.seconds,cost:g.cost});
+   if(c&&c.uses&&(!c.knowledge||a.knowledge.includes(c.knowledge)))options.push({targetId,intent:'rest',seconds:c.seconds,cost:c.cost});
+  }
+ }
+ return options;
+}
+export function frontierProvisionGoals(s,actorId){
+ const a=s.actors[actorId],p=a.agency.personality,stock=s.goods?.stocks?.[actorId],h=a.living.health;
+ if(!stock||h.hp<Math.ceil(h.maxHp*0.9)||a.mana<1)return [];
+ return frontierOptions(s,actorId).filter(o=>{
+  const g=s.targets[o.targetId].goods;
+  // A small personal reserve, not a compulsory hunger track or endless
+  // extraction. Cautious actors leave a living producer reserve.
+  return g?.harvest&&p.diligence>=40&&(stock[g.item]??0)<2&&untrackedPopulation(s,Object.keys(s.biospheres).find(k=>s.worldScopes[k].locations.includes(a.location)),g.harvest.species)>=g.harvest.individuals+(p.caution>=50?4:0);
+ }).map(({targetId})=>({id:targetId,source:'frontier-provision',targetId,intent:'gather',motive:'survival',priority:15,repeat:true,done:false}));
 }

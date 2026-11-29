@@ -5,10 +5,11 @@ import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {candidateDimensionalLaw,withIntermediateDimensional} from './dimensional.mjs';
 import {decode} from './cloud-adapter.mjs';
-import {scopeTotals} from './world-scope.mjs';
-function setup(){
+import {scopeTotals,advanceNaturalEcology} from './world-scope.mjs';
+function setup(ecology){
  let s=fixture('emergence-test');s.world=emptyWorld('gm');s.actors.a.living=ordinaryHuman('Surveyor');s.actors.a.attribute=50;
  const req={requestId:'register-source',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs:{entities:{source:{kind:'object',name:'Source landmark',summary:'A potential natural source.',links:[]}},facts:{'fact-source':{entityId:'source',text:'Source landmark.',kind:'fact',discovery:'resolved'}},dimensionalLaws:{da:withIntermediateDimensional(candidateDimensionalLaw())},dimensionalAnchors:{source:{law:'da',location:'yard',fact:'fact-source',emergence:{key:'violet-dawn',opensAt:12,closesAt:72,period:100,stability:{initial:80,loss:20,interval:10},profile:{stratum:'higher',category:'violet-dawn',aether:'rich',fabric:'variable'}}}},targets:{wait:{location:'yard',progress:0},wait2:{location:'yard',progress:0}},accounts:['a'],stocks:{a:{}}}};
+ if(ecology)req.inputs.dimensionalAnchors.source.emergence.ecology=ecology;
  const invalid=structuredClone(req);invalid.inputs.dimensionalAnchors.source.emergence.profile.category='not valid';assert.equal(resolve(s,invalid,'gm').result.status,'rejected');
  const out=resolve(s,req,'gm');assert.equal(out.result.status,'committed',JSON.stringify(out.result));return out.state;
 }
@@ -46,4 +47,51 @@ test('reserved natural identities cannot be overwritten and missed first opening
  assert.equal(view(s,'a','player').localSurveys,undefined);const stock=structuredClone(s.goods.stocks);
  s.time=112;s=act(s,'practice','wait2').state;assert.deepEqual(s.goods.stocks,stock);
  assert.equal(view(s,'a','player').localSurveys[0].targetId,base+'-survey-out');validate(s);
+});
+
+test('living frontier harvest consumes actual populations, known shelter restores health, and ecology continues during closure',()=>{
+ let s=setup({producer:'Violet frond',grazer:'Dawn grazer',exposure:20});
+ s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const region=base+'-region',plant=base+'-flora',grazer=base+'-grazer',food=base+'-food',b=s.biospheres[region];
+ assert.ok(b.populations[plant]>=40);assert.ok(b.populations[grazer]>=8);assert.equal(b.abstract,undefined);
+ assert.equal(view(s,'a','player').fieldGuide,undefined);assert.equal(view(s,'a','player').frontierOptions,undefined);
+ s.time=52;s.actors.a.location=base+'-landing';
+ assert.equal(resolve(s,q(s,'gather',base+'-forage'),'player').result.reason,'goods-knowledge');
+ assert.equal(resolve(s,q(s,'rest',base+'-rest'),'player').result.reason,'care-unknown');
+ const hp=s.actors.a.living.health.hp;s=act(s,'attempt',base+'-survey-site').state;
+ assert.equal(s.actors.a.living.health.hp,hp-20);
+ assert.equal(view(s,'a','player').fieldGuide.length,2);
+ assert.ok(view(s,'a','player').frontierOptions.some(x=>x.targetId===base+'-forage'));
+ const before=s.biospheres[region].populations[plant],out=act(s,'gather',base+'-forage');s=out.state;
+ assert.equal(out.result.success,true);assert.equal(s.biospheres[region].populations[plant],before-2);assert.equal(s.goods.stocks.a[food],2);assert.equal(s.actors.a.living.health.hp,hp-30);
+ s=act(s,'rest',base+'-rest').state;assert.equal(s.actors.a.living.health.hp,hp-18);assert.equal(s.targets[base+'-rest'].healthCare.uses,23);
+ s=act(s,'rest',base+'-recover-mana').state;assert.equal(s.actors.a.mana,100);
+ const depleted=structuredClone(s);depleted.biospheres[region].populations[plant]=1;assert.equal(resolve(depleted,q(depleted,'gather',base+'-forage'),'player').result.reason,'wild-population');
+ const stock=structuredClone(s.goods.stocks),oldTime=s.time;s.time=3*86400;advanceNaturalEcology(s,oldTime);
+ assert.notDeepEqual(s.biospheres[region].populations,b.populations);assert.deepEqual(s.goods.stocks,stock);
+ validate(s);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+
+test('late materialisation catches up exactly the new habitat without replaying existing world ecology',()=>{
+ const ecology={producer:'Violet frond',grazer:'Dawn grazer',exposure:12};
+ let early=setup(ecology),late=structuredClone(early);
+ early=act(act(early,'practice','wait').state,'practice','wait2').state;
+ const end=4*86400;
+ early.time=end-6;advanceNaturalEcology(early,12);early=act(early,'practice','wait').state;
+ late.time=end-6;late=act(late,'practice','wait').state;
+ assert.deepEqual(late.biospheres[base+'-region'],early.biospheres[base+'-region']);
+ assert.deepEqual(late.goods.stocks,early.goods.stocks);validate(late);
+});
+test('independent frontier visitor surveys, recovers and provisions through real NPC turns',()=>{
+ let s=setup({producer:'Violet frond',grazer:'Dawn grazer',exposure:12});s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const actorId='explorer',region=base+'-region',food=base+'-food';
+ s.actors[actorId]={controller:'world',location:base+'-landing',mana:100,attribute:50,proficiency:3,knowledge:[],living:ordinaryHuman('Independent explorer'),agency:{personality:{ambition:70,diligence:70,caution:65,compassion:50,sociability:50},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0}}};
+ s.goods.stocks[actorId]={};
+ // Visitor position is fixture setup only; no traversal proof is seeded.
+ s.time=52;
+ function turn(){s.time=Math.max(s.time,s.actors[actorId].agency.routine.nextAt);const request={...q(s,'npc-turn',actorId),actorId},out=resolve(s,request,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true,JSON.stringify(out.result));s=out.state;validate(s);return out.result;}
+ assert.equal(turn().npcAction.targetId,base+'-survey-site');assert.ok(s.actors[actorId].knowledge.includes('fact-'+region));
+ const before=s.biospheres[region].populations[base+'-flora'];assert.equal(turn().npcAction.targetId,base+'-rest');
+ assert.equal(turn().npcAction.targetId,base+'-forage');assert.equal(s.goods.stocks[actorId][food],2);assert.equal(s.biospheres[region].populations[base+'-flora'],before-2);
+ assert.equal(s.dimensional?.[actorId],undefined);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
 });

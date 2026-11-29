@@ -58,11 +58,11 @@ export function scopeView(s,a){const knowledge=s.actors[a]?.knowledge??[];return
 
 // Optional natural reproduction is applied once at world-day boundaries,
 // before the action's own effects. Extinct populations never respawn.
-export function advanceNaturalEcology(s,from){
+export function advanceNaturalEcology(s,from,regions){
  const days=Math.floor(s.time/86400)-Math.floor(from/86400);if(days<=0)return;
- advancePressure(s,days,untrackedPopulation);
+ advancePressure(s,days,untrackedPopulation,regions);
  for(const [region,b] of Object.entries(s.biospheres??{})){
-  if(b.pressure||b.abstract)continue;
+  if(regions&&!regions.has(region)||b.pressure||b.abstract)continue;
   const fed=new Set();for(const [predator,d] of Object.entries(b.diet??{}).sort(([a],[b])=>a.localeCompare(b))){if(!b.populations[predator])continue;const available=untrackedPopulation(s,region,d.prey),consumed=Math.min(available,days*d.daily);if(consumed){const left=b.populations[d.prey]-consumed;if(left)b.populations[d.prey]=left;else delete b.populations[d.prey];}if(consumed>=Math.min(days*d.daily,Number.MAX_SAFE_INTEGER))fed.add(predator);}
   let room=b.capacity-Object.values(b.populations).reduce((sum,n)=>sum+n,0);
   for(const [species,rate] of Object.entries(b.reproduction??{}).sort(([a],[b])=>a.localeCompare(b))){
