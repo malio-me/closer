@@ -9,7 +9,7 @@ function validPolicy(s,owner,policy,institutional){
  if(!record(policy)||Object.keys(policy).some(k=>!['coinReserve','stock','opportunities','commerce'].includes(k))||
  !uint(policy.coinReserve)||!record(policy.stock)||!record(policy.opportunities)||!own(s.economy?.balances,owner)||
  Object.entries(policy.stock).some(([k,v])=>!own(s.goods?.items,k)||!uint(v)||!v)||
- Object.entries(policy.opportunities).some(([k,v])=>!own(s.targets,k)||!['work','gather','buy','sell','craft',...(!institutional?['apprentice','qualify']:[])].includes(intent(s.targets[k]))||typeof v!=='string'||!v.trim()||
+ Object.entries(policy.opportunities).some(([k,v])=>!own(s.targets,k)||!['work','gather','buy','sell','craft',...(!institutional?['apprentice','qualify','appraise']:[])].includes(intent(s.targets[k]))||typeof v!=='string'||!v.trim()||
  (institutional?s.targets[k].goods?.institution?.id!==owner:!!s.targets[k].goods?.institution)))return false;
  if(policy.commerce!==undefined){
   if(institutional||!Array.isArray(policy.commerce)||policy.commerce.length>32||!own(s.goods?.stocks,owner))return false;
@@ -100,6 +100,9 @@ function policyGoals(s,a,owner,p){
    const x=t.profession;
    if(!cash||!x.uses||x.wage<=x.fee||coins<x.fee)continue;
    priority=35+urgency(cashTarget-coins,cashTarget);motive='survival';
+  }else if(k==='appraise'){
+   const x=t.goods;if(!x.uses||!have(x.item)||actor.knowledge.includes(x.appraisal.fact))continue;
+   priority=55;motive='growth';
   }else if(['apprentice','qualify'].includes(k)){
    if(!development(t)||coins-t.profession.fee<p.coinReserve)continue;
    priority=k==='qualify'?55:45;motive='growth';

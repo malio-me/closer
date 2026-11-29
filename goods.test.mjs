@@ -589,10 +589,35 @@ test('independent workshop demand acquires compatible frontier material and reta
  s.economy.balances.b=0;s.goods.stocks.b={riftMetal:2,hammer:1};delete s.goods.stocks.a.riftMetal;delete s.goods.stocks.a.hammer;
  const initial=s.goods.stocks.deposit.riftMetal;validate(s);
  const take=n=>{n.time=Math.max(n.time,n.actors.b.agency.routine.nextAt);const request=nextNpcTurn(n,'world');assert.ok(request);const o=resolve(n,request,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));assert.equal(o.result.success,true);validate(o.state);return o;};
- let acquired=take(s);assert.equal(acquired.result.npcAction.targetId,'metal');assert.equal(acquired.state.goods.stocks.b.riftMetal,4);assert.equal(acquired.state.goods.stocks.deposit.riftMetal,initial-2);
+ let acquired=take(s);assert.equal(acquired.result.npcAction.targetId,'metal');assert.equal(acquired.state.goods.stocks.b.riftMetal,4);assert.equal(acquired.state.goods.stocks.deposit.riftMetal??0,initial-2);
  const forged=take(acquired.state);assert.equal(forged.result.npcAction.targetId,'createSword');
  const c=forged.result.inventory.creation;assert.deepEqual(c.selection,{channel:'riftMetal'});assert.deepEqual(c.components,{riftMetal:3});assert.equal(forged.state.goods.stocks.b.riftMetal,1);assert.equal(forged.state.goods.stocks.b[c.item],1);assert.equal(forged.state.goods.stocks.b.hammer,1);
  assert.ok(forged.state.actors.b.career.smith.mastery.forging>s.actors.b.career.smith.mastery.forging);assert.equal(forged.state.goods.stocks.a.channel,1);
  forged.state.time=forged.state.actors.b.agency.routine.nextAt;assert.equal(nextNpcTurn(forged.state,'world'),null);validate(forged.state);
  assert.deepEqual(decode(JSON.stringify(forged.state),forged.state.campaignId),forged.state);
+});
+
+
+test('research and alchemical creation produce a portable medicine with actual material potency and conserved commercial ownership',()=>{
+ let s=prepared();
+ const material=(name,purity,medicine)=>({name,kind:'material',material:{grade:3,rarity:'uncommon',purity,condition:100,origin:'Frontier herb garden',form:'herb',unit:'piece',properties:{medicine},traits:[]}});
+ const register=inputs=>{const out=author(s,inputs);assert.equal(out.result.status,'committed',JSON.stringify(out.result));s=out.state;validate(s);};
+ register({entities:{garden:{kind:'site',name:'Frontier garden',summary:'A finite medicinal herb supply.',links:[]}},facts:{'fact-herb-potency':{entityId:'garden',text:'The herb contains restorative essence.',kind:'fact',discovery:'resolved'},'fact-draught-insight':{entityId:'garden',text:'The preparation preserves restorative essence.',kind:'fact',discovery:'resolved'}},professions:{alchemy:{skills:['preparation'],qualifications:[],levels:[{cp:0,title:'Alchemist'}]}},items:{herb:{...material('Frontier herb',80,100),appraisal:{'property-medicine':'fact-herb-potency'}},draught:{name:'Frontier restorative',kind:'medicine'}},stocks:{garden:{herb:4}},recipes:{draught:{inputs:{herb:2},outputs:{draught:1},tools:{hammer:1},failure:{scrap:1},creation:{profession:'alchemy',skills:['preparation'],challenge:50,knowledge:['fact-herb-potency'],insight:'fact-draught-insight',properties:{medicine:['herb']},medicine:{property:'medicine',divisor:2,maximum:40,seconds:30}}}},targets:{gatherHerb:target('gather',{item:'herb',vendor:'garden',quantity:2,price:0}),assayHerb:target('appraise',{item:'herb',dc:8,appraisal:{profession:'alchemy',skill:'preparation',minimumMastery:20,challenge:50,fact:'fact-herb-potency',tool:'hammer'}}),makeDraught:target('craft',{recipe:'draught',dc:10})}});
+ s.actors.a.career={alchemy:{cp:0,skills:['preparation'],qualifications:[],reputation:0,mastery:{preparation:40}}};
+ s=step(s,'gather','gatherHerb');assert.equal(view(s,'a','player').inventory.find(x=>x.item==='herb').material.properties.medicine,undefined);
+ reject(s,'craft','makeDraught','professional-capability');
+ s=step(s,'appraise','assayHerb');assert.ok(s.actors.a.knowledge.includes('fact-herb-potency'));
+ assert.equal(s.goods.stocks.a.herb,2);const created=act(s,'craft','makeDraught');assert.equal(created.result.success,true,JSON.stringify(created.result));s=created.state;validate(s);
+ const c=created.result.inventory.creation,item=c.item,use='use-'+item,hp=Math.floor(c.properties.medicine/2);
+ assert.deepEqual(c.components,{herb:2});assert.equal(s.goods.stocks.a.herb,undefined);assert.equal(s.goods.stocks.a[item],1);assert.ok(s.actors.a.knowledge.includes('fact-draught-insight'));
+ assert.equal(s.targets[use].healthCare.hp,hp);assert.ok(hp>0&&hp<=40);
+ const forged=structuredClone(s);forged.goods.items[item].creationRecord.properties.medicine++;assert.throws(()=>validate(forged),/invalid crafted item provenance|invalid portable medicine action/);
+ register({targets:{sellDraught:target('sell',{item,vendor:'shop',quantity:1,price:3}),buyDraught:target('buy',{item,vendor:'shop',quantity:1,price:4})}});
+ const before=s.economy.balances.a;
+ s=step(s,'sell','sellDraught');assert.equal(s.goods.stocks.shop[item],1);assert.equal(s.goods.stocks.a[item],undefined);reject(s,'treat',use,'medicine-stock');
+ s=step(s,'buy','buyDraught');assert.equal(s.goods.stocks.shop[item],undefined);assert.equal(s.economy.balances.a,before-1);
+ s.actors.a.living.health.hp=20;s.actors.a.location='field';
+ const request=req(s,'treat',use),out=resolve(s,request,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(out.state);
+ assert.equal(out.result.health.hpDelta,hp);assert.equal(out.state.actors.a.living.health.hp,20+hp);assert.equal(out.state.goods.stocks.a[item],undefined);assert.equal(out.state.targets[use].healthCare.uses,0);
+ assert.deepEqual(resolve(out.state,request,'player'),out);assert.deepEqual(decode(JSON.stringify(out.state),out.state.campaignId),out.state);
 });

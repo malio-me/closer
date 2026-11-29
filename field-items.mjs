@@ -12,6 +12,21 @@ export function fieldRemedy(c,h){
  const m=fieldMedicines[c.medicine?.item];if(!m?.site)return;
  return h.injuries.find(i=>i.site===m.site&&i.blocks?.includes(m.block)&&m.descriptions.includes(i.description))?.id;
 }
+// Newly prepared medicines use the actual component-derived potency.
+ // Fixed legacy remedies keep their original authored laws. Zero-potency
+ // products are still physical items but cannot restore health.
+export function craftedMedicine(s,key){
+ const item=s.goods?.items[key],x=item?.creationRecord,m=x&&s.goods.recipes[x.design]?.creation?.medicine;
+ if(item?.kind!=='medicine'||!m)return null;
+ const hp=Math.min(m.maximum,Math.floor((x.properties[m.property]??0)/m.divisor));
+ return hp>0?{hp,seconds:m.seconds}:null;
+}
+export function installCraftedMedicine(s,key,location){
+ const m=craftedMedicine(s,key);if(!m)return;
+ const id='use-'+key;
+ if(own(s.targets,id))throw Error('duplicate crafted medicine action');
+ s.targets[id]={location,progress:0,portableItem:true,healthCare:{kind:'treat',hp:m.hp,cost:0,seconds:m.seconds,uses:1,medicine:{item:key,amount:1}}};
+}
 export function validateFieldItem(s,t){
  if(!own(t,'portableItem'))return;
  if(t.portableItem!==true||!only(t,['location','progress','goods','healthCare','portableItem'])||!!t.goods===!!t.healthCare)throw Error('invalid portable item action');
@@ -19,8 +34,8 @@ export function validateFieldItem(s,t){
   const p=t.goods,record=s.goods?.items[p.item]?.creationRecord;
   if(!record||!s.goods.recipes[record.design]?.creation?.equipment||!['equip','unequip','repair'].includes(p.kind)||!only(p,['kind','item','cost','seconds','dc','uses','repair'])||p.kind==='repair'&&(!p.repair||p.repair.tool!=='hunt-smith-tools')||p.kind!=='repair'&&(p.repair!==undefined||p.dc!==0||p.cost!==0))throw Error('invalid portable equipment action');
  }else{
-  const c=t.healthCare,m=own(fieldMedicines,c.medicine?.item)?fieldMedicines[c.medicine.item]:undefined;
-  if(!m||s.goods?.items[c.medicine.item]?.kind!=='medicine'||!only(c,['kind','hp','cost','seconds','uses','medicine','remedy'])||c.kind!=='treat'||c.hp!==m.hp||c.cost!==0||c.seconds!==m.seconds||c.medicine.amount!==1||!only(c.medicine,['item','amount'])||(m.site?c.remedy!==true:c.remedy!==undefined))throw Error('invalid portable medicine action');
+  const c=t.healthCare,m=own(fieldMedicines,c.medicine?.item)?fieldMedicines[c.medicine.item]:craftedMedicine(s,c.medicine?.item);
+  if(!m||s.goods?.items[c.medicine.item]?.kind!=='medicine'||!only(c,['kind','hp','cost','seconds','uses','medicine','remedy'])||c.kind!=='treat'||c.hp!==m.hp||c.cost!==0||c.seconds!==m.seconds||c.medicine.amount!==1||s.goods.items[c.medicine.item].creationRecord&&c.uses>1||!only(c.medicine,['item','amount'])||(m.site?c.remedy!==true:c.remedy!==undefined))throw Error('invalid portable medicine action');
  }
 }
 export function portableFieldAction(t){return t.portableItem===true;}
