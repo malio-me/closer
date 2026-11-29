@@ -517,7 +517,8 @@ function earlyReaction(s,q,p){
  // reaction window. A preferred but too-slow action must not suppress a
  // feasible defence; the NPC still chooses using its normal motives.
  const chosen=selectNpc(s,turn,'world',candidate=>{
-  if(candidate.traveling||candidate.contextualTarget||candidate.creationState||!localExchange(candidate.planned))return false;
+  if(candidate.traveling||candidate.creationState||!localExchange(candidate.planned))return false;
+  if(candidate.contextualTarget&&(!candidate.q.targetId.startsWith('composed-combat-')||!['guard','reposition'].includes(candidate.planned.combat.kind)))return false;
   const x=candidate.planned;
   if(x.action.seconds>p.action.seconds||x.combat.kind==='strike'&&x.combat.opponent!==q.actorId)return false;
   return x.action.seconds<p.action.seconds||simultaneousStrikes(s,p,x);
@@ -977,6 +978,31 @@ function selectNpc(s,q,principal,eligible=()=>true){
   for(const targetId of routeToward(s,a,destination)){
    const step={...q,intent:'move',targetId},leg=planAction(s,step,principal);
    if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time)){const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic&&eligible(candidate))return candidate;consider(candidate);break;}
+  }
+ }
+ // Ordinary contextual fallback: a living combatant need not have an
+ // authored guard at every location, or a new route for every intermediate
+ // position. Preserve the existing ranked authored choices when feasible.
+ if(!best&&tactical&&awareness.threats.size&&!a.wildlife){
+  const options=[{stance:'brace'},{stance:'evade'}];
+  for(const [template,t] of Object.entries(s.targets)){
+   if(template.startsWith('composed-combat-')||t.location!==a.location||t.secret||t.context?.actorId!==q.actorId||t.combat?.kind!=='reposition'||!t.combat.repeatable)continue;
+   const pos=a.combatCoordinates;if(!pos)continue;
+   const end=t.combat.to,mid={x:(pos.x+end.x)/2,y:(pos.y+end.y)/2};
+   options.push({movement:{template,to:end}});
+   if(Number.isSafeInteger(mid.x)&&Number.isSafeInteger(mid.y))options.push({movement:{template,to:mid}});
+  }
+  for(const option of options){
+   const x=composeCombat(s,q.actorId,option);if(!x)continue;
+   const contextualTarget=s.targets[x.id]?undefined:x.target;
+   const planning=contextualTarget?{...s,targets:{...s.targets,[x.id]:x.target}}:s;
+   const goal={id:x.id,source:'combat',targetId:x.id,intent:'attempt',motive:'survival',priority:20,repeat:true,done:false};
+   const selected={...q,targetId:x.id,intent:'attempt'},planned=planAction(planning,selected,principal);
+   if(planned.reason||!routineFits(a,goal,s.time+planned.action.seconds,false))continue;
+   const candidate={goal,planned,traveling:false,q:selected,contextualTarget};
+   if(!eligible(candidate))continue;
+   const score=goalScore(s,q.actorId,goal)+tacticalAdjustment(planning,q.actorId,goal,planned,awareness)+strategicAdjustment(planning,q.actorId,goal,planned);
+   if(score>bestScore){bestScore=score;best=candidate;}
   }
  }
  return best;

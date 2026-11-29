@@ -139,3 +139,50 @@ test('equal-time reciprocal ordinary strikes both reach contact even when the fi
  assert.equal(reconcileGameplay({revision:'two',text:write.after},q,'player').action.elapsed,5);
  assert.deepEqual(prepareGameplay({revision:'two',text:write.after},q,'player',{worldTurns:1}).result,receipt);
 });
+
+test('independent NPCs can compose a paid local defence or finish a known corridor from an intermediate position',async()=>{
+ const {fixture,resolve,validate,nextNpcTurn}=await import('./engine.mjs');
+ const {ordinaryHuman}=await import('./living-actor.mjs');
+ const {emptyWorld}=await import('./world-registry.mjs');
+ const {prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ const setup=mode=>{
+  let s=fixture('contextual-response');s.world=emptyWorld('gm');
+  const actor=(name,controller,x,attribute)=>({controller,location:'yard',attribute,proficiency:0,mana:0,knowledge:[],living:ordinaryHuman(name),combatCoordinates:{location:'yard',x,y:0}});
+  s.actors.a=actor('Attacker','player',0,50);s.actors.b=actor('Defender','world',2,10);
+  for(const x of Object.values(s.actors))Object.assign(x.living.health,{stamina:100,maxStamina:100});
+  s.actors.b.agency={personality:{ambition:20,diligence:60,caution:90,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},combatTactics:true};
+  const target=(actorId,combat,seconds)=>({location:'yard',progress:0,context:{actorId,description:'Local exchange',cost:1,seconds,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{...combat,repeatable:true}});
+  s.targets.probe=target('a',{kind:'strike',opponent:'b',damage:mode==='movement'?45:1,damageKind:'kinetic',reach:2},1);
+  s.targets.heavy=target('a',{kind:'strike',opponent:'b',damage:30,damageKind:'kinetic',tempo:'heavy',reach:2},8);
+  if(mode==='movement'){
+   s.targets.corridor=target('b',{kind:'reposition',from:{x:0,y:0},to:{x:8,y:0}},8);
+   s.world.entities['yard-route']={kind:'place',name:'Yard route',summary:'An open directed passage.',links:[],revision:s.revision};
+   s.world.facts['fact-yard-route']={entityId:'yard-route',text:'The yard passage leads east.',kind:'fact',discovery:'narrative',revision:s.revision};
+   s.targets.corridor.context.requiresKnowledge=['fact-yard-route'];s.actors.b.knowledge.push('fact-yard-route');
+  }
+  const req=(state,targetId)=>({requestId:targetId,campaignId:state.campaignId,expectedRevision:state.revision,rulesVersion:state.rulesVersion,actorId:'a',intent:'attempt',targetId});
+  const probe=resolve(s,req(s,'probe'),'player');assert.equal(probe.result.success,true);s=probe.state;validate(s);
+  return {s,q:req(s,'heavy')};
+ };
+ for(const mode of ['defence','movement']){
+  const {s,q}=setup(mode),before=JSON.stringify(s),turn=nextNpcTurn(s,'world');
+  assert.ok(turn);assert.equal(JSON.stringify(s),before);
+  const ordinary=resolve(s,turn,'world');assert.equal(ordinary.result.status,'committed');validate(ordinary.state);
+  assert.equal(ordinary.result.combat.kind,mode==='defence'?'guard':'reposition');
+  const write=prepareGameplay({revision:'one',text:before},q,'player',{worldTurns:1});assert.equal(write.kind,'write');assert.equal(JSON.stringify(s),before);
+  const n=JSON.parse(write.after);validate(n);const receipt=n.history.heavy.result,reaction=receipt.combat.exchange.reaction;
+  assert.equal(n.revision,s.revision+2);assert.equal(n.actors.b.mana,0);
+  const response=Object.values(n.history).map(x=>x.result).find(x=>x.npcAction?.targetId?.startsWith('composed-combat-'));
+  assert.ok(response);assert.ok(response.staminaDelta<0);assert.equal(n.actors.b.living.health.stamina,s.actors.b.living.health.stamina+response.staminaDelta);
+  if(mode==='defence'){
+   assert.equal(reaction.kind,'guard');assert.equal(reaction.mode,'brace');assert.equal(reaction.at,s.time+2);assert.equal(receipt.combat.damage,20);assert.equal(n.time,s.time+8);
+  }else{
+   assert.equal(reaction.kind,'reposition');assert.ok(n.actors.b.combatCoordinates.x>2&&n.actors.b.combatCoordinates.x<=8);
+   assert.equal(receipt.combat.interrupted,'combat-out-of-reach');assert.equal(receipt.roll,null);assert.equal(n.time,reaction.at);assert.equal(n.targets.corridor.progress,0);
+   const unknown=structuredClone(s);unknown.actors.b.knowledge=[];
+   const turn=nextNpcTurn(unknown,'world'),out=resolve(unknown,turn,'world');
+   assert.equal(out.result.combat.kind,'guard');assert.deepEqual(out.state.actors.b.combatCoordinates,unknown.actors.b.combatCoordinates);
+  }
+  const committed={revision:'two',text:write.after};assert.equal(reconcileGameplay(committed,q,'player').status,'committed');assert.deepEqual(prepareGameplay(committed,q,'player',{worldTurns:1}).result,receipt);
+ }
+});
