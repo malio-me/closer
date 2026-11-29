@@ -486,3 +486,20 @@ test('newly earned embodied Circle V capacity supports sustained matched physica
  assert.ok(hits.a+hits.b>0);assert.equal(s.time,start+60);
  for(const [id,opponent] of [['a','b'],['b','a']]){assert.equal(s.actors[id].living.health.hp,175-16*hits[opponent]);assert.ok(s.actors[id].living.health.hp>0);assert.equal(s.actors[id].living.health.stamina,70);assert.equal(s.actors[id].mana,0);}
 });
+
+test('two independent direct foundational Arcane casts contact simultaneously, each spending mana once',async()=>{
+ const {prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ let s=fill(ready(setup('F')));s.actors.a.attribute=60;s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ s.actors.b={...structuredClone(s.actors.a),controller:'world',combatCoordinates:{location:'yard',x:5,y:0},agency:{personality:{ambition:90,diligence:60,caution:10,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},combatTactics:true}};
+ s.actors.b.living.name='Arcane rival';s.arcane.b=structuredClone(s.arcane.a);
+ const target=(actorId,opponent)=>({location:'yard',progress:0,context:{actorId,description:'Reciprocal flame cast',dc:1,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage:10,damageKind:'magical',scaling:'native',repeatable:true,reach:30},arcaneUse:{spell:'spell-1',application:'heat'}});
+ s.targets.probe={location:'yard',progress:0,context:{actorId:'a',description:'Ranging application',dc:1,cost:1,seconds:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:1,damageKind:'magical',repeatable:true,reach:30}};
+ s.targets.clash=target('a','b');s.targets.response=target('b','a');
+ const probe=act(s,'probe','attempt');assert.equal(probe.result.status,'committed');s=probe.state;validate(s);
+ const req=q(s,'clash','attempt'),write=prepareGameplay({revision:'one',text:JSON.stringify(s)},req,'player',{worldTurns:1});assert.equal(write.kind,'write');
+ const n=JSON.parse(write.after);validate(n);const receipt=n.history[req.requestId].result;
+ assert.equal(receipt.combat.exchange.simultaneous,true);assert.equal(receipt.combat.exchange.reaction.at,s.time+5);assert.equal(receipt.combat.contact.at,s.time+5);assert.equal(n.time,s.time+5);
+ assert.equal(n.revision,s.revision+2);assert.equal(receipt.manaDelta,-6);assert.equal(n.actors.a.mana,s.actors.a.mana-6);assert.equal(n.actors.b.mana,s.actors.b.mana-6);
+ assert.equal(n.actors.a.living.health.hp,s.actors.a.living.health.hp-receipt.combat.exchange.reaction.damage);assert.equal(n.actors.b.living.health.hp,s.actors.b.living.health.hp-receipt.combat.damage);
+ assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').action.elapsed,5);
+});

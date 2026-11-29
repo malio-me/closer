@@ -265,3 +265,20 @@ test('an independent Runic design is drafted, practised, built from stock, charg
  assert.equal(use.state.runicArtifacts[site].charge,0);assert.equal(use.result.runeUse.chargeDelta,-charged);assert.ok(use.state.runicArtifacts[site].integrity<integrity);assert.equal(use.state.runicArtifacts[site].proven,true);
  assert.equal(use.state.runic.a.order,5);validate(use.state);
 });
+
+test('an interrupted direct charged Runic application pays actual core and wear without delivering its effect',async()=>{
+ const {prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ let s=through(4);s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ s.actors.b={controller:'world',location:'yard',attribute:10,proficiency:0,mana:100,knowledge:[],living:ordinaryHuman('Withdrawing rival'),combatCoordinates:{location:'yard',x:2,y:0},agency:{personality:{ambition:20,diligence:60,caution:90,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},combatTactics:true}};
+ const local=(actorId,combat,seconds)=>({location:'yard',progress:0,context:{actorId,description:'Local inscription exchange',dc:1,cost:1,seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{...combat,repeatable:true}});
+ s.targets.probe=local('a',{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',reach:2},1);
+ s.targets.response=local('b',{kind:'reposition',from:{x:2,y:0},to:{x:4,y:0}},1);
+ s.targets.strike={...context('site-4','warm',{seconds:5}),combat:{kind:'strike',opponent:'b',damage:10,damageKind:'magical',scaling:'native',repeatable:true,reach:2}};
+ s=step(s,'probe','attempt');validate(s);
+ const req=q(s,'strike','attempt'),v=s.runicArtifacts['site-4'],before=JSON.stringify(s);
+ const write=prepareGameplay({revision:'one',text:before},req,'player',{worldTurns:1});assert.equal(write.kind,'write');
+ const n=JSON.parse(write.after);validate(n);const receipt=n.history[req.requestId].result;
+ assert.equal(receipt.combat.exchange.reaction.kind,'reposition');assert.equal(receipt.combat.interrupted,'combat-out-of-reach');assert.equal(receipt.roll,null);assert.equal(receipt.combat.damage,0);
+ assert.equal(n.time,s.time+2);assert.equal(n.runicArtifacts['site-4'].charge,v.charge-4);assert.equal(n.runicArtifacts['site-4'].integrity,v.integrity-2);assert.equal(receipt.manaDelta,0);
+ assert.equal(n.actors.b.living.health.hp,s.actors.b.living.health.hp);assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').status,'committed');
+});

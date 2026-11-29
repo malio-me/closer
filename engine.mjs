@@ -430,17 +430,25 @@ function preparableStrike(s,p){
  if(t.martialUse||t.martialIntentUse)return c.damageKind==='kinetic'&&!!p.technique;
  if(t.soulAccess)return c.damageKind==='spiritual'&&!!p.soulAccess&&!p.soulAccess.consume;
  if(t.dimensionalUse)return c.damageKind==='magical'&&!!p.dimensional&&!p.dimensional.proof&&!p.dimensional.authorityUsed&&!p.dimensional.travel;
+ if(t.runicUse){
+  const u=p.runicUse,v=u&&s.runicArtifacts?.[u.site],site=u&&s.runicSites?.[u.site];
+  return c.damageKind==='magical'&&!!v&&v.owner===t.context.actorId&&v.proven&&!!site&&!site.host&&(site.portable||site.location===t.location)&&!u.apex&&!u.donor&&Object.keys(t.runicUse).every(k=>['site','application'].includes(k));
+ }
+ if(t.transmutationUse)return c.damageKind==='kinetic'&&p.transmutation?.metamorph&&!p.transmutation.proof&&!p.transmutation.consume&&!p.transmutation.vital;
  return false;
 }
-// Equal-time ordinary reciprocal strikes have both reached contact.
-// Restrict this first slice to nonlethal, self-funded, ordinary exchanges:
-// no shared ward, native permission, weapon, creature or group state.
+// Equal-time reciprocal contact is already feasible at commitment.
+// Allow ordinary strikes and direct Arcane casts without stateful protection.
+// Cross-draining wards, shared authority and architecture-dependent impacts
+// require joint expenditure arbitration before they can safely share a tie.
 function simultaneousStrikes(s,p,other){
- const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&!x.t.combat.scaling&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
+ const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse)&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
  if(!plain(p)||!plain(other))return false;
+ const magical=p.t.arcaneUse||other.t.arcaneUse;
+ if(magical&&(p.t.combat.injury||other.t.combat.injury))return false;
  return [p.t.context.actorId,other.t.context.actorId].every(a=>{
-  const x=s.actors[a];
-  return !x.wildlife&&!x.living.development&&!x.living.race&&!['martial','arcane','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
+  const x=s.actors[a],m=s.arcane?.[a];
+  return !x.wildlife&&!x.living.development&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&m.circle<3&&!m.barrier&&!s.arcaneLaws[m.law]?.refinementLaw)&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
  });
 }
 function earlyReaction(s,q,p){
@@ -530,7 +538,11 @@ function resolveAction(s,q,principal,allowReaction) {
     const technique=planned.technique&&s.martial?.[id]?{...planned.technique,cost:Math.min(planned.technique.cost,s.martial[id].vital)}:null;
     const soul=s.souls?.[id],soulAccess=planned.soulAccess&&soul?{...planned.soulAccess,su:Math.min(planned.soulAccess.su,soul.su),coherence:Math.min(planned.soulAccess.coherence,soul.coherence)}:null;
     const spatial=s.dimensional?.[id],law=spatial&&s.dimensionalLaws[spatial.law],dimensional=planned.dimensional&&law?{...planned.dimensional,sru:Math.min(planned.dimensional.sru,spatial.sru),strain:Math.min(planned.dimensional.strain,Math.max(0,law.strain-spatial.strain))}:null;
-    planned={...planned,a,arcaneUse,technique,soulAccess,dimensional,action:{...planned.action,cost,seconds:0},exertion:{...planned.exertion,cost:stamina,mana:cost},certain:false};
+    const artifact=planned.runicUse&&s.runicArtifacts?.[planned.runicUse.site];
+    const runicUse=artifact&&artifact.owner===id?{...planned.runicUse,cost,charge:Math.min(artifact.charge,planned.runicUse.charge),wear:Math.min(artifact.integrity,planned.runicUse.wear)}:null;
+    const genesis=s.transmutation?.[id],genesisLaw=genesis&&s.transmutationLaws[genesis.law];
+    const transmutation=planned.transmutation&&genesisLaw?{...planned.transmutation,gcu:Math.min(genesis.gcu,planned.transmutation.gcu),metabolic:Math.min(genesis.metabolic,planned.transmutation.metabolic),strain:Math.min(planned.transmutation.strain,Math.max(0,genesisLaw.strain-genesis.strain)),metamorph:!!genesis.form?.remaining}:null;
+    planned={...planned,a,arcaneUse,technique,soulAccess,dimensional,runicUse,transmutation,action:{...planned.action,cost,seconds:0},exertion:{...planned.exertion,cost:stamina,mana:cost},certain:false};
    }else planned=rechecked;
    }
   }
@@ -704,7 +716,7 @@ function planAction(s,q,principal,remaining){
  if(!!t.covenant!==covenantAction)return fail('unsupported');
  const covenant=prepareCovenant(s,q,t);if(covenant?.reason)return fail(covenant.reason);
  if(!!t.transmutation!==transmutationAction)return fail('unsupported');
- const transmutation=prepareTransmutation(s,q,t);if(transmutation?.reason)return fail(transmutation.reason);
+ const transmutation=prepareTransmutation(s,q,nativeTarget);if(transmutation?.reason)return fail(transmutation.reason);
  const dimensional=prepareDimensional(s,q,nativeTarget);if(dimensional?.reason)return fail(dimensional.reason);
  const runic=runicAction?prepareRunic(s,q,t):null;if(runic?.reason)return fail(runic.reason);
  const runicUse=prepareRunicUse(s,q,t);if(runicUse?.reason)return fail(runicUse.reason);
