@@ -66,7 +66,8 @@ export function prepareCare(s,a,t,q,principal){
  if(c.manaRecovery){
   if(a.combatRecovery?.until>s.time)return {reason:'combat-recovery'};
   const manaGain=Math.max(0,Math.min(c.manaRecovery.amount,c.manaRecovery.ceiling-a.mana));
-  return manaGain?{patientId,actorId:q.actorId,hp:0,manaGain,action:{cost:0,seconds:c.seconds,dc:0}}:{reason:'no-recovery-needed'};
+  const staminaGain=Object.hasOwn(h,'stamina')?Math.min(c.manaRecovery.amount,h.maxStamina-h.stamina):0;
+  return manaGain||staminaGain?{patientId,actorId:q.actorId,hp:0,manaGain,staminaGain,action:{cost:0,seconds:c.seconds,dc:0}}:{reason:'no-recovery-needed'};
  }
  if(c.injuryId&&!h.injuries.some(i=>i.id===c.injuryId))return {reason:'injury-absent'};
  const injuryId=c.remedy?fieldRemedy(c,h):c.injuryId;if(c.remedy&&!injuryId)return {reason:'injury-absent'};
@@ -75,10 +76,24 @@ export function prepareCare(s,a,t,q,principal){
 }
 export function applyCare(s,targetId,p){
  const h=s.actors[p.patientId].living.health;h.hp+=p.hp;
- if(p.manaGain){s.actors[p.actorId].mana+=p.manaGain;return {patientId:p.patientId,hpDelta:0,hp:h.hp,manaDelta:p.manaGain,incapacitated:h.hp===0};}
+ if(p.manaGain||p.staminaGain){s.actors[p.actorId].mana+=p.manaGain;if(p.staminaGain)h.stamina+=p.staminaGain;return {patientId:p.patientId,hpDelta:0,hp:h.hp,manaDelta:p.manaGain,...(p.staminaGain?{staminaDelta:p.staminaGain,stamina:h.stamina}:{}),incapacitated:h.hp===0};}
  if(p.injuryId)h.injuries=h.injuries.filter(i=>i.id!==p.injuryId);
  if(p.medicine){const stock=s.goods.stocks[p.actorId],{item,amount}=p.medicine;stock[item]-=amount;if(!stock[item])delete stock[item];}
  s.targets[targetId].healthCare.uses--;
  completeCare(s,p.patientId,p.actorId,targetId);
  return {patientId:p.patientId,hpDelta:p.hp,hp:h.hp,...(p.injuryId?{treatedInjury:p.injuryId}:{}),...(p.medicine?{medicineConsumed:{...p.medicine}}:{}),incapacitated:h.hp===0};
+}
+
+// Physical endurance belongs to living health. Existing snapshots without
+// stamina retain their previous costs. No implied conversion of native units.
+export function preparePhysicalExertion(a,t,combat,action){
+ const h=a.living?.health,c=t.combat;
+ if(!h||!Object.hasOwn(h,'stamina')||!combat||!c)return {cost:0,mana:action.cost};
+ const bodily=c.kind==='strike'&&c.damageKind==='kinetic'||c.kind==='guard'&&c.mode!=='counter'||['team','position'].includes(c.kind);
+ if(!bodily)return {cost:0,mana:action.cost};
+ const native=!!c.scaling||!!t.martialUse||!!t.martialIntentUse||!!t.arcaneUse||!!t.runicUse||!!t.soulAccess||!!t.dimensionalUse||!!t.transmutationUse||!!t.covenantUse||!!t.mysticismUse||!!t.godhoodUse||!!c.weaponPower;
+ const tempo=c.tempo==='heavy'?8:c.tempo==='quick'?2:5;
+ const cost=native?tempo:Math.max(1,action.cost,tempo);
+ if(h.stamina<cost)return {reason:'stamina'};
+ return {cost,mana:native?action.cost:0};
 }

@@ -174,7 +174,7 @@ function register(s,inputs,tag){
 }
 // Fresh campaign only. Opening treasury balances are genesis assets, not GM
 // patches to existing saves; subsequent finances are governed by the engine.
-export function createStartingWorld({campaignId,playerName,region='valedorn',playerAge=18,seed=123456789,creation,detailedWildlife=false,beastHeritages={}}={}){
+export function createStartingWorld({campaignId,playerName,region='valedorn',playerAge=18,seed=123456789,creation,detailedWildlife=false,beastHeritages={},physicalEndurance=false}={}){
  if(typeof campaignId!=='string'||typeof playerName!=='string'||!regions.some(r=>r.id===region)||!Number.isSafeInteger(playerAge)||playerAge<1||playerAge>(racialProfile(creation?.race??'human')?.startingAgeLimit??150)||!Number.isSafeInteger(seed)||seed<0||seed>4294967295)throw Error('invalid starting identity');
  validateCreation(creation,region,playerAge,regions);
  let s=fixture(campaignId);s.rng=seed;s.actors.a.location=region+'-capital';s.actors.a.living=creation?.race?mortalBody(playerName,creation.race,creation.subtype):ordinaryHuman(playerName);s.targets={};s.world=emptyWorld('gm');
@@ -360,5 +360,8 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  const inheritedTraining=inheritanceTrainingTargets(s,Object.keys(s.actors));if(Object.keys(inheritedTraining).length)s=register(s,{targets:inheritedTraining},'inherited-training');
  // Ordinary local knowledge only; no automatic access to the GM's facts.
  const q={requestId:'foundation-local-knowledge',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-'+region+'-public','fact-'+region+'-academy',...(creation?opening.facts:[])]}};
- const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;validate(s);return s;
+ const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;
+ // Opt-in for new campaigns only while physical endurance is calibrated.
+ if(physicalEndurance===true)for(const [id,a] of Object.entries(s.actors))if(a.living?.health&&a.living.origin!=='divine'&&a.living.health.hp>0&&!s.spirits?.[id])Object.assign(a.living.health,{stamina:100,maxStamina:100});
+ validate(s);return s;
 }

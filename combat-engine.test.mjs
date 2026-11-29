@@ -670,3 +670,17 @@ test('A04: equal and unequal opponents exchange actual paid attacks until their 
  assert.ok(equal.hp.b>=unequal.hp.b);
  ctx.diagnostic('Actual paid comparative combat '+JSON.stringify({equal,unequal}));
 });
+
+test('physical endurance spends stamina rather than mana, while paid misses and rest resolve once',()=>{
+ let s=setup();s.actors.a.mana=0;s.actors.a.living.health.stamina=10;s.actors.a.living.health.maxStamina=100;
+ strike(s,'physical',{damage:12,repeatable:true});
+ const ready=()=>view(s,'a','player').combatOptions.find(x=>x.targetId==='physical');
+ assert.equal(ready().funding.uses,2);assert.deepEqual(ready().funding.limitedBy,[{resource:'stamina'}]);
+ const request=req(s,'physical'),r=resolve(s,request,'player');s=commit(r);assert.equal(r.result.staminaDelta,-5);assert.equal(r.result.manaDelta,0);assert.equal(s.actors.a.living.health.stamina,5);
+ assert.deepEqual(resolve(s,request,'player'),r);s.actors.b.attribute=200;
+ const miss=act(s,'physical');s=commit(miss);assert.equal(miss.result.success,false);assert.equal(miss.result.staminaDelta,-5);assert.equal(s.actors.a.living.health.stamina,0);
+ assert.equal(act(s,'physical').result.reason,'stamina');assert.equal(ready().ready,false);
+ s.targets.rest={location:'yard',progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
+ s.actors.a.mana=100;const rest=act(s,'rest','a','rest');s=commit(rest);assert.equal(rest.result.staminaDelta,25);assert.equal(rest.result.health.hpDelta,0);assert.equal(s.actors.a.mana,100);assert.equal(s.targets.rest.healthCare.uses,1);assert.equal(ready().funding.uses,5);
+ const bad=structuredClone(s);bad.actors.a.living.health.stamina=101;assert.throws(()=>validate(bad),/invalid stamina/);
+});

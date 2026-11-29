@@ -41,7 +41,7 @@ export function recoveryCatalogue(s,a,prepare){
  if(!s.actors[a]?.living?.health.hp||s.lifecycles?.[a]?.death||s.reincarnations?.[a])return [];
  const options=[];
  for(const [targetId,t] of Object.entries(s.targets)){
-  if(validLocal(s,a,t)&&t.healthCare?.manaRecovery){const p=prepare(targetId,'rest');options.push({targetId,system:'ordinary',kind:'mana-rest',intent:'rest',resource:'mana',seconds:t.healthCare.seconds,ready:!p.reason,...(!p.reason?{manaCost:0,gain:p.care.manaGain}:{})});continue;}
+  if(validLocal(s,a,t)&&t.healthCare?.manaRecovery){const p=prepare(targetId,'rest');options.push({targetId,system:'ordinary',kind:'mana-rest',intent:'rest',resource:'mana',seconds:t.healthCare.seconds,ready:!p.reason,...(!p.reason?{manaCost:0,gain:p.care.manaGain,...(p.care.staminaGain?{staminaGain:p.care.staminaGain}:{})}:{})});continue;}
   const d=recoveryDefinition(s,a,t);if(!d)continue;
   const p=prepare(targetId,d.intent),ready=!p.reason;
   options.push({targetId,system:d.system,kind:d.kind,intent:d.intent,resource:d.resource,seconds:ready?p.action.seconds:t[d.system].seconds,ready,...(d.site?{site:d.site}:{}),...(ready?{manaCost:p.action.cost}:{})});
@@ -93,7 +93,7 @@ export function ownedCombatCosts(s,a,p){
   if(old)old.cost+=BigInt(cost);
   else pools.set(key,{resource,cost:BigInt(cost),available,...(site?{site}:{})});
  };
- add('mana',p.action.cost,actor.mana);
+ add('mana',p.action.cost,actor.mana);add('stamina',p.exertion?.cost,actor.living?.health?.stamina);
  add('vital',p.technique?.cost,s.martial?.[a]?.vital);
  add('vital',p.martial?.p?.vitalCost,s.martial?.[a]?.vital);
  add('vital',p.transmutation?.vital,s.martial?.[a]?.vital);
