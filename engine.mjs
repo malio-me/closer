@@ -462,6 +462,53 @@ export function inspectGenesisMethodApplication(s,actorId,principal,targetId,met
  const inputs={genesisMethodApplication:methodId},p=planGenesisMethodApplication(s,{actorId,targetId,intent:'attempt',inputs},principal);
  return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,gcuCost:p.transmutation.gcu,metabolicCost:p.transmutation.metabolic,strain:p.transmutation.strain};
 }
+// A personal sacred manifestation shapes already granted authority. It never
+// manufactures a new patron grant, advances Consecration, or targets another actor.
+function validMysticMethod(x){return record(x)&&Object.keys(x).length===3&&typeof x.name==='string'&&!!x.name.trim()&&x.name.length<=80&&validId(x.template)&&Number.isSafeInteger(x.focus)&&x.focus>=1&&x.focus<=3;}
+function ordinaryMysticApplication(t){return !!t?.context&&t.mysticismUse?.mode==='manifestation'&&Object.keys(t).every(k=>['location','progress','context','mysticismUse'].includes(k))&&Object.keys(t.mysticismUse).every(k=>['law','site','mode'].includes(k));}
+function originalMysticMethodPlan(s,a,x){
+ if(!validMysticMethod(x)||!s.world)return null;
+ const actor=s.actors[a],m=s.mysticism?.[a],source=s.targets[x.template];
+ if(!actor?.living?.health.hp||!m||!ordinaryMysticApplication(source)||source.context.actorId!==a||source.location!==actor.location||source.progress<1||source.context.uses!==0||source.mysticismUse.law!==m.law||!m.proofs.includes('Divine Manifestation')||[...source.context.requiresKnowledge,...source.context.successFacts].some(k=>!actor.knowledge.includes(k)))return null;
+ const id='original-mystic-'+hash([a,m.law,source.mysticismUse.site,x.name.trim(),x.focus]).slice(0,32),manual='fact-'+id,proof=manual+'-proven',first=id+'-prove';
+ if(actor.knowledge.includes(proof))return null;
+ const existing=s.targets[first];
+ if(!existing&&Object.entries(s.targets).some(([k,t])=>k.startsWith('original-mystic-')&&k.endsWith('-prove')&&t.context?.actorId===a&&t.mysticismUse?.law===m.law&&t.mysticismUse.site===source.mysticismUse.site&&t.mysticismUse.focus===x.focus))return null;
+ const targetId=existing?(existing.context.uses?first:id+'-retry-'+s.revision):first;
+ if(s.targets[targetId])return {id,targetId,state:s};
+ const target={location:actor.location,progress:0,context:{actorId:a,description:'Demonstrate '+x.name.trim()+' by concentrating an active sacred manifestation',dc:Math.max(8,source.context.dc),cost:source.context.cost,seconds:Math.max(8,source.context.seconds),uses:1,requiresKnowledge:[...new Set([...source.context.requiresKnowledge,...source.context.successFacts,manual])],successFacts:[proof]},mysticismUse:{...source.mysticismUse,focus:x.focus}};
+ const n=structuredClone(s);
+ try{
+  if(!existing){applyRegistration(n,{entities:{[id]:{kind:'manual',name:x.name.trim(),summary:'Personal sacred manifestation devised by '+actor.living.name+'.',links:[{kind:'actor',id:a}]}},facts:{[manual]:{entityId:id,text:'Concentrate '+x.focus+' units of sacred charge into an independently granted manifestation.',kind:'fact',discovery:'narrative'},[proof]:{entityId:id,text:'The personal sacred manifestation has been demonstrated.',kind:'fact',discovery:'resolved'}},targets:{[targetId]:target}});applyReveal(n,{actorId:a,facts:[manual]});}
+  else applyRegistration(n,{targets:{[targetId]:target}});
+  validateMysticism(n);validateRegistry(n);
+ }catch{return null;}
+ return {id,targetId,state:n};
+}
+export function inspectMysticMethod(s,actorId,principal,design){
+ validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
+ const x=originalMysticMethodPlan(s,actorId,design);if(!x)return {ready:false,reason:'mystic-method-capability'};
+ const p=planAction(x.state,{actorId,targetId:x.targetId,intent:'attempt'},principal);
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,methodId:x.id,targetId:x.targetId,intent:'attempt',inputs:{mysticMethod:structuredClone(design)},seconds:p.action.seconds,chargeCost:p.mysticism.charge};
+}
+function mysticMethodProven(s,a,id){
+ const actor=s.actors[a],proof='fact-'+id+'-proven',method=s.targets[id+'-prove'],focus=method?.mysticismUse?.focus;
+ return Number.isSafeInteger(focus)&&!!actor?.knowledge.includes('fact-'+id)&&actor.knowledge.includes(proof)&&Object.entries(s.targets).some(([k,t])=>k.startsWith(id+'-')&&t.context?.actorId===a&&t.progress>0&&t.context.successFacts.includes(proof)&&t.mysticismUse?.law===method.mysticismUse.law&&t.mysticismUse.site===method.mysticismUse.site&&t.mysticismUse.mode==='manifestation'&&t.mysticismUse.focus===focus);
+}
+function planMysticMethodApplication(s,q,principal){
+ const a=q.actorId,id=q.inputs?.mysticMethodApplication,actor=s.actors[a],t=s.targets[q.targetId],method=s.targets[id+'-prove'],bad={reason:'mystic-method-capability'};
+ if(!validId(id)||!id.startsWith('original-mystic-')||!actor?.living?.health.hp||!ordinaryMysticApplication(t)||t.context.actorId!==a||t.location!==actor.location||!method?.mysticismUse?.focus||method.mysticismUse.law!==t.mysticismUse.law||method.mysticismUse.site!==t.mysticismUse.site||!mysticMethodProven(s,a,id))return bad;
+ const target={...t,mysticismUse:{...t.mysticismUse,focus:method.mysticismUse.focus}},planning={...s,targets:{...s.targets,[q.targetId]:target}};
+ try{validateMysticism(planning);}catch{return bad;}
+ const p=planAction(planning,q,principal);if(p.reason)return p;
+ return p.utility||p.support||p.grand||p.patronageEffect||p.sponsorship||p.circlePrize||p.arena?bad:p;
+}
+export function inspectMysticMethodApplication(s,actorId,principal,targetId,methodId){
+ validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
+ if(!validId(targetId)||!validId(methodId))return {ready:false,reason:'mystic-method-capability'};
+ const inputs={mysticMethodApplication:methodId},p=planMysticMethodApplication(s,{actorId,targetId,intent:'attempt',inputs},principal);
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,chargeCost:p.mysticism.charge};
+}
 // A new inscription design is an actual native pattern and local workpiece.
 // Draft, practice, material expenditure, charge and proof remain ordinary
 // Runic actions. No fabricated artifact or new invention resource.
@@ -766,7 +813,7 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
  if(['gm-register','gm-reveal','gm-populate','gm-expand','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
  if(Object.keys(q).some(k=>!["requestId","campaignId","expectedRevision","actorId","intent","targetId","rulesVersion","inputs"].includes(k))) return reject("request");
- if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='cultivate-martial'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validTechniqueDesign(q.inputs.techniqueDesign))&&!(q.intent==='cultivate-runic'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validRunicDesign(q.inputs.runicDesign))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validSoulMethod(q.inputs.soulMethod)||validSoulStudy(q.inputs.soulStudy)||validSpatialMethod(q.inputs.spatialMethod)||validSpatialStudy(q.inputs.spatialStudy)||validGenesisMethod(q.inputs.genesisMethod)||validGenesisStudy(q.inputs.genesisStudy)))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validId(q.inputs.spellApplication)||validId(q.inputs.runicApplication)||validId(q.inputs.techniqueApplication)||validId(q.inputs.soulMethodApplication)||validId(q.inputs.spatialMethodApplication)||validId(q.inputs.genesisMethodApplication)))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
+ if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='cultivate-martial'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validTechniqueDesign(q.inputs.techniqueDesign))&&!(q.intent==='cultivate-runic'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validRunicDesign(q.inputs.runicDesign))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validSoulMethod(q.inputs.soulMethod)||validSoulStudy(q.inputs.soulStudy)||validSpatialMethod(q.inputs.spatialMethod)||validSpatialStudy(q.inputs.spatialStudy)||validGenesisMethod(q.inputs.genesisMethod)||validGenesisStudy(q.inputs.genesisStudy)||validMysticMethod(q.inputs.mysticMethod)))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validId(q.inputs.spellApplication)||validId(q.inputs.runicApplication)||validId(q.inputs.techniqueApplication)||validId(q.inputs.soulMethodApplication)||validId(q.inputs.spatialMethodApplication)||validId(q.inputs.genesisMethodApplication)||validId(q.inputs.mysticMethodApplication)))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
  if(q.campaignId!==s.campaignId || q.rulesVersion!==s.rulesVersion) return reject('scope');
  if(!authorized(s,principal,q.actorId)) return reject('unauthorized');
  const fingerprint=hash([principal,q.campaignId,q.expectedRevision,q.actorId,q.intent,q.targetId,q.rulesVersion,q.inputs??null]);
@@ -808,9 +855,11 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
   if(q.inputs?.genesisMethod){const x=originalGenesisMethodPlan(s,q.actorId,q.inputs.genesisMethod);if(!x||x.targetId!==q.targetId)return reject('genesis-method-capability');creationState=x.state;}
   else if(q.inputs?.genesisStudy){const x=genesisStudyPlan(s,q.actorId,q.inputs.genesisStudy);if(!x||x.targetId!==q.targetId)return reject('genesis-method-capability');creationState=x.state;}
   else if(q.targetId.startsWith('original-genesis-'))return reject('genesis-method-capability');
+  if(q.inputs?.mysticMethod){const x=originalMysticMethodPlan(s,q.actorId,q.inputs.mysticMethod);if(!x||x.targetId!==q.targetId)return reject('mystic-method-capability');creationState=x.state;}
+  else if(q.targetId.startsWith('original-mystic-'))return reject('mystic-method-capability');
   if(q.inputs?.runicDesign){const x=originalRunicPlan(s,q.actorId,q.inputs.runicDesign);if(!x||x.targetId!==q.targetId)return reject('pattern-design-capability');creationState=x.state;}
   const planning=creationState??(contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s);
-  planned=q.inputs?.spellApplication?planSpellApplication(s,q,principal):q.inputs?.runicApplication?planRunicApplication(s,q,principal):q.inputs?.techniqueApplication?planTechniqueApplication(s,q,principal):q.inputs?.soulMethodApplication?planSoulMethodApplication(s,q,principal):q.inputs?.spatialMethodApplication?planSpatialMethodApplication(s,q,principal):q.inputs?.genesisMethodApplication?planGenesisMethodApplication(s,q,principal):planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
+  planned=q.inputs?.spellApplication?planSpellApplication(s,q,principal):q.inputs?.runicApplication?planRunicApplication(s,q,principal):q.inputs?.techniqueApplication?planTechniqueApplication(s,q,principal):q.inputs?.soulMethodApplication?planSoulMethodApplication(s,q,principal):q.inputs?.spatialMethodApplication?planSpatialMethodApplication(s,q,principal):q.inputs?.genesisMethodApplication?planGenesisMethodApplication(s,q,principal):q.inputs?.mysticMethodApplication?planMysticMethodApplication(s,q,principal):planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
  }
  let exchange,interrupted;
  if(allowReaction&&!npc&&!creationState&&(!contextualTarget||q.inputs?.composition)){
