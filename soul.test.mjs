@@ -177,14 +177,14 @@ test('attained Soul Projection can mend a specific spiritual anchor wound withou
 
 import {candidateArcaneLaw,registerArcane,arcaneView} from './arcane.mjs';
 import {withArcaneRefinement} from './arcane-refinement.mjs';
-test('cross-system calibration: attained Soul and Arcane applications respect independently paid channel-specific wards',()=>{
- let s=projected(2);s.soulLaws.sc=withSoulRefinement(s.soulLaws.sc);
+test('cross-system calibration: attained Soul and Arcane applications respect independently paid channel-specific wards',ctx=>{
+ function encounter(profile){let s=projected(2);s.soulLaws.sc=withSoulRefinement(s.soulLaws.sc);
  s.actors.b={...combatDummy(),attribute:200};
  const l=withArcaneRefinement(candidateArcaneLaw(3)),spells={
   'spark-1':{law:'ac',name:'Spark lance',components:['flame','lance'],seconds:2},
   'spark-2':{law:'ac',name:'Focused spark',components:['flame','lance','focus'],seconds:2}
  };
- registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:spells,arcaneEnroll:{b:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'F'}}}});
+ registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:spells,arcaneEnroll:{b:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile}}}});
  function train(kind,extra={}){
   s.targets.arcTraining={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};
   const r=resolve(s,{...q(s,'arcTraining','cultivate-arcane'),actorId:'b'},'defender');
@@ -219,6 +219,9 @@ test('cross-system calibration: attained Soul and Arcane applications respect in
  assert.ok(ar.state.actors.b.mana<magical.actors.b.mana);assert.equal(ar.state.souls.a.su,magical.souls.a.su);
  assert.deepEqual(ar.state.souls.a.ward,magical.souls.a.ward);
  for(const r of [sr,ar]){const x=r.result.combat.impact;assert.equal(x.output,x.guardAndCover+x.nativeAbsorbed+x.delivered);}
+ return {profile,arcaneCircle:magical.arcane.b.circle,soulTransformation:spiritual.souls.a.proofs.length,arcaneMana:-ar.result.manaDelta,arcaneDamage:ar.result.combat.damage,soulUnits:spiritual.souls.a.su-sr.state.souls.a.su,soulDamage:sr.result.combat.damage};
+ }
+ const results=['F','B','SS'].map(encounter);assert.ok(results.every(x=>x.arcaneCircle===2&&x.soulTransformation===9));assert.ok(results[0].arcaneMana>=results[1].arcaneMana&&results[1].arcaneMana>=results[2].arcaneMana);ctx.diagnostic('Actual native cross-discipline delivery '+JSON.stringify(results));
 });
 
 test('contextual conventional soul openings resolve once through the ordinary gameplay host',async()=>{

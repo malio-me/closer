@@ -640,8 +640,8 @@ test('combat expenditure accounts for donor wear and one-use sacred and divine a
 });
 
 test('A04: equal and unequal opponents exchange actual paid attacks until their current funding is exhausted',ctx=>{
- function encounter(stronger){
-  let s=setup();
+ function encounter(stronger,seed=undefined){
+  let s=setup();if(seed!==undefined)s.rng=seed;
   s.actors.a.attribute=stronger?80:20;s.actors.b.attribute=20;
   for(const id of ['a','b']){s.actors[id].mana=12;s.actors[id].proficiency=0;}
   strike(s,'a-attack',{damage:12,repeatable:true});
@@ -668,7 +668,10 @@ test('A04: equal and unequal opponents exchange actual paid attacks until their 
  assert.ok(unequal.exchanges.filter(x=>x.actor==='b').every(x=>!x.hit));
  assert.equal(unequal.hp.a,100);assert.equal(unequal.hp.b,52);
  assert.ok(equal.hp.b>=unequal.hp.b);
- ctx.diagnostic('Actual paid comparative combat '+JSON.stringify({equal,unequal}));
+ const matches=Array.from({length:8},(_,i)=>encounter(false,i+1)),disparities=Array.from({length:8},(_,i)=>encounter(true,i+1));
+ const summary=xs=>({encounters:xs.length,aHits:xs.reduce((n,x)=>n+x.exchanges.filter(y=>y.actor==='a'&&y.hit).length,0),bHits:xs.reduce((n,x)=>n+x.exchanges.filter(y=>y.actor==='b'&&y.hit).length,0),elapsed:xs.reduce((n,x)=>n+x.elapsed,0)});
+ const matched=summary(matches),disparate=summary(disparities);assert.ok(matched.aHits>0&&matched.bHits>0);assert.equal(disparate.aHits,32);assert.equal(disparate.bHits,0);
+ ctx.diagnostic('Actual paid comparative combat '+JSON.stringify({equal,unequal,matched,disparate}));
 });
 
 test('physical endurance spends stamina rather than mana, while paid misses and rest resolve once',()=>{
@@ -683,4 +686,14 @@ test('physical endurance spends stamina rather than mana, while paid misses and 
  s.targets.rest={location:'yard',progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
  s.actors.a.mana=100;const rest=act(s,'rest','a','rest');s=commit(rest);assert.equal(rest.result.staminaDelta,25);assert.equal(rest.result.health.hpDelta,0);assert.equal(s.actors.a.mana,100);assert.equal(s.targets.rest.healthCare.uses,1);assert.equal(ready().funding.uses,5);
  const bad=structuredClone(s);bad.actors.a.living.health.stamina=101;assert.throws(()=>validate(bad),/invalid stamina/);
+});
+
+test('combat breathing uses existing recovery action, spends time and never restores health or mana',()=>{
+ let s=setup();Object.assign(s.actors.a.living.health,{hp:60,stamina:0,maxStamina:100});s.actors.a.mana=0;
+ target(s,'breath','a',{kind:'recover',repeatable:true});Object.assign(s.targets.breath.context,{seconds:10,cost:0});
+ strike(s,'physical',{damage:12,repeatable:true});assert.equal(act(s,'physical').result.reason,'stamina');
+ const ready=view(s,'a','player').combatOptions.find(x=>x.targetId==='breath');assert.equal(ready.staminaGain,5);
+ const request=req(s,'breath'),r=resolve(s,request,'player');s=commit(r);assert.equal(r.result.staminaDelta,5);assert.equal(r.result.elapsed,10);assert.equal(s.actors.a.living.health.hp,60);assert.equal(s.actors.a.mana,0);
+ assert.deepEqual(resolve(s,request,'player'),r);
+ const attack=act(s,'physical');s=commit(attack);assert.equal(s.actors.a.living.health.stamina,0);assert.equal(s.time,15);
 });

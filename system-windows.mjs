@@ -37,7 +37,7 @@ export function statusWindows(v){
  if(v.inheritances?.length)out.push(panel('inheritance','Expressed inheritances',v.inheritances.map(x=>row(x.name,x.grade))));
  if(v.inheritanceTraining?.length)out.push(panel('inheritance-training','Available inherited training',v.inheritanceTraining.map(x=>row(x.label,x.targetId))));
  const ordinaryRest=(v.combatRecoveryOptions??[]).filter(x=>x.system==='ordinary'&&x.ready);
- if(ordinaryRest.length)out.push(panel('ordinary-recovery','Ordinary mana recovery',ordinaryRest.map(x=>row('Rest','+'+x.gain+' mana · '+x.seconds+'s')),[],{options:ordinaryRest.map(x=>({targetId:x.targetId,intent:x.intent}))}));
+ if(ordinaryRest.length)out.push(panel('ordinary-recovery','Ordinary recovery',ordinaryRest.map(x=>row('Rest',[x.gain?'+'+x.gain+' mana':null,x.staminaGain?'+'+x.staminaGain+' stamina':null,x.seconds+'s'].filter(Boolean).join(' · '))),[],{options:ordinaryRest.map(x=>({targetId:x.targetId,intent:x.intent}))}));
  if(v.genesisRestoration?.length)out.push(panel('genesis-restoration','Genesis restoration',v.genesisRestoration.map(x=>row(x.organ?label(x.organ)+' · '+x.injuryId:'Tissue reconstruction',x.ready?x.gcu+' GCU · '+x.metabolic+' metabolic · '+x.substrate+' substrate':'Requirements not met')),[],{options:v.genesisRestoration.filter(x=>x.ready).map(x=>({targetId:x.targetId,intent:x.intent}))}));
  const nativeCombat=(v.combatOptions??[]).filter(x=>x.system&&x.ready);
  if(nativeCombat.length)out.push(panel('native-combat','Ready native combat applications',nativeCombat.map(x=>row(x.description,[x.delivery?x.delivery.amount+' '+label(x.delivery.kind):null,x.seconds+'s',...(x.expenditure??[]).map(e=>e.amount+' '+label(e.resource))].filter(Boolean).join(' · '))),[],{options:nativeCombat.map(x=>({targetId:x.targetId,intent:'attempt',system:x.system,...(x.delivery?{delivery:x.delivery}:{}),...(x.funding?{funding:x.funding}:{}),...(x.renewalRequired?{renewalRequired:x.renewalRequired}:{})}))}));
@@ -52,6 +52,7 @@ export function actionWindows(r){
  if(r.status!=='committed')throw Error('unconfirmed action');
  const out=[],rows=[];
  if(num(r.manaDelta)&&r.manaDelta)rows.push(row('Mana',signed(r.manaDelta)));
+ if(num(r.staminaDelta)&&r.staminaDelta)rows.push(row('Stamina',signed(r.staminaDelta)));
  if(num(r.health?.hpDelta)&&r.health.hpDelta)rows.push(row('Health',signed(r.health.hpDelta),'HP'));
  if(num(r.occupation?.coinDelta)&&r.occupation.coinDelta)rows.push(row('Coins',signed(r.occupation.coinDelta)));
  if(num(r.occupation?.cpDelta)&&r.occupation.cpDelta)rows.push(row('Professional progress',signed(r.occupation.cpDelta),'CP'));
