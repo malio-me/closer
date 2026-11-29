@@ -1507,20 +1507,25 @@ function selectNpc(s,q,principal,eligible=()=>true){
  // Ordinary contextual fallback: a living combatant need not have an
  // authored guard at every location, or a new route for every intermediate
  // position. Preserve the existing ranked authored choices when feasible.
- if(!best&&tactical&&awareness.threats.size&&!a.wildlife){
-  const options=[{stance:'brace'},{stance:'evade'}];
+ if(!best&&tactical&&!a.wildlife&&(awareness.threats.size||activeRecovery(s,q.actorId))){
+  const h=a.living?.health,threat=awareness.threats.size>0;
+  const options=threat?[{stance:'brace'},{stance:'evade'}]:[];
+  // A contextual strike establishes the same recovery as an authored one.
+  // Let a living combatant catch its breath without a bespoke recovery site.
+  if(activeRecovery(s,q.actorId)||threat&&Number.isSafeInteger(h?.stamina)&&h.stamina<=Math.floor(h.maxStamina/4))options.push({breathing:true});
   // Only observed assailants, and only when the actor's own preferences
   // justify retaliation. Existing authored actions retain priority.
   if(a.agency.personality.ambition>a.agency.personality.caution)for(const opponent of awareness.threats.keys())options.push({unarmed:{opponent,tempo:'quick'}},{unarmed:{opponent,tempo:'committed'}});
+
   for(const [template,t] of Object.entries(s.targets)){
-   if(template.startsWith('composed-combat-')||t.location!==a.location||t.secret||t.context?.actorId!==q.actorId||t.combat?.kind!=='reposition'||!t.combat.repeatable)continue;
+   if(!threat||template.startsWith('composed-combat-')||t.location!==a.location||t.secret||t.context?.actorId!==q.actorId||t.combat?.kind!=='reposition'||!t.combat.repeatable)continue;
    const pos=a.combatCoordinates;if(!pos)continue;
    const end=t.combat.to,mid={x:(pos.x+end.x)/2,y:(pos.y+end.y)/2};
    options.push({movement:{template,to:end}});
    if(Number.isSafeInteger(mid.x)&&Number.isSafeInteger(mid.y))options.push({movement:{template,to:mid}});
   }
   for(const option of options){
-   const x=composeCombat(s,q.actorId,option);if(!x)continue;
+   const x=option.breathing?contextualBreathing(s,q.actorId):composeCombat(s,q.actorId,option);if(!x)continue;
    const contextualTarget=s.targets[x.id]?undefined:x.target;
    const planning=contextualTarget?{...s,targets:{...s.targets,[x.id]:x.target}}:s;
    const goal={id:x.id,source:'combat',targetId:x.id,intent:'attempt',motive:'survival',priority:20,repeat:true,done:false};
@@ -1528,7 +1533,13 @@ function selectNpc(s,q,principal,eligible=()=>true){
    if(planned.reason||!routineFits(a,goal,s.time+planned.action.seconds,false))continue;
    const candidate={goal,planned,traveling:false,q:selected,contextualTarget};
    if(!eligible(candidate))continue;
-   const score=goalScore(s,q.actorId,goal)+tacticalAdjustment(planning,q.actorId,goal,planned,awareness)+strategicAdjustment(planning,q.actorId,goal,planned);
+   // Ordinary fallback retaliation expresses the same personality-driven
+   // preference that made it a candidate. A quick strike otherwise loses
+   // to kinetic brace even for a maximally ambitious, uninjured defender.
+   // Use own disposition and actual injury only; no hidden enemy strength.
+   const hurt=Math.floor(100*(h.maxHp-h.hp)/h.maxHp);
+   const retaliation=option.unarmed?Math.floor(Math.max(0,a.agency.personality.ambition-a.agency.personality.caution-hurt)/3):0;
+   const score=goalScore(s,q.actorId,goal)+tacticalAdjustment(planning,q.actorId,goal,planned,awareness)+strategicAdjustment(planning,q.actorId,goal,planned)+retaliation;
    if(score>bestScore){bestScore=score;best=candidate;}
   }
  }

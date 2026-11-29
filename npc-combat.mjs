@@ -134,7 +134,10 @@ export function reactiveCombatGoals(s,a){
  const observed= combatAwareness(s,a),recovering=!!activeRecovery(s,a);
  if(!observed.threats.size&&!recovering&&!observed.trails.length)return [];
  const actions=Object.entries(s.targets).filter(([id,t])=>{
-  if(t.secret||!recurringCombat(t)||t.context.actorId!==a||t.location!==actor.location||t.context.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||n.goals.some(g=>g.targetId===id&&g.intent==='attempt'))return false;
+  // Committed contextual targets are historical receipts, not authored
+  // preferences. Recompose them in the fallback so an earlier guard cannot
+  // permanently crowd out a newly feasible strike or movement.
+  if(id.startsWith('composed-combat-')||id.startsWith('combat-breath-')||t.secret||!recurringCombat(t)||t.context.actorId!==a||t.location!==actor.location||t.context.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||n.goals.some(g=>g.targetId===id&&g.intent==='attempt'))return false;
   const c=t.combat;
   if(c.kind==='recover')return recovering||observed.threats.size>0&&Number.isSafeInteger(actor.living.health.stamina)&&actor.living.health.stamina<=Math.floor(actor.living.health.maxStamina/4);
   if(!observed.threats.size)return false;

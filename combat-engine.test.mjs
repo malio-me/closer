@@ -827,4 +827,32 @@ test('an ambitious independent ordinary defender can retaliate against an observ
  assert.equal(out.result.combat.kind,'strike');assert.equal(out.result.combat.opponent,'a');assert.ok(out.result.staminaDelta<0);assert.equal(s.actors.b.mana,0);
  assert.equal(s.targets[out.result.npcAction.targetId].combat.fatal,undefined);assert.deepEqual(resolve(s,q,'world'),{state:s,result:out.result});
  assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+ // A strike must not leave an ordinary NPC permanently unable to act.
+ const breathRequest=req(s,'b','b','npc-turn'),before=s.actors.b.living.health.stamina,time=s.time;
+ const breath=resolve(s,breathRequest,'world');s=commit(breath);
+ assert.equal(breath.result.combat.kind,'recover');assert.ok(s.actors.b.living.health.stamina>before);assert.equal(s.time,time+10);assert.equal(s.actors.b.mana,0);
+ assert.equal(s.actors.b.combatRecovery,undefined);assert.deepEqual(resolve(s,breathRequest,'world'),{state:s,result:breath.result});
+ const next=resolve(s,req(s,'b','b','npc-turn'),'world');s=commit(next);assert.equal(next.result.combat.kind,'strike');
+});
+
+test('ordinary tactical fallback reevaluates persisted guard when an observed assailant closes distance; cautious actors still defend',()=>{
+ const opening=caution=>{
+  let s=setup();Object.assign(s.actors.b.living.health,{stamina:60,maxStamina:100});s.actors.b.attribute=80;s.actors.b.mana=0;s.actors.a.attribute=14;
+  s.actors.a.combatCoordinates={location:'yard',x:0,y:0};s.actors.b.combatCoordinates={location:'yard',x:3,y:0};
+  s.actors.b.controller='world';s.actors.b.agency={personality:{ambition:100-caution,diligence:80,caution,compassion:10,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'never',combatTactics:true,routine:{interval:1,nextAt:0}};
+  strike(s,'incoming',{damage:5,reach:3,repeatable:true});
+  target(s,'approach','a',{kind:'reposition',from:{x:0,y:0},to:{x:2,y:0},repeatable:true});
+  s=commit(act(s,'incoming'));
+  const first=resolve(s,req(s,'b','b','npc-turn'),'world');s=commit(first);assert.equal(first.result.combat.kind,'guard');
+  const firstId=first.result.npcAction.targetId;assert.ok(firstId.startsWith('composed-combat-'));
+  s=commit(act(s,'approach'));assert.equal(s.actors.a.combatCoordinates.x,2);
+  // A subsequent assault consumes the existing guard and renews observation.
+  s=commit(act(s,'incoming'));
+  return {s,firstId};
+ };
+ for(const caution of [0,90]){
+  let {s,firstId}=opening(caution);
+  const q=req(s,'b','b','npc-turn'),out=resolve(s,q,'world');s=commit(out);
+  assert.equal(out.result.combat.kind,caution?'guard':'strike');assert.ok(s.targets[firstId]);assert.equal(s.actors.b.mana,0);assert.deepEqual(resolve(s,q,'world'),{state:s,result:out.result});
+ }
 });
