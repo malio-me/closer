@@ -89,3 +89,13 @@ test('resident extraction, shared finite exchange and seasonal relief use actual
  // Historic event remains valid at the next opening.
  clock(s,rift.opensAt+rift.period);validate(s);assert.equal(s.worldEvents[key].status,'resolved');
 });
+
+test('Asterian quartz resale depends on imported stock; ordinary grain quotes do not invert local spread',()=>{
+ let s=start();const market='market-asteria',ore='glassreach-resonant-quartz';
+ const learn=resolve(s,req(s,'attempt','survey-glassreach-atlas'),'player');assert.equal(learn.result.status,'committed');s=learn.state;
+ const unavailable=resolve(s,req(s,'buy','asteria-buy-imported-quartz'),'player');assert.equal(unavailable.result.status,'rejected');assert.equal(unavailable.state,s);
+ assert.equal(s.goods.stocks[market][ore],undefined);
+ const buy=s.targets['asteria-buy-imported-quartz'].goods,sell=s.targets['asteria-import-quartz'].goods;
+ assert.equal(buy.vendor,sell.vendor);assert.equal(buy.item,sell.item);assert.ok(buy.price>sell.price);assert.ok(buy.market);
+ assert.ok(s.targets['glassreach-import-grain'].goods.price<s.targets['glassreach-buy-grain'].goods.price);
+});

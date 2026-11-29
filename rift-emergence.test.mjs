@@ -118,9 +118,10 @@ test('embodied frontier grazer is reserved once, independently feeds and defends
  s.time=43200;const stock=s.biospheres[region].populations[plant];
  function turn(){s.time=Math.max(s.time,s.actors[creature].agency.routine.nextAt);const req=request(),o=resolve(s,req,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;validate(s);assert.deepEqual(resolve(s,req,'world').result,o.result);return o.result;}
  assert.equal(turn().npcAction.targetId,base+'-instinct-retreat');
- // Rest may precede feeding after a fight.
- let meal=turn();if(meal.npcAction.intent==='rest')meal=turn();
- assert.equal(meal.wildlifeMeal.prey,plant);assert.equal(s.biospheres[region].populations[plant],stock-1);
+ // Each rest restores at most its configured amount. Allow the animal's
+ // actual recovery priority to run until it is healed, then require feeding.
+ let meal=turn();for(let i=0;meal.npcAction.intent==='rest'&&i<4;i++)meal=turn();
+ assert.equal(meal.npcAction.targetId,base+'-instinct-feed');assert.equal(meal.wildlifeMeal.prey,plant);assert.equal(s.biospheres[region].populations[plant],stock-1);
  assert.equal(untrackedPopulation(s,region,species),initial-1);
  assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
 });

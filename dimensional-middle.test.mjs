@@ -1,7 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {candidateDimensionalLaw,withIntermediateDimensional,attainments,latticeCounts,registerDimensional,validateDimensional,validateDimensionalTarget,prepareDimensional,applyDimensional,dimensionalView} from './dimensional.mjs';
+import {candidateDimensionalLaw,withIntermediateDimensional,withAdvancedDimensional,attainments,latticeCounts,registerDimensional,validateDimensional,validateDimensionalTarget,prepareDimensional,applyDimensional,dimensionalView} from './dimensional.mjs';
 import {prepareTravel} from './travel-law.mjs';
+import {fixture,resolve,validate,view} from './engine.mjs';
+import {ordinaryHuman} from './living-actor.mjs';
+import {emptyWorld} from './world-registry.mjs';
+import {decode} from './cloud-adapter.mjs';
+// The existing compact native training trajectory can also run through the
+// actual shared resolver. No proof, native reserve or roll is seeded.
+const envelope=(s,intent,extra={})=>({requestId:'exp-'+s.revision+'-'+intent,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent,...extra});
+function engineStep(s,intent,targetId){const request=envelope(s,intent,{actorId:'a',targetId}),out=resolve(s,request,'player');assert.equal(out.result.status,'committed',JSON.stringify({targetId,result:out.result}));assert.equal(out.result.success,true,JSON.stringify({targetId,result:out.result}));Object.assign(s,out.state);return out.result;}
+function engineRegister(s,inputs){const out=resolve(s,envelope(s,'gm-register',{inputs}),'gm');assert.equal(out.result.status,'committed',JSON.stringify(out.result));Object.assign(s,out.state);}
+function engineNative(s,target){const id='exp-native-'+s.revision;const definition=structuredClone(target);if(definition.context)definition.context.description='Exercise the local spatial capability.';engineRegister(s,{targets:{[id]:definition}});return engineStep(s,target.context?'attempt':'cultivate-dimensional',id);}
 function setup(profile='F'){
  const actor={location:'yard',mana:10000,knowledge:['fact-west','fact-east','fact-road'],living:{health:{hp:100,injuries:[]}}};
  const s={time:0,rng:123456789,actors:{a:actor},targets:{road:{location:'yard',progress:0,travel:{to:'east',cost:3,seconds:20,knowledge:'fact-road',requires:['walk']}},back:{location:'east',progress:0,travel:{to:'yard',cost:3,seconds:20,knowledge:'fact-road',requires:['walk']}}},world:{entities:{west:{},east:{},road:{}},facts:{'fact-west':{entityId:'west',kind:'fact'},'fact-east':{entityId:'east',kind:'fact'},'fact-road':{entityId:'road',kind:'fact'}}}};
@@ -11,11 +21,11 @@ function setup(profile='F'){
 const t=(kind,extra={},location='yard')=>({location,progress:0,dimensional:{law:'da',kind,seconds:2,dc:1,...extra}});
 const use=(application,anchor,location='yard')=>({location,progress:0,context:{actorId:'a',seconds:4,cost:1,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},dimensionalUse:{law:'da',application,...(anchor?{anchor}:{})}});
 const q={actorId:'a'},m=s=>s.dimensional.a,l=s=>s.dimensionalLaws.da,v=s=>dimensionalView(s,'a').dimensional,plan=(s,t)=>prepareDimensional(s,q,t);
-function act(s,t,success=true){validateDimensionalTarget(s,t);const p=plan(s,t);assert.equal(p.reason,undefined,JSON.stringify({target:t,plan:p}));assert.ok(s.actors.a.mana>=p.action.cost);s.actors.a.mana-=p.action.cost;s.time+=p.action.seconds;const r=applyDimensional(s,q,p,success);if(success&&p.travel)s.actors.a.location=p.travel.to;validateDimensional(s);return r;}
+function act(s,t,success=true){if(s.schema===2){assert.equal(success,true);return engineNative(s,t);}validateDimensionalTarget(s,t);const p=plan(s,t);assert.equal(p.reason,undefined,JSON.stringify({target:t,plan:p}));assert.ok(s.actors.a.mana>=p.action.cost);s.actors.a.mana-=p.action.cost;s.time+=p.action.seconds;const r=applyDimensional(s,q,p,success);if(success&&p.travel)s.actors.a.location=p.travel.to;validateDimensional(s);return r;}
 function refill(s){if(m(s).strain||m(s).integrity<l(s).integrity)act(s,t('stabilize',{effort:10,seconds:10},s.actors.a.location));if(m(s).sru<v(s).resonance.capacity)act(s,t('recover',{effort:10,seconds:10},s.actors.a.location));}
 function opens(s,g,n){for(let i=1;i<=n;i++)if(!m(s).open.includes(g+'-'+i)){refill(s);act(s,t('open-position',{subject:g+'-'+i}));}}
 function study(s,subject){refill(s);act(s,t('study',{subject,effort:6,seconds:6}));}
-function walk(s,target){const p=prepareTravel(s.actors.a,s.targets[target]);assert.equal(p.reason,undefined);s.actors.a.location=p.to;s.actors.a.mana-=p.action.cost;s.time+=p.action.seconds;}
+function walk(s,target){if(s.schema===2)return engineStep(s,'move',target);const p=prepareTravel(s.actors.a,s.targets[target]);assert.equal(p.reason,undefined);s.actors.a.location=p.to;s.actors.a.mana-=p.action.cost;s.time+=p.action.seconds;}
 function reach(s,n){if(n>=1)act(s,t('awaken'));if(n>=2){opens(s,'axis',6);opens(s,'facet',6);study(s,'orientation');refill(s);act(s,use('orient'));}if(n>=3){opens(s,'pathway',6);opens(s,'anchor',4);study(s,'anchoring');refill(s);act(s,t('attune-anchor',{subject:'west'}));}if(n>=4){opens(s,'facet',12);opens(s,'pathway',12);opens(s,'junction',6);study(s,'fabric');refill(s);act(s,use('weave','west'));}if(n>=5){opens(s,'junction',12);opens(s,'boundary',6);study(s,'folding');refill(s);act(s,use('fold','west'));}if(n>=6){opens(s,'boundary',12);opens(s,'chamber',1);study(s,'passage');walk(s,'road');refill(s);act(s,t('attune-anchor',{subject:'east'},'east'));walk(s,'back');refill(s);act(s,t('traverse',{subject:'west',other:'east',route:'road',seconds:4}));}return s;}
 
 import {prepareDimensionalWard,applyDimensionalWard} from './dimensional-middle.mjs';
@@ -99,4 +109,40 @@ test('a newly registered latent rift can be surveyed only while formed; exposure
  const chart=view(s,'a','player').knownRifts[0];assert.equal(chart.stability,60);assert.equal(chart.windowClosesAt,50);assert.equal(chart.to,null);
  assert.deepEqual(resolve(s,q,'player').result,observed.result);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
  s.time=50;validate(s);assert.equal(view(s,'a','player').knownRifts[0].schedule,'closed');assert.equal(view(s,'a','player').knownRifts[0].stability,0);assert.equal(s.actors.a.knowledge.includes('fact-fracture'),true);
+});
+
+test('earned Rift Attainment carries finite cargo through actual crossings, pocket custody and market sale',()=>{
+ const s=fixture('native-expedition');s.world=emptyWorld('gm');s.actors.a.living=ordinaryHuman('Expedition cartographer');s.actors.a.attribute=100;s.actors.a.mana=10000; // ordinary funding fixture, not native capacity
+ const entity=(kind,name)=>({kind,name,summary:name+' expedition record.',links:[]});
+ const fact=(entityId,discovery='narrative')=>({entityId,text:'Survey of '+entityId,kind:'fact',discovery});
+ const route=(from,to,knowledge)=>({location:from,progress:0,travel:{to,cost:1,seconds:20,knowledge,requires:['walk']}});
+ const survey=(location,successFacts)=>({location,progress:0,context:{actorId:'a',description:'Survey the local expedition route.',dc:1,cost:1,seconds:6,uses:1,requiresKnowledge:[],successFacts}});
+ const rift=(from,to,fact)=>({law:'da',from,to,fact,opensAt:0,closesAt:1000000,requires:['walk'],mana:5});
+ const law=withAdvancedDimensional(withIntermediateDimensional(candidateDimensionalLaw()));
+ engineRegister(s,{entities:{west:entity('object','Home anchor'),east:entity('object','Training anchor'),far:entity('object','Far anchor'),road:entity('route','Training route'),rift:entity('rift','Outward rift'),returnrift:entity('rift','Return rift'),vault:entity('object','Personal pocket'),vein:entity('object','Quartz deposit'),market:entity('market','Home exchange')},
+ facts:{'fact-west':fact('west'),'fact-east':fact('east'),'fact-road':fact('road'),'fact-leg2':fact('road'),'fact-far':fact('far','resolved'),'fact-rift':fact('rift','resolved'),'fact-return':fact('returnrift','resolved'),'fact-vein':fact('vein','resolved'),'fact-market':fact('market')},
+ dimensionalLaws:{da:law},dimensionalEnroll:{a:{law:'da',talent:{group:'spatial',disciplines:['dimensional'],profile:'F'}}},dimensionalAnchors:{west:{law:'da',location:'yard',fact:'fact-west'},east:{law:'da',location:'east',fact:'fact-east'},far:{law:'da',location:'far-realm',fact:'fact-far'}},dimensionalPockets:{vault:{law:'da',owner:'a'}},dimensionalRifts:{rift:rift('west','far','fact-rift'),returnrift:rift('far','west','fact-return')},
+ items:{quartz:{name:'Frontier quartz',kind:'material',material:{grade:3,rarity:'uncommon',purity:76,condition:100,origin:'far-realm',properties:{hardness:20,resonance:35},traits:['resonant'],form:'crystal'}}},stocks:{a:{},vault:{},vein:{quartz:6},market:{}},accounts:['a','market'],
+ targets:{road:route('yard','east','fact-road'),back:route('east','yard','fact-road'),leg1:route('east','middle','fact-road'),leg2:route('middle','yard','fact-leg2'),chart:survey('yard',['fact-rift','fact-far']),returnchart:survey('far-realm',['fact-return','fact-vein']),cross: t('cross-rift',{subject:'rift',seconds:6}),returncross:t('cross-rift',{subject:'returnrift',seconds:6},'far-realm'),
+ gather:{location:'far-realm',progress:0,goods:{kind:'gather',item:'quartz',vendor:'vein',quantity:2,price:0,cost:1,seconds:120,dc:0,uses:3,rift:'rift',requiresKnowledge:['fact-vein']},physical:{requires:['grip'],onSuccess:{damage:8,damageKind:'environment'}}},
+ sell:{location:'yard',progress:0,goods:{kind:'sell',item:'quartz',vendor:'market',quantity:2,price:11,cost:0,seconds:300,dc:0,uses:3,requiresKnowledge:['fact-market']}},
+ buy:{location:'yard',progress:0,goods:{kind:'buy',item:'quartz',vendor:'market',quantity:2,price:14,cost:0,seconds:60,dc:0,uses:3,requiresKnowledge:['fact-market'],market:{stockTarget:6,minPercent:100,maxPercent:150}}}}});
+ s.economy.balances.market=50; // ordinary treasury fixture
+ const reveal=resolve(s,envelope(s,'gm-reveal',{inputs:{actorId:'a',facts:['fact-west','fact-east','fact-road','fact-leg2','fact-market']}}),'gm');assert.equal(reveal.result.status,'committed');Object.assign(s,reveal.state);
+ const reject=(intent,targetId,reason)=>{const out=resolve(s,envelope(s,intent,{actorId:'a',targetId}),'player');assert.equal(out.result.reason,reason,JSON.stringify(out.result));assert.equal(out.state,s);};
+ reject('cultivate-dimensional','cross','dimensional-capability');
+ reachMid(s,9);assert.equal(m(s).proofs.length,9);
+ openHere(s,'pathway',48);openHere(s,'junction',48);openHere(s,'boundary',48);openHere(s,'chamber',3);learn(s,'rift');refill(s);
+ reject('cultivate-dimensional','cross','dimensional-capability');engineStep(s,'attempt','chart');refill(s);
+ engineStep(s,'cultivate-dimensional','cross');assert.equal(m(s).proofs.length,10);assert.equal(s.actors.a.location,'far-realm');assert.ok(m(s).riftHistory.includes('rift'));
+ reject('cultivate-dimensional','returncross','dimensional-capability');engineStep(s,'attempt','returnchart');refill(s);act(s,here(s,'attune-anchor',{subject:'far'}));
+ const hp=s.actors.a.living.health.hp;engineStep(s,'gather','gather');assert.equal(s.goods.stocks.vein.quartz,4);assert.equal(s.goods.stocks.a.quartz,2);assert.ok(s.actors.a.living.health.hp<hp);
+ reject('sell','sell','access');refill(s);act(s,here(s,'store-pocket',{subject:'vault',anchor:'far',item:'quartz',amount:2}));
+ assert.equal(s.goods.stocks.a.quartz,undefined);assert.equal(s.goods.stocks.vault.quartz,2);
+ refill(s);engineStep(s,'cultivate-dimensional','returncross');assert.equal(s.actors.a.location,'yard');assert.ok(m(s).riftHistory.includes('returnrift'));
+ reject('sell','sell','stock');refill(s);act(s,here(s,'retrieve-pocket',{subject:'vault',anchor:'west',item:'quartz',amount:2}));
+ const request=envelope(s,'sell',{actorId:'a',targetId:'sell'}),sold=resolve(s,request,'player');assert.equal(sold.result.status,'committed',JSON.stringify(sold.result));assert.equal(sold.result.inventory.coinDelta,11);Object.assign(s,sold.state);
+ assert.deepEqual(resolve(s,request,'player').result,sold.result);assert.equal(s.goods.stocks.market.quartz,2);assert.equal(s.goods.stocks.a.quartz,undefined);assert.deepEqual(s.goods.stocks.vault,{});assert.equal(s.economy.balances.market,39);assert.equal(s.economy.balances.a,11);
+ assert.equal(s.goods.stocks.vein.quartz+s.goods.stocks.market.quartz,6);assert.equal(s.goods.items.quartz.material.origin,'far-realm');reject('buy','buy','funds');
+ validate(s);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);assert.equal(view(s,'a','player').location,'yard');
 });
