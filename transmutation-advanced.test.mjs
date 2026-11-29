@@ -182,7 +182,7 @@ test('independently earned High Sage and Genesis regulation exchange native atta
  const startMage=arcaneSetup();startMage.embodiedAscension=true;
  const mage=arcaneFill(arcaneStep(arcaneProof(arcaneReady(10,startMage),10),'circle-10'));
  assert.equal(mage.arcane.a.circle,10);
- s.world=structuredClone(mage.world);s.arcaneLaws=mage.arcaneLaws;s.arcaneSpells=mage.arcaneSpells;s.arcane={d:mage.arcane.a};
+ s.world=structuredClone(mage.world);s.revision=mage.revision;s.arcaneLaws=mage.arcaneLaws;s.arcaneSpells=mage.arcaneSpells;s.arcane={d:mage.arcane.a};
  s.actors.d={...mage.actors.a,controller:'mage',location:'garden',attribute:50,proficiency:0};s.actors.d.living.name='High Sage';
  s.time=Math.max(s.time,mage.time)+120;
  s.actors.d.combatCoordinates={location:'garden',x:1,y:0};s.actors.a.combatCoordinates={location:'garden',x:0,y:0};
