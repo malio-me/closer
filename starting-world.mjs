@@ -18,7 +18,7 @@ import {academyExpansion,EXAM_EDITION,EXAM_FACT,EXAM_CLOSE} from './starting-wor
 import {eventBatch} from './starting-world-events.mjs';
 import {justiceBatch} from './starting-world-justice.mjs';
 import {ancestralLegacies,addAncestralPrelude,legacyBatch} from './starting-world-ancestors.mjs';
-import {divineFoundation,attachDivineTradition,sacredCurriculum,sacredChapelDefinitions} from './starting-world-divine.mjs';
+import {divineFoundation,attachDivineTradition,sacredCurriculum,sacredChapelDefinitions,divineJurisdictionDefinitions,divineProgressionCurricula} from './starting-world-divine.mjs';
 import {archaeologyBatches} from './starting-world-archaeology.mjs';
 import {wildernessBatches} from './starting-world-wilderness.mjs';
 import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,buildIndependentOrder,clandestineBatches} from './starting-world-faiths.mjs';
@@ -248,6 +248,17 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
   for(const [id,t] of Object.entries(faith.targets))if(!required.has(id)){publicActions.targets[id]=t;delete faith.targets[id];}
   s=register(s,faith,'faith-'+f[0]);
   if(Object.keys(publicActions.targets).length)s=register(s,publicActions,'faith-'+f[0]+'-public-actions');
+ }
+ const divineJurisdictions=divineJurisdictionDefinitions(s,{entity,link,fact,route});
+ s=register(s,divineJurisdictions.definition,'divine-jurisdiction-definitions');
+ for(const [actorId,facts] of Object.entries(divineJurisdictions.knowledge)){
+  const q={requestId:'foundation-divine-jurisdiction-knowledge-'+actorId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId,facts}};
+  const result=resolve(s,q,'gm');if(result.result.status!=='committed')throw Error(JSON.stringify(result.result));s=result.state;
+ }
+ s=register(s,divineJurisdictions.registration,'divine-jurisdiction-registry');
+ for(const curriculum of divineProgressionCurricula(s)){
+  s=register(s,curriculum.batch,'divine-curriculum-'+curriculum.actor);
+  for(const [who,goals] of Object.entries(curriculum.goals))s.actors[who].agency.goals.push(...goals);
  }
  for(const [i,b] of covenantCurriculum(s).entries())s=register(s,b,'covenant-curriculum-'+i);
  for(const f of independentOrders)s=register(s,buildIndependentOrder(f,helpers),'order-'+f[0]);

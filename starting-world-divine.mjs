@@ -1,4 +1,7 @@
 import {createHash} from 'node:crypto';
+import {middlePositions} from './godhood-middle.mjs';
+import {advancedPositions} from './godhood-advanced.mjs';
+import {validateGodhoodTarget,firmamentTrainingOptions} from './godhood.mjs';
 import {candidateGodhoodLaw,withMiddleGodhood,withAdvancedGodhood,withApexGodhood,withGodhoodIdentity,withGodhoodRefinement} from './godhood.mjs';
 import {candidateMysticismLaw,withMiddleMysticism,withAdvancedMysticism,withApexMysticism,withTranscendentMysticism,withMysticismIdentity,withMysticismInfrastructure,withMysticismRefinement} from './mysticism.mjs';
 // Newly authored traditional divine inhabitants, not invented mortal ancestors.
@@ -202,4 +205,119 @@ export function sacredServiceActions(s,{site,provider,patient,manager,injury,fee
   entities:{[id]:{kind:'service',name:'Proposed sacred treatment',summary:'A proposed local temple service; delivery requires separate acceptance, funding and sacred approval.',links:[{kind:'entity',id:site},{kind:'actor',id:provider},{kind:'actor',id:patient}]}},
   facts:{[fact]:{entityId:id,kind:'fact',discovery:'narrative',text:'A proposed temple treatment for '+fee+' coins. No payment or consent has been recorded.'}},
   mysticismServices:{[id]:{site,provider,patient,fact,kind,fee,...(kind==='injury'?{injury}:{})}},targets}};
+}
+
+// The three existing gods can draw on a finite common deep well. One shared
+// secondary divine location supplies distinct jurisdictions, not new ranks
+// or three duplicate realm simulations.
+export function divineJurisdictionDefinitions(s,{entity,link,fact,route}){
+ const realm='divine-heavens',outpost='divine-heavens-outskirts',well='essence-heavens-deep',outerWell='essence-heavens-outskirts',entities={},facts={},targets={},divineEssenceSources={},divineDomains={},knowledge={};
+ const add=(id,kind,name,description,links=[])=>{entities[id]=entity(kind,name,description,links);const f='fact-'+id;facts[f]=fact(id,description);return f;};
+ const locationFact=add(outpost,'location','Outer Divine Court','A separate court within the Divine Heavens where compatible secondary jurisdictions may be sought.',[link('entity',realm)]);
+ targets['road-divine-outskirts']=route(realm,outpost,30);targets['road-divine-outskirts-return']=route(outpost,realm,30);
+ for(const [id,location] of [[well,realm],[outerWell,outpost]]){
+  const f=add(id,'divine-source','Deep divine essence well','A finite shared natural Divine Essence reserve; no automatic replenishment.',[link('entity',location)]);
+  divineEssenceSources[id]={law,location,fact:f,capacity:10000000000000};
+  targets['draw-'+id]={location,progress:0,godhood:{law,kind:'draw-essence',subject:id,amount:10000000000,seconds:30,dc:1}};
+ }
+ for(const slug of Object.keys(divineTraditions)){
+  const god='deity-'+slug,custodian='custodian-'+slug,primary='domain-'+slug,satellite=primary+'-outer';
+  const f=add(satellite,'divine-domain',divineTraditions[slug][1]+' — Outer Court','A compatible but unclaimed secondary jurisdiction, subject to independent acknowledgment.',[link('entity',outpost)]);
+  divineDomains[satellite]={law,location:outpost,fact:f,concept:s.divineDomains[primary].concept,custodian};
+  knowledge[god]=[locationFact,'fact-'+well,'fact-'+outerWell,f];
+  knowledge[custodian]=[locationFact,'fact-'+well,'fact-'+outerWell,f];
+ }
+ // One existing independent traditional inhabitant may pursue a comparable
+ // hearth domain. Opposition is an actual encounter, not a scheduled victory.
+ const rival='custodian-hearth',rivalDomain='domain-hearth-threshold';
+ const rf=add(rivalDomain,'divine-domain','Threshold and hospitality','A distinct jurisdiction sharing the hearth concept; competing manifestations must be genuine.',[link('entity',realm)]);
+ divineDomains[rivalDomain]={law,location:realm,fact:rf,concept:s.divineDomains['domain-hearth'].concept,custodian:'deity-hearth'};
+ knowledge[rival].push(rf);knowledge['deity-hearth'].push(rf);
+ return {definition:{entities,facts,targets},knowledge,registration:{divineDomains,divineEssenceSources,divineFirmamentEnroll:{[rival]:{law,talent:{group:'divine',disciplines:['godhood'],profile:'B'},focus:'authority'}}}};
+}
+
+// Small reusable progression curriculum, shared native definitions and
+// actual independently selected NPC goals. No apex position catalogue here.
+export function divineProgressionCurricula(s){
+ const result=[],realm='divine-heavens';
+ const basic=['axis-identity','axis-essence','channel-1','channel-2','node-1','node-2','essence-1','axis-domain','facet-1','channel-3','node-3','axis-anchoring','channel-4','node-4','interface-1','anchor-1'];
+ for(const [actor,primary,satellite,rival] of [
+  ...Object.keys(divineTraditions).map(slug=>['deity-'+slug,'domain-'+slug,'domain-'+slug+'-outer',slug==='hearth'?'custodian-hearth':null]),
+  ['custodian-hearth','domain-hearth-threshold',null,'deity-hearth']
+ ]){
+  const prefix='firmament-'+actor,targets={},goals={};
+  const goal=(who,key,intent='cultivate-godhood',priority=90,repeat=false)=>(goals[who]??=[]).push({id:prefix+'-'+key,intent,targetId:prefix+'-'+key,motive:'growth',priority,repeat,done:false,...(repeat?{cooldown:30}:{})});
+  const rite=(key,kind,subject,extra={},location=realm)=>targets[prefix+'-'+key]={location,progress:0,godhood:{law,kind,seconds:30,dc:1,...(subject?{subject}:{}),...extra}};
+  const use=(key,mode,domain,who=actor,extra={})=>targets[prefix+'-'+key]={location:s.divineDomains[domain].location,progress:0,context:{actorId:who,description:'Demonstrate '+mode+' through the actual Divine Firmament.',dc:8,cost:0,seconds:8,uses:1,requiresKnowledge:[s.divineDomains[domain].fact],successFacts:[]},godhoodUse:{law,domain,mode,...extra}};
+  if(actor==='custodian-hearth'){
+   for(const [key,kind,subject] of [['ignite','ignite-spark'],['stabilise','stabilize-circulation'],['petition','petition-domain',primary],['anchor','anchor-existence',primary]]){rite(key,kind,subject);goal(actor,key,'cultivate-godhood',98,key==='petition');}
+   for(const key of basic){rite('open-'+key,'open-position',key);goal(actor,'open-'+key);}
+   rite('acknowledge','acknowledge-domain',primary,{claimant:actor});goal('deity-hearth','acknowledge','cultivate-godhood',99,true);
+   use('prove-domain','domain',primary);goal(actor,'prove-domain','attempt',98);
+  }
+  for(const [key,v] of Object.entries({...middlePositions,...advancedPositions})){
+   rite('open-'+key,'open-position',key,{},v[0]>=9&&satellite?s.divineDomains[satellite].location:realm);
+   goal(actor,'open-'+key);
+  }
+  for(const [key,kind,extra] of [['reservoir','form-reservoir',{}],['deposit','deposit-domain',{amount:100000}],['withdraw','withdraw-domain',{amount:20000}],['manifest','manifest-authority',{}]]){
+   rite(key,kind,primary,extra);goal(actor,key,'cultivate-godhood',98);
+  }
+  rite('dismiss','dismiss-authority',primary);rite('fortify','fortify-manifestation',primary);
+  use('authority','authority',primary);goal(actor,'authority','attempt',98);
+  use('manifestation','manifestation',primary);
+  if(rival){rite('opposition','oppose-manifestation',primary,{rival});}
+  if(satellite){
+   const loc=s.divineDomains[satellite].location;
+   rite('petition-jurisdiction','petition-jurisdiction',satellite,{},loc);goal(actor,'petition-jurisdiction','cultivate-godhood',97,true);
+   rite('acknowledge-jurisdiction','acknowledge-jurisdiction',satellite,{claimant:actor},loc);goal(s.divineDomains[satellite].custodian,'acknowledge-jurisdiction','cultivate-godhood',99,true);
+   rite('decline-jurisdiction','decline-jurisdiction',satellite,{claimant:actor},loc);
+   use('jurisdiction','jurisdiction',satellite);goal(actor,'jurisdiction','attempt',98);
+   for(const [key,kind,extra] of [['network','form-network',{}],['network-deposit','deposit-network',{amount:1000000}],['network-withdraw','withdraw-network',{amount:100000}],['network-route','route-essence',{amount:100000}],['kingdom','found-kingdom',{}],['continuity','bind-continuity',{}],['continuity-deposit','deposit-continuity',{amount:10000000}],['continuity-restore','restore-continuity',{}],['restore-source','restore-essence-source',{source:'essence-heavens-outskirts',amount:1000000}],['sovereignty','integrate-sovereignty',{primary:'essence-heavens-deep',satellite:'essence-heavens-outskirts',amount:1000000}]]){
+    rite(key,kind,satellite,extra,loc);
+    if(['network','network-deposit','network-route','kingdom'].includes(key))goal(actor,key,'cultivate-godhood',98);
+   }
+   use('personal-law','personal-law',satellite);goal(actor,'personal-law','attempt',98);
+  }
+  for(const key of ['essence-heavens-deep','essence-heavens-outskirts']){
+   (goals[actor]??=[]).push({id:prefix+'-draw-'+key,intent:'cultivate-godhood',targetId:'draw-'+key,motive:'growth',priority:40,repeat:true,done:false,cooldown:30});
+  }
+  result.push({actor,batch:{targets},goals});
+ }
+ return result;
+}
+
+// Trusted host requests the selected feasible training action, not an
+// arbitrary mutation. Stable IDs avoid accumulating identical definitions.
+export function divineTrainingAction(s,{actorId,kind,subject,amount}){
+ const option=firmamentTrainingOptions(s,actorId).find(x=>x.target.godhood.kind===kind&&x.target.godhood.subject===subject&&(amount===undefined||x.target.godhood.amount===amount));
+ if(!option)throw Error('no feasible Firmament training action');
+ const id='firmament-training-'+createHash('sha256').update(JSON.stringify(option.target)).digest('hex').slice(0,24);
+ return {targetId:id,intent:option.intent,inputs:{targets:s.targets[id]?{}:{[id]:option.target}}};
+}
+
+// Contextual divine cooperation binds named actual participants and an
+// existing domain. The generated offer is not consent; native laws own
+// all capability gates, exact terms, finite uses, withdrawals and costs.
+export function divineCooperationActions(s,{source,recipient,domain,mode,amount}){
+ const m=s.divineFirmaments?.[source],v=s.divineDomains?.[domain],a=s.actors[source],b=s.actors[recipient];
+ if(!m||!v||m.law!==v.law||source===recipient||!a?.living?.health.hp||!b?.living?.health.hp||!a.knowledge.includes(v.fact)||!b.knowledge.includes(v.fact)||!['delegated','kingdom','accord'].includes(mode))throw Error('no eligible divine cooperation');
+ const targetDomain=mode==='accord'?s.divineFirmaments?.[recipient]?.domain:domain,other=s.divineDomains[targetDomain];
+ if(!other||!a.knowledge.includes(other.fact)||!b.knowledge.includes(other.fact)||a.location!==v.location||b.location!==other.location||mode==='delegated'&&m.domain!==domain||mode==='kingdom'&&m.satellite!==domain||mode==='accord'&&(![m.domain,m.satellite].includes(domain)||v.concept!==other.concept||v.location===other.location||!Number.isSafeInteger(amount)||amount<1||amount>1000000000))throw Error('no eligible divine cooperation');
+ const id='divine-cooperation-'+createHash('sha256').update(JSON.stringify([source,recipient,domain,mode,amount??null,s.revision])).digest('hex').slice(0,24),targets={};
+ const rite=(key,kind,subject,extra,location=v.location)=>targets[id+'-'+key]={location,progress:0,godhood:{law:m.law,kind,subject,seconds:8,dc:8,...extra}};
+ if(mode==='accord'){
+  const fields={recipient,destination:targetDomain,amount};
+  rite('offer','offer-accord',domain,fields);rite('deliver','deliver-accord',domain,fields);
+  rite('accept','accept-accord',targetDomain,{source},other.location);rite('decline','decline-accord',targetDomain,{source},other.location);rite('revoke','revoke-accord',domain,{});
+ }else{
+  const mission=id+'-use';
+  targets[mission]={location:v.location,progress:0,context:{actorId:recipient,description:'Apply the specifically delegated divine capability.',seconds:8,cost:0,dc:8,uses:1,requiresKnowledge:[v.fact],successFacts:[]},godhoodUse:{law:m.law,domain,mode,source}};
+  if(mode==='delegated')for(const key of ['offer','accept','decline','revoke'])rite(key,key+'-delegation',domain,{mission});
+  else for(const key of ['grant','revoke'])rite(key,key+'-kingdom',domain,{mission});
+ }
+ // Validate cross-references against proposed definitions before handing
+ // them to the existing trusted registration transaction.
+ const proposed={...s,targets:{...s.targets,...targets}};
+ for(const x of Object.values(targets))validateGodhoodTarget(proposed,x);
+ return {id,inputs:{targets}};
 }

@@ -80,3 +80,21 @@ test('higher sacred opportunities are real mission definitions without seeded ch
  assert.equal(s.mysticism.a.proofs.length,0);assert.equal(s.mysticism.a.charge,0);assert.equal(s.mysticismRequests?.a,undefined);
  for(const key of ['vessel','manifest','sanctify','miracle','domain','ministry'])assert.equal(resolve(s,q(s,'cultivate-mysticism','hearth-pilgrim-'+key),'player').result.status,'rejected');
 });
+
+test('higher divine curricula use existing gods and bounded wells without pre-granted authority',()=>{
+ const s=fresh(),realm='divine-heavens',outer='divine-heavens-outskirts';validate(s);
+ assert.equal(s.divineEssenceSources['essence-heavens-deep'].remaining,10000000000000);
+ assert.equal(s.divineEssenceSources['essence-heavens-outskirts'].location,outer);
+ assert.equal(s.divineFirmaments['custodian-hearth'].proofs.length,0);
+ assert.equal(s.divineDomains['domain-hearth-threshold'].concept,s.divineDomains['domain-hearth'].concept);
+ for(const slug of ['hearth','stars','tides']){
+  const god='deity-'+slug,p='firmament-'+god+'-',domain='domain-'+slug;
+  assert.equal(s.divineDomains[domain+'-outer'].concept,s.divineDomains[domain].concept);
+  assert.equal(s.divineDomains[domain+'-outer'].location,outer);
+  assert.equal(s.targets[p+'reservoir'].godhood.subject,domain);
+  assert.equal(s.targets[p+'personal-law'].godhoodUse.domain,domain+'-outer');
+  assert.equal(s.divineFirmaments[god].reservoir,undefined);assert.equal(s.divineFirmaments[god].kingdom,undefined);
+ }
+ assert.equal(s.targets['road-divine-outskirts'].location,realm);
+ assert.equal(resolve(s,q(s,'cultivate-godhood','firmament-deity-hearth-reservoir'),'player').result.status,'rejected');
+});

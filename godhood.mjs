@@ -2,7 +2,7 @@ import {refinedDivineCapacity,refinedDraw,refinedAuthorityCost,validGodhoodRefin
 export {withGodhoodRefinement} from './godhood-refinement.mjs';
 import {validGodhoodIdentityLaw,validGodhoodIdentity,enrollGodhoodIdentity,godhoodCapacity,divineOpeningCost,divineDrawFactor,godhoodIdentityModifier,identityKinds,validIdentityTarget,prepareIdentity,applyIdentity,identityView} from './godhood-identity.mjs';
 export {withGodhoodIdentity,godhoodHeritage} from './godhood-identity.mjs';
-import {apexPositions,validApexLaw,validApexActor,apexKinds,validApexTarget,prepareApex,applyApex,apexView,incomingAccords} from './godhood-apex.mjs';
+import {apexGroups,apexPositions,validApexLaw,validApexActor,apexKinds,validApexTarget,prepareApex,applyApex,apexView,incomingAccords} from './godhood-apex.mjs';
 export {withApexGodhood} from './godhood-apex.mjs';
 import {advancedPositions,validAdvancedLaw,validAdvancedActor,advancedKinds,advancedModes,validAdvancedTarget,validAdvancedUse,prepareAdvanced,applyAdvanced,advancedView,incomingAdvanced,domainOccupied} from './godhood-advanced.mjs';
 export {withAdvancedGodhood} from './godhood-advanced.mjs';
@@ -99,3 +99,33 @@ export function applyGodhood(s,q,plan,success){const a=q.actorId,m=mFor(s,a),l=l
  return {kind,success,deuSpent:plan.deu,...(m?{rank:rank(m),deu:m.deu}:{}),...(kind.startsWith('use-')?{modifier:plan.modifier}:{}),...(success&&plan.gain?{deuGained:plan.gain}:{})};
 }
 export function godhoodView(s,a){const m=mFor(s,a),l=lawFor(s,a),incoming=Object.entries(s.divineFirmaments??{}).flatMap(([claimant,x])=>x.claim?.status==='pending'&&x.claim.until>s.time&&domain(s,x.claim.domain)?.custodian===a?[{claimant,...x.claim}]:[]);return {...incomingDelegations(s,a),...incomingAdvanced(s,a),...incomingAccords(s,a),...(m?{godhood:{rank:{number:rank(m),name:divineRanks[rank(m)-1]??'Unawakened Firmament',total:16,implementedThrough:l.maxRank},essence:{current:m.deu,capacity:cap(s,a,m)},firmament:{opened:m.open.length,total:1179,groups:Object.fromEntries(Object.keys(firmamentCounts).map(k=>[k,{opened:m.open.filter(x=>catalogue[x]?.group===k).length,total:firmamentCounts[k]}]))},...(m.assessed?{potential:potential(s,a)}:{}),...(m.claim?{claim:{...m.claim}}:{}),...(m.domain?{domain:m.domain}:{}),...(m.anchor?{anchor:{...m.anchor}}:{}),...middleView(s,a,m),...advancedView(s,a,m),...apexView(s,a,m),...identityView(s,a,m,l),...divineRefinementView(s,a,l,m)}}:{}),...(incoming.length?{divineDomainPetitions:incoming}:{})};}
+
+// Pure contextual training discovery. No new progression owner or action
+// resolution: the same native planner checks rank, prerequisites and costs.
+// A host can register only the selected definition via ordinary gm-register.
+export function firmamentTrainingOptions(s,actorId){
+ const m=mFor(s,actorId),a=s.actors[actorId],l=lawFor(s,actorId);
+ if(!m||!l||!live(s,actorId))return [];
+ const r=rank(m),result=[],open=new Set(m.open);
+ const consider=(p)=>{
+  const target={location:a.location,progress:0,godhood:{law:m.law,seconds:30,dc:1,...p}};
+  validateGodhoodTarget(s,target);
+  const plan=prepareGodhood(s,{actorId},target);
+  if(plan&&!plan.reason)result.push({target,intent:godhoodIntent,deuCost:plan.deu,gain:plan.gain??0,...(plan.positions?{positions:[...plan.positions]}:{})});
+ };
+ for(const [key,v] of Object.entries(early))if(v[0]===r&&r<l.maxRank&&!open.has(key)&&v[2].every(k=>open.has(k))&&!own(apexPositions,key))consider({kind:'open-position',subject:key});
+ if(l.apex&&r>=12&&r<16){
+  for(const group of apexGroups){
+   const pending=Object.entries(apexPositions).filter(([key,v])=>key.startsWith(group+'-')&&v[0]===r&&!open.has(key));
+   // Only one useful batch per group; choose the largest affordable valid
+   // prefix, with native dependencies checked by prepareGodhood.
+   for(let count=Math.min(pending.length,l.apex.batchMax);count>0;count--){
+    const before=result.length;consider({kind:'open-constellation',subject:group,amount:count,seconds:Math.max(30,2*count)});
+    if(result.length>before)break;
+   }
+  }
+  if(r===15&&!open.has('sovereignty')&&apexPositions.sovereignty[2].every(k=>open.has(k)))consider({kind:'open-position',subject:'sovereignty'});
+ }
+ for(const [key,z] of Object.entries(s.divineEssenceSources??{}))if(z.law===m.law&&z.location===a.location&&known(s,actorId,z.fact)&&z.remaining>0)consider({kind:'draw-essence',subject:key,amount:l.sourceDrawMax});
+ return result;
+}
