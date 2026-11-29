@@ -20,7 +20,7 @@ export function validateLifecycles(s){
   if(l.settlement!==undefined&&(!l.death||!l.will||!only(l.settlement,['beneficiary','revision'])||l.settlement.beneficiary!==l.will.beneficiary||!uint(l.settlement.revision)||l.settlement.revision<=l.death.revision||l.settlement.revision>s.revision||count(s.economy?.balances,a)!==0||Object.keys(s.goods?.stocks[a]??{}).length))throw Error('invalid estate settlement');
  }
  for(const t of Object.values(s.targets))if(own(t,'estate')){
-  const p=t.estate;if(!only(p,['kind','owner','beneficiary','seconds','cost','uses'])||!estateIntents.includes(p.kind)||!actor(s,p.owner)||!own(s.lifecycles,p.owner)||!actor(s,p.beneficiary)||p.owner===p.beneficiary||!uint(p.seconds)||!p.seconds||!uint(p.cost)||!uint(p.uses)||['physical','travel','social','healthCare','nativePractice','nativeChallenge','profession','context','goods','organisation','political','affiliation'].some(k=>own(t,k)))throw Error('invalid estate target');
+  const p=t.estate;if(!only(p,['kind','owner','beneficiary','seconds','cost','uses','knowledge'])||!estateIntents.includes(p.kind)||!actor(s,p.owner)||!own(s.lifecycles,p.owner)||!actor(s,p.beneficiary)||p.owner===p.beneficiary||!uint(p.seconds)||!p.seconds||!uint(p.cost)||!uint(p.uses)||own(p,'knowledge')&&s.world?.facts?.[p.knowledge]?.kind!=='fact'||['physical','travel','social','healthCare','nativePractice','nativeChallenge','profession','context','goods','organisation','political','affiliation'].some(k=>own(t,k)))throw Error('invalid estate target');
  }
 }
 export function registerLifecycles(s,inputs){
@@ -38,6 +38,7 @@ export function recordDeath(s,a,targetId,health){
 export function prepareEstate(s,q,t){
  const p=t.estate;if(!p||p.kind!==q.intent)return {reason:'unsupported'};
  const l=s.lifecycles[p.owner];if(!p.uses)return {reason:'estate-unavailable'};
+ if(p.knowledge&&!s.actors[q.actorId].knowledge.includes(p.knowledge))return {reason:'estate-unknown'};
  if(p.kind==='bequeath'){
   if(q.actorId!==p.owner||l.death||deceased(s,p.beneficiary)||l.will?.beneficiary===p.beneficiary)return {reason:'estate-authority'};
  }else{
@@ -59,6 +60,12 @@ export function applyEstate(s,q,{p,coins=0,items={},runes=[]}){
   l.settlement={beneficiary:q.actorId,revision:s.revision};
  }
  return {kind:p.kind,owner:p.owner,beneficiary:p.beneficiary,coins,items:{...items},...(runes.length?{runes:[...runes]}:{})};
+}
+// An heir must know the disclosed testament, not inspect private wills
+// or inherit automatically. The same claim planner governs all actors.
+export function estateGoals(s,a){
+ const actor=s.actors[a];if(!actor?.agency||!actor.living?.health.hp||deceased(s,a))return [];
+ return Object.entries(s.targets).filter(([id,t])=>!t.secret&&t.location===actor.location&&t.estate?.kind==='inherit'&&t.estate.beneficiary===a&&t.estate.knowledge&&actor.knowledge.includes(t.estate.knowledge)&&!actor.agency.goals.some(g=>!g.done&&g.targetId===id)&&!prepareEstate(s,{actorId:a,intent:'inherit'},t).reason).map(([targetId])=>({id:targetId,targetId,intent:'inherit',source:'estate-continuity',motive:'duty',priority:60,repeat:false,done:false}));
 }
 export function lifecycleView(s,a){
  const l=s.lifecycles?.[a];if(!l)return {};

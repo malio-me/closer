@@ -94,6 +94,34 @@ export function awardPatronage(s,q,result){const p=s.patronageAchievements?.[q.t
 // Optional independent stewardship of an existing patron's institutions.
  // Only publicly known local actions are proposed. Normal preparation
  // remains the authority for rank, DP, DEU, material and officer gates.
+// A candidate's own opportunities are independent of a patron's
+// strategy flag. No decision on behalf of a player or another soul.
+export function seaContinuityGoals(s,a){
+ const actor=s.actors[a],n=actor?.agency;if(!n)return [];
+ const p=n.personality,goals=[];
+ for(const [targetId,t] of Object.entries(s.targets)){
+  const k=t.patronage?.kind,q={actorId:a,targetId,intent:patronageIntent};
+  if(!k||t.secret||t.location!==actor.location||n.goals.some(g=>!g.done&&g.targetId===targetId)||!seaSoulAction(s,q,t))continue;
+  let priority=0,motive='growth';
+  if(['awaken-sea-candidate','stabilize-sea-candidate'].includes(k)&&p.ambition+p.diligence>=100)priority=45;
+  if(k==='receive-sea-mentorship'){
+   const offer=s.targets[t.patronage.offer]?.patronage,teacher=offer?.teacher?s.seaCandidates?.[offer.teacher]?.actor:offer?.patron,r=n.relationships[teacher];
+   if(p.diligence>=50&&(r?.trust??0)-(r?.resentment??0)>=10)priority=50;
+  }
+  if(k==='accept-preservation'&&p.caution>=50){priority=90;motive='survival';}
+  if(k==='renew-preservation'&&p.caution>=50&&s.seaPreservations?.[a]?.until-s.time<=300){priority=95;motive='survival';}
+  if(k==='accept-transition'){
+   const r=n.relationships[t.patronage.patron];
+   if(p.ambition>=65&&p.caution<=60&&(r?.trust??0)-(r?.resentment??0)>=20){priority=80;motive='survival';}
+  }
+  // The candidate's own prior acceptance is checked by the native
+  // planner. No automatic ascension or forced new incarnation.
+  if(k==='complete-reincarnation'&&p.ambition>=65&&p.caution<=60){priority=85;motive='survival';}
+  if(!priority||preparePatronage(s,q,t).reason)continue;
+  goals.push({id:targetId,targetId,intent:patronageIntent,source:'sea-continuity',motive,priority,repeat:false,done:false});
+ }
+ return goals;
+}
 export function patronageGoals(s,a){
  const actor=s.actors[a],n=actor?.agency;if(!n||!live(s,a))return [];
  const out=[];

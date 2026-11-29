@@ -1,7 +1,7 @@
 // Trusted campaign host: one player action plus a bounded number of autonomous
 // turns, committed atomically via the existing provider revision contract.
 import {decode,digest} from './cloud-adapter.mjs';
-import {resolve,resolveEncounter,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers,inspectSpellApplication,inspectOriginalTechnique,inspectOriginalRunic,inspectRunicApplication,inspectTechniqueApplication,inspectSoulMethod,inspectSoulMethodApplication,inspectSoulStudy,inspectSpatialMethod,inspectSpatialMethodApplication,inspectSpatialStudy,inspectGenesisMethod,inspectGenesisMethodApplication,inspectGenesisStudy,inspectMysticMethod,inspectMysticMethodApplication,inspectMysticStudy,inspectDivineMethod,inspectDivineMethodApplication} from './engine.mjs';
+import {resolve,resolveEncounter,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers,inspectSpellApplication,inspectOriginalTechnique,inspectOriginalRunic,inspectRunicApplication,inspectTechniqueApplication,inspectSoulMethod,inspectSoulMethodApplication,inspectSoulStudy,inspectSpatialMethod,inspectSpatialMethodApplication,inspectSpatialStudy,inspectGenesisMethod,inspectGenesisMethodApplication,inspectGenesisStudy,inspectMysticMethod,inspectMysticMethodApplication,inspectMysticStudy,inspectDivineMethod,inspectDivineMethodApplication,continuityOptions} from './engine.mjs';
 import {reconcile} from './bridge.mjs';
 import {statusWindows,actionWindows} from './system-windows.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -12,6 +12,16 @@ function budget(value){if(!Number.isSafeInteger(value)||value<0||value>5)throw E
 function projection(s,actorId,principal){
  const v=view(s,actorId,principal),world=worldView(s,principal,actorId);
  return {revision:s.revision,time:s.time,status:statusWindows(v),facts:world.facts,conversation:v.localConversation??[],recentDialogue:v.recentDialogue??[]};
+}
+export function inspectContinuity(snapshot,campaignId,principal,actorId){
+ const s=decode(snapshot.text,campaignId);return {revision:s.revision,time:s.time,...continuityOptions(s,actorId,principal)};
+}
+// Selection is a view change, not an action, ownership transfer or clock
+// advance. Each perspective has its own current knowledge and status.
+export function selectContinuityPerspective(snapshot,campaignId,principal,actorId,destination){
+ const s=decode(snapshot.text,campaignId),links=continuityOptions(s,actorId,principal).links;
+ if(!links.some(x=>x.actorId===destination))throw Error('continuity-perspective');
+ return {actorId:destination,...projection(s,destination,principal),continuity:continuityOptions(s,destination,principal)};
 }
 export function inspectGameplay(snapshot,campaignId,principal,actorId){
  return projection(decode(snapshot.text,campaignId),actorId,principal);
@@ -54,7 +64,8 @@ export function reconcileGameplay(snapshot,q,principal){
  const s=decode(snapshot.text,q.campaignId);
  if(!eligible(s,q,principal))throw Error('gameplay-scope');
  const receipt=reconcile(snapshot,q,principal);
- return {status:'committed',action:actionWindows(receipt),success:receipt.success,receiptRevision:receipt.revision,current:projection(s,q.actorId,principal)};
+ const destination=receipt.divine?.divineId??receipt.patronage?.incarnation;
+ return {status:'committed',action:actionWindows(receipt),success:receipt.success,receiptRevision:receipt.revision,current:projection(s,q.actorId,principal),...(destination&&continuityOptions(s,q.actorId,principal).links.some(x=>x.actorId===destination)?{continuation:{actorId:destination,kind:receipt.divine?'divine':'incarnation'}}:{})};
 }
 export async function executeGameplay(provider,q,principal,options={}){
  const snapshot=await provider.read(),plan=prepareGameplay(snapshot,q,principal,options);

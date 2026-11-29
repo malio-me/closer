@@ -68,3 +68,22 @@ test('ascended identity independently cultivates native Firmament, resolves cust
  assert.equal(out.result.godhood.deuSpent,2000);assert.equal(out.state.divineFirmaments[a].deu,deu-2000);assert.equal(out.state.actors.rival.living.health.hp,s.actors.rival.living.health.hp);
  assert.equal(out.state.time,before+2);assert.deepEqual(resolve(out.state,request2,'player'),out);validate(out.state);
 });
+
+
+test('playable postmortem perspective is explicitly selected after an earned transition while the original estate persists',async()=>{
+ const {inspectContinuity,selectContinuityPerspective,executeGameplay}=await import('./gameplay.mjs');
+ let s=proven();const r=gm(s,{accounts:['a','b'],items:{journal:{name:'Personal journal',kind:'book'}},stocks:{a:{},b:{}},targets:{testament:{location:'yard',progress:0,estate:{kind:'bequeath',owner:'a',beneficiary:'b',seconds:3,cost:0,uses:1}},claim:{location:'yard',progress:0,estate:{kind:'inherit',owner:'a',beneficiary:'b',seconds:3,cost:0,uses:1}}}});
+ assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;s.economy.balances.a=17;s.goods.stocks.a.journal=1;
+ s=step(s,'bequeath','testament');s=step(s,'practice','danger');
+ const snapshot=n=>({text:JSON.stringify(n)}),before=inspectContinuity(snapshot(s),s.campaignId,'player','a');
+ assert.deepEqual(before.options.map(x=>x.targetId),['dead']);assert.deepEqual(before.links,[]);
+ assert.throws(()=>selectContinuityPerspective(snapshot(s),s.campaignId,'player','a','b'),/continuity-perspective/);
+ let state=s,writes=0;const provider={read:async()=>({revision:String(writes),text:JSON.stringify(state)}),replace:async(rev,b,a)=>{assert.equal(rev,String(writes));assert.equal(b,JSON.stringify(state));state=decode(a,state.campaignId);writes++;}};
+ const request=q(s,'ascend','dead'),out=await executeGameplay(provider,request,'player',{worldTurns:0});
+ assert.equal(out.status,'committed');assert.deepEqual(out.continuation,{actorId:'divine-a',kind:'divine'});assert.equal(state.actors.a.living.health.hp,0);assert.equal(state.economy.balances.a,17);assert.equal(state.goods.stocks.a.journal,1);
+ const snap=await provider.read(),d=selectContinuityPerspective(snap,s.campaignId,'player','a','divine-a');
+ assert.equal(d.actorId,'divine-a');assert.equal(d.revision,state.revision);assert.deepEqual(state.actors['divine-a'].knowledge,[]);assert.equal(state.economy.balances['divine-a'],undefined);
+ assert.equal(selectContinuityPerspective(snap,s.campaignId,'player','divine-a','a').actorId,'a');assert.throws(()=>inspectContinuity(snap,s.campaignId,'world','a'),/unauthorized/);
+ assert.deepEqual(await executeGameplay(provider,request,'player',{worldTurns:0}),out);assert.equal(writes,1);
+ const heir=turn(state,'inherit','claim');assert.equal(heir.result.legacy.coins,17);assert.equal(heir.state.goods.stocks.b.journal,1);assert.equal(heir.state.goods.stocks.a.journal,undefined);assert.equal(heir.state.divinities['divine-a'].mortal,'a');validate(heir.state);
+});

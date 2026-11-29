@@ -70,9 +70,9 @@ import {martialCapacity,martialIntent,validateMartial,prepareMartial,applyMartia
 import {validateImmersion,calendarAllows,reflect,immersionView} from './immersion.mjs';
 import {validateBackgrounds,backgroundView} from './character-history.mjs';
 import {seaSoulAction,completeSeaAscension} from './sea-of-souls.mjs';
-import {registerPatronage,patronageIntent,validatePatronage,preparePatronage,applyPatronage,advancePatronage,awardPatronage,patronageView,patronageGoals,preparePatronageEffect,applyPatronageEffect} from './patronage.mjs';
+import {registerPatronage,patronageIntent,validatePatronage,preparePatronage,applyPatronage,advancePatronage,awardPatronage,patronageView,patronageGoals,seaContinuityGoals,preparePatronageEffect,applyPatronageEffect} from './patronage.mjs';
 import {divineIntents,validateDivinities,prepareAscension,applyAscension,divineView} from './divine-identity.mjs';
-import {deceased,estateIntents,validateLifecycles,prepareEstate,applyEstate,recordDeath,lifecycleView} from './lifecycle.mjs';
+import {deceased,estateIntents,validateLifecycles,prepareEstate,applyEstate,recordDeath,lifecycleView,estateGoals} from './lifecycle.mjs';
 import {validateFamilies,prepareKinship,familyView} from './families.mjs';
 import {politicalIntents,validatePolitics,preparePolitics,applyPolitics,prepareTreatyAccess,politicsView} from './politics.mjs';
 import {validateOrganisations,prepareOrganisation,applyOrganisation,prepareAffiliation,applyAffiliation,organisationView} from './organisations.mjs';
@@ -1725,7 +1725,7 @@ function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
  let best=null,bestScore=-Infinity;
  const consider=candidate=>{if(!eligible(candidate))return;const score=goalScore(s,q.actorId,candidate.goal)+(tactical?tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness):0)+strategicAdjustment(s,q.actorId,candidate.goal,candidate.planned);if(score>bestScore){bestScore=score;best=candidate;}};
  const growth=tactical||strategic?{choices:[],targets:{}}:npcDevelopmentChoices(s,q.actorId,principal);
- const goals=[...rankedGoals(s,q.actorId,awareness),...patronageGoals(s,q.actorId),...growth.choices].sort((x,y)=>goalScore(s,q.actorId,y)-goalScore(s,q.actorId,x)||(x.id<y.id?-1:x.id>y.id?1:0));
+ const goals=[...rankedGoals(s,q.actorId,awareness),...patronageGoals(s,q.actorId),...seaContinuityGoals(s,q.actorId),...estateGoals(s,q.actorId),...growth.choices].sort((x,y)=>goalScore(s,q.actorId,y)-goalScore(s,q.actorId,x)||(x.id<y.id?-1:x.id>y.id?1:0));
  for(const goal of goals){
   if(!runicRoutineRelevant(s,goal))continue;
   if(tactical&&!tacticalAllowed(s,q.actorId,goal,awareness))continue;
@@ -1859,6 +1859,29 @@ export function lockedTransaction(path,q,principal,checkpoint=()=>{}) {
 }
 function authorized(s,principal,actorId) {
  return validId(principal) && Object.hasOwn(s.actors,actorId) && s.actors[actorId].controller===principal;
+}
+// Explicit read-only discovery of genuinely feasible personal
+// continuation actions. Never enumerate another soul's offers or
+// display undiscovered secret opportunities.
+export function continuityOptions(s,a,principal){
+ validate(s);
+ if(!authorized(s,principal,a)||s.actors[a].agency)throw Error('unauthorized');
+ const actor=s.actors[a],options=[];
+ for(const [targetId,t] of Object.entries(s.targets)){
+  if(t.secret)continue;
+  const p=t.estate,q={actorId:a,targetId,intent:t.ascension?.mortal===a?'ascend':'patronage'};
+  if(p?.owner===a&&p.kind==='bequeath')q.intent='bequeath';
+  else if(p?.beneficiary===a&&p.kind==='inherit'&&p.knowledge&&actor.knowledge.includes(p.knowledge))q.intent='inherit';
+  else if(q.intent!=='ascend'&&!seaSoulAction(s,q,t))continue;
+  const plan=planAction(s,q,principal);
+  if(plan.reason)continue;
+  options.push({targetId,intent:q.intent,kind:t.patronage?.kind??t.estate?.kind??t.ascension?.mode,seconds:plan.action.seconds,cost:plan.action.cost});
+ }
+ const links=[];
+ const add=(id,kind)=>{if(authorized(s,principal,id)&&!s.actors[id].agency&&!links.some(x=>x.actorId===id))links.push({actorId:id,kind});};
+ for(const [id,d] of Object.entries(s.divinities??{})){if(d.mortal===a)add(id,'divine');if(id===a&&d.mortal)add(d.mortal,'mortal');}
+ for(const [id,r] of Object.entries(s.reincarnations??{})){if(id===a)add(r.body,'incarnation');if(r.body===a)add(id,'previous-incarnation');}
+ return {actorId:a,options,links};
 }
 export function view(s,actorId,principal) {
  validate(s);
