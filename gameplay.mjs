@@ -1,7 +1,7 @@
 // Trusted campaign host: one player action plus a bounded number of autonomous
 // turns, committed atomically via the existing provider revision contract.
 import {decode,digest} from './cloud-adapter.mjs';
-import {resolve,resolveEncounter,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers,inspectSpellApplication} from './engine.mjs';
+import {resolve,resolveEncounter,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers,inspectSpellApplication,inspectOriginalTechnique} from './engine.mjs';
 import {reconcile} from './bridge.mjs';
 import {statusWindows,actionWindows} from './system-windows.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -23,6 +23,7 @@ export function inspectProgression(snapshot,campaignId,principal,actorId){
  return {revision:s.revision,time:s.time,options:nativeProgressionOptions(s,actorId,principal)};
 }
 export function inspectCombat(snapshot,campaignId,principal,actorId){const s=decode(snapshot.text,campaignId),v=view(s,actorId,principal);return {revision:s.revision,time:s.time,options:v.combatOptions??[],recovery:v.combatRecoveryOptions??[]};}
+export function inspectTechniqueDesign(snapshot,campaignId,principal,actorId,design){return inspectOriginalTechnique(decode(snapshot.text,campaignId),actorId,principal,design);}
 export function inspectFormula(snapshot,campaignId,principal,actorId,formula){return inspectOriginalFormula(decode(snapshot.text,campaignId),actorId,principal,formula);}
 export function inspectShareFormula(snapshot,campaignId,principal,actorId,share){return inspectFormulaShare(decode(snapshot.text,campaignId),actorId,principal,share);}
 export function inspectOfferedFormulas(snapshot,campaignId,principal,actorId){return inspectFormulaOffers(decode(snapshot.text,campaignId),actorId,principal);}

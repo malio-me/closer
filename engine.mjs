@@ -225,6 +225,38 @@ export function inspectOriginalFormula(s,actorId,principal,formula){
  const p=planAction(x.state,{actorId,targetId:x.targetId,intent:'cultivate-arcane'},principal);
  return p.reason?{ready:false,reason:p.reason}:{ready:true,spellId:x.id,targetId:x.targetId,intent:'cultivate-arcane',inputs:{formula:structuredClone(formula)},seconds:p.action.seconds,manaCost:p.action.cost};
 }
+// Personal Martial adaptations use the same technique definition and
+// native study/proof owner. Extend a genuinely known routing through one's
+// own completely refined additional pathways; no user-authored damage,
+// arbitrary modifier, free mastery or reserved advancement technique.
+function validTechniqueDesign(x){
+ return record(x)&&Object.keys(x).length===4&&typeof x.name==='string'&&!!x.name.trim()&&x.name.length<=80&&validId(x.template)&&validId(x.application)&&Array.isArray(x.additionalPathways)&&x.additionalPathways.length>=1&&x.additionalPathways.length<=4&&x.additionalPathways.every(validId)&&new Set(x.additionalPathways).size===x.additionalPathways.length;
+}
+function originalTechniquePlan(s,a,x){
+ if(!validTechniqueDesign(x)||!s.world||!s.actors[a]?.living?.health.hp)return null;
+ const actor=s.actors[a],m=s.martial?.[a],l=s.martialLaws?.[m?.law],source=s.martialTechniques?.[x.template];
+ if(!l?.depth||!m.depth?.techniques[x.template]?.proven||source?.law!==m.law||!source.applications.includes(x.application)||source.knowledge&&!actor.knowledge.includes(source.knowledge))return null;
+ if([...Object.values(l.mc01?.embodiment??{}),...Object.values(l.mc01?.apex??{})].some(z=>z.technique===x.template))return null;
+ if(x.additionalPathways.some(k=>source.pathways.includes(k)||!m.open.includes(k)||!Object.hasOwn(l.depth.refinement,k)||m.depth.refined[k]!==l.depth.refinement[k]))return null;
+ const pathways=[...source.pathways,...x.additionalPathways].sort(),extra=x.additionalPathways.length;
+ const technique={law:m.law,name:x.name.trim(),pathways,sea:source.sea,benchmark:source.benchmark+2*extra,vitalCost:source.vitalCost+extra,modifier:Math.min(100,source.modifier+extra),applications:[x.application]};
+ const id='original-technique-'+hash([a,technique.law,technique.name,pathways,x.application]).slice(0,32),manual='fact-'+id,targetId=id+'-study';
+ if(s.martialTechniques?.[id])return actor.knowledge.includes(manual)&&s.targets[targetId]?{id,targetId,state:s}:null;
+ if(Object.entries(s.martialTechniques??{}).some(([k,p])=>p.law===m.law&&(m.depth.techniques[k]||p.knowledge&&actor.knowledge.includes(p.knowledge))&&p.applications.includes(x.application)&&JSON.stringify([...p.pathways].sort())===JSON.stringify(pathways)))return null;
+ const n=structuredClone(s),targets={};technique.knowledge=manual;
+ for(const kind of ['study','prove'])targets[id+'-'+kind]={location:actor.location,progress:0,martial:{law:m.law,kind:kind+'-technique',subject:id,seconds:8,cost:0,dc:8,vitalCost:technique.vitalCost,...(kind==='study'?{effort:2}:{})}};
+ try{
+  applyRegistration(n,{entities:{[id]:{kind:'manual',name:technique.name,summary:'Personal Martial routing developed by '+actor.living.name+'.',links:[{kind:'actor',id:a}]}},facts:{[manual]:{entityId:id,kind:'fact',discovery:'narrative',text:'Personal technique '+technique.name+': '+pathways.join(', ')+'; '+x.application+'.'}},martialTechniques:{[id]:technique},targets});
+  applyReveal(n,{actorId:a,facts:[manual]});validateMartial(n);validateRegistry(n);
+ }catch{return null;}
+ return {id,targetId,state:n};
+}
+export function inspectOriginalTechnique(s,actorId,principal,design){
+ validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
+ const x=originalTechniquePlan(s,actorId,design);if(!x)return {ready:false,reason:'technique-design-capability'};
+ const p=planAction(x.state,{actorId,targetId:x.targetId,intent:'cultivate-martial'},principal);
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,techniqueId:x.id,targetId:x.targetId,intent:'cultivate-martial',inputs:{techniqueDesign:structuredClone(design)},seconds:p.action.seconds,vitalCost:p.martial.p.vitalCost};
+}
 // A manuscript offer and its independent reading are ordinary contextual
 // actions. Neither knowledge nor a woven/proven circuit is transferred on
 // the teacher's action. Only a proven, known original may be offered.
@@ -280,7 +312,7 @@ export function inspectSpellApplication(s,actorId,principal,targetId,spell){
  return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,manaCost:p.action.cost};
 }
 function validComposition(x){
- return record(x)&&Object.keys(x).every(k=>['template','opponent','tempo','investment','spell'].includes(k))&&(!Object.hasOwn(x,'spell')||validId(x.spell))&&validId(x.template)&&Number.isSafeInteger(x.investment)&&x.investment>=1&&x.investment<=4&&
+ return record(x)&&Object.keys(x).every(k=>['template','opponent','tempo','investment','spell','technique'].includes(k))&&(!Object.hasOwn(x,'spell')||validId(x.spell))&&(!Object.hasOwn(x,'technique')||validId(x.technique)&&!Object.hasOwn(x,'spell'))&&validId(x.template)&&Number.isSafeInteger(x.investment)&&x.investment>=1&&x.investment<=4&&
   (Object.hasOwn(x,'opponent')||Object.hasOwn(x,'tempo')?validId(x.opponent)&&['quick','committed','heavy'].includes(x.tempo):true);
 }
 function composeCombat(s,a,x){
@@ -304,6 +336,11 @@ function composeCombat(s,a,x){
  const target=structuredClone(t);target.progress=0;target.context.uses=1;
  if(!guard)target.context.seconds=Math.max(context.seconds,tempoProfile(x.tempo).seconds);
  if(x.spell){const m=s.arcane?.[a],spell=s.arcaneSpells?.[x.spell];if(!t.arcaneUse||Object.keys(t.arcaneUse).some(k=>!['spell','application'].includes(k))||!m?.spells?.[x.spell]?.proven||spell?.law!==m.law)return null;target.arcaneUse.spell=x.spell;target.context.seconds=Math.max(target.context.seconds,spell.seconds);}
+ if(x.technique){
+  const m=s.martial?.[a],tech=s.martialTechniques?.[x.technique];
+  if(!target.martialUse||!m?.depth?.techniques[x.technique]?.proven||tech?.law!==m.law||!tech.applications.includes(target.martialUse.application))return null;
+  target.martialUse.technique=x.technique;
+ }
  if(!guard){target.combat.opponent=x.opponent;target.combat.tempo=x.tempo;}
  if(x.investment===1)delete target.combat.investment;else target.combat.investment=x.investment;
  if(!validInvestment(s,target))return null;
@@ -329,7 +366,7 @@ export function inspectCombatComposition(s,actorId,principal,composition){
  const x=composeCombat(s,actorId,composition);if(!x)return {ready:false,reason:'composition-capability'};
  const planning={...s,targets:{...s.targets,[x.id]:x.target}};
  // Check existing combat registration and the actual execution planner.
- try{validateCombat(planning);validateArcane(planning);}catch{return {ready:false,reason:'composition-capability'};}
+ try{validateCombat(planning);validateArcane(planning);validateMartial(planning);}catch{return {ready:false,reason:'composition-capability'};}
  const p=planAction(planning,{actorId,targetId:x.id,intent:'attempt'},principal);
  return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId:x.id,intent:'attempt',inputs:{composition:structuredClone(composition)},seconds:p.action.seconds,expenditure:combatExpenditure(p)};
 }
@@ -379,7 +416,7 @@ function earlyReaction(s,q,p){
  if(Object.hasOwn(s.history,requestId)||requestId===q.requestId)return null;
  const turn={requestId,campaignId:s.campaignId,expectedRevision:s.revision,actorId:b,intent:'npc-turn',targetId:b,rulesVersion:s.rulesVersion};
  const chosen=selectNpc(s,turn,'world');
- if(!chosen||chosen.traveling||chosen.contextualTarget||chosen.formulaState||!localExchange(chosen.planned)||chosen.planned.action.seconds>p.action.seconds||chosen.planned.combat.kind==='strike'&&chosen.planned.combat.opponent!==q.actorId)return null;
+ if(!chosen||chosen.traveling||chosen.contextualTarget||chosen.creationState||!localExchange(chosen.planned)||chosen.planned.action.seconds>p.action.seconds||chosen.planned.combat.kind==='strike'&&chosen.planned.combat.opponent!==q.actorId)return null;
  const simultaneous=chosen.planned.action.seconds===p.action.seconds;
  if(simultaneous&&!simultaneousStrikes(s,p,chosen.planned))return null;
  const out=resolve(s,turn,'world');
@@ -396,7 +433,7 @@ function resolveAction(s,q,principal,allowReaction) {
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
  if(['gm-register','gm-reveal','gm-populate','gm-expand','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
  if(Object.keys(q).some(k=>!["requestId","campaignId","expectedRevision","actorId","intent","targetId","rulesVersion","inputs"].includes(k))) return reject("request");
- if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validId(q.inputs.spellApplication))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
+ if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='cultivate-martial'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validTechniqueDesign(q.inputs.techniqueDesign))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validId(q.inputs.spellApplication))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
  if(q.campaignId!==s.campaignId || q.rulesVersion!==s.rulesVersion) return reject('scope');
  if(!authorized(s,principal,q.actorId)) return reject('unauthorized');
  const fingerprint=hash([principal,q.campaignId,q.expectedRevision,q.actorId,q.intent,q.targetId,q.rulesVersion,q.inputs??null]);
@@ -404,13 +441,13 @@ function resolveAction(s,q,principal,allowReaction) {
  if(old) return old.fingerprint===fingerprint?{state:s,result:old.result}:reject('conflict');
  if(q.expectedRevision!==s.revision) return reject('revision');
  const npc=s.actors[q.actorId].agency;
- let goal,planned,traveling=false,contextualTarget,formulaState,formulaShare;
+ let goal,planned,traveling=false,contextualTarget,creationState,formulaShare;
  if(q.intent==='npc-turn'){
   if(!npc||q.targetId!==q.actorId)return reject('unsupported');
   if(!due(s.actors[q.actorId],s.time))return reject('routine-not-due');
   const selected=selectNpc(s,q,principal);
   if(!selected)return reject('no-feasible-goal');
-  ({goal,planned,traveling,q,contextualTarget,formulaState}=selected);
+  ({goal,planned,traveling,q,contextualTarget,creationState}=selected);
  }else{
   if(npc)return reject('npc-autonomous');
   if(!Object.hasOwn(s.targets,q.targetId)&&q.targetId.startsWith('native-training-')){
@@ -423,16 +460,17 @@ function resolveAction(s,q,principal,allowReaction) {
   }
   if(q.inputs?.composition){
    const x=composeCombat(s,q.actorId,q.inputs.composition);if(!x||x.id!==q.targetId)return reject('composition-capability');
-   if(!s.targets[x.id]){contextualTarget=x.target;try{const proposal={...s,targets:{...s.targets,[x.id]:x.target}};validateCombat(proposal);validateArcane(proposal);}catch{return reject('composition-capability');}}
+   if(!s.targets[x.id]){contextualTarget=x.target;try{const proposal={...s,targets:{...s.targets,[x.id]:x.target}};validateCombat(proposal);validateArcane(proposal);validateMartial(proposal);}catch{return reject('composition-capability');}}
   }else if(q.targetId.startsWith('composed-combat-'))return reject('composition-capability');
   if(q.inputs?.formulaShare){const x=formulaSharePlan(s,q.actorId,q.inputs.formulaShare);if(!x||x.id!==q.targetId)return reject('formula-share-capability');formulaShare=x;contextualTarget=x.target;}
   else if(q.targetId.startsWith('formula-share-'))return reject('formula-share-capability');
-  if(q.inputs?.formula){const x=originalFormulaPlan(s,q.actorId,q.inputs.formula);if(!x||x.targetId!==q.targetId)return reject('formula-capability');formulaState=x.state;}
-  const planning=formulaState??(contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s);
+  if(q.inputs?.formula){const x=originalFormulaPlan(s,q.actorId,q.inputs.formula);if(!x||x.targetId!==q.targetId)return reject('formula-capability');creationState=x.state;}
+  if(q.inputs?.techniqueDesign){const x=originalTechniquePlan(s,q.actorId,q.inputs.techniqueDesign);if(!x||x.targetId!==q.targetId)return reject('technique-design-capability');creationState=x.state;}
+  const planning=creationState??(contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s);
   planned=q.inputs?.spellApplication?planSpellApplication(s,q,principal):planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
  }
  let exchange,interrupted;
- if(allowReaction&&!npc&&!formulaState&&(!contextualTarget||q.inputs?.composition)){
+ if(allowReaction&&!npc&&!creationState&&(!contextualTarget||q.inputs?.composition)){
   const reaction=earlyReaction(s,q,planned);
   if(reaction){
    const startedAt=s.time,scheduledAt=startedAt+planned.action.seconds;
@@ -462,7 +500,7 @@ function resolveAction(s,q,principal,allowReaction) {
   }
  }
  const {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,runicTrial,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection,combat,warfare,screen,interception,arena,sponsorship,circlePrize,exertion}=planned;
- const n=structuredClone(formulaState??s);
+ const n=structuredClone(creationState??s);
  if(contextualTarget)n.targets[q.targetId]=structuredClone(contextualTarget);
  let roll=null,total=null;
  if(!certain&&!interrupted){
@@ -814,7 +852,7 @@ function selectNpc(s,q,principal){
   }
   if(planned.reason)continue;
   if(goal.source==='military'&&strategicAdjustment(s,q.actorId,goal,planned)<=0)continue;
-  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected,contextualTarget,formulaState:invention?.state};if(!tactical&&!strategic)return candidate;consider(candidate);}continue;}
+  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected,contextualTarget,creationState:invention?.state};if(!tactical&&!strategic)return candidate;consider(candidate);}continue;}
   for(const targetId of routeToward(s,a,destination)){
    const step={...q,intent:'move',targetId},leg=planAction(s,step,principal);
    if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time)){const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic)return candidate;consider(candidate);break;}
