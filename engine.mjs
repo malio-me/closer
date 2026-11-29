@@ -1599,26 +1599,50 @@ function npcOriginalMystic(s,a,principal){
  }
  return null;
 }
+// Discover personal manuscripts from this actor's actual knowledge. Each
+// native proof and application planner remains authoritative.
+function knownPersonalMethods(s,a){
+ const types=[['original-technique-','martial','technique'],['original-spell-','arcane','spell'],['original-pattern-','runic','pattern'],['original-soul-','souls','method',planSoulMethodApplication,'soulMethodApplication',ordinarySoulObservation],['original-spatial-','dimensional','method',planSpatialMethodApplication,'spatialMethodApplication',ordinarySpatialApplication],['original-genesis-','transmutation','method',planGenesisMethodApplication,'genesisMethodApplication',ordinaryGenesisApplication],['original-mystic-','mysticism','method',planMysticMethodApplication,'mysticMethodApplication',ordinaryMysticApplication]];
+ return s.actors[a].knowledge.filter(k=>k.startsWith('fact-original-')&&s.world?.entities[k.slice(5)]?.kind==='manual').flatMap(k=>{
+  const id=k.slice(5),type=types.find(([prefix])=>id.startsWith(prefix));if(!type)return [];
+  const [,owner,key,plan,input,context]=type;
+  return s[owner]?.[a]?[{id,owner,share:{[key]:id},plan,input,context}]:[];
+ });
+}
 function npcDevelopmentChoices(s,actorId,principal){
- const a=s.actors[actorId],n=a.agency,choices=[],targets={},shares={};
+ const a=s.actors[actorId],n=a.agency,choices=[],targets={},shares={},applications={};
  if(!a.living?.health.hp)return {choices,targets,shares};
  // Teaching is a voluntary ordinary aid goal, not a forced transfer.
  // Limit to one locally known trusted compatible recipient per decision.
  if(n.personality.compassion>=65){
-  const methods=[...Object.keys(s.martial?.[actorId]?.depth?.techniques??{}).filter(k=>k.startsWith('original-technique-')).map(technique=>({technique})),...Object.keys(s.arcane?.[actorId]?.spells??{}).filter(k=>k.startsWith('original-spell-')).map(spell=>({spell}))];
+  const methods=knownPersonalMethods(s,actorId);
   offer: for(const [recipient,relation] of Object.entries(n.relationships).sort(([a],[b])=>a<b?-1:a>b?1:0)){
    if(relation.trust<40||relation.resentment>20||s.actors[recipient]?.location!==a.location)continue;
    for(const method of methods){
-    const compatible=method.technique?s.martial?.[recipient]?.law===s.martial?.[actorId]?.law:s.arcane?.[recipient]?.law===s.arcane?.[actorId]?.law;
+    const compatible=s[method.owner]?.[recipient]?.law===s[method.owner]?.[actorId]?.law;
     if(!compatible)continue;
-    const share=formulaSharePlan(s,actorId,{...method,recipient});if(!share)continue;
+    const share=formulaSharePlan(s,actorId,{...method.share,recipient});if(!share)continue;
     targets[share.id]=share.target;shares[share.id]=share;
     choices.push({id:share.id,source:'native-development',targetId:share.id,intent:'attempt',motive:'aid',priority:70,repeat:false,done:false});
     break offer;
    }
   }
  }
- if(n.personality.ambition+n.personality.diligence<120)return {choices,targets,shares};
+ if(n.personality.ambition+n.personality.diligence<120)return {choices,targets,shares,applications};
+ // Actual useful tasks compete with invention. Select only a known local
+ // unfinished observation with a genuine new finding; never fabricate a
+ // context, reward, resource or result to exercise a personal method.
+ const methods=knownPersonalMethods(s,actorId).filter(x=>x.plan);
+ for(const [id,t] of Object.entries(s.targets)){
+  if(t.secret||t.location!==a.location||t.context?.actorId!==actorId||!t.context.uses||!t.context.successFacts.some(k=>!a.knowledge.includes(k))||t.context.requiresKnowledge.some(k=>!a.knowledge.includes(k)))continue;
+  if(n.goals.some(g=>!g.done&&g.targetId===id))continue;
+  for(const method of methods){
+   if(!method.context(t))continue;
+   const inputs={[method.input]:method.id},p=method.plan(s,{actorId,targetId:id,intent:'attempt',inputs},principal);
+   if(p.reason)continue;
+   applications[id]={inputs,planned:p};choices.push({id,source:'native-development',targetId:id,intent:'attempt',motive:'growth',priority:40,repeat:false,done:false});break;
+  }
+ }
  const add=(key,t,id='native-training-'+hash([key,t]).slice(0,32),motive='growth',priority=35)=>{
   if(n.goals.some(g=>!g.done&&g.targetId===id))return;
   const actual=s.targets[id]??t;
@@ -1675,7 +1699,7 @@ function npcDevelopmentChoices(s,actorId,principal){
    if(k==='nourish'&&genesis.metabolic<4||k==='generate-charge'&&genesis.gcu<7||k==='regulate'&&genesis.strain>=s.transmutationLaws[genesis.law].strain-1)add('transmutation',t,id,'growth',20);
   }
  }
- return {choices,targets,invention,shares};
+ return {choices,targets,invention,shares,applications};
 }
 function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
  const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,strategic=!!a.agency.militaryStrategy,awareness=tactical?(contactAwareness??combatAwareness(s,q.actorId)):null;
@@ -1723,7 +1747,8 @@ function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
   }
   const hypothetical=remote?{...s,actors:{...s.actors,[q.actorId]:{...a,location:destination}}}:s;
   const planning=invention?.state??(contextualTarget?{...hypothetical,targets:{...hypothetical.targets,[goal.targetId]:contextualTarget}}:hypothetical);
-  let intent=goal.intent,selected={...q,intent,targetId:goal.targetId},planned=planAction(planning,selected,principal);
+  const application=goal.source==='native-development'&&growth.applications?.[goal.targetId];
+  let intent=goal.intent,selected={...q,intent,targetId:goal.targetId,...(application?{inputs:application.inputs}:{})},planned=application?.planned??planAction(planning,selected,principal);
   if(intent==='treat'&&planned.reason==='patient-consent-required'){
    intent='request-care';selected={...selected,intent};planned=planAction(hypothetical,selected,principal);
   }

@@ -315,6 +315,9 @@ test('independently invented Martial routing is demonstrated, taught and applied
  s=step(s,'fill');const combat=inspectComposition(snap(s),s.campaignId,'player','a',composition);assert.ok(combat.ready,JSON.stringify(combat));assert.ok(combat.expenditure.some(x=>x.resource==='vital'&&x.amount>0));
  let state=s,writes=0;const provider={read:async()=>({revision:String(writes),text:JSON.stringify(state)}),replace:async(rev,before,after)=>{assert.equal(rev,String(writes));assert.equal(before,JSON.stringify(state));state=decode(after,state.campaignId);writes++;}};
  const request={...q(s,combat.targetId,combat.intent),inputs:combat.inputs},out=await executeGameplay(provider,request,'player',{worldTurns:0});
- assert.equal(out.status,'committed');assert.equal(out.success,true);assert.ok(state.martial.a.vital<s.martial.a.vital);assert.ok(state.actors.b.living.health.hp<s.actors.b.living.health.hp);assert.equal(state.targets[combat.targetId].martialUse.technique,id);
+ assert.equal(out.status,'committed');assert.equal(out.success,true);assert.ok(state.martial.a.vital<s.martial.a.vital);const receipt=state.history[request.requestId].result.combat,impact=receipt.impact;
+ assert.equal(receipt.hit,true);assert.ok(impact.output>0);assert.equal(impact.output,impact.guardAndCover+impact.nativeAbsorbed+impact.delivered);
+ assert.equal(receipt.damage,s.actors.b.living.health.hp-state.actors.b.living.health.hp);
+ assert.equal(impact.delivered,receipt.damage+impact.excess);assert.equal(state.targets[combat.targetId].martialUse.technique,id);
  assert.deepEqual(await executeGameplay(provider,request,'player',{worldTurns:0}),out);assert.equal(writes,1);
 });

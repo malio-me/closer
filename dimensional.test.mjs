@@ -83,6 +83,20 @@ test('original anchored spatial routing is earned through native lattice actions
  s.actors.b={controller:'player',location:'yard',mana:100,attribute:100,proficiency:2,knowledge:[],living:ordinaryHuman('Student of space')};validate(s);
  const observations=Object.fromEntries(['orient','weave','second'].map(k=>['b-'+k,{...structuredClone(targets[k]),context:{...structuredClone(targets[k].context),actorId:'b'}}]));
  gm({dimensionalEnroll:{b:{law:'da',talent:{group:'spatial',disciplines:['dimensional'],profile:'F'}}},targets:observations});
+ // A demonstrated spatial method can also be offered independently by
+ // its inventor, through the same knowledge and relationship boundaries.
+ {
+  const n=structuredClone(s);n.actors.a.controller='world';
+  n.actors.a.agency={personality:{ambition:20,diligence:40,caution:20,compassion:90,sociability:60},relationships:{b:{trust:75,respect:40,affection:20,fear:0,resentment:0,loyalty:20,dependence:0,compatibility:30}},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted',routine:{interval:1,nextAt:0}};
+  const disclosure=resolve(n,{requestId:'spatial-known-peer',campaignId:n.campaignId,expectedRevision:n.revision,rulesVersion:n.rulesVersion,intent:'gm-register',inputs:{entities:{peer:{kind:'person',name:'Student',summary:'Known spatial student',links:[{kind:'actor',id:'b'}]}},facts:{'fact-peer':{entityId:'peer',kind:'fact',discovery:'narrative',text:'A known student.'}}}},'gm');
+  assert.equal(disclosure.result.status,'committed',JSON.stringify(disclosure.result));
+  const v=disclosure.state,reveal=resolve(v,{requestId:'spatial-reveal-peer',campaignId:v.campaignId,expectedRevision:v.revision,rulesVersion:v.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-peer']}},'gm');
+  assert.equal(reveal.result.status,'committed');const known=reveal.state;
+  const turn={requestId:'spatial-teach',campaignId:known.campaignId,expectedRevision:known.revision,rulesVersion:known.rulesVersion,actorId:'a',intent:'npc-turn',targetId:'a'};
+  const taught=resolve(known,turn,'world');assert.equal(taught.result.formulaShare?.offered,true,JSON.stringify(taught.result));validate(taught.state);
+  assert.equal(inspectOfferedFormulas({text:JSON.stringify(taught.state)},s.campaignId,'player','b').length,1);
+  assert.ok(!taught.state.actors.b.knowledge.includes('fact-'+p.methodId));
+ }
  const offer=inspectShareFormula(snapshot(),s.campaignId,'player','a',{method:p.methodId,recipient:'b'});assert.ok(offer.ready);action(offer.targetId,offer.intent,offer.inputs);
  const manual='fact-'+p.methodId,proof=manual+'-proven';assert.ok(!s.actors.b.knowledge.includes(manual));
  actorId='b';const read=inspectOfferedFormulas(snapshot(),s.campaignId,'player','b');assert.equal(read.length,1);action(read[0].targetId,'attempt');assert.ok(s.actors.b.knowledge.includes(manual));assert.ok(!s.actors.b.knowledge.includes(proof));
@@ -92,7 +106,20 @@ test('original anchored spatial routing is earned through native lattice actions
  action('awaken');open('axis',6);open('facet',6);refill();action('orientation');action('b-orient','attempt');open('pathway',6);open('anchor',4);refill();action('anchoring');action('attune');open('facet',12);open('pathway',12);open('junction',6);refill();action('fabric');refill();action('b-weave','attempt');refill();
  assert.equal(useMethod().ready,false);const training=lesson();assert.ok(training.ready);const beforeStudy=s.dimensional.b.sru;action(training.targetId,training.intent,training.inputs);
  assert.equal(s.dimensional.b.sru,beforeStudy-training.sruCost);assert.ok(s.actors.b.knowledge.includes(proof));assert.equal(s.dimensional.b.proofs.length,4);assert.equal(lesson().ready,false);
- refill();const actual=useMethod();assert.ok(actual.ready);action(actual.targetId,actual.intent,actual.inputs);assert.ok(s.actors.b.knowledge.includes('fact-second'));assert.equal(s.targets['b-second'].context.uses,0);
+ refill();const actual=useMethod();assert.ok(actual.ready);
+ // A learner now owns a demonstrated method. Independent practical use
+ // resolves the real observation through the native planner, not a new
+ // invention, and does not silently disclose the discovery beforehand.
+ {
+  const n=structuredClone(s);n.actors.b.controller='world';
+  n.actors.b.agency={personality:{ambition:60,diligence:80,caution:20,compassion:40,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open'};
+  const turn={...request('npc-turn','b',undefined,'b'),requestId:'spatial-practical-use'};
+  const used=resolve(n,turn,'world');assert.equal(used.result.status,'committed',JSON.stringify(used.result));assert.equal(used.result.success,true);
+  assert.equal(used.result.npcAction.targetId,'b-second');assert.equal(used.result.dimensional.sruDelta,-actual.sruCost);
+  assert.ok(used.state.actors.b.knowledge.includes('fact-second'));assert.equal(used.state.targets['b-second'].context.uses,0);validate(used.state);
+  assert.deepEqual(resolve(used.state,turn,'world'),used);
+ }
+ action(actual.targetId,actual.intent,actual.inputs);assert.ok(s.actors.b.knowledge.includes('fact-second'));assert.equal(s.targets['b-second'].context.uses,0);
  refill();s.actors.b.controller='world';s.actors.b.agency={personality:{ambition:90,diligence:80,caution:20,compassion:40,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open'};
  const priorMethods=Object.keys(s.world.entities).filter(k=>k.startsWith('original-spatial-')),npc=resolve(s,request('npc-turn','b',undefined,'b'),'world');assert.equal(npc.result.status,'committed',JSON.stringify(npc.result));assert.equal(npc.result.success,true);
  const newMethod=Object.keys(npc.state.world.entities).find(k=>k.startsWith('original-spatial-')&&!priorMethods.includes(k));assert.ok(newMethod);assert.ok(npc.state.actors.b.knowledge.includes('fact-'+newMethod+'-proven'));assert.equal(npc.state.dimensional.b.proofs.length,4);validate(npc.state);
