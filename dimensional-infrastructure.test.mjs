@@ -131,3 +131,37 @@ test('witnessed natural Rift permits directed institutional gate after closure, 
 test('gate view exposes only known local or managed services; capacity exhaustion disables travel',()=>{const s=openGate();assert.equal(gateView(s,'b').dimensionalTransit[0].available,true);s.actors.b.knowledge=[];assert.equal(gateView(s,'b').dimensionalTransit,undefined);s.actors.b.knowledge=['fact-gate'];supply(s).remaining=0;assert.equal(gateView(s,'b').dimensionalTransit[0].available,false);assert.equal(ride(s).reason,'dimensional-gate-access');});
 test('fully evolved resonance harmonization restores bounded reserves and relieves strain through real mana',()=>{const k='origin-resonance-vessel',s=heritage(apex(),k);reachMid(s,10);fully(s,k);m(s).sru=0;m(s).strain=20;const x=here(s,'harmonize-resonance',{subject:k,amount:3,seconds:6});const before=s.actors.a.mana;act(s,x,false);assert.equal(m(s).sru,0);assert.equal(m(s).strain,20);assert.equal(s.actors.a.mana,before-12);act(s,x);assert.equal(m(s).sru,18);assert.equal(m(s).strain,8);m(s).integrity=0;assert.equal(plan(s,x).reason,'dimensional-capability');});
 test('fully evolved authority renewal requires demonstrated current authority and preserves bounded deadline',()=>{const k='first-space-sigil',s=heritage(apex(),k);reachApex(s,19);fully(s,k);act(s,ax(s,'leave-genesis'));act(s,exit(s));refill(s);if(m(s).authority)act(s,here(s,'release-spatial-authority',{subject:'west'}));act(s,sovereign(s,'west'));const x=here(s,'renew-spatial-authority',{subject:'west',seconds:4});assert.equal(plan(s,x).reason,'dimensional-capability');act(s,channel(s));s.time+=30;refill(s);const before=m(s).authority.until,p=plan(s,x);assert.equal(p.sru,12);act(s,x);assert.ok(m(s).authority.until>before);assert.ok(m(s).authority.until<=s.time+120);assert.equal(m(s).authority.used,true);});
+
+// Use the existing earned XII trajectory and commissioned warehouse
+// fixture, not fabricated native reserves, to exercise the new support.
+test('material-funded rift bracing sustains an independent institutional aperture after natural collapse',()=>{
+ const s=warehouses(readyGate()),g=s.dimensionalGates.gate;
+ delete g.route;g.rift='rift';g.to='far';s.targets.portal.travel.to='far-realm';s.runicSites.destination.location='far-realm';
+ g.brace={site:'source',item:'ore',amount:2,duration:900};validateDimensional(s);
+ const natural=structuredClone(s.dimensionalRifts.rift);
+ const brace=(amount=3)=>here(s,'brace-transit-gate',{subject:'gate',seconds:12,amount});
+ const malformed=structuredClone(s);malformed.dimensionalGates.gate.brace.duration=3601;assert.throws(()=>validateDimensionalGates(malformed),/invalid gate brace/);
+ const remote=structuredClone(s);remote.dimensionalGates.gate.brace.site='destination';assert.throws(()=>validateDimensionalGates(remote),/invalid gate brace/);
+ const foreign=structuredClone(s);foreign.runicArtifacts.source.enterprise.organisation='other';assert.equal(plan(foreign,brace()).reason,'dimensional-gate-access');
+ const empty=structuredClone(s);empty.goods.stocks.source.ore=1;assert.equal(plan(empty,brace()).reason,'stock');
+ const worker=structuredClone(s);worker.organisations.guild.members.a.role='worker';assert.equal(plan(worker,brace()).reason,'dimensional-gate-access');
+ const reserve=m(s).sru;act(s,brace(),false);assert.ok(m(s).sru<reserve);assert.equal(s.goods.stocks.source.ore,20);assert.equal(supply(s),undefined);
+ refill(s);const result=act(s,brace());assert.equal(supply(s).remaining,3);assert.equal(supply(s).until,s.time+900);assert.equal(supply(s).braced,true);assert.equal(s.goods.stocks.source.ore,18);
+ assert.deepEqual(result.gateBrace,{gate:'gate',site:'source',item:'ore',amount:2,until:supply(s).until,remaining:3});
+ assert.deepEqual(s.dimensionalRifts.rift,natural);
+ const deadline=supply(s).until;s.time+=150;assert.equal(ride(s).to,'far-realm');assert.equal(gateView(s,'b').dimensionalTransit[0].stabilisation.funded,true);
+ // Freight and ordinary public passage share the same finite capacity.
+ refill(s);act(s,freight(s));assert.equal(s.goods.stocks.source.ore,13);assert.equal(s.goods.stocks.destination.ore,6);assert.equal(supply(s).remaining,2);
+ const passenger=ride(s);assert.equal(passenger.reason,undefined);assert.equal(applyGateTravel(s,'b',passenger).coinDelta,-3);assert.equal(supply(s).remaining,1);assert.equal(s.economy.balances.guild,103);
+ refill(s);act(s,gate(s,'replenish-transit-gate',2));assert.equal(supply(s).remaining,3);assert.equal(supply(s).until,deadline);assert.equal(s.goods.stocks.source.ore,13);
+ // Renewal requires further substrate, and old capacity expires if it
+ // cannot survive the complete preparation interval.
+ s.time=deadline-2;refill(s);act(s,brace(2));assert.equal(supply(s).remaining,2);assert.equal(supply(s).until,s.time+900);assert.equal(s.goods.stocks.source.ore,11);
+ assert.deepEqual(s.dimensionalRifts.rift,natural);
+ s.time=supply(s).until-3;assert.equal(ride(s).reason,'dimensional-gate-access');assert.equal(supply(s).remaining,2);
+ act(s,gate(s,'close-transit-gate'));assert.equal(supply(s),undefined);assert.equal(ride(s).reason,'dimensional-gate-access');validateDimensional(s);
+ assert.deepEqual(s.dimensionalRifts.rift,natural);assert.deepEqual(JSON.parse(JSON.stringify(s)),s);
+});
+test('free transit yields canonical zero in the shared fare receipt',()=>{
+ const s=openGate();s.dimensionalGates.gate.price=0;const before=structuredClone(s.economy.balances);const result=applyGateTravel(s,'b',ride(s));assert.equal(result.coinDelta,0);assert.deepEqual(JSON.parse(JSON.stringify(result)),result);assert.deepEqual(s.economy.balances,before);
+});
