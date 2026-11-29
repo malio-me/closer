@@ -638,3 +638,35 @@ test('combat expenditure accounts for donor wear and one-use sacred and divine a
  const delegated=combatExpenditure({action:{cost:2},godhood:{kind:'use-delegated',source:'patron',sourceDeu:5000}});
  assert.deepEqual(delegated,[{resource:'mana',amount:2,owner:'actor'},{resource:'DEU',amount:5000,owner:'patron'},{resource:'divine-manifestation-uses',amount:1,owner:'patron'},{resource:'divine-grant',amount:1,owner:'patron'}]);
 });
+
+test('A04: equal and unequal opponents exchange actual paid attacks until their current funding is exhausted',ctx=>{
+ function encounter(stronger){
+  let s=setup();
+  s.actors.a.attribute=stronger?80:20;s.actors.b.attribute=20;
+  for(const id of ['a','b']){s.actors[id].mana=12;s.actors[id].proficiency=0;}
+  strike(s,'a-attack',{damage:12,repeatable:true});
+  target(s,'b-attack','b',{kind:'strike',opponent:'a',damage:12,damageKind:'kinetic',repeatable:true});
+  const initial=s.time,exchanges=[];
+  const ready=(id)=>view(s,id,s.actors[id].controller).combatOptions.find(x=>x.targetId===id+'-attack');
+  for(let round=0;round<4;round++)for(const id of ['a','b']){
+   const other=id==='a'?'b':'a',option=ready(id),before=s.actors[other].living.health.hp;
+   assert.equal(option.ready,true);assert.equal(option.funding.uses,4-round);
+   const r=act(s,id+'-attack',id);s=commit(r);
+   assert.equal(r.result.manaDelta,-3);assert.equal(r.result.elapsed,5);
+   assert.equal(s.actors[other].living.health.hp,before-r.result.combat.damage);
+   exchanges.push({actor:id,hit:r.result.success,damage:r.result.combat.damage,mana:s.actors[id].mana,hp:s.actors[other].living.health.hp,elapsed:r.result.elapsed});
+  }
+  for(const id of ['a','b']){
+   assert.equal(s.actors[id].mana,0);assert.equal(ready(id).ready,false);
+   const r=act(s,id+'-attack',id);assert.equal(r.result.reason,'resource');assert.equal(r.state,s);
+  }
+  assert.equal(s.time-initial,40);assert.equal(s.revision,8);
+  return {stronger,exchanges,hp:{a:s.actors.a.living.health.hp,b:s.actors.b.living.health.hp},elapsed:s.time-initial};
+ }
+ const equal=encounter(false),unequal=encounter(true);
+ assert.ok(unequal.exchanges.filter(x=>x.actor==='a').every(x=>x.hit));
+ assert.ok(unequal.exchanges.filter(x=>x.actor==='b').every(x=>!x.hit));
+ assert.equal(unequal.hp.a,100);assert.equal(unequal.hp.b,52);
+ assert.ok(equal.hp.b>=unequal.hp.b);
+ ctx.diagnostic('Actual paid comparative combat '+JSON.stringify({equal,unequal}));
+});

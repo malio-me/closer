@@ -65,7 +65,7 @@ test('activation failure spends force; adaptation reaction persists exactly once
 test('ordinary, talented and exceptional Martial practitioners earn the same awakening through different actual training effort',ctx=>{
  const results=[];
  for(const profile of ['F','B','SS']){
-  let s=setup('physical-architecture',false,profile),actions=0;
+  let s=setup('vital-regulation',false,profile),actions=0;
   for(const tissue of tissues){
    for(let i=0;s.martial.a.training[tissue]<12&&i<20;i++){s=step(s,'train-'+tissue);actions++;}
    assert.ok(s.martial.a.training[tissue]>=12);s=step(s,'prove-'+tissue);
