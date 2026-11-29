@@ -312,6 +312,21 @@ test('original formula is devised and woven through native knowledge and expendi
  const cost=s.actors.a.mana;s=step(s,'original-cast','attempt');assert.ok(s.actors.a.mana<cost);assert.ok(s.actors.a.knowledge.includes('fact-opened'));
  s=fill(s);s.actors.b={...structuredClone(s.actors.a),controller:'defender',living:ordinaryHuman('Practice opponent'),attribute:10,proficiency:0,knowledge:[]};
  s.targets['known-lance']={location:'yard',progress:0,context:{actorId:'a',description:'Practiced flame lance',dc:1,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:3,damageKind:'magical',scaling:'native',repeatable:true},arcaneUse:{spell:'spell-1',application:'heat'}};
+ // The same proven creation can also be adapted to a known defensive
+ // application. This branch exercises an actual matching incoming strike.
+ s.targets['known-counter']={...structuredClone(s.targets['known-lance']),combat:{kind:'guard',mode:'counter',against:'magical',scaling:'native',repeatable:true}};
+ const wardState=structuredClone(s);wardState.actors.b.attribute=100;
+ wardState.targets.incoming={location:'yard',progress:0,context:{actorId:'b',description:'Incoming magical attack',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage:30,damageKind:'magical'}};
+ const counter=x=>inspectComposition({text:JSON.stringify(wardState)},wardState.campaignId,'player','a',x);
+ assert.equal(counter({template:'known-counter',investment:1,spell:'unknown'}).ready,false);
+ assert.equal(counter({template:'known-lance',investment:1,spell:p.spellId}).ready,false);
+ const ward=counter({template:'known-counter',investment:1,spell:p.spellId});assert.ok(ward.ready);
+ const guardReq={...q(wardState,ward.targetId,ward.intent),inputs:ward.inputs},g=resolve(wardState,guardReq,'player');
+ assert.equal(g.result.status,'committed',JSON.stringify(g.result));assert.equal(g.result.success,true);assert.equal(g.result.combat.kind,'guard');assert.equal(g.result.spellUse.spell,p.spellId);
+ assert.equal(g.result.manaDelta,-ward.expenditure.find(x=>x.resource==='mana').amount);
+ validate(g.state);assert.deepEqual(resolve(g.state,guardReq,'player'),g);
+ const incoming=resolve(g.state,{...q(g.state,'incoming','attempt'),actorId:'b'},'defender');assert.equal(incoming.result.status,'committed',JSON.stringify(incoming.result));assert.equal(incoming.result.combat.hit,true);
+ assert.ok(incoming.result.combat.counter.absorbed>0);assert.equal(incoming.result.combat.counter.system,'arcane');assert.ok(!incoming.state.actors.a.combatGuard);validate(incoming.state);
  const combat=inspectComposition({text:JSON.stringify(s)},s.campaignId,'player','a',{template:'known-lance',opponent:'b',tempo:'committed',investment:1,spell:p.spellId});assert.ok(combat.ready);
  const cast=resolve(s,{...q(s,combat.targetId,combat.intent),inputs:combat.inputs},'player');assert.equal(cast.result.status,'committed',JSON.stringify(cast.result));assert.ok(cast.result.combat.damage>0);assert.ok(cast.result.manaDelta<0);assert.equal(cast.state.arcane.a.circle,oldCircle);validate(cast.state);
 });
@@ -395,11 +410,11 @@ test('a faster competing attack can interrupt preparation of a proven original A
  assert.equal(weave.result.success,true);s=weave.state;
  s=step(fill(s),original.spellId+'-practice');s=step(fill(s),original.spellId+'-prove');s=fill(s);
  s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
- s.actors.b={controller:'world',location:'yard',attribute:50,proficiency:0,mana:100,knowledge:[],living:ordinaryHuman('Rival'),combatCoordinates:{location:'yard',x:2,y:0},agency:{personality:{ambition:90,diligence:60,caution:10,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted',routine:{interval:1,nextAt:0},combatTactics:true}};
+ s.actors.b={controller:'world',location:'yard',attribute:50,proficiency:60,mana:100,knowledge:[],living:ordinaryHuman('Rival'),combatCoordinates:{location:'yard',x:2,y:0},agency:{personality:{ambition:90,diligence:60,caution:10,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted',routine:{interval:1,nextAt:0},combatTactics:true}};
  s.targets.probe={location:'yard',progress:0,context:{actorId:'a',description:'Close probe',dc:1,cost:1,seconds:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',repeatable:true,reach:2}};
  s.targets.lance={location:'yard',progress:0,context:{actorId:'a',description:'Flame lance',dc:1,cost:0,seconds:12,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:3,damageKind:'magical',scaling:'native',repeatable:true,reach:30,requires:['focus']},arcaneUse:{spell:'spell-1',application:'heat'}};
  s.targets.response={location:'yard',progress:0,context:{actorId:'b',description:'Disrupting blow',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'a',damage:10,damageKind:'kinetic',repeatable:true,reach:2,injury:{site:'head',description:'Disorienting blow',blocks:['focus']}}};
- s=step(s,'probe','attempt');s=fill(s);
+ const probe=act(s,'probe','attempt');assert.equal(probe.result.status,'committed',JSON.stringify(probe.result));s=fill(probe.state);
  const composition=inspectComposition({text:JSON.stringify(s)},s.campaignId,'player','a',{template:'lance',opponent:'b',tempo:'heavy',investment:1,spell:original.spellId});
  assert.ok(composition.ready);
  const req={...q(s,composition.targetId,composition.intent),inputs:composition.inputs},before=JSON.stringify(s),cost=composition.expenditure.find(x=>x.resource==='mana').amount;

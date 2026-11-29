@@ -199,9 +199,8 @@ export function nativeProgressionOptions(s,actorId,principal){
  return options;
 }
 
-// Compose a reusable local strike from an already disclosed actor-owned
-// application. Keep the original native definition, difficulty owner and
-// minimum preparation time. Do not duplicate mission-specific permission.
+// Original formulae and reusable contextual combat applications keep
+// native grammar, proven capabilities and ordinary action ownership.
 function validOriginalFormula(x){return record(x)&&Object.keys(x).length===2&&typeof x.name==='string'&&x.name.length<=80&&Array.isArray(x.components)&&x.components.length>=2&&x.components.length<=24&&x.components.every(validId);}
 function originalFormulaPlan(s,actorId,x){
  if(!validOriginalFormula(x)||!s.world||!s.actors[actorId]?.living?.health.hp)return null;
@@ -259,21 +258,31 @@ export function inspectFormulaOffers(s,actorId,principal){
  return options;
 }
 function validComposition(x){
- return record(x)&&Object.keys(x).every(k=>['template','opponent','tempo','investment','spell'].includes(k))&&(!Object.hasOwn(x,'spell')||validId(x.spell))&&validId(x.template)&&validId(x.opponent)&&['quick','committed','heavy'].includes(x.tempo)&&Number.isSafeInteger(x.investment)&&x.investment>=1&&x.investment<=4;
+ return record(x)&&Object.keys(x).every(k=>['template','opponent','tempo','investment','spell'].includes(k))&&(!Object.hasOwn(x,'spell')||validId(x.spell))&&validId(x.template)&&Number.isSafeInteger(x.investment)&&x.investment>=1&&x.investment<=4&&
+  (Object.hasOwn(x,'opponent')||Object.hasOwn(x,'tempo')?validId(x.opponent)&&['quick','committed','heavy'].includes(x.tempo):true);
 }
-function composeStrike(s,a,x){
+function composeCombat(s,a,x){
  if(!validComposition(x)||x.template.startsWith('composed-combat-'))return null;
- const actor=s.actors[a],t=s.targets[x.template],p=t?.combat,context=t?.context,b=s.actors[x.opponent];
+ const actor=s.actors[a],t=s.targets[x.template],p=t?.combat,context=t?.context;
  const known=t=>t?.location===actor.location&&!t.secret&&t.context?.actorId===a&&t.context.requiresKnowledge.every(k=>actor.knowledge.includes(k));
- if(!actor.living?.health.hp||!known(t)||p?.kind!=='strike'||p.repeatable!==true||context.successFacts.length||!b?.living?.health.hp||b.location!==actor.location||x.opponent===a)return null;
+ if(!actor.living?.health.hp||!known(t)||p?.repeatable!==true||context.successFacts.length)return null;
+ const guard=!Object.hasOwn(x,'opponent');
+ if(guard){
+  // A known native counter establishes how a formula may intercept an
+  // actual channel. A new spell must pass that same native application.
+  if(p.kind!=='guard'||p.mode!=='counter'||p.scaling!=='native')return null;
+ }else{
+  const b=s.actors[x.opponent];
+  if(p.kind!=='strike'||!b?.living?.health.hp||b.location!==actor.location||x.opponent===a)return null;
+ }
  if(t.beastUtility||p.hunterKit||p.naturalForm||p.scaling==='patronage'||t.covenantUse||t.mysticismUse||t.godhoodUse||t.arcaneUse?.origin||t.soulAccess?.trait||t.dimensionalUse?.authority||t.runicUse&&['network','array','construct','relay','authority'].some(k=>Object.hasOwn(t.runicUse,k)))return null;
  // A target must already be locally disclosed by a known encounter; never
  // enumerate hidden actors or grant lethal authority against another foe.
- if(x.opponent!==p.opponent&&(p.fatal||p.injury||!Object.values(s.targets).some(z=>known(z)&&z.combat?.kind==='strike'&&z.combat.opponent===x.opponent&&!z.combat.fatal)))return null;
+ if(!guard&&x.opponent!==p.opponent&&(p.fatal||p.injury||!Object.values(s.targets).some(z=>known(z)&&z.combat?.kind==='strike'&&z.combat.opponent===x.opponent&&!z.combat.fatal)))return null;
  const target=structuredClone(t);target.progress=0;target.context.uses=1;
- target.context.seconds=Math.max(context.seconds,tempoProfile(x.tempo).seconds);
+ if(!guard)target.context.seconds=Math.max(context.seconds,tempoProfile(x.tempo).seconds);
  if(x.spell){const m=s.arcane?.[a],spell=s.arcaneSpells?.[x.spell];if(!t.arcaneUse||Object.keys(t.arcaneUse).some(k=>!['spell','application'].includes(k))||!m?.spells?.[x.spell]?.proven||spell?.law!==m.law)return null;target.arcaneUse.spell=x.spell;target.context.seconds=Math.max(target.context.seconds,spell.seconds);}
- target.combat.opponent=x.opponent;target.combat.tempo=x.tempo;
+ if(!guard){target.combat.opponent=x.opponent;target.combat.tempo=x.tempo;}
  if(x.investment===1)delete target.combat.investment;else target.combat.investment=x.investment;
  if(!validInvestment(s,target))return null;
  const id='composed-combat-'+hash([a,x.template,target]).slice(0,32);
@@ -295,7 +304,7 @@ function contextualBreathing(s,a){
 }
 export function inspectCombatComposition(s,actorId,principal,composition){
  validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
- const x=composeStrike(s,actorId,composition);if(!x)return {ready:false,reason:'composition-capability'};
+ const x=composeCombat(s,actorId,composition);if(!x)return {ready:false,reason:'composition-capability'};
  const planning={...s,targets:{...s.targets,[x.id]:x.target}};
  // Check existing combat registration and the actual execution planner.
  try{validateCombat(planning);validateArcane(planning);}catch{return {ready:false,reason:'composition-capability'};}
@@ -370,7 +379,7 @@ function resolveAction(s,q,principal,allowReaction) {
    const x=contextualBreathing(s,q.actorId);if(!x||x.id!==q.targetId||q.intent!=='attempt'||q.inputs!=null)return reject('unsupported');contextualTarget=x.target;
   }
   if(q.inputs?.composition){
-   const x=composeStrike(s,q.actorId,q.inputs.composition);if(!x||x.id!==q.targetId)return reject('composition-capability');
+   const x=composeCombat(s,q.actorId,q.inputs.composition);if(!x||x.id!==q.targetId)return reject('composition-capability');
    if(!s.targets[x.id]){contextualTarget=x.target;try{const proposal={...s,targets:{...s.targets,[x.id]:x.target}};validateCombat(proposal);validateArcane(proposal);}catch{return reject('composition-capability');}}
   }else if(q.targetId.startsWith('composed-combat-'))return reject('composition-capability');
   if(q.inputs?.formulaShare){const x=formulaSharePlan(s,q.actorId,q.inputs.formulaShare);if(!x||x.id!==q.targetId)return reject('formula-share-capability');formulaShare=x;contextualTarget=x.target;}
