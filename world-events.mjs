@@ -1,5 +1,8 @@
 // A finite event is an actual condition and a response, not a separate quest inventory.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k)),id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x),int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b,MAX=Number.MAX_SAFE_INTEGER;
+// A relief order can depend on the loss of a particular charted route.
+// It does not confiscate stock, fabricate demand or alter the rift itself.
+function disrupted(s,l){return !own(l,'disruptionRift')||s.time>=s.dimensionalRifts[l.disruptionRift].closesAt;}
 export function registerEvents(s,inputs){
  for(const [key,v] of Object.entries(inputs.worldEventLaws??{})){const m=s.worldEventLaws??={};if(!id(key)||own(m,key)||!rec(v)||s.targets[v.response]?.progress!==0||s.targets[v.response]?.goods?.uses!==1)throw Error('invalid event registration');m[key]=structuredClone(v);}
 }
@@ -8,11 +11,12 @@ export function validateEvents(s){
  const targets=new Set();
  for(const [key,l] of Object.entries(s.worldEventLaws??{})){
   const t=s.targets[l?.response],g=t?.goods;
-  if(!id(key)||!only(l,['name','location','fact','stockOwner','item','threshold','duration','response'])||typeof l.name!=='string'||!l.name.trim()||!id(l.location)||!own(s.world?.facts,l.fact)||!own(s.goods?.stocks,l.stockOwner)||!own(s.goods?.items,l.item)||!int(l.threshold,0,1000000)||!int(l.duration,60,30*86400)||!g||g.kind!=='sell'||g.vendor!==l.stockOwner||g.item!==l.item||!g.requiresKnowledge?.includes(l.fact)||g.uses>1||t.location!==l.location||targets.has(l.response))throw Error('invalid world event law');
+  if(!id(key)||!only(l,['name','location','fact','stockOwner','item','threshold','duration','response','disruptionRift'])||typeof l.name!=='string'||!l.name.trim()||!id(l.location)||!own(s.world?.facts,l.fact)||!own(s.goods?.stocks,l.stockOwner)||!own(s.goods?.items,l.item)||!int(l.threshold,0,1000000)||!int(l.duration,60,30*86400)||!g||g.kind!=='sell'||g.vendor!==l.stockOwner||g.item!==l.item||!g.requiresKnowledge?.includes(l.fact)||g.uses>1||t.location!==l.location||targets.has(l.response))throw Error('invalid world event law');
+  if(own(l,'disruptionRift')&&(!id(l.disruptionRift)||!own(s.dimensionalRifts,l.disruptionRift)))throw Error('invalid event rift dependency');
   targets.add(l.response);
  }
  for(const [key,e] of Object.entries(s.worldEvents??{})){
-  const l=s.worldEventLaws?.[key];if(!l||!only(e,['status','openedAt','closesAt','openedRevision','openingStock','closedAt','closedRevision','actor','receipt'])||!['open','resolved','expired'].includes(e.status)||!int(e.openedAt,0,s.time)||!int(e.openedRevision,1,s.revision)||!int(e.openingStock,0,l.threshold)||e.closesAt!==e.openedAt+l.duration||!int(e.closesAt,1,MAX))throw Error('invalid world event');
+  const l=s.worldEventLaws?.[key];if(!l||!only(e,['status','openedAt','closesAt','openedRevision','openingStock','closedAt','closedRevision','actor','receipt'])||!['open','resolved','expired'].includes(e.status)||!int(e.openedAt,0,s.time)||!int(e.openedRevision,1,s.revision)||!int(e.openingStock,0,l.threshold)||e.closesAt!==e.openedAt+l.duration||!int(e.closesAt,1,MAX)||own(l,'disruptionRift')&&e.openedAt<s.dimensionalRifts[l.disruptionRift].closesAt)throw Error('invalid world event');
   if(e.status==='open'){if(Object.keys(e).length!==5||s.targets[l.response].goods.uses!==1)throw Error('invalid open event');continue;}
   if(!int(e.closedAt,e.openedAt,s.time)||!int(e.closedRevision,e.openedRevision+1,s.revision))throw Error('invalid event closure');
   if(e.status==='expired'){if(e.closedAt<e.closesAt||own(e,'actor')||own(e,'receipt'))throw Error('invalid event expiration');continue;}
@@ -32,7 +36,7 @@ export function advanceEvents(s,q,result){
   if(e?.status==='open'){
    if(q.targetId===l.response&&result.success&&result.inventory?.kind==='sell'){Object.assign(e,{status:'resolved',closedAt:s.time,closedRevision:s.revision,actor:q.actorId,receipt:q.requestId});changed.push({id:key,status:'resolved',actor:q.actorId});}
    else if(s.time>=e.closesAt){Object.assign(e,{status:'expired',closedAt:s.time,closedRevision:s.revision});changed.push({id:key,status:'expired'});}
-  }else if(!e&&stock<=l.threshold&&s.time<=MAX-l.duration){(s.worldEvents??={})[key]={status:'open',openedAt:s.time,closesAt:s.time+l.duration,openedRevision:s.revision,openingStock:stock};changed.push({id:key,status:'open'});}
+  }else if(!e&&stock<=l.threshold&&disrupted(s,l)&&s.time<=MAX-l.duration){(s.worldEvents??={})[key]={status:'open',openedAt:s.time,closesAt:s.time+l.duration,openedRevision:s.revision,openingStock:stock};changed.push({id:key,status:'open'});}
  }
  return changed;
 }
