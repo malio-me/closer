@@ -96,3 +96,29 @@ test('independent earlier defence and movement affect a prepared strike on the s
  };
  run('brace');run('retreat');
 });
+
+test('equal-time reciprocal ordinary strikes both reach contact even when the first journaled blow incapacitates',async()=>{
+ const {fixture,resolve,validate}=await import('./engine.mjs');
+ const {ordinaryHuman}=await import('./living-actor.mjs');
+ const {emptyWorld}=await import('./world-registry.mjs');
+ const {prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ let s=fixture('simultaneous');s.world=emptyWorld('gm');
+ const actor=(name,controller,x,attribute)=>({controller,location:'yard',attribute,proficiency:0,mana:100,knowledge:[],living:ordinaryHuman(name),combatCoordinates:{location:'yard',x,y:0}});
+ s.actors.a=actor('Challenger','player',0,50);s.actors.b=actor('Rival','world',2,54);
+ for(const a of Object.values(s.actors))Object.assign(a.living.health,{stamina:100,maxStamina:100});
+ s.actors.b.agency={personality:{ambition:90,diligence:60,caution:10,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},combatTactics:true};
+ const target=(actorId,opponent,damage,seconds)=>({location:'yard',progress:0,context:{actorId,description:'Reciprocal strike',cost:1,seconds,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',reach:2,repeatable:true}});
+ s.targets.probe=target('a','b',1,1);s.targets.clash=target('a','b',120,5);s.targets.response=target('b','a',120,5);
+ const req=targetId=>({requestId:targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent:'attempt',targetId});
+ const probe=resolve(s,req('probe'),'player');assert.equal(probe.result.status,'committed');s=probe.state;validate(s);
+ const q=req('clash'),write=prepareGameplay({revision:'one',text:JSON.stringify(s)},q,'player',{worldTurns:1});
+ assert.equal(write.kind,'write');const n=JSON.parse(write.after);validate(n);
+ const receipt=n.history.clash.result;assert.equal(receipt.combat.exchange.simultaneous,true);
+ assert.equal(receipt.combat.contact.at,s.time+5);assert.equal(receipt.combat.exchange.reaction.at,s.time+5);
+ assert.equal(n.time,s.time+5);assert.equal(n.revision,s.revision+2);assert.equal(n.actors.a.living.health.hp,0);
+ assert.ok(Number.isInteger(receipt.roll));assert.equal(receipt.combat.interrupted,undefined);
+ assert.equal(n.actors.a.living.health.stamina,s.actors.a.living.health.stamina-5);
+ assert.equal(n.actors.b.living.health.stamina,s.actors.b.living.health.stamina-5);
+ assert.equal(reconcileGameplay({revision:'two',text:write.after},q,'player').action.elapsed,5);
+ assert.deepEqual(prepareGameplay({revision:'two',text:write.after},q,'player',{worldTurns:1}).result,receipt);
+});

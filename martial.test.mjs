@@ -80,3 +80,19 @@ test('native Martial attack spends vital on an opposed miss and talent changes d
  const lower=structuredClone(s);lower.actors.a.living.development.potential.find(g=>g.disciplines.includes('martial')).profile='F';validate(lower);const a=act(s,'strike','attempt'),b=act(lower,'strike','attempt');assert.equal(a.result.status,'committed',JSON.stringify(a.result));assert.equal(b.result.status,'committed',JSON.stringify(b.result));assert.ok(a.result.combat.damage>b.result.combat.damage);
  const miss=structuredClone(s);miss.actors.a.attribute=10;miss.actors.a.proficiency=0;miss.actors.b.attribute=200;const r=act(miss,'strike','attempt');assert.equal(r.result.status,'committed',JSON.stringify(r.result));assert.equal(r.result.success,false);assert.equal(r.result.combat.damage,0);assert.equal(r.state.martial.a.vital,miss.martial.a.vital-3);assert.equal(r.state.actors.b.living.health.hp,100);validate(r.state);
 });
+
+test('a faster independent blow interrupts a trained Martial technique and spends its actual vital force',async()=>{
+ const {prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ let s=trained();s.actors.a.attribute=80;s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ s.actors.b={...combatDummy(),controller:'world',attribute:200,combatCoordinates:{location:'yard',x:2,y:0},agency:{personality:{ambition:90,diligence:60,caution:10,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},combatTactics:true}};
+ const target=(actorId,combat,seconds)=>({location:'yard',progress:0,context:{actorId,description:'Local martial exchange',cost:1,seconds,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{...combat,repeatable:true}});
+ s.targets.probe=target('a',{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',reach:2},1);
+ s.targets.response=target('b',{kind:'strike',opponent:'a',damage:10,damageKind:'kinetic',reach:2,injury:{site:'arm',description:'Disrupted grip',blocks:['grip']}},2);
+ s.targets.strike={...structuredClone(s.targets.project),context:{...s.targets.project.context,seconds:8,dc:1,successFacts:[]},combat:{kind:'strike',opponent:'b',damage:10,damageKind:'kinetic',scaling:'native',repeatable:true,reach:2,requires:['grip']}};
+ const probe=act(s,'probe','attempt');assert.equal(probe.result.status,'committed');s=probe.state;validate(s);
+ const req=q(s,'strike','attempt'),before=s.martial.a.vital,write=prepareGameplay({revision:'one',text:JSON.stringify(s)},req,'player',{worldTurns:1});assert.equal(write.kind,'write');
+ const n=JSON.parse(write.after);validate(n);const receipt=n.history[req.requestId].result;
+ assert.equal(receipt.combat.interrupted,'combat-capability');assert.equal(receipt.roll,null);assert.equal(receipt.combat.damage,0);assert.equal(n.time,s.time+2);
+ assert.equal(receipt.techniqueUse.vitalDelta,-3);assert.equal(n.martial.a.vital,before-3);assert.equal(n.targets.strike.progress,0);assert.equal(n.actors.b.living.health.hp,s.actors.b.living.health.hp);
+ assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').status,'committed');
+});

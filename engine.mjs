@@ -353,7 +353,23 @@ function preparableStrike(s,p){
  const t=p.t,c=t.combat;
  if(!localExchange(p)||c.kind!=='strike'||c.weapon||c.naturalForm||c.hunterKit)return false;
  if(!exchangeNative.some(k=>Object.hasOwn(t,k)))return !c.scaling&&c.damageKind==='kinetic';
- return c.scaling==='native'&&c.damageKind==='magical'&&t.arcaneUse&&Object.keys(t.arcaneUse).every(k=>['spell','application'].includes(k))&&!s.arcaneSpells[t.arcaneUse.spell]?.sustained;
+ if(c.scaling!=='native')return false;
+ if(t.arcaneUse)return c.damageKind==='magical'&&Object.keys(t.arcaneUse).every(k=>['spell','application'].includes(k))&&!s.arcaneSpells[t.arcaneUse.spell]?.sustained;
+ if(t.martialUse||t.martialIntentUse)return c.damageKind==='kinetic'&&!!p.technique;
+ if(t.soulAccess)return c.damageKind==='spiritual'&&!!p.soulAccess&&!p.soulAccess.consume;
+ if(t.dimensionalUse)return c.damageKind==='magical'&&!!p.dimensional&&!p.dimensional.proof&&!p.dimensional.authorityUsed&&!p.dimensional.travel;
+ return false;
+}
+// Equal-time ordinary reciprocal strikes have both reached contact.
+// Restrict this first slice to nonlethal, self-funded, ordinary exchanges:
+// no shared ward, native permission, weapon, creature or group state.
+function simultaneousStrikes(s,p,other){
+ const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&!x.t.combat.scaling&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
+ if(!plain(p)||!plain(other))return false;
+ return [p.t.context.actorId,other.t.context.actorId].every(a=>{
+  const x=s.actors[a];
+  return !x.wildlife&&!x.living.development&&!x.living.race&&!['martial','arcane','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
+ });
 }
 function earlyReaction(s,q,p){
  if(q.intent!=='attempt'||q.inputs!=null&&!q.inputs.composition||!preparableStrike(s,p)||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
@@ -363,14 +379,16 @@ function earlyReaction(s,q,p){
  if(Object.hasOwn(s.history,requestId)||requestId===q.requestId)return null;
  const turn={requestId,campaignId:s.campaignId,expectedRevision:s.revision,actorId:b,intent:'npc-turn',targetId:b,rulesVersion:s.rulesVersion};
  const chosen=selectNpc(s,turn,'world');
- if(!chosen||chosen.traveling||chosen.contextualTarget||chosen.formulaState||!localExchange(chosen.planned)||chosen.planned.action.seconds>=p.action.seconds||chosen.planned.combat.kind==='strike'&&chosen.planned.combat.opponent!==q.actorId)return null;
+ if(!chosen||chosen.traveling||chosen.contextualTarget||chosen.formulaState||!localExchange(chosen.planned)||chosen.planned.action.seconds>p.action.seconds||chosen.planned.combat.kind==='strike'&&chosen.planned.combat.opponent!==q.actorId)return null;
+ const simultaneous=chosen.planned.action.seconds===p.action.seconds;
+ if(simultaneous&&!simultaneousStrikes(s,p,chosen.planned))return null;
  const out=resolve(s,turn,'world');
  if(out.state===s||out.result.status!=='committed')return null;
  const c=out.result.combat,before=s.actors[q.actorId],after=out.state.actors[q.actorId],manaDelta=after.mana-before.mana;
  const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
  // Only the player's actual resource changes and visible response are
  // projected, not the opponent's reserve, roll or undisclosed capability.
- return {state:out.state,report:{actorId:b,kind:c.kind,at:out.state.time,...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
+ return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
 }
 function resolveAction(s,q,principal,allowReaction) {
  validate(s);
@@ -419,19 +437,28 @@ function resolveAction(s,q,principal,allowReaction) {
   if(reaction){
    const startedAt=s.time,scheduledAt=startedAt+planned.action.seconds;
    s=reaction.state;
-   exchange={startedAt,scheduledAt,reaction:reaction.report};
+   exchange={startedAt,scheduledAt,reaction:reaction.report,...(reaction.simultaneous?{simultaneous:true}:{})};
    const remaining=scheduledAt-s.time,contactState=contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s;
+   // A simultaneous contact is already committed from the initial feasible
+   // plan. Earlier journal order must not turn its wound into an earlier
+   // interruption. Ordinary actions cannot drain each other's reserves.
+   if(reaction.simultaneous){
+    planned={...planned,a:s.actors[q.actorId],action:{...planned.action,seconds:0},combat:{...planned.combat,physical:{...planned.combat.physical,id:'wound-'+(s.revision+1)+'-'+q.targetId}}};
+   }else{
    const rechecked=planAction(contactState,q,principal,remaining);
    if(rechecked.reason){
-    // No release or second roll. Direct Arcane preparation follows the
-    // existing failed-cast stability consequence and committed mana cost;
-    // a preceding blow/ward may have depleted some of that balance.
-    // No stale native permission, equipment or target damage is applied.
+    // Committed preparation uses each native owner's existing failure
+    // expenditure, bounded by reserves/condition after the earlier impact.
+    // No release, success proof, stale permission or second roll.
     interrupted=rechecked.reason;
-    const a=s.actors[q.actorId],cost=Math.min(a.mana,planned.action.cost),stamina=Math.min(a.living.health.stamina??0,planned.exertion.cost);
-    const arcaneUse=planned.arcaneUse&&s.arcane?.[q.actorId]?{...planned.arcaneUse,cost}:null;
-    planned={...planned,a,arcaneUse,action:{...planned.action,cost,seconds:0},exertion:{...planned.exertion,cost:stamina,mana:cost},certain:false};
+    const id=q.actorId,a=s.actors[id],cost=Math.min(a.mana,planned.action.cost),stamina=Math.min(a.living.health.stamina??0,planned.exertion.cost);
+    const arcaneUse=planned.arcaneUse&&s.arcane?.[id]?{...planned.arcaneUse,cost}:null;
+    const technique=planned.technique&&s.martial?.[id]?{...planned.technique,cost:Math.min(planned.technique.cost,s.martial[id].vital)}:null;
+    const soul=s.souls?.[id],soulAccess=planned.soulAccess&&soul?{...planned.soulAccess,su:Math.min(planned.soulAccess.su,soul.su),coherence:Math.min(planned.soulAccess.coherence,soul.coherence)}:null;
+    const spatial=s.dimensional?.[id],law=spatial&&s.dimensionalLaws[spatial.law],dimensional=planned.dimensional&&law?{...planned.dimensional,sru:Math.min(planned.dimensional.sru,spatial.sru),strain:Math.min(planned.dimensional.strain,Math.max(0,law.strain-spatial.strain))}:null;
+    planned={...planned,a,arcaneUse,technique,soulAccess,dimensional,action:{...planned.action,cost,seconds:0},exertion:{...planned.exertion,cost:stamina,mana:cost},certain:false};
    }else planned=rechecked;
+   }
   }
  }
  const {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,runicTrial,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection,combat,warfare,screen,interception,arena,sponsorship,circlePrize,exertion}=planned;
