@@ -45,10 +45,10 @@ export function tacticalAdjustment(s,a,g,p,awareness){
  const actor=s.actors[a],n=actor.agency,h=actor.living.health,c=s.targets[g.targetId].combat,traits=n.personality;
  const hurt=Math.floor(100*(h.maxHp-h.hp)/h.maxHp),threat=awareness.threats.size>0;
  const fear=Math.max(0,...[...awareness.threats.keys()].map(k=>n.relationships[k]?.fear??0));
- const caution=traits.caution,stress=Math.floor((hurt+caution+fear)/3);
+ const caution=traits.caution,stress=Math.floor((hurt+caution+fear)/3),exhausted=Number.isSafeInteger(h.stamina)&&h.stamina<=Math.floor(h.maxStamina/10);
  let score=0;
  if(g.tactic==='pursuit')return traits.ambition-caution-hurt+20-Math.min(20,p.action.seconds)-costPressure(s,a,p);
- if(g.tactic==='retreat')return 2*hurt+caution+fear-70+failedResistance(awareness)*Math.floor(caution/3)-Math.min(20,p.action.seconds)-costPressure(s,a,p);
+ if(g.tactic==='retreat')return 2*hurt+caution+fear-70+(exhausted?40:0)+failedResistance(awareness)*Math.floor(caution/3)-Math.min(20,p.action.seconds)-costPressure(s,a,p);
  if(!c){
   const d=recoveryDefinition(s,a,s.targets[g.targetId]);
   if(threat&&d&&relevantRecovery(s,a,d,awareness.threats)){
@@ -134,7 +134,7 @@ export function reactiveCombatGoals(s,a){
  // combatant may consider an already known local route, not an invented safe
  // destination. The shared movement planner still determines feasibility.
  const h=actor.living.health,caution=n.personality.caution;
- if(observed.threats.size&&caution>=60&&(h.hp<=Math.floor(h.maxHp*0.4)||failedResistance(observed)>=2)){
+ if(observed.threats.size&&caution>=60&&(h.hp<=Math.floor(h.maxHp*0.4)||Number.isSafeInteger(h.stamina)&&h.stamina<=Math.floor(h.maxStamina/10)||failedResistance(observed)>=2)){
   for(const [targetId,t] of Object.entries(s.targets)){
    const route=t.travel;
    if(!route||t.secret||t.location!==actor.location||route.to===actor.location||!route.knowledge||!actor.knowledge.includes(route.knowledge)||n.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='move'))continue;

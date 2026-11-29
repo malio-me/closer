@@ -30,6 +30,9 @@ export function populationInputs(s,p){
   b.entities[entity]={kind:'person',name,summary:story,links:[{kind:'actor',id:a},{kind:'entity',id:p.location}]};
   b.facts[bio]={entityId:entity,text:story,kind:'fact',discovery:'narrative'};
   b.actors[a]={controller:'world',location:p.location,mana:p.birth?0:30+draw(s,41),attribute:p.birth?10:10+draw(s,13),proficiency:0,knowledge:[bio],living:race==='human'&&p.race===undefined?ordinaryHuman(name):mortalBody(name,race,subtype),agency:{personality:Object.fromEntries(['ambition','diligence','caution','compassion','sociability'].map(k=>[k,20+draw(s,61)])),relationships:{},goals:[],memory:[],consents:[],shareable:[bio],carePolicy:'trusted',routine:{interval:3600,nextAt:s.time+3600}}};
+  // Preserve the fresh-campaign endurance choice for subsequent residents
+  // and recorded births; no retrofit to existing actors.
+  if(Object.hasOwn(s.actors.a?.living?.health??{},'stamina'))Object.assign(b.actors[a].living.health,{stamina:100,maxStamina:100});
   b.accounts.push(a);b.stocks[a]={};b.lifecycles[a]={ageSeconds:years*YEAR};
   if(p.birth)b.kinship[a]={houses,parents,birthOrder,legitimacy:'recognised',fact:bio};
   else b.targets['greet-'+a]={location:p.location,progress:0,social:{npc:a,kind:'greet',seconds:60}};

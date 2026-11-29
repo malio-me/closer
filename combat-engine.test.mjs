@@ -697,3 +697,29 @@ test('combat breathing uses existing recovery action, spends time and never rest
  assert.deepEqual(resolve(s,request,'player'),r);
  const attack=act(s,'physical');s=commit(attack);assert.equal(s.actors.a.living.health.stamina,0);assert.equal(s.time,15);
 });
+
+test('sustained physical exchanges spend and recover only actual stamina and permit a cautious exhausted NPC to withdraw',ctx=>{
+ let s=setup();s.actors.a.attribute=200;s.actors.b.attribute=80;
+ for(const id of ['a','b']){Object.assign(s.actors[id].living.health,{stamina:10,maxStamina:100});s.actors[id].mana=0;}
+ strike(s,'jab',{damage:5,repeatable:true});
+ target(s,'return','b',{kind:'strike',opponent:'a',damage:5,damageKind:'kinetic',repeatable:true});
+ for(const id of ['a','b']){target(s,'breathe-'+id,id,{kind:'recover',repeatable:true});Object.assign(s.targets['breathe-'+id].context,{cost:0,seconds:10});}
+ const exchanges=[];
+ for(let round=0;round<4;round++){
+  for(const [id,key] of [['a','jab'],['b','return']]){
+   if(s.actors[id].living.health.stamina<5){const b=act(s,'breathe-'+id,id);s=commit(b);assert.equal(b.result.staminaDelta,5);exchanges.push({actor:id,action:'breath',elapsed:b.result.elapsed});}
+   const attack=act(s,key,id);s=commit(attack);assert.equal(attack.result.staminaDelta,-5);assert.equal(attack.result.manaDelta,0);exchanges.push({actor:id,action:'strike',damage:attack.result.combat.damage,elapsed:attack.result.elapsed});
+  }
+ }
+ assert.equal(s.time,80);assert.ok(['a','b'].every(id=>s.actors[id].living.health.stamina===0&&s.actors[id].mana===0));
+ // An independent cautious combatant may choose a known withdrawal route;
+ // remove the fixture's optional breathing target before installing agency.
+ // Keep historical targets: disable breathing by moving its location.
+ s.targets['breathe-b'].location='shelter';
+ s.actors.b.agency={combatTactics:true,personality:{ambition:10,diligence:20,caution:90,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted'};
+ // A new witnessed assault supplies real threat evidence after agency begins.
+ s.targets.escape={location:'yard',progress:0,travel:{to:'shelter',cost:0,seconds:2,knowledge:'escape-route'}};s.actors.b.knowledge.push('escape-route');
+ s=commit(act(s,'breathe-a'));s=commit(act(s,'jab'));
+ const withdrawal=act(s,'b','b','npc-turn');s=commit(withdrawal);assert.equal(withdrawal.result.npcAction.targetId,'escape');assert.equal(s.actors.b.location,'shelter');
+ ctx.diagnostic('Actual sustained physical exchanges '+JSON.stringify({exchanges,finalHp:{a:s.actors.a.living.health.hp,b:s.actors.b.living.health.hp},elapsed:s.time}));
+});
