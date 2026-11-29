@@ -346,7 +346,7 @@ test('earned construct attracts independent guild investment and paid material s
 
 
 test('earned Runic structural brace pays actual core and wear for a bounded kinetic counter',()=>{
- let s=through(5,setup(true));s.embodiedAscension=true;
+ let s=midThrough(6);s.embodiedAscension=true;
  const pattern={law:'ra',name:'Portable structural brace',glyphs:['structure-brace'],material:'wood',core:'crystal'};
  const defs={entities:{brace:entity('Portable brace')},runicPatterns:{brace:pattern},runicSites:{brace:{location:'yard',pattern:'brace',portable:true}},targets:{studyBrace:t('study-glyph','structure-brace'),draftBrace:t('draft-pattern','brace'),practiceBrace:t('practice-pattern','brace'),buildBrace:t('inscribe','brace'),chargeBrace:t('charge-core','brace',{amount:20}),proveBrace:context('brace','brace')}};
  const made=gm(s,defs);assert.equal(made.result.status,'committed',JSON.stringify(made.result));s=made.state;
