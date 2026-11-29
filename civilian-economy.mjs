@@ -87,12 +87,13 @@ export function civilianPressure(s,front,amount){
  return {settlement,infrastructureLoss:damage,displaced:moved};
 }
 export const civilianKinds=['relief','rebuild','resettle','release-surplus','repatriate','civilian-convoy','collect-levy','fund-settlement','purchase-provisions','sell-provisions','civic-service','purchase-service-supplies'];
+export const sharedCivicOrder=t=>t?.militaryRoutine===true&&t.context&&!own(t.context,'actorId')&&civilianKinds.includes(t.warfare?.kind)&&!own(t.warfare,'campaign')&&!['repatriate','civilian-convoy'].includes(t.warfare.kind);
 export function validCivilianOrder(s,t){
  const p=t.warfare,c=s.civilianSettlements?.[p.settlement],w=s.militaryCampaigns?.[p.campaign],a=t.context.actorId;
  if(!c||!own(s.organisations,p.org)||c.location!==t.location||(own(p,'campaign')?!w?.sides.includes(p.org):p.kind==='repatriate'))return false;
  const keys=['kind','campaign','settlement','org'];
  if(p.kind==='civic-service'){
-  if(own(p,'campaign')||!c.governance||!own(s.economy?.balances,p.settlement)||!own(s.economy?.balances,a)||!only(p,[...keys,'service','credential','item','amount','wage'])||!serviceKinds.includes(p.service)||!own(s.goods?.items,p.item)||!['material','medicine'].includes(s.goods.items[p.item].kind)||!int(p.amount,1,100)||!int(p.wage,1,STOCK))return false;
+  if(own(p,'campaign')||!c.governance||!own(s.economy?.balances,p.settlement)||(!sharedCivicOrder(t)&&!own(s.economy?.balances,a))||!only(p,[...keys,'service','credential','item','amount','wage'])||!serviceKinds.includes(p.service)||!own(s.goods?.items,p.item)||!['material','medicine'].includes(s.goods.items[p.item].kind)||!int(p.amount,1,100)||!int(p.wage,1,STOCK))return false;
   validateCredential(s,p.credential);return true;
  }
  if(p.kind==='purchase-service-supplies'){
@@ -140,7 +141,7 @@ export function prepareCivilian(s,q,t){
  }
  if(p.kind==='purchase-service-supplies'){
   const x=s.targets[p.purchase].goods,service=s.targets[p.serviceOrder];
-  if(!x.uses||!service.context.uses||(stock[x.item]??0)>=service.warfare.amount)return bad;
+  if(!x.uses||!service.context.uses||c.governance.serviceDays[service.warfare.service]===Math.floor(s.time/DAY)||(stock[x.item]??0)>=service.warfare.amount)return bad;
   const trade=prepareTrade(s,p.settlement,x);return trade.reason?trade:{p,certain:true,trade};
  }
  if(['purchase-provisions','sell-provisions'].includes(p.kind)){
@@ -213,7 +214,7 @@ export function civilianGoals(s,a){
  const out=[];
  for(const [targetId,t] of Object.entries(s.targets)){
   const p=t.warfare,c=s.civilianSettlements?.[p?.settlement],ctx=t.context;
-  if(!c||!civilianKinds.includes(p.kind)||p.campaign!==undefined||!policy.includes(p.settlement)||t.location!==actor.location||ctx?.actorId!==a||!ctx.uses||!ctx.requiresKnowledge.every(k=>actor.knowledge.includes(k))||owner(s,c)!==p.org||(p.kind==='civic-service'?!canServe(s,a,p):!permission(s,p.org,a,'treasury'))||actor.agency.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='attempt'))continue;
+  if(!c||!civilianKinds.includes(p.kind)||p.campaign!==undefined||!policy.includes(p.settlement)||t.location!==actor.location||(!sharedCivicOrder(t)&&ctx?.actorId!==a)||!ctx.uses||!ctx.requiresKnowledge.every(k=>actor.knowledge.includes(k))||owner(s,c)!==p.org||(p.kind==='civic-service'?!canServe(s,a,p):!permission(s,p.org,a,'treasury'))||actor.agency.goals.some(g=>!g.done&&g.targetId===targetId&&g.intent==='attempt'))continue;
   const count=s.goods.stocks[p.settlement][c.food]??0,need=dailyCivilian(c).need;
   let priority=0,motive='duty';
   if(p.kind==='civic-service'&&c.governance.serviceDays[p.service]!==Math.floor(s.time/DAY)&&(confidence(s,c)<80||c.governance.grievances>0)){priority=45+Math.floor(c.governance.grievances/4);motive='aid';}
@@ -235,4 +236,11 @@ export function civilianGoals(s,a){
   if(priority)out.push({id:targetId,source:'civilian',targetId,intent:'attempt',motive,priority,repeat:true,done:false});
  }
  return out;
+}
+
+// Explicit administrative inspection: only locally known, currently executable
+// orders. Actual amounts, credentials and authority stay with the existing owner.
+export function civicOptions(s,a,ready){
+ const actor=s.actors[a];if(!actor?.living?.health.hp)return [];
+ return Object.entries(s.targets).filter(([id,t])=>sharedCivicOrder(t)&&t.location===actor.location&&t.context.requiresKnowledge.every(k=>actor.knowledge.includes(k))&&ready(id)).map(([targetId,t])=>({targetId,intent:'attempt',settlement:t.warfare.settlement,kind:t.warfare.kind,description:t.context.description,seconds:t.context.seconds,...(t.warfare.amount?{amount:t.warfare.amount}:{}),...(t.warfare.service?{service:t.warfare.service,wage:t.warfare.wage}:{})}));
 }

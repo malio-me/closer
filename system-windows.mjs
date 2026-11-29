@@ -85,6 +85,7 @@ export function actionWindows(r){
  if(r.wildlifeMeal)out.push(panel('wildlife-meal','Foraging resolved',[row('Prey',label(r.wildlifeMeal.prey)),row('Consumed',r.wildlifeMeal.consumed)]));
  if(r.evolvedAbility)out.push(panel('natural-ability',r.evolvedAbility.name,[row('Manifestation',r.evolvedAbility.utility),row('Recovery until',r.evolvedAbility.readyAt)]));
  if(r.evolution)out.push(panel('evolution',r.evolution.name,[row('Previous form',r.evolution.previousForm),row('Maximum health',signed(r.evolution.maxHpDelta),'HP'),row('Natural attack bonus',r.evolution.naturalAttackBonus)]));
+ if(r.military?.settlement&&r.military.governance){const x=r.military;out.push(panel('civic-update','Settlement administration',[row('Settlement',label(x.settlement)),row('Action',label(x.kind)),row('Coins transferred',x.coinsTransferred,'coins'),row('Coins spent',x.coinsSpent,'coins'),row('Service',label(x.service)),row('Wage',x.wage,'coins'),row('Material consumed',x.consumed),row('Confidence',x.governance.confidence),row('Grievances',x.governance.grievances)]));}
  if(r.justice)out.push(panel('justice','Judicial update',[row('Status',r.justice.status),row('Fine',r.justice.fine,'coins')]));
  for(const x of r.worldEvents??[])out.push(panel('event','World event',[row('Event',label(x.id)),row('Status',x.status)]));
  // The receipt's elapsed value is its own clock increment. The host

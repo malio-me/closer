@@ -19,6 +19,7 @@ import {strategicAdjustment} from './military-strategy.mjs';
 import {applyBattlefield} from './military-native.mjs';
 import {advanceMilitary} from './military-logistics.mjs';
 import {validateWarfare,prepareWarfare,applyWarfare,settleMilitaryTruces,warfareView} from './warfare.mjs';
+import {civicOptions,civilianView} from './civilian-economy.mjs';
 import {applyIntrinsicDurability,intrinsicDurability,embodiedCapability} from './native-durability.mjs';
 import {nativeEvasion} from './native-combat-delivery.mjs';
 import {spiritualConcealment} from './combat-team.mjs';
@@ -1882,6 +1883,10 @@ export function continuityOptions(s,a,principal){
  for(const [id,d] of Object.entries(s.divinities??{})){if(d.mortal===a)add(id,'divine');if(id===a&&d.mortal)add(d.mortal,'mortal');}
  for(const [id,r] of Object.entries(s.reincarnations??{})){if(id===a)add(r.body,'incarnation');if(r.body===a)add(id,'previous-incarnation');}
  return {actorId:a,options,links};
+}
+export function inspectCivicOrders(s,actorId,principal){
+ validate(s);if(!authorized(s,principal,actorId))throw Error('unauthorized');
+ return {revision:s.revision,time:s.time,settlements:civilianView(s,actorId),options:civicOptions(s,actorId,targetId=>!planAction(s,{actorId,targetId,intent:'attempt'},principal).reason)};
 }
 export function view(s,actorId,principal) {
  validate(s);

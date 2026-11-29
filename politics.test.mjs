@@ -139,3 +139,24 @@ test('a nominated successor independently accepts or explicitly declines without
   assert.equal(out.state.time,n.time+3);assert.deepEqual(resolve(out.state,q,'world'),{state:out.state,result:out.result});validate(out.state);
  }
 });
+
+import {inspectCivic,prepareGameplay,reconcileGameplay} from './gameplay.mjs';
+test('shared civic orders follow the actual officeholder, transfer treasury funds and remain executable through the gameplay host',()=>{
+ let s=joined();s.actors.a.knowledge.push('notice');s.economy.balances.east=100;
+ s.goods={items:{food:{name:'Grain',kind:'food'}},recipes:{},stocks:{east:{food:100},west:{}}};
+ const order=(kind,amount)=>({location:'yard',progress:0,context:{description:'Local '+kind,dc:1,cost:0,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},militaryRoutine:true,warfare:{kind,settlement:'town',org:'east',amount}});
+ const registered=author(s,{entities:{town:entity('Town')},accounts:['town'],stocks:{town:{food:400}},civilianSettlements:{town:{name:'Town',location:'yard',founder:'east',food:'food',population:1000,storage:1000,productivity:10,governance:true,fiscal:{reserveCoins:20,levyPercent:25,dailyCap:20}}},targets:{fund:order('fund-settlement',30),levy:order('collect-levy',2)}});
+ assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;
+ const snap=n=>({revision:'one',text:JSON.stringify(n)}),inspect=n=>inspectCivic(snap(n),n.campaignId,'player','a');
+ assert.equal(inspect(s).options.length,0);assert.equal(act(s,'attempt','fund').result.reason,'civilian-capability');
+ s=npcStep(s,'b','attempt','fund');assert.equal(s.economy.balances.town,30);assert.equal(s.economy.balances.east,70);
+ s=npcStep(s,'b','nominate-successor','nominate');s=step(s,'accept-succession','accept');
+ assert.equal(inspect(s).options.some(x=>x.targetId==='fund'),true);
+ const q=req(s,'attempt','fund'),plan=prepareGameplay(snap(s),q,'player',{worldTurns:0});assert.equal(plan.kind,'write',JSON.stringify(plan));
+ let n=decode(plan.after,s.campaignId);assert.equal(n.economy.balances.town,60);assert.equal(n.economy.balances.east,40);assert.equal(n.targets.fund.context.uses,1);
+ const confirmed=reconcileGameplay({text:plan.after},q,'player');assert.equal(confirmed.action.windows.some(x=>x.kind==='civic-update'),true);
+ assert.equal(prepareGameplay({revision:'two',text:plan.after},q,'player',{worldTurns:0}).kind,'result');
+ assert.equal(turn(n,'b','attempt','fund').result.reason,'no-feasible-goal');
+ n=step(n,'attempt','levy');assert.equal(n.economy.balances.town,58);assert.equal(n.economy.balances.east,42);assert.equal(n.civilianSettlements.town.governance.grievances,1);
+ assert.equal(act(n,'attempt','levy').result.reason,'civilian-fiscal-capability');validate(n);
+});
