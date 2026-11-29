@@ -98,3 +98,30 @@ export function covenantAnnexCurriculum(s){
  }
  const entries=Object.entries(targets),batches=[];for(let i=0;i<entries.length;i+=50)batches.push({targets:Object.fromEntries(entries.slice(i,i+50))});return batches;
 }
+
+// Separate bounded worlds use the shared world-scope registry. No resonance
+// field, permission, rank, population transformation or network state is seeded.
+export function covenantApexGrounds(s,{entity,link,route}){
+ if(!s.covenant?.a)return null;
+ const annex='rootwater-echo-annex',isle='rootwater-distant-echo',realm='rootwater-echo-realm',world='rootwater-echo-world',other='rootwater-distant-world',region='rootwater-echo-region',far='rootwater-distant-region',network='rootwater-twin-accord';
+ const entities={},facts={},worldScopes={},biospheres={},targets={},goals=[];
+ const record=(id,kind,name,summary,links=[])=>{entities[id]=entity(kind,name,summary,links);const f='fact-'+id;facts[f]={entityId:id,text:summary,kind:'fact',discovery:'resolved'};return f;};
+ const isleFact=record(isle,'location','Distant Echo Isle','A separately bounded threshold in a second echo world.',[link('entity',annex)]);
+ for(const [id,kind,parent,name,locations] of [[realm,'realm',null,'Rootwater Echo Realm'],[world,'world',realm,'Near Echo World'],[other,'world',realm,'Distant Echo World'],[region,'region',world,'Rootwater Echo Region',[annex]],[far,'region',other,'Distant Echo Region',[isle]]]){
+  worldScopes[id]={kind,...(parent?{parent}:{}),...(locations?{locations}:{}),fact:record(id,kind,name,'Mapped spiritual scope: '+name,parent?[link('entity',parent)]:[]),resistance:2};
+ }
+ // Abstract biological capacity remains distinct from spiritual resonance.
+ for(const k of [region,far])biospheres[k]={capacity:40,populations:{'species-genesis-silver-reed':10},abstract:true};
+ const scopeFacts=Object.keys(worldScopes).map(k=>'fact-'+k);
+ targets['root-survey-echo-scopes']={location:annex,progress:0,context:{actorId:'a',description:'Survey the actual near and distant echo world boundaries.',seconds:8,cost:0,dc:1,uses:1,requiresKnowledge:['fact-'+network],successFacts:[...scopeFacts,isleFact]}};
+ targets['road-root-distant-echo']={...route(annex,isle,30),travel:{...route(annex,isle,30).travel,knowledge:isleFact}};
+ targets['road-root-distant-echo-return']=route(isle,annex,30);
+ for(const [key,kind,subject] of [['region','assert-spirit-domain',region],['world','manifest-world-covenant',world],['realm','manifest-realm-covenant',realm]]){
+  const target='root-manifest-'+key,permit='root-authorize-'+key;
+  targets[target]={location:annex,progress:0,covenant:{law,kind,network,subject,seconds:12,dc:8}};
+  targets[permit]={location:annex,progress:0,covenant:{law,kind:'authorize-sovereignty',network,target,seconds:4,dc:1}};
+  goals.push({id:'echo-authorize-'+key,intent:'cultivate-covenant',targetId:permit,motive:'social',priority:98,repeat:true,done:false,cooldown:8});
+ }
+ targets['root-revoke-sovereignty']={location:annex,progress:0,covenant:{law,kind:'revoke-sovereignty',network,seconds:4,dc:1}};
+ return {batch:{entities,facts,worldScopes,biospheres,targets},facts:scopeFacts,goals,spirits:[spirit,'mist-echo']};
+}
