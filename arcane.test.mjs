@@ -295,6 +295,7 @@ test('original formula is devised and woven through native knowledge and expendi
  let s=fill(firstFive());
  const inspect=x=>inspectFormula({text:JSON.stringify(s)},s.campaignId,'player','a',x);
  assert.equal(inspect({name:'Impossible',components:['flame','unknown']}).ready,false);
+ assert.equal(inspect({name:'Renamed Flame',components:['lance','flame']}).ready,false);
  const formula={name:'Ember Needle',components:['flame','lance','shape']},before=JSON.stringify(s),p=inspect(formula);
  assert.ok(!Object.values(s.arcaneSpells).some(x=>JSON.stringify([...x.components].sort())===JSON.stringify([...formula.components].sort())));
  assert.ok(p.ready);assert.equal(JSON.stringify(s),before);assert.equal(s.arcaneSpells[p.spellId],undefined);
@@ -302,6 +303,7 @@ test('original formula is devised and woven through native knowledge and expendi
  const wrong=resolve(s,{...request,targetId:'forged'},'player');assert.equal(wrong.result.status,'rejected');assert.equal(wrong.state,s);
  const initial=s.actors.a.mana,out=resolve(s,request,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);
  assert.equal(s.actors.a.mana,initial-p.manaCost);assert.equal(s.arcane.a.spells[p.spellId].proven,false);
+ assert.equal(inspect({name:'Renamed Needle',components:formula.components}).ready,false);
  assert.deepEqual(resolve(s,request,'player'),out);
  const oldCircle=s.arcane.a.circle;while(s.arcane.a.spells[p.spellId].practice<s.arcaneLaws.ac.mastery)s=step(fill(s),p.spellId+'-practice');s=step(fill(s),p.spellId+'-prove');
  assert.equal(s.arcane.a.spells[p.spellId].proven,true);assert.equal(s.arcane.a.circle,oldCircle);
@@ -363,4 +365,24 @@ test('original manuscript offer requires earned proof and independent reading an
  const weave=available().find(x=>x.kind==='weave-spell');assert.ok(weave);assert.ok(!available().some(x=>x.kind==='prove-spell'));
  const cast=resolve(s,{...q(s,weave.targetId,weave.intent),actorId:'b'},'learner');assert.equal(cast.result.status,'committed',JSON.stringify(cast.result));assert.equal(cast.result.success,true);assert.ok(cast.result.manaDelta<0);s=cast.state;
  assert.equal(s.arcane.b.spells[p.spellId].proven,false);assert.equal(s.arcane.a.spells[p.spellId].proven,true);validate(s);
+});
+
+test('motivated independent arcanist originates and masters a genuinely new formula through ordinary turns',()=>{
+ let s=fill(firstFive());
+ // Prior attained capability comes from the real trajectory above. This
+ // disposable fixture changes controller only to exercise NPC choices.
+ s.actors.a.controller='world';s.actors.a.agency={personality:{ambition:90,diligence:90,caution:30,compassion:40,sociability:40},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted',routine:{interval:1,nextAt:0}};
+ s.actors.b={controller:'player',location:'yard',attribute:50,proficiency:0,mana:100,knowledge:[],living:ordinaryHuman('Another resident')};
+ const prior=new Set(Object.keys(s.arcaneSpells)),circle=s.arcane.a.circle,before=JSON.stringify(s);
+ const turn=nextNpcTurn(s,'world');assert.ok(turn);assert.equal(JSON.stringify(s),before);
+ const first=resolve(s,turn,'world');assert.equal(first.result.status,'committed',JSON.stringify(first.result));assert.equal(first.result.success,true);assert.ok(first.result.manaDelta<0);s=first.state;validate(s);
+ const ids=Object.keys(s.arcaneSpells).filter(k=>!prior.has(k));assert.equal(ids.length,1);const id=ids[0],spell=s.arcaneSpells[id];
+ assert.equal(first.result.npcAction.targetId,id+'-weave');assert.ok(![...prior].some(k=>JSON.stringify([...s.arcaneSpells[k].components].sort())===JSON.stringify(spell.components)));
+ assert.equal(s.arcane.a.spells[id].proven,false);assert.ok(s.actors.a.knowledge.includes(spell.manual));assert.ok(!s.actors.b.knowledge.includes(spell.manual));
+ assert.deepEqual(resolve(s,turn,'world'),first);
+ for(let i=0;i<6&&!s.arcane.a.spells[id].proven;i++){
+  const wait=resolve(s,{...q(s,'stone','practice'),actorId:'b'},'player');assert.equal(wait.result.status,'committed',JSON.stringify(wait.result));s=wait.state;
+  const next=nextNpcTurn(s,'world');assert.ok(next);const out=resolve(s,next,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);assert.ok(out.result.manaDelta<0);s=out.state;validate(s);
+ }
+ assert.equal(s.arcane.a.spells[id].proven,true);assert.equal(s.arcane.a.circle,circle);assert.equal(Object.keys(s.arcaneSpells).filter(k=>!prior.has(k)).length,1);
 });
