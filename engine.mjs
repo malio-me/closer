@@ -700,6 +700,7 @@ export function inspectRunicApplication(s,actorId,principal,targetId,siteId){
  return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,manaCost:p.action.cost,chargeCost:p.runicUse.charge,integrityCost:p.runicUse.wear};
 }
 function validComposition(x){
+ if(record(x)&&Object.hasOwn(x,'unarmed'))return Object.keys(x).length===1&&record(x.unarmed)&&Object.keys(x.unarmed).length===2&&validId(x.unarmed.opponent)&&['quick','committed','heavy'].includes(x.unarmed.tempo);
  // Ordinary bodily defence does not need a learned supernatural template.
  if(record(x)&&Object.hasOwn(x,'stance'))return Object.keys(x).length===1&&['brace','evade'].includes(x.stance);
  if(record(x)&&Object.hasOwn(x,'movement'))return Object.keys(x).length===1&&record(x.movement)&&Object.keys(x.movement).length===2&&validId(x.movement.template)&&record(x.movement.to)&&Object.keys(x.movement.to).length===2&&['x','y'].every(k=>Number.isSafeInteger(x.movement.to[k])&&Math.abs(x.movement.to[k])<=1000000);
@@ -709,6 +710,22 @@ function validComposition(x){
 function composeCombat(s,a,x){
  if(!validComposition(x))return null;
  const actor=s.actors[a];
+ if(x.unarmed){
+  const {opponent,tempo}=x.unarmed,b=s.actors[opponent],h=actor.living?.health;
+  if(!h?.hp||!Object.hasOwn(h,'stamina')||a===opponent||!b?.living?.health.hp||b.location!==actor.location||actor.wildlife)return null;
+  // Same local disclosure boundary as other contextual interactions.
+  // An independently observed attacker also becomes an eligible opponent
+  // for tactical NPCs. Never search private targets to disclose an actor.
+  const disclosed=actor.knowledge.some(k=>s.world?.entities[s.world.facts[k]?.entityId]?.links.some(z=>z.kind==='actor'&&z.id===opponent))||
+   Object.values(s.targets).some(t=>t.location===actor.location&&!t.secret&&(t.social?.npc===opponent||t.context?.actorId===a&&t.combat?.opponent===opponent&&t.context.requiresKnowledge.every(k=>actor.knowledge.includes(k))))||
+   actor.agency?.combatTactics===true&&combatAwareness(s,a).threats.has(opponent);
+  if(!disclosed)return null;
+  // Candidate ordinary impact values; attained force, actual opposing
+  // protection and the shared exertion/tempo law determine delivered harm.
+  const damage={quick:6,committed:12,heavy:18}[tempo];
+  const target={location:actor.location,progress:0,context:{actorId:a,description:'Unarmed '+tempo+' strike',dc:1,cost:1,seconds:tempoProfile(tempo).seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',requires:['grip','movement'],tempo,repeatable:true}};
+  return composedTarget(s,a,'ordinary-unarmed',target);
+ }
  if(x.stance){
   // The stamina-enabled bodily pilot owns the cost; no free legacy mana
   // conversion, special technique, coordinate write, or granted permission.
@@ -1492,6 +1509,9 @@ function selectNpc(s,q,principal,eligible=()=>true){
  // position. Preserve the existing ranked authored choices when feasible.
  if(!best&&tactical&&awareness.threats.size&&!a.wildlife){
   const options=[{stance:'brace'},{stance:'evade'}];
+  // Only observed assailants, and only when the actor's own preferences
+  // justify retaliation. Existing authored actions retain priority.
+  if(a.agency.personality.ambition>a.agency.personality.caution)for(const opponent of awareness.threats.keys())options.push({unarmed:{opponent,tempo:'quick'}},{unarmed:{opponent,tempo:'committed'}});
   for(const [template,t] of Object.entries(s.targets)){
    if(template.startsWith('composed-combat-')||t.location!==a.location||t.secret||t.context?.actorId!==q.actorId||t.combat?.kind!=='reposition'||!t.combat.repeatable)continue;
    const pos=a.combatCoordinates;if(!pos)continue;

@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture,validate} from './engine.mjs';
-import {executeGameplay,prepareGameplay,reconcileGameplay,inspectGameplay} from './gameplay.mjs';
+import {executeGameplay,prepareGameplay,reconcileGameplay,inspectGameplay,inspectComposition} from './gameplay.mjs';
+import {ordinaryHuman} from './living-actor.mjs';
+import {emptyWorld} from './world-registry.mjs';
 const q={requestId:'one',campaignId:'alpha',expectedRevision:0,actorId:'a',intent:'practice',targetId:'stone',rulesVersion:'b02b'};
 function provider(s=fixture('alpha'),mode='normal'){
  let state=s,revision=0,writes=0;
@@ -16,4 +18,28 @@ test('gameplay reconciles lost acknowledgement and fails closed on absent commit
  const after=provider(fixture('alpha'),'after'),before=provider(fixture('alpha'),'before');
  assert.equal((await executeGameplay(after,q,'player')).status,'committed');assert.equal(after.writes(),1);await assert.rejects(executeGameplay(before,q,'player'),/unconfirmed/);assert.equal(before.writes(),0);
  const snap=await before.read();assert.throws(()=>reconcileGameplay(snap,q,'player'),/unconfirmed/);assert.throws(()=>inspectGameplay(snap,'alpha','other','a'),/unauthorized/);assert.equal(prepareGameplay(snap,q,'other').result.reason,'gameplay-scope');assert.throws(()=>prepareGameplay(snap,q,'player',{worldTurns:6}),/budget/);
+});
+
+test('ordinary freeform attack needs no authored strike and commits exactly once through the gameplay host',async()=>{
+ const s=fixture('alpha');s.world=emptyWorld('gm');s.actors.a.living=ordinaryHuman('Traveller');s.actors.a.attribute=80;s.actors.a.mana=0;
+ Object.assign(s.actors.a.living.health,{stamina:20,maxStamina:100});
+ s.actors.b={...structuredClone(s.actors.a),controller:'defender',attribute:14,living:ordinaryHuman('Local opponent')};
+ s.world.entities.encounter={kind:'person',name:'Local opponent',summary:'A disclosed opponent.',links:[{kind:'actor',id:'b'}],revision:0};
+ s.world.facts['fact-encounter']={entityId:'encounter',text:'The traveller recognizes the local opponent.',kind:'fact',discovery:'narrative',revision:0};s.actors.a.knowledge.push('fact-encounter');
+ // No authored combat strike exists in this scenario.
+ const p=provider(s,'after'),snap=await p.read(),composition={unarmed:{opponent:'b',tempo:'committed'}};
+ const inspect=(state,x=composition)=>inspectComposition({text:JSON.stringify(state)},s.campaignId,'player','a',x);
+ const plan=inspect(s);assert.ok(plan.ready,JSON.stringify(plan));assert.equal(plan.seconds,5);assert.deepEqual(plan.expenditure,[{resource:'stamina',amount:5,owner:'actor'}]);
+ const unknown=structuredClone(s);unknown.actors.a.knowledge=[];assert.equal(inspect(unknown).ready,false);
+ const remote=structuredClone(s);remote.actors.b.location='elsewhere';assert.equal(inspect(remote).ready,false);
+ const wounded=structuredClone(s);wounded.actors.a.living.health.injuries.push({id:'arm-wound',site:'arm',description:'Injured arm',blocks:['grip']});assert.equal(inspect(wounded).ready,false);
+ const tired=structuredClone(s);tired.actors.a.living.health.stamina=4;assert.equal(inspect(tired).ready,false);
+ const distant=structuredClone(s);distant.actors.a.combatCoordinates={location:'yard',x:0,y:0};distant.actors.b.combatCoordinates={location:'yard',x:3,y:0};assert.equal(inspect(distant).reason,'combat-out-of-reach');
+ assert.equal(inspect(s,{unarmed:{opponent:'b',tempo:'committed',damage:1000}}).ready,false);
+ assert.deepEqual(await p.read(),snap);
+ const request={...q,targetId:plan.targetId,intent:plan.intent,inputs:plan.inputs};
+ const out=await executeGameplay(p,request,'player',{worldTurns:0});assert.equal(out.status,'committed');assert.equal(out.success,true);
+ const after=await p.read(),n=JSON.parse(after.text);assert.equal(n.actors.b.living.health.hp,88);assert.equal(n.actors.a.mana,0);assert.equal(n.actors.a.living.health.stamina,15);assert.equal(n.time,5);assert.equal(n.targets[plan.targetId].combat.fatal,undefined);
+ assert.equal(inspect(n).reason,'combat-recovering');
+ assert.deepEqual(await executeGameplay(p,request,'player',{worldTurns:0}),out);assert.equal(p.writes(),1);assert.deepEqual(await p.read(),after);
 });

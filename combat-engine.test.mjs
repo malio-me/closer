@@ -816,3 +816,15 @@ test('contextual movement traverses portions of a known local corridor with actu
  assert.deepEqual(s.actors.b.combatCoordinates,{location:'yard',x:10,y:0});assert.equal(s.time,8);assert.equal(s.actors.b.living.health.stamina,16);assert.equal(s.actors.b.mana,0);
  assert.equal(s.targets.corridor.progress,0);assert.equal(s.targets.corridor.context.uses,1);
 });
+
+test('an ambitious independent ordinary defender can retaliate against an observed attacker without an authored response',()=>{
+ let s=setup();Object.assign(s.actors.b.living.health,{stamina:30,maxStamina:100});s.actors.b.attribute=80;s.actors.b.mana=0;s.actors.a.attribute=14;
+ s.actors.b.controller='world';s.actors.b.agency={personality:{ambition:100,diligence:80,caution:0,compassion:10,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'never',combatTactics:true,routine:{interval:1,nextAt:0}};
+ strike(s,'incoming',{damage:5,repeatable:true});const attack=act(s,'incoming');s=commit(attack);
+ // A paid miss also supplies legitimate observation of the assailant.
+ assert.ok(s.actors.b.agency.memory.some(e=>e.actorId==='a'&&['attacked-hit','attacked-miss'].includes(e.outcome)));
+ const q=req(s,'b','b','npc-turn'),out=resolve(s,q,'world');s=commit(out);
+ assert.equal(out.result.combat.kind,'strike');assert.equal(out.result.combat.opponent,'a');assert.ok(out.result.staminaDelta<0);assert.equal(s.actors.b.mana,0);
+ assert.equal(s.targets[out.result.npcAction.targetId].combat.fatal,undefined);assert.deepEqual(resolve(s,q,'world'),{state:s,result:out.result});
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
