@@ -49,3 +49,35 @@ test('public organ restoration selects a real matching self injury without namin
  refill(s);assert.equal(act(s,x).restoredInjury,another.id);assert.equal(plan(s,x).reason,'genesis-capability');
  assert.deepEqual(h.injuries.map(i=>i.id),['wound-arm']);assert.equal(m(s).proofs.length,5);
 });
+
+test('original Genesis cellular coupling requires attained anatomy, actual nutrition and charge, and paid demonstration before reuse',async()=>{
+ const {fixture,resolve,validate}=await import('./engine.mjs');
+ const {emptyWorld}=await import('./world-registry.mjs');
+ const {ordinaryHuman}=await import('./living-actor.mjs');
+ const {inspectGenesisDesign,inspectGenesisApplication}=await import('./gameplay.mjs');
+ let s=fixture('personal-genesis');s.world=emptyWorld('gm');s.actors.a.location='garden';s.actors.a.living=ordinaryHuman('Life artisan');s.actors.a.attribute=100;
+ // Opening disposable inventory only; all native reserves, anatomy and
+ // capability are acquired through the ordinary resolver.
+ s.goods=setup().goods;
+ const request=(intent,targetId,inputs)=>({requestId:'genesis-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId,...(inputs?{inputs}:{})});
+ const action=(id,intent='cultivate-transmutation',inputs)=>{const o=resolve(s,request(intent,id,inputs),'player');assert.equal(o.result.status,'committed',JSON.stringify(o.result));assert.equal(o.result.success,true);s=o.state;validate(s);return o.result;};
+ const targets={attune:t('attune'),nourish:t('nourish',{amount:4}),charge:t('generate-charge',{amount:4}),regulate:t('regulate',{amount:1}),vital:t('study',{subject:'vital',effort:6}),cellularStudy:t('study',{subject:'cellular',effort:6}),rest:{location:'garden',progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}}};
+ for(const axis of ['cellular','metabolic']){targets[axis+'-axis']=t('open-position',{subject:axis+'-axis'});for(let i=1;i<=4;i++)targets[axis+'-channel-'+i]=t('open-position',{subject:axis+'-channel-'+i});}
+ for(let i=1;i<=4;i++)targets['cellular-node-'+i]=t('open-position',{subject:'cellular-node-'+i});
+ for(const [id,application] of [['perceive','perceive'],['cellular','cellular'],['second','cellular']])targets[id]={...use(application),context:{...use(application).context,description:'Controlled biological observation '+id,successFacts:id==='second'?['fact-cells']:[]}};
+ const registered=resolve(s,{requestId:'define-genesis',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs:{transmutationLaws:{lt:candidateTransmutationLaw('fruit','biomass')},transmutationEnroll:{a:{law:'lt',talent:{group:'life',disciplines:['transmutation'],profile:'F'}}},entities:{cells:{kind:'phenomenon',name:'Living cells',summary:'A local biological observation.',links:[]}},facts:{'fact-cells':{entityId:'cells',kind:'fact',discovery:'resolved',text:'The cellular manipulation has been resolved.'}},targets}},'gm');
+ assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;
+ const refill=()=>{if(s.actors.a.mana<20)action('rest','rest');if(m(s).metabolic<8)action('nourish');while(m(s).strain>=10){if(m(s).metabolic<4)action('nourish');action('regulate');}while(m(s).gcu<10){if(m(s).metabolic<8)action('nourish');action('charge');}if(m(s).metabolic<8)action('nourish');};
+ const open=k=>{if(!m(s).open.includes(k)){refill();action(k);}};
+ action('perceive','attempt');for(const axis of ['cellular','metabolic']){open(axis+'-axis');open(axis+'-channel-1');open(axis+'-channel-2');}refill();action('vital');refill();action('attune');
+ for(let i=1;i<=4;i++){open('cellular-channel-'+i);open('cellular-node-'+i);}refill();action('cellularStudy');
+ const design={name:'Metabolic Cellular Coupling',template:'cellular',node:'cellular-node-1',channel:'metabolic-channel-1'},snap=()=>({text:JSON.stringify(s)}),inspect=x=>inspectGenesisDesign(snap(),s.campaignId,'player','a',x);
+ assert.equal(inspect(design).ready,false);refill();action('cellular','attempt');assert.equal(m(s).proofs.length,3);refill();
+ assert.equal(inspect({...design,node:'cellular-node-5'}).ready,false);assert.equal(inspect({...design,channel:'metabolic-channel-4'}).ready,false);
+ const before=JSON.stringify(s),p=inspect(design);assert.ok(p.ready);assert.equal(JSON.stringify(s),before);assert.equal(p.gcuCost,7);assert.equal(p.metabolicCost,2);assert.equal(p.strain,1);
+ const prior={gcu:m(s).gcu,metabolic:m(s).metabolic},req=request(p.intent,p.targetId,p.inputs),out=resolve(s,req,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);
+ assert.equal(m(s).gcu,prior.gcu-7);assert.equal(m(s).metabolic,prior.metabolic-2);assert.ok(s.actors.a.knowledge.includes('fact-'+p.methodId+'-proven'));assert.deepEqual(resolve(s,req,'player'),out);assert.equal(inspect({...design,name:'Renamed method'}).ready,false);
+ refill();const app=()=>inspectGenesisApplication(snap(),s.campaignId,'player','a','second',p.methodId),ready=app();assert.ok(ready.ready);
+ const depleted=structuredClone(s);depleted.transmutation.a.metabolic=0;assert.equal(inspectGenesisApplication({text:JSON.stringify(depleted)},s.campaignId,'player','a','second',p.methodId).ready,false);
+ const receipt=action(ready.targetId,ready.intent,ready.inputs);assert.equal(receipt.transmutation.gcuDelta,-7);assert.equal(receipt.transmutation.metabolicDelta,-2);assert.equal(receipt.transmutation.strainDelta,1);assert.equal(m(s).proofs.length,3);assert.ok(s.actors.a.knowledge.includes('fact-cells'));assert.equal(s.targets.second.context.uses,0);assert.equal(s.targets.second.transmutationUse.coupling,undefined);assert.equal(app().ready,false);
+});

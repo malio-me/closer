@@ -398,6 +398,49 @@ export function inspectSpatialMethodApplication(s,actorId,principal,targetId,met
  const inputs={spatialMethodApplication:methodId},p=planSpatialMethodApplication(s,{actorId,targetId,intent:'attempt',inputs},principal);
  return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,sruCost:p.dimensional.sru,strain:p.dimensional.strain};
 }
+// Genesis methods couple independently opened biological structures rather
+// than borrowing a spell grammar or spatial lattice.
+function validGenesisMethod(x){return record(x)&&Object.keys(x).length===4&&typeof x.name==='string'&&!!x.name.trim()&&x.name.length<=80&&validId(x.template)&&typeof x.node==='string'&&/^cellular-node-[0-9]+$/.test(x.node)&&typeof x.channel==='string'&&/^metabolic-channel-[0-9]+$/.test(x.channel);}
+function ordinaryGenesisApplication(t){return !!t?.context&&t.transmutationUse?.application==='cellular'&&Object.keys(t).every(k=>['location','progress','context','transmutationUse'].includes(k))&&Object.keys(t.transmutationUse).every(k=>['law','application'].includes(k));}
+function originalGenesisMethodPlan(s,a,x){
+ if(!validGenesisMethod(x)||!s.world)return null;
+ const actor=s.actors[a],m=s.transmutation?.[a],source=s.targets[x.template];
+ if(!actor?.living?.health.hp||!m||!ordinaryGenesisApplication(source)||source.context.actorId!==a||source.location!==actor.location||source.progress<1||source.context.uses!==0||source.transmutationUse.law!==m.law||!m.proofs.includes('cellular')||![x.node,x.channel].every(k=>m.open.includes(k))||[...source.context.requiresKnowledge,...source.context.successFacts].some(k=>!actor.knowledge.includes(k)))return null;
+ const coupling={node:x.node,channel:x.channel},id='original-genesis-'+hash([a,m.law,x.name.trim(),coupling]).slice(0,32),manual='fact-'+id,proof=manual+'-proven',first=id+'-prove';
+ if(actor.knowledge.includes(proof))return null;
+ const existing=s.targets[first];
+ if(!existing&&Object.entries(s.targets).some(([k,t])=>k.startsWith('original-genesis-')&&k.endsWith('-prove')&&t.context?.actorId===a&&t.transmutationUse?.law===m.law&&t.transmutationUse.coupling?.node===x.node&&t.transmutationUse.coupling?.channel===x.channel))return null;
+ const targetId=existing?(existing.context.uses?first:id+'-retry-'+s.revision):first;
+ if(s.targets[targetId])return {id,targetId,state:s};
+ const target={location:actor.location,progress:0,context:{actorId:a,description:'Demonstrate '+x.name.trim()+' through controlled cellular manipulation',dc:Math.max(8,source.context.dc),cost:source.context.cost,seconds:Math.max(8,source.context.seconds),uses:1,requiresKnowledge:[...new Set([...source.context.requiresKnowledge,...source.context.successFacts,manual])],successFacts:[proof]},transmutationUse:{...source.transmutationUse,coupling}};
+ const n=structuredClone(s);
+ try{
+  if(!existing){applyRegistration(n,{entities:{[id]:{kind:'manual',name:x.name.trim(),summary:'Personal cellular method devised by '+actor.living.name+'.',links:[{kind:'actor',id:a}]}},facts:{[manual]:{entityId:id,text:'Couple '+x.node+' with '+x.channel+'.',kind:'fact',discovery:'narrative'},[proof]:{entityId:id,text:'The cellular coupling has been demonstrated.',kind:'fact',discovery:'resolved'}},targets:{[targetId]:target}});applyReveal(n,{actorId:a,facts:[manual]});}
+  else applyRegistration(n,{targets:{[targetId]:target}});
+  validateTransmutation(n);validateRegistry(n);
+ }catch{return null;}
+ return {id,targetId,state:n};
+}
+export function inspectGenesisMethod(s,actorId,principal,design){
+ validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
+ const x=originalGenesisMethodPlan(s,actorId,design);if(!x)return {ready:false,reason:'genesis-method-capability'};
+ const p=planAction(x.state,{actorId,targetId:x.targetId,intent:'attempt'},principal);
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,methodId:x.id,targetId:x.targetId,intent:'attempt',inputs:{genesisMethod:structuredClone(design)},seconds:p.action.seconds,gcuCost:p.transmutation.gcu,metabolicCost:p.transmutation.metabolic,strain:p.transmutation.strain};
+}
+function planGenesisMethodApplication(s,q,principal){
+ const a=q.actorId,id=q.inputs?.genesisMethodApplication,actor=s.actors[a],t=s.targets[q.targetId],method=s.targets[id+'-prove'],bad={reason:'genesis-method-capability'};
+ if(!validId(id)||!id.startsWith('original-genesis-')||!actor?.living?.health.hp||!ordinaryGenesisApplication(t)||t.context.actorId!==a||t.location!==actor.location||method?.context?.actorId!==a||!method.transmutationUse?.coupling||method.transmutationUse.law!==t.transmutationUse.law||!actor.knowledge.includes('fact-'+id)||!actor.knowledge.includes('fact-'+id+'-proven')||!Object.entries(s.targets).some(([k,v])=>k.startsWith(id+'-')&&v.context?.actorId===a&&v.progress>0&&v.context.successFacts.includes('fact-'+id+'-proven')))return bad;
+ const target={...t,transmutationUse:{...t.transmutationUse,coupling:{...method.transmutationUse.coupling}}},planning={...s,targets:{...s.targets,[q.targetId]:target}};
+ try{validateTransmutation(planning);}catch{return bad;}
+ const p=planAction(planning,q,principal);if(p.reason)return p;
+ return p.utility||p.support||p.grand||p.patronageEffect||p.sponsorship||p.circlePrize||p.arena?bad:p;
+}
+export function inspectGenesisMethodApplication(s,actorId,principal,targetId,methodId){
+ validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
+ if(!validId(targetId)||!validId(methodId))return {ready:false,reason:'genesis-method-capability'};
+ const inputs={genesisMethodApplication:methodId},p=planGenesisMethodApplication(s,{actorId,targetId,intent:'attempt',inputs},principal);
+ return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,gcuCost:p.transmutation.gcu,metabolicCost:p.transmutation.metabolic,strain:p.transmutation.strain};
+}
 // A new inscription design is an actual native pattern and local workpiece.
 // Draft, practice, material expenditure, charge and proof remain ordinary
 // Runic actions. No fabricated artifact or new invention resource.
@@ -702,7 +745,7 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
  if(['gm-register','gm-reveal','gm-populate','gm-expand','persona-reflect'].includes(q.intent))return resolveGM(s,q,principal,reject);
  if(Object.keys(q).some(k=>!["requestId","campaignId","expectedRevision","actorId","intent","targetId","rulesVersion","inputs"].includes(k))) return reject("request");
- if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='cultivate-martial'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validTechniqueDesign(q.inputs.techniqueDesign))&&!(q.intent==='cultivate-runic'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validRunicDesign(q.inputs.runicDesign))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validSoulMethod(q.inputs.soulMethod)||validSoulStudy(q.inputs.soulStudy)||validSpatialMethod(q.inputs.spatialMethod)||validSpatialStudy(q.inputs.spatialStudy)))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validId(q.inputs.spellApplication)||validId(q.inputs.runicApplication)||validId(q.inputs.techniqueApplication)||validId(q.inputs.soulMethodApplication)||validId(q.inputs.spatialMethodApplication)))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
+ if(!uint(q.expectedRevision)||!validId(q.actorId)||!validId(q.targetId)||!validId(q.intent)||q.inputs!=null&&!(q.intent==='cultivate-arcane'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validOriginalFormula(q.inputs.formula))&&!(q.intent==='cultivate-martial'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validTechniqueDesign(q.inputs.techniqueDesign))&&!(q.intent==='cultivate-runic'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validRunicDesign(q.inputs.runicDesign))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validComposition(q.inputs.composition))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validSoulMethod(q.inputs.soulMethod)||validSoulStudy(q.inputs.soulStudy)||validSpatialMethod(q.inputs.spatialMethod)||validSpatialStudy(q.inputs.spatialStudy)||validGenesisMethod(q.inputs.genesisMethod)))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&validFormulaShare(q.inputs.formulaShare))&&!(q.intent==='attempt'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&(validId(q.inputs.spellApplication)||validId(q.inputs.runicApplication)||validId(q.inputs.techniqueApplication)||validId(q.inputs.soulMethodApplication)||validId(q.inputs.spatialMethodApplication)||validId(q.inputs.genesisMethodApplication)))&&!(q.intent==='interact'&&validDialogue(q.inputs))&&!(q.intent==='craft'&&record(q.inputs)&&Object.keys(q.inputs).length===1&&record(q.inputs.materials)&&Object.keys(q.inputs.materials).length>0&&Object.keys(q.inputs.materials).length<=32&&Object.entries(q.inputs.materials).every(([k,v])=>validId(k)&&validId(v)))) return reject('request');
  if(q.campaignId!==s.campaignId || q.rulesVersion!==s.rulesVersion) return reject('scope');
  if(!authorized(s,principal,q.actorId)) return reject('unauthorized');
  const fingerprint=hash([principal,q.campaignId,q.expectedRevision,q.actorId,q.intent,q.targetId,q.rulesVersion,q.inputs??null]);
@@ -741,9 +784,11 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
   if(q.inputs?.spatialMethod){const x=originalSpatialMethodPlan(s,q.actorId,q.inputs.spatialMethod);if(!x||x.targetId!==q.targetId)return reject('spatial-method-capability');creationState=x.state;}
   else if(q.inputs?.spatialStudy){const x=spatialStudyPlan(s,q.actorId,q.inputs.spatialStudy);if(!x||x.targetId!==q.targetId)return reject('spatial-method-capability');creationState=x.state;}
   else if(q.targetId.startsWith('original-spatial-'))return reject('spatial-method-capability');
+  if(q.inputs?.genesisMethod){const x=originalGenesisMethodPlan(s,q.actorId,q.inputs.genesisMethod);if(!x||x.targetId!==q.targetId)return reject('genesis-method-capability');creationState=x.state;}
+  else if(q.targetId.startsWith('original-genesis-'))return reject('genesis-method-capability');
   if(q.inputs?.runicDesign){const x=originalRunicPlan(s,q.actorId,q.inputs.runicDesign);if(!x||x.targetId!==q.targetId)return reject('pattern-design-capability');creationState=x.state;}
   const planning=creationState??(contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s);
-  planned=q.inputs?.spellApplication?planSpellApplication(s,q,principal):q.inputs?.runicApplication?planRunicApplication(s,q,principal):q.inputs?.techniqueApplication?planTechniqueApplication(s,q,principal):q.inputs?.soulMethodApplication?planSoulMethodApplication(s,q,principal):q.inputs?.spatialMethodApplication?planSpatialMethodApplication(s,q,principal):planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
+  planned=q.inputs?.spellApplication?planSpellApplication(s,q,principal):q.inputs?.runicApplication?planRunicApplication(s,q,principal):q.inputs?.techniqueApplication?planTechniqueApplication(s,q,principal):q.inputs?.soulMethodApplication?planSoulMethodApplication(s,q,principal):q.inputs?.spatialMethodApplication?planSpatialMethodApplication(s,q,principal):q.inputs?.genesisMethodApplication?planGenesisMethodApplication(s,q,principal):planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
  }
  let exchange,interrupted;
  if(allowReaction&&!npc&&!creationState&&(!contextualTarget||q.inputs?.composition)){
