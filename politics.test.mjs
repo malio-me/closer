@@ -111,3 +111,31 @@ test('civilian economy and linked military reserves conserve population across w
  s=npcStep(s,'b','declare-rivalry','rival');s=npcStep(s,'b','attempt','declare');s=npcStep(s,'b','propose-treaty','peace');s=npcStep(s,'c','ratify-treaty','ratifyPeace');s=npcStep(s,'b','attempt','repatriate');assert.equal(s.civilianSettlements.town.resident,1000);assert.equal(s.militaryUnits.guard.reserve,0);assert.equal(s.militaryUnits.guard.released,100);validate(s);
  const next=author(s,{militaryCampaigns:{later:{sides:['east','west'],name:'Later campaign'}},militaryFronts:{laterFront:{campaign:'later',location:'yard',terrain:'plain',owner:'east',supersedes:'front'}}});assert.equal(next.result.status,'committed',JSON.stringify(next.result));s=next.state;assert.equal(s.militaryFronts.laterFront.supersedes,'front');assert.equal(s.militaryFronts.front.owner,'east');assert.equal(view(s,'b','world').civilianSettlements[0].resident,1000);validate(s);
 });
+
+// A known proposal is not automatic consent, even when both choices are posted.
+const disclosed=(intent)=>({intent,motive:'duty',priority:50,knowledge:'notice',opensAt:0,closesAt:1000,uses:1});
+const relationship=(trust,respect,resentment,loyalty=0)=>({trust,respect,resentment,loyalty,affection:0,fear:0,dependence:0,compatibility:0});
+test('independent leadership evaluates disclosed diplomacy and retains separate treaty settlement',()=>{
+ const offered=npcStep(joined(),'b','propose-treaty','offer');
+ for(const [hostile,expected] of [[false,'active'],[true,'rejected']]){
+  let s=structuredClone(offered);const c=s.actors.c;c.agency.politicalStrategy=true;c.agency.relationships.b=hostile?relationship(-60,-20,50):relationship(40,20,0);
+  s.targets.ratify.opportunity=disclosed('ratify-treaty');s.targets.refuse.opportunity=disclosed('reject-treaty');
+  const unknown=structuredClone(s);unknown.actors.c.knowledge=[];
+  assert.equal(resolve(unknown,req(unknown,'npc-turn','c','c'),'world').result.reason,'no-feasible-goal');
+  validate(s);const q=req(s,'npc-turn','c','c'),o=resolve(s,q,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));
+  assert.equal(o.state.politics.treaties.accord.status,expected);assert.equal(o.state.time,s.time+3);assert.equal(o.state.actors.c.mana,s.actors.c.mana-1);
+  assert.deepEqual(resolve(o.state,q,'world'),{state:o.state,result:o.result});
+  assert.equal(act(o.state,'practice','training').result.status,hostile?'rejected':'committed');validate(o.state);
+ }
+});
+test('a nominated successor independently accepts or explicitly declines without changing offices on refusal',()=>{
+ let s=setup();s.organisations.east.members.c={role:'member',joinedAt:1,standing:0};
+ const r=author(s,{targets:{peerNomination:target('east','nominate-successor',{incoming:'c',fallback:'member'}),peerAccept:{...target('east','accept-succession'),opportunity:disclosed('accept-succession')},peerDecline:{...target('east','reject-succession'),opportunity:disclosed('reject-succession')}}});assert.equal(r.result.status,'committed',JSON.stringify(r.result));
+ s=npcStep(r.state,'b','nominate-successor','peerNomination');assert.equal(act(s,'reject-succession','peerDecline').result.reason,'succession-unavailable');
+ for(const willing of [true,false]){
+  const n=structuredClone(s),c=n.actors.c;c.agency.politicalStrategy=true;c.agency.relationships.b=willing?relationship(40,20,0,20):relationship(-60,-20,50,-20);
+  const q=req(n,'npc-turn','c','c'),out=resolve(n,q,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));
+  assert.equal(out.result.political.kind,willing?'accept-succession':'reject-succession');assert.equal(out.state.organisations.east.members.c.role,willing?'leader':'member');assert.equal(out.state.organisations.east.members.b.role,willing?'member':'leader');assert.deepEqual(out.state.politics.nominations,{});
+  assert.equal(out.state.time,n.time+3);assert.deepEqual(resolve(out.state,q,'world'),{state:out.state,result:out.result});validate(out.state);
+ }
+});
