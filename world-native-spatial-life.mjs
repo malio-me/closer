@@ -53,15 +53,16 @@ export function spatialAdvancedTraining(s){
 export function genesisTraining(h){
  const {batch,entity,link}=h,b=batch(),location='elaris-capital',store='genesis-garden-supply';
  b.entities[store]=entity('shop','Genesis garden supply','Cultivated fruit and prepared substrate supplied in finite quantities.',[link('entity',location)]);
- b.accounts.push(store);b.stocks[store]={[food]:800,[substrate]:100};
+ b.accounts.push(store);b.stocks[store]={[food]:800,[substrate]:160};
  for(const [item,price,quantity,uses] of [[food,2,4,200],[substrate,2,1,100]])b.targets['buy-'+item]={location,progress:0,goods:{kind:'buy',item,vendor:store,quantity,price,cost:0,seconds:60,dc:0,uses}};
+ b.targets['buy-genesis-substrate-bulk']={location,progress:0,goods:{kind:'buy',item:substrate,vendor:store,quantity:4,price:8,cost:0,seconds:60,dc:0,uses:40}};
  const add=(key,kind,extra={})=>{b.targets['genesis-'+key]={location,progress:0,transmutation:{law:genesis,kind,seconds:30,dc:8,...extra}};};
- add('assess','assess');add('nourish','nourish',{amount:4});add('charge','generate-charge',{amount:2});add('regulate','regulate',{amount:2});
+ add('assess','assess');add('nourish','nourish',{amount:4});add('charge','generate-charge',{amount:2});add('regulate','regulate',{amount:2});add('charge-deep','generate-charge',{amount:4});add('regulate-deep','regulate',{amount:4});
  for(const [axis,n] of [['cellular',4],['metabolic',2],['regenerative',4]]){
   add(axis+'-axis','open-position',{subject:axis+'-axis'});
   for(let i=1;i<=n;i++){add(axis+'-channel-'+i,'open-position',{subject:axis+'-channel-'+i});if(axis!=='metabolic')add(axis+'-node-'+i,'open-position',{subject:axis+'-node-'+i});if(axis==='regenerative')add(axis+'-locus-'+i,'open-position',{subject:axis+'-locus-'+i});}
  }
- for(const principle of ['vital','cellular','tissue','organ','modification','integration','adaptation','refinement','heredity','symbiosis','metamorphosis','architecture'])add('study-'+principle,'study',{subject:principle,effort:6});
+ for(const principle of ['vital','cellular','tissue','organ','modification','integration','adaptation','refinement','heredity','symbiosis','metamorphosis','architecture','species','dominion','genesis','primordial'])add('study-'+principle,'study',{subject:principle,effort:6});
  b.targets['genesis-perceive']={location,progress:0,context:context('Demonstrate perception of the living Genesis core.'),transmutationUse:{law:genesis,application:'perceive'}};
  b.targets['genesis-cellular-proof']={location,progress:0,context:context('Demonstrate native cellular regulation.'),transmutationUse:{law:genesis,application:'cellular'}};
  add('attune','attune');add('reconstruct','reconstruct-tissue',{amount:2});
@@ -71,12 +72,8 @@ export function genesisTraining(h){
 export function genesisAdvancedTraining(s){
  const l=s.transmutationLaws[genesis],targets={},location='elaris-capital';
  const add=(key,kind,extra={})=>{const id='genesis-'+key;if(!Object.hasOwn(s.targets,id))targets[id]={location,progress:0,transmutation:{law:genesis,kind,seconds:30,dc:8,...extra}};};
- for(const [key,d] of Object.entries(l.positions)){
-  if(key==='genesis-core'||key==='sanctuary-seed'||d.minimum>8)continue;
-  const n=Number(key.split('-').at(-1));
-  if(key.endsWith('-integration')&&!['cellular','regenerative'].includes(d.axis))continue;
-  const limit=['cellular','regenerative','hereditary','integrative'].includes(d.axis)?32:d.axis==='immune'?24:d.axis==='endocrine'?20:16;
-  if(n>limit)continue;
+ for(const key of Object.keys(l.positions)){
+  if(key==='genesis-core')continue;
   add(key,'open-position',{subject:key});
  }
  for(const [organ,axis] of [['heart','circulatory'],['lung','respiratory'],['bone','skeletal'],['muscle','muscular'],['brain','neural'],['immune','immune']]){add('restore-'+organ,'restore-organ',{organ});add('modify-'+organ,'modify-organ',{subject:organ});}
@@ -90,6 +87,10 @@ export function genesisAdvancedTraining(s){
   const harm={damage:20,damageKind:channel};
   targets['genesis-adaptation-trial-'+channel+'-'+i]={location,progress:0,context:{...context('Optional controlled '+channel+' stress trial; exposes the participant to up to 20 nonfatal harm.',2),dc:8,cost:0},physical:{onSuccess:{...harm},onFailure:{...harm}}};
  }
+ // Voluntary hazardous field sample: a genuine injury is resolved by the
+ // physical owner, never seeded or automatically healed as a promotion.
+ const exposure={damage:18,damageKind:'environment',injury:{site:'lung',description:'Spore-induced respiratory injury',blocks:['exertion']}};
+ targets['genesis-spore-sampling']={location,progress:0,context:{...context('Collect a specimen in the unsealed spore chamber. Known risk: respiratory injury and physical harm even on a successful collection. Optional; healing and avoidance are separate choices.',10),cost:0},physical:{onSuccess:{...exposure},onFailure:{...exposure}}};
  targets['genesis-metamorphic-proof']={location,progress:0,context:context('Demonstrate an active, paid native metamorphic form.',4),transmutationUse:{law:genesis,application:'metamorphic'}};
  const entries=Object.entries(targets),batches=[];for(let i=0;i<entries.length;i+=60)batches.push({targets:Object.fromEntries(entries.slice(i,i+60))});return batches;
 }
@@ -206,4 +207,38 @@ export function spatialPlayerPocket(s){
   [id]:{kind:'object',name:'Personal pocket lattice',summary:'An unformed personal pocket identity. It contains no space or items until the native proof succeeds.',links:[{kind:'actor',id:'a'}]},
   [seed]:{kind:'object',name:'Personal spatial world seed',summary:'Reserved architecture for a private inner world; no realm exists until the native material-backed proof succeeds.',links:[{kind:'actor',id:'a'}]}
  },stocks:{[id]:{}},dimensionalPockets:{[id]:{law:spatial,owner:'a'}},dimensionalWorldSeeds:{[seed]:{law:spatial,owner:'a',anchor:homeAnchor,entry,region,name:'Inner World',regionName:'First Genesis Region',substrate:ore}},targets};
+}
+
+// Isolated conservation grounds: existing hierarchical biosphere ownership,
+// not duplicate ecology or alteration of inhabited continental wildlife.
+export function genesisConservationGrounds({entity,link,route}){
+ const home='elaris-capital',loc='genesis-conservation-grove',remote='genesis-conservation-isle';
+ const realm='genesis-conservation-realm',world='genesis-conservation-world',other='genesis-conservation-other-world',region='genesis-conservation-region',region2='genesis-conservation-region-two';
+ const seed='species-genesis-silver-reed',variant='species-genesis-crystal-reed',colonist='species-genesis-star-moss';
+ const entities={},facts={},worldScopes={},wildSpecies={},biospheres={},targets={};
+ const record=(id,kind,name,summary,links=[])=>{entities[id]=entity(kind,name,summary,links);const f='fact-'+id;facts[f]={entityId:id,text:summary,kind:'fact',discovery:'resolved'};return f;};
+ record(loc,'location','Conservation Grove','A surveyed isolated biological reserve with no resident mortal settlement.',[link('entity',home)]);
+ record(remote,'location','Conservation Isle','A separately bounded reserve in a second small world.',[link('entity',loc)]);
+ for(const [id,kind,parent,name,locations] of [[realm,'realm',null,'Twin Conservation Realm'],[world,'world',realm,'Verdant Conservation World'],[other,'world',realm,'Isle Conservation World'],[region,'region',world,'Silver Reed Reserve',[loc]],[region2,'region',other,'Moss Isle Reserve',[remote]]]){
+  worldScopes[id]={kind,...(parent?{parent}:{}),...(locations?{locations}:{}),fact:record(id,kind,name,'A separately registered conservation scope: '+name,parent?[link('entity',parent)]:[]),resistance:2};
+ }
+ for(const [id,name,family] of [[seed,'Silver reed','genesis-reed'],[variant,'Crystal reed','genesis-reed'],[colonist,'Star moss','genesis-moss']])wildSpecies[id]={fact:record(id,'species',name,'Documented non-sapient plant of the conservation reserve: '+name),family};
+ biospheres[region]={capacity:240,populations:{[seed]:60},abstract:true};
+ biospheres[region2]={capacity:180,populations:{[seed]:30},abstract:true};
+ targets['genesis-survey-conservation']=localSurvey('Read the mapped conservation boundaries and the known threshold from Elaris.',['fact-'+loc],home);
+ targets['road-genesis-conservation']={...route(home,loc,600),travel:{...route(home,loc,600).travel,knowledge:'fact-'+loc}};
+ targets['road-genesis-conservation-return']=route(loc,home,600);
+ targets['genesis-survey-conservation-scopes']=localSurvey('Survey the regional reserve, world boundaries and documented related plant species.',[...Object.keys(worldScopes),...Object.keys(wildSpecies),remote].map(x=>'fact-'+x),loc);
+ targets['road-genesis-conservation-isle']={...route(loc,remote,600),travel:{...route(loc,remote,600).travel,knowledge:'fact-'+remote}};
+ targets['road-genesis-conservation-isle-return']=route(remote,loc,600);
+ const add=(key,kind,extra)=>{targets['genesis-'+key]={location:loc,progress:0,transmutation:{law:genesis,kind,seconds:12,dc:8,...extra}};};
+ add('reconstruct-reed','reconstruct-species',{subject:region,from:seed,to:variant});
+ add('claim-conservation-region','assert-life-dominion',{subject:region});
+ add('claim-conservation-world','assert-life-dominion',{subject:world});
+ add('form-conservation-biosphere','form-biosphere',{subject:world,species:colonist});
+ add('unify-conservation-realm','unify-primordial',{subject:realm,species:colonist});
+ for(const [key,subject] of [['region',region],['world',world],['realm',realm]])add('release-conservation-'+key,'release-life-dominion',{subject});
+ for(const [key,kind,extra] of [['nourish','nourish',{amount:4}],['charge','generate-charge',{amount:4}],['regulate','regulate',{amount:4}]])add('conservation-'+key,kind,extra);
+ targets['mana-rest-'+loc]={location:loc,progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
+ return {entities,facts,worldScopes,wildSpecies,biospheres,targets};
 }

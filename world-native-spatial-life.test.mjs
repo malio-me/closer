@@ -229,3 +229,51 @@ test('Spatial practitioner earns VIII-XIX through actual rift, dominion and mate
  ctx.diagnostic('Native Dimensional XIX '+JSON.stringify({formation:formation.dimensional,internal:internal.health,genesis:genesis.dimensional,unification:unify.dimensional,positions:m().open.length,remainingQuartz:h.state.goods.stocks.a[ore]??0,vein:h.state.goods.stocks[vein][ore]}));
  validate(h.state);
 });
+
+// The high-attribute trajectory fixture funds ordinary purchases only.
+// All anatomy, injury, native charge and advancement are resolved actions.
+test('Genesis practitioner earns organ restoration, modification, integration and adaptation through actual world actions',ctx=>{
+ const s=fresh('transmutation','elaris');s.economy.balances.a=300;
+ const h=harness(s),m=()=>h.state.transmutation.a,l=s.transmutationLaws['foundation-transmutation'],food=l.nutrient,substrate=l.substrate;
+ const step=k=>{while(h.state.actors.a.mana<25)h.step('rest','mana-rest-elaris-capital');return h.step('cultivate-transmutation','genesis-'+k);};
+ const supply=(item,n)=>{while((h.state.goods.stocks.a[item]??0)<n)h.step('buy',item===food?'buy-'+food:'buy-genesis-substrate-bulk');};
+ const nourish=()=>{supply(food,4);step('nourish');};
+ const refill=(g=12,met=8)=>{if(m().strain>=12){if(m().metabolic<4)nourish();step('regulate-deep');}
+  while(m().gcu<g){if(m().metabolic<4)nourish();step('charge-deep');if(m().strain>=12){if(m().metabolic<4)nourish();step('regulate-deep');}}
+  while(m().metabolic<met)nourish();
+ };
+ const open=k=>{if(!m().open.includes(k)){refill();step(k);}};
+ const deepen=(axis,n)=>{open(axis+'-axis');for(let j=1;j<=4;j++)open(axis+'-channel-'+j);for(let j=1;j<=Math.min(n,12);j++)open(axis+'-node-'+j);for(let j=1;j<=n;j++)open(axis+'-locus-'+j);};
+ const study=k=>{refill();step('study-'+k);assert.equal(m().study[k],l.study);};
+ h.step('attempt','genesis-perceive');for(const a of ['cellular','metabolic']){open(a+'-axis');open(a+'-channel-1');open(a+'-channel-2');}
+ study('vital');refill();step('attune');
+ for(let j=1;j<=4;j++){open('cellular-channel-'+j);open('cellular-node-'+j);}study('cellular');refill();h.step('attempt','genesis-cellular-proof');
+ deepen('regenerative',4);study('tissue');supply(substrate,5);refill();
+ assert.equal(h.act('cultivate-transmutation','genesis-reconstruct').status,'rejected');
+ const exposure=h.step('attempt','genesis-spore-sampling'),injury=h.state.actors.a.living.health.injuries.find(x=>x.site==='lung');assert.ok(injury);assert.ok(exposure.health.hpDelta<0);
+ step('reconstruct');assert.equal(m().proofs.length,4);assert.ok(h.state.actors.a.living.health.injuries.some(x=>x.id===injury.id));
+ deepen('circulatory',4);deepen('respiratory',4);study('organ');refill(12);const restoration=step('restore-lung');
+ assert.equal(restoration.transmutation.restoredInjury,injury.id);assert.equal(m().proofs.length,5);
+ deepen('circulatory',8);deepen('respiratory',8);study('modification');supply(substrate,8);refill(16);step('modify-heart');refill(16);step('modify-lung');
+ deepen('cellular',12);deepen('metabolic',12);study('integration');supply(substrate,5);refill(20);step('integrate-endurance');assert.equal(m().proofs.length,7);
+ deepen('regenerative',12);deepen('immune',12);study('adaptation');refill(20,12);
+ step('adapt-environment');const hazard=h.step('attempt','genesis-adaptation-trial-environment-1');
+ assert.equal(m().proofs.length,8);assert.equal(m().adaptationProof,'environment');
+ deepen('endocrine',16);deepen('integrative',16);study('refinement');supply(substrate,8);refill(28,12);
+ step('refine-endurance');assert.equal(m().proofs.length,9);assert.equal(m().refinement,'endurance');
+ ctx.diagnostic('Genesis actual restoration and adaptation '+JSON.stringify({restoration:restoration.transmutation,adaptation:hazard.health,proofs:m().proofs}));
+ validate(h.state);
+});
+test('Genesis apex world exposes all conventional positions and scoped conservation opportunities without granting claims',()=>{
+ const s=fresh('transmutation','elaris'),h=harness(s),l=s.transmutationLaws['foundation-transmutation'];
+ for(const k of Object.keys(l.positions).filter(k=>k!=='genesis-core'))assert.equal(s.targets['genesis-'+k].transmutation.subject,k);
+ assert.equal(Object.keys(l.positions).length,602);
+ const realm='genesis-conservation-realm',region='genesis-conservation-region',other='genesis-conservation-region-two';
+ assert.equal(Object.values(s.worldScopes).filter(x=>x.parent===realm&&x.kind==='world').length,2);
+ assert.deepEqual(s.biospheres[region].populations,{'species-genesis-silver-reed':60});assert.deepEqual(s.biospheres[other].populations,{'species-genesis-silver-reed':30});
+ assert.equal(h.act('move','road-genesis-conservation').status,'rejected');
+ h.step('attempt','genesis-survey-conservation');h.step('move','road-genesis-conservation');h.step('attempt','genesis-survey-conservation-scopes');
+ for(const k of ['reconstruct-reed','claim-conservation-region','claim-conservation-world','form-conservation-biosphere','unify-conservation-realm'])assert.equal(h.act('cultivate-transmutation','genesis-'+k).status,'rejected');
+ assert.equal(h.state.lifeDominions?.[realm],undefined);assert.equal(h.state.transmutation.a.proofs.length,0);
+ h.step('move','road-genesis-conservation-isle');assert.equal(h.state.actors.a.location,'genesis-conservation-isle');h.step('move','road-genesis-conservation-isle-return');h.step('move','road-genesis-conservation-return');validate(h.state);
+});

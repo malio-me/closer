@@ -25,7 +25,7 @@ import {faiths,independentOrders,faithProfessions,faithFoundation,buildFaith,bui
 import {regionalMarketBatch} from './starting-world-markets.mjs';
 import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './starting-world-powers.mjs';
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
-import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,spatialRiftFoundation,spatialPlayerPocket,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden} from './world-native-spatial-life.mjs';
+import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,spatialRiftFoundation,spatialPlayerPocket,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden,genesisConservationGrounds} from './world-native-spatial-life.mjs';
 import {settlementManaRest} from './world-native-recovery.mjs';
 import {arcaneApexCurriculum,runicApexWorkshop} from './world-native-apex.mjs';
 import {advancedArcaneSpells,arcaneHigherCurriculum,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop,runicHigherWorkshop} from './world-native-integration.mjs';
@@ -308,6 +308,7 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  for(const id of Object.keys(s.economy.balances))s.economy.balances[id]=id==='a'?12:s.organisations[id]?500:id.startsWith('market-')?100:10;
  s=register(s,divineDefences(s),'native-divine-defences');
  const opening=initializeCharacter(s,creation,region,playerAge,register);if(creation)s=opening.state;
+ s=register(s,genesisConservationGrounds({entity,link,route}),'genesis-conservation-grounds');
  const partner=genesisPartnerTraining(s);
  s=register(s,partner.batch,'genesis-partner-training');
  const partnerKnowledge={requestId:'foundation-genesis-partner-interest',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:partner.actor,facts:[partner.fact]}};
