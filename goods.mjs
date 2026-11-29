@@ -157,10 +157,12 @@ export function prepareGoods(s,a,t,q){
  if(p.kind==='craft'){
   const sale=prepareCommissionSale(s,q,t);if(sale?.reason)return sale;
   const recipe=g.recipes[p.recipe];
-  const selection=q.inputs?.materials??(a.agency?chooseNpcCreationMaterials(s,recipe,owner,q.actorId):{});
+  const policy=a.agency&&(institution?s.organisations[owner]?.livelihood:a.agency.livelihood),reserve=policy?.opportunities[q.targetId]?policy.stock:{};
+  const selection=q.inputs?.materials??(a.agency?chooseNpcCreationMaterials(s,recipe,owner,q.actorId,{reserve}):{});
   if(selection===null)return {reason:'materials-or-tools'};
   const selected=resolveCreationMaterials(s,recipe,selection);
   if(!selected)return {reason:'material-selection'};
+  if(Object.entries(selected.recipe.inputs).some(([k,n])=>count(g.stocks[owner],k)-n<(reserve[k]??0)))return {reason:'materials-or-tools'};
   const batch=prepareRecipeBatch(s,q.actorId,p.recipe,1,owner,true,selected.recipe.inputs);if(batch.reason)return batch;
   const creation=prepareCreation(s,q.actorId,p.recipe,owner,selected);if(creation?.reason)return creation;
   const wage=institution?.wage??0,b=s.economy?.balances;if(wage&&(!own(b,q.actorId)||b[owner]<wage||b[q.actorId]>Number.MAX_SAFE_INTEGER-wage))return {reason:'funds'};

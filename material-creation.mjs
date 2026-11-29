@@ -47,16 +47,19 @@ export function resolveCreationMaterials(s,r,selection={}){
 }
 // Independent workers select a compatible owned lot. Reserve fixed inputs
 // and named retained tools first; prefer the authored exemplar, then stable IDs.
-export function chooseNpcCreationMaterials(s,r,stockOwner,a=stockOwner){
+export function chooseNpcCreationMaterials(s,r,stockOwner,a=stockOwner,{reserve={},supplies=[]}={}){
  if(!r.creation?.alternatives)return {};
  const stock=s.goods.stocks[stockOwner],remaining={...stock},chosen={};
- for(const [k,n] of Object.entries(r.tools))remaining[k]=(remaining[k]??0)-n;
+ for(const k of new Set([...Object.keys(r.tools),...Object.keys(reserve)]))remaining[k]=(remaining[k]??0)-Math.max(r.tools[k]??0,reserve[k]??0);
  for(const [k,n] of Object.entries(r.inputs))if(!own(r.creation.alternatives,k))remaining[k]=(remaining[k]??0)-n;
  for(const [slot,n] of Object.entries(r.inputs))if(own(r.creation.alternatives,slot)){
+  // A substitute with undisclosed material properties is not a known
+  // compatible purchase. Actual appraisal/creation remains authoritative.
+  const fits=k=>compatibleMaterial(s,r,slot,k)&&contributorMatches(s,r.creation,slot,k,a)&&(k===slot||Object.values(s.goods.items[k].appraisal??{}).every(f=>s.actors[a].knowledge.includes(f)));
   const keys=[slot,...Object.keys(stock).filter(k=>k!==slot).sort()];
-  const key=keys.find(k=>(remaining[k]??0)>=n&&compatibleMaterial(s,r,slot,k)&&contributorMatches(s,r.creation,slot,k,a));
+  const key=keys.find(k=>(remaining[k]??0)>=n&&fits(k))??[slot,...supplies.filter(k=>k!==slot).sort()].find(k=>supplies.includes(k)&&fits(k));
   if(key===undefined)return null;
-  remaining[key]-=n;if(key!==slot)chosen[slot]=key;
+  remaining[key]=(remaining[key]??0)-n;if(key!==slot)chosen[slot]=key;
  }
  return chosen;
 }

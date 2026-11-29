@@ -86,3 +86,20 @@ test('talented apprenticeship remains bounded by demonstrated challenge',()=>{
  s=trained(s);assert.equal(s.actors.a.career.smith.mastery.temper,12);
  s=trained(s);assert.equal(s.actors.a.career.smith.mastery.temper,12);validate(s);
 });
+
+
+test('independent livelihood advances from known apprenticeship to credential and paid skilled employment',()=>{
+ let s=setup();
+ s.actors.b={...structuredClone(s.actors.a),controller:'world',knowledge:['notice'],agency:{personality:{ambition:75,diligence:80,caution:20,compassion:30,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},livelihood:{coinReserve:5,stock:{},opportunities:{learn:'notice',exam:'notice',job:'notice'}}}};
+ s.economy.balances.b=7;
+ validate(s);
+ const turn=expected=>{s.time=Math.max(s.time,s.actors.b.agency.routine.nextAt);const request=nextNpcTurn(s,'world');assert.ok(request);const out=resolve(s,request,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.npcAction.targetId,expected,JSON.stringify(out.result));assert.equal(out.result.success,true);validate(out.state);s=out.state;return out.result;};
+ turn('learn');assert.deepEqual(s.actors.b.career.smith.skills,['temper']);assert.equal(s.actors.b.career.smith.cp,4);
+ turn('exam');assert.deepEqual(s.actors.b.career.smith.qualifications,['license']);assert.equal(s.economy.balances.b,5);
+ // Ordinary livelihood work responds to the actual reserve, not a
+ // mandatory background wage. A legitimate local expenditure opens work.
+ s.economy.balances.b=4;s.economy.balances.guild++;
+ turn('job');assert.equal(s.economy.balances.b,12);assert.equal(s.actors.b.career.smith.cp,8);assert.equal(s.economy.balances.guild,95);
+ s.time=s.actors.b.agency.routine.nextAt;assert.equal(nextNpcTurn(s,'world'),null);
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});

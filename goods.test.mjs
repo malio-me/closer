@@ -580,3 +580,19 @@ test('natural equipped weapon intent uses real crafted properties through the pe
  assert.ok(state.actors.b.living.health.hp<s.actors.b.living.health.hp);
  assert.deepEqual(await executeGameplay(provider,request,'player',{worldTurns:0}),out);assert.equal(writes,1);
 });
+
+
+test('independent workshop demand acquires compatible frontier material and retains its protected reserve',()=>{
+ let s=creationFixture(70);const r=s.goods.recipes.design;
+ r.creation.alternatives={channel:{minimumGrade:4,properties:{spatial:90}}};
+ s.actors.b={...structuredClone(s.actors.a),controller:'world',knowledge:['notice'],agency:{personality:{ambition:50,diligence:80,caution:20,compassion:50,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},livelihood:{coinReserve:0,stock:{riftMetal:1,sword:1},opportunities:{metal:'notice',createSword:'notice'}}}};
+ s.economy.balances.b=0;s.goods.stocks.b={riftMetal:2,hammer:1};delete s.goods.stocks.a.riftMetal;delete s.goods.stocks.a.hammer;
+ const initial=s.goods.stocks.deposit.riftMetal;validate(s);
+ const take=n=>{n.time=Math.max(n.time,n.actors.b.agency.routine.nextAt);const request=nextNpcTurn(n,'world');assert.ok(request);const o=resolve(n,request,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));assert.equal(o.result.success,true);validate(o.state);return o;};
+ let acquired=take(s);assert.equal(acquired.result.npcAction.targetId,'metal');assert.equal(acquired.state.goods.stocks.b.riftMetal,4);assert.equal(acquired.state.goods.stocks.deposit.riftMetal,initial-2);
+ const forged=take(acquired.state);assert.equal(forged.result.npcAction.targetId,'createSword');
+ const c=forged.result.inventory.creation;assert.deepEqual(c.selection,{channel:'riftMetal'});assert.deepEqual(c.components,{riftMetal:3});assert.equal(forged.state.goods.stocks.b.riftMetal,1);assert.equal(forged.state.goods.stocks.b[c.item],1);assert.equal(forged.state.goods.stocks.b.hammer,1);
+ assert.ok(forged.state.actors.b.career.smith.mastery.forging>s.actors.b.career.smith.mastery.forging);assert.equal(forged.state.goods.stocks.a.channel,1);
+ forged.state.time=forged.state.actors.b.agency.routine.nextAt;assert.equal(nextNpcTurn(forged.state,'world'),null);validate(forged.state);
+ assert.deepEqual(decode(JSON.stringify(forged.state),forged.state.campaignId),forged.state);
+});

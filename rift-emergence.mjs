@@ -177,8 +177,9 @@ function expeditionGoals(s,actorId){
   // activation, free fares, waived capacity or manufactured rescue.
   const rescue=Object.entries(s.targets).find(([,t])=>!t.secret&&t.location===a.location&&t.travel?.to===anchor.location&&t.dimensionalGateAccess&&!prepareGateTravel(s,actorId,t)?.reason);
   if(rescue)return goal(rescue[0],'move','survival',100);
-  const rest=frontierOptions(s,actorId).find(x=>x.targetId===base+'-recover-mana');
+  const options=frontierOptions(s,actorId),rest=options.find(x=>x.targetId===base+'-recover-mana'),shelter=options.find(x=>x.targetId===base+'-rest');
   if(rest&&a.mana<route.travel.cost+2)return goal(rest.targetId,'rest','survival',90);
+  if(shelter&&h.hp<Math.ceil(h.maxHp*0.8))return goal(shelter.targetId,'rest','survival',85);
  }
  return [];
 }
