@@ -88,7 +88,7 @@ import {validDialogue,dialogueView} from './dialogue.mjs';
 import {validateAgency,validateSocial,rankedGoals,goalScore,finishGoal,prepareInteraction,applyInteraction} from './npc-agency.mjs';
 import {combatAwareness,tacticalAllowed,tacticalAdjustment} from './npc-combat.mjs';
 import {validateFieldItem,portableFieldAction,fieldItemView} from './field-items.mjs';
-import {validatePhysical,validateCare,preparePhysical,applyPhysical,prepareCare,applyCare,preparePhysicalExertion,growEndurance} from './physical-health.mjs';
+import {validatePhysical,validateCare,preparePhysical,applyPhysical,prepareCare,applyCare,preparePhysicalExertion,growEndurance,growEmbodiedHealth} from './physical-health.mjs';
 import {validateChallenge,prepareChallenge,applyChallenge} from './development-challenge.mjs';
 import {validateNativeTarget,prepareNative,applyNative} from './native-development.mjs';
 import {validateLiving,livingView} from './living-actor.mjs';
@@ -489,7 +489,9 @@ function resolveAction(s,q,principal,allowReaction) {
  const soulUse=soulAccess?applySoulAccess(n,q,soulAccess):null;
  const cultivation=martial?applyMartial(n,q,martial,success):null;
  const techniqueUse=technique?applyTechniqueUse(n,q,technique):null;
- const maxStaminaDelta=success&&(martial||transmutation||arcane||soul||runic||dimensional||covenant||mysticism||godhood)?growEndurance(s,n,q.actorId):0;
+ const bodilyAttainment=success&&(martial||transmutation||arcane||soul||runic||dimensional||covenant||mysticism||godhood);
+ const maxStaminaDelta=bodilyAttainment?growEndurance(s,n,q.actorId):0;
+ const maxHpDelta=bodilyAttainment?growEmbodiedHealth(s,n,q.actorId):0;
  const {health,formationEffect,divineProtection}=resolveIncomingDamage(n,q.actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId:q.targetId});
  let combatResult;
  if(interrupted)combatResult={kind:'strike',opponent:combat.opponent,hit:false,damage:0,interrupted};
@@ -550,7 +552,7 @@ function resolveAction(s,q,principal,allowReaction) {
  const spiritualInsight=applySoulInsight(n,q,soulInsight,success);
  const survivingSoul=retainSoul(n,q.actorId,death);
  const survivingSpirit=retainCovenantSpirit(n,q.actorId,death,survivingSoul);
- const result={status:'committed',revision:n.revision,roll,total,dc:action.dc,success,manaDelta:n.actors[q.actorId].mana-a.mana,...(maxStaminaDelta?{maxStaminaDelta}:{}),...(exertion.cost||care?.staminaGain||combat?.staminaGain?{staminaDelta:n.actors[q.actorId].living.health.stamina-a.living.health.stamina}:{}),elapsed:action.seconds,observedProgress:success?1:0,...(certain?{resolution:'certain'}:{}),...(development?{development}:{}),...(health?{health}:{}),...(combatResult?{combat:combatResult}:{}),...(arenaResult?{arena:arenaResult}:{}),...(sponsorshipResult?{sponsorship:sponsorshipResult}:{}),...(interaction?{social:interaction}:{}),...(movement?{movement}:{}),...(departure?{departure}:{}),...(movement&&interception?{interception}:{}),...(withdrawal?{withdrawal:{provider:withdrawal.provider}}:{}),...(transit?{transit}:{}),...(occupation?{occupation}:{}),...(discovery?{discovery}:{}),...(formulaShare&&success?{formulaShare:{offered:true}}:{}),...(inventory?{inventory}:{}),...(publicService?{publicService}:{}),...(formationEffect?.report?{formation:formationEffect.report}:{}),...(institution?{institution}:{}),...(political?{political}:{}),...(military?{military}:{}),...(legacy?{legacy}:{}),...(death?{death}:{}),...(survivingSoul?{survivingSoul}:{}),...(survivingSpirit?{survivingSpirit}:{}),...(divine?{divine}:{}),...(cultivation?{cultivation}:{}),...(martialConditioning?{martialConditioning}:{}),...(martialMastery?{martialMastery}:{}),...(arcaneCultivation?{arcaneCultivation}:{}),...(spellUse?{spellUse}:{}),...(formulaInsight?{formulaInsight}:{}),...(runicCultivation?{runicCultivation}:{}),...(dimensionalResult?{dimensional:dimensionalResult}:{}),...(transmutationResult?{transmutation:transmutationResult}:{}),...(covenantResult?{covenant:covenantResult}:{}),...(mysticismResult?{mysticism:mysticismResult}:{}),...(godhoodResult?{godhood:godhoodResult}:{}),...(patronageResult?{patronage:patronageResult}:{}),...(divineProtection.report?{patronageEffect:divineProtection.report}:{}),...(runeUse?{runeUse}:{}),...(glyphInsight?{glyphInsight}:{}),...(soulCultivation?{soulCultivation}:{}),...(spiritualInsight?{spiritualInsight}:{}),...(soulUse?{soulUse}:{}),...(techniqueUse?{techniqueUse}:{}),...(goal?{npcAction:{intent:q.intent,targetId:q.targetId}}:{})};
+ const result={status:'committed',revision:n.revision,roll,total,dc:action.dc,success,manaDelta:n.actors[q.actorId].mana-a.mana,...(maxStaminaDelta?{maxStaminaDelta}:{}),...(maxHpDelta?{maxHpDelta}:{}),...(exertion.cost||care?.staminaGain||combat?.staminaGain?{staminaDelta:n.actors[q.actorId].living.health.stamina-a.living.health.stamina}:{}),elapsed:action.seconds,observedProgress:success?1:0,...(certain?{resolution:'certain'}:{}),...(development?{development}:{}),...(health?{health}:{}),...(combatResult?{combat:combatResult}:{}),...(arenaResult?{arena:arenaResult}:{}),...(sponsorshipResult?{sponsorship:sponsorshipResult}:{}),...(interaction?{social:interaction}:{}),...(movement?{movement}:{}),...(departure?{departure}:{}),...(movement&&interception?{interception}:{}),...(withdrawal?{withdrawal:{provider:withdrawal.provider}}:{}),...(transit?{transit}:{}),...(occupation?{occupation}:{}),...(discovery?{discovery}:{}),...(formulaShare&&success?{formulaShare:{offered:true}}:{}),...(inventory?{inventory}:{}),...(publicService?{publicService}:{}),...(formationEffect?.report?{formation:formationEffect.report}:{}),...(institution?{institution}:{}),...(political?{political}:{}),...(military?{military}:{}),...(legacy?{legacy}:{}),...(death?{death}:{}),...(survivingSoul?{survivingSoul}:{}),...(survivingSpirit?{survivingSpirit}:{}),...(divine?{divine}:{}),...(cultivation?{cultivation}:{}),...(martialConditioning?{martialConditioning}:{}),...(martialMastery?{martialMastery}:{}),...(arcaneCultivation?{arcaneCultivation}:{}),...(spellUse?{spellUse}:{}),...(formulaInsight?{formulaInsight}:{}),...(runicCultivation?{runicCultivation}:{}),...(dimensionalResult?{dimensional:dimensionalResult}:{}),...(transmutationResult?{transmutation:transmutationResult}:{}),...(covenantResult?{covenant:covenantResult}:{}),...(mysticismResult?{mysticism:mysticismResult}:{}),...(godhoodResult?{godhood:godhoodResult}:{}),...(patronageResult?{patronage:patronageResult}:{}),...(divineProtection.report?{patronageEffect:divineProtection.report}:{}),...(runeUse?{runeUse}:{}),...(glyphInsight?{glyphInsight}:{}),...(soulCultivation?{soulCultivation}:{}),...(spiritualInsight?{spiritualInsight}:{}),...(soulUse?{soulUse}:{}),...(techniqueUse?{techniqueUse}:{}),...(goal?{npcAction:{intent:q.intent,targetId:q.targetId}}:{})};
  if(affiliation&&q.intent!=='request-care'&&achieved(result))result.affiliation=applyAffiliation(n,q.actorId,affiliation);
  const circleContest=applyCirclePrize(n,q,circlePrize,success)??recordCircleFinish(n,q,result);if(circleContest)result.circleContest=circleContest;
  if(t.opportunity&&q.intent===t.opportunity.intent&&achieved(result))n.targets[q.targetId].opportunity.uses--;
@@ -595,6 +597,10 @@ function planAction(s,q,principal,remaining){
  const challengeIntent=['demonstrate','awaken'].includes(q.intent),careIntent=['rest','treat'].includes(q.intent),socialIntent=['interact','request-care'].includes(q.intent),moveIntent=q.intent==='move',professionIntent=['work','qualify','apprentice'].includes(q.intent),contextIntent=q.intent==='attempt',goodsIntent=['craft','buy','sell','gather','appraise','equip','unequip','repair','commission','cancel-commission','certify'].includes(q.intent),organisationIntent=['join','leave','appoint','contribute','withdraw'].includes(q.intent),politicsIntent=politicalIntents.includes(q.intent),estateIntent=estateIntents.includes(q.intent),ascensionIntent=divineIntents.includes(q.intent),martialAction=q.intent===martialIntent,soulAction=q.intent===soulIntent,arcaneAction=q.intent===arcaneIntent,runicAction=q.intent===runicIntent,dimensionalAction=q.intent===dimensionalIntent,transmutationAction=q.intent===transmutationIntent,covenantAction=q.intent===covenantIntent,mysticismAction=q.intent===mysticismIntent,godhoodAction=q.intent===godhoodIntent,patronageAction=q.intent===patronageIntent;
  if(!Object.hasOwn(s.actors,q.actorId)||!Object.hasOwn(s.targets,q.targetId)||(!Object.hasOwn(actions,q.intent)&&!challengeIntent&&!careIntent&&!socialIntent&&!moveIntent&&!professionIntent&&!contextIntent&&!goodsIntent&&!organisationIntent&&!politicsIntent&&!estateIntent&&!ascensionIntent&&!martialAction&&!soulAction&&!arcaneAction&&!runicAction&&!dimensionalAction&&!transmutationAction&&!covenantAction&&!mysticismAction&&!godhoodAction&&!patronageAction)) return fail('unsupported');
  const a=s.actors[q.actorId],t=s.targets[q.targetId];
+ // The original full preparation was already feasible. Timed native
+ // manifestations must cover the remaining interval, not a second full
+ // preparation starting after the opponent's completed action.
+ const nativeTarget=remaining===undefined?t:{...t,context:{...t.context,seconds:remaining}};
  if(!populationAdult(s,q.actorId))return fail('population-minor');
  const instinct=prepareInstinct(s,q,t);if(instinct?.reason)return fail(instinct.reason);
  const territory=prepareCreatureTerritory(s,q,t);if(territory?.reason)return fail(territory.reason);
@@ -625,17 +631,17 @@ function planAction(s,q,principal,remaining){
  const covenant=prepareCovenant(s,q,t);if(covenant?.reason)return fail(covenant.reason);
  if(!!t.transmutation!==transmutationAction)return fail('unsupported');
  const transmutation=prepareTransmutation(s,q,t);if(transmutation?.reason)return fail(transmutation.reason);
- const dimensional=prepareDimensional(s,q,t);if(dimensional?.reason)return fail(dimensional.reason);
+ const dimensional=prepareDimensional(s,q,nativeTarget);if(dimensional?.reason)return fail(dimensional.reason);
  const runic=runicAction?prepareRunic(s,q,t):null;if(runic?.reason)return fail(runic.reason);
  const runicUse=prepareRunicUse(s,q,t);if(runicUse?.reason)return fail(runicUse.reason);
  const arcane=arcaneAction?prepareArcane(s,q,t):null;if(arcane?.reason)return fail(arcane.reason);
- const arcaneUse=prepareArcaneUse(s,q,t);if(arcaneUse?.reason)return fail(arcaneUse.reason);
+ const arcaneUse=prepareArcaneUse(s,q,nativeTarget);if(arcaneUse?.reason)return fail(arcaneUse.reason);
  const arcaneExperiment=prepareArcaneExperiment(s,q,t);if(arcaneExperiment?.reason)return fail(arcaneExperiment.reason);
  const runicTrial=prepareRunicTrial(s,q,t);if(runicTrial?.reason)return fail(runicTrial.reason);
  const soul=soulAction?prepareSoul(s,q,t):null;if(soul?.reason)return fail(soul.reason);
- const soulAccess=prepareSoulAccess(s,q,t);if(soulAccess?.reason)return fail(soulAccess.reason);
+ const soulAccess=prepareSoulAccess(s,q,nativeTarget);if(soulAccess?.reason)return fail(soulAccess.reason);
  const martial=martialAction?prepareMartial(s,q,t):null;if(martial?.reason)return fail(martial.reason);
- const technique=prepareTechniqueUse(s,q,t)??prepareHighUse(s,q,t)??prepareSupremeUse(s,q,t);if(technique?.reason)return fail(technique.reason);
+ const technique=prepareTechniqueUse(s,q,nativeTarget)??prepareHighUse(s,q,nativeTarget)??prepareSupremeUse(s,q,nativeTarget);if(technique?.reason)return fail(technique.reason);
  const soulInsight=prepareAppliedSoulInsight(s,q,t);if(soulInsight?.reason)return fail(soulInsight.reason);
  const martialTrial=prepareMartialTrial(s,q,t);if(martialTrial?.reason)return fail(martialTrial.reason);
  const martialFeat=prepareMartialConditioning(s,q,t);if(martialFeat?.reason)return fail(martialFeat.reason);
@@ -682,7 +688,7 @@ function planAction(s,q,principal,remaining){
  const investment=prepareInvestment(s,q,t,nativePlans);if(investment.reason)return fail(investment.reason);nativePlans.investment=investment.factor;
  if(runicUse)action={...action,cost:runicUse.cost};
  if(arcaneUse)action={...action,cost:arcaneUse.cost};
- const preparationSeconds=action.seconds;
+ const preparationSeconds=remaining===undefined?action.seconds:t.context.seconds;
  if(remaining!==undefined)action={...action,seconds:remaining};
  const patronageEffect=preparePatronageEffect(s,q,t,action.seconds);
  const combat=prepareCombat(s,q,t,action.seconds,{...nativePlans,patronageEffect,...(remaining!==undefined?{preparationSeconds}:{})});if(combat?.reason)return fail(combat.reason);

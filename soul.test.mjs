@@ -275,3 +275,25 @@ test('motivated independent Soul practitioner considers its expressed gift throu
  assert.deepEqual(resolve(r.state,request,'world'),r);validate(r.state);
  const reluctant=structuredClone(s);reluctant.actors.a.agency.personality.ambition=10;reluctant.actors.a.agency.personality.diligence=10;assert.equal(nextNpcTurn(reluctant,'world'),null);
 });
+
+test('a paid Soul manifestation need only remain active until the original contact instant after an earlier response',async()=>{
+ const {prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ let s=projected();s.actors.a.attribute=100;s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ s.actors.b={...combatDummy(),controller:'world',combatCoordinates:{location:'yard',x:5,y:0},agency:{personality:{ambition:20,diligence:60,caution:90,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},combatTactics:true}};
+ const target=(actorId,combat,seconds)=>({location:'yard',progress:0,context:{actorId,description:'Local spiritual exchange',cost:1,seconds,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{...combat,repeatable:true}});
+ s.targets.probe=target('a',{kind:'strike',opponent:'b',damage:1,damageKind:'magical',reach:30},1);
+ s.targets.response=target('b',{kind:'guard',mode:'brace'},2);
+ s.targets.strike={...structuredClone(s.targets['use-projection']),context:{...s.targets['use-projection'].context,seconds:4},combat:{kind:'strike',opponent:'b',damage:10,damageKind:'spiritual',scaling:'native',repeatable:true,reach:30}};
+ s=step(s,'probe','attempt');
+ // Existing activation remains authoritative. Position the disposable
+ // scenario near its expiry, exactly at the planned contact boundary.
+ s.time=s.souls.a.manifestations.projection.until-4;validate(s);
+ const req=q(s,'strike','attempt'),ordinary=resolve(s,req,'player');assert.equal(ordinary.result.status,'committed');assert.ok(ordinary.result.success);
+ const write=prepareGameplay({revision:'one',text:JSON.stringify(s)},req,'player',{worldTurns:1});assert.equal(write.kind,'write');
+ const n=JSON.parse(write.after);validate(n);const receipt=n.history[req.requestId].result;
+ assert.equal(receipt.combat.exchange.reaction.kind,'guard');assert.equal(receipt.combat.exchange.reaction.at,s.time+2);
+ assert.equal(receipt.combat.contact.at,s.time+4);assert.equal(n.time,s.souls.a.manifestations.projection.until);
+ assert.equal(receipt.combat.interrupted,undefined);assert.equal(receipt.success,true);assert.equal(receipt.soulUse.suDelta,ordinary.result.soulUse.suDelta);
+ assert.equal(n.souls.a.su,s.souls.a.su+receipt.soulUse.suDelta);
+ assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').action.elapsed,4);
+});

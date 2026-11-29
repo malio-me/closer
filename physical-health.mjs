@@ -119,6 +119,19 @@ export function growEndurance(before,after,id){
  // Capacity is earned, not a free refill of spent stamina.
  return delta;
 }
+// The existing opt-in bodily capability pilot grows actual health capacity
+// alongside force. Only newly earned depth changes apply; no save migration,
+// retroactive rank bonus, injury cure, or active-reserve conversion.
+export function growEmbodiedHealth(before,after,id){
+ const h=after.actors[id].living?.health;
+ if(!h?.hp||!Object.hasOwn(h,'stamina'))return 0;
+ const capacity=s=>Math.max(0,...embodiedDevelopment(s,id).map(([,depth])=>25*(2**depth-1)));
+ const delta=Math.min(Math.max(0,capacity(after)-capacity(before)),Number.MAX_SAFE_INTEGER-h.maxHp);
+ // As with ordinary living health advancement, retain the existing absolute
+ // wound deficit; newly formed capacity is not treatment of recorded wounds.
+ h.maxHp+=delta;h.hp+=delta;
+ return delta;
+}
 export function staminaRecovery(h,base){
  if(!Object.hasOwn(h,'stamina'))return 0;
  return Math.min(h.maxStamina-h.stamina,Number(BigInt(base)*BigInt(h.maxStamina)/100n));

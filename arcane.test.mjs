@@ -463,3 +463,26 @@ test('an independently prepared native Arcane counter completes before a longer 
  const confirmed=reconcileGameplay({revision:'two',text:write.after},req,'player');assert.equal(confirmed.status,'committed');assert.equal(confirmed.action.elapsed,8);
  assert.deepEqual(prepareGameplay({revision:'two',text:write.after},req,'player',{worldTurns:1}).result,receipt);
 });
+
+test('newly earned embodied Circle V capacity supports sustained matched physical exchanges while reserves are empty',()=>{
+ let initial=middleSetup();Object.assign(initial.actors.a.living.health,{stamina:100,maxStamina:100});
+ let s=firstFive(initial);assert.equal(s.actors.a.living.health.maxHp,175);assert.equal(s.actors.a.living.health.hp,175);
+ assert.equal(s.actors.a.living.health.maxStamina,130);
+ // Two equally developed disposable participants, using the same actually
+ // earned native structures as the trajectory above. No fabricated ranks.
+ s.actors.a.attribute=80;s.actors.a.mana=0;
+ s.actors.b={...structuredClone(s.actors.a),controller:'defender'};s.actors.b.living.name='Peer';s.arcane.b=structuredClone(s.arcane.a);
+ const target=(actorId,opponent)=>({location:'yard',progress:0,context:{actorId,description:'Matched unarmed exchange',cost:3,seconds:5,dc:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage:10,damageKind:'kinetic',repeatable:true}});
+ s.targets.strikeA=target('a','b');s.targets.strikeB=target('b','a');validate(s);
+ const hits={a:0,b:0},start=s.time;
+ for(let i=0;i<12;i++){
+  const actorId=i%2?'b':'a',opponent=actorId==='a'?'b':'a',targetId=actorId==='a'?'strikeA':'strikeB';
+  const req={...q(s,targetId,'attempt'),actorId},out=resolve(s,req,actorId==='a'?'player':'defender');
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.staminaDelta,-5);assert.equal(out.result.manaDelta,0);
+  if(out.result.combat.hit){assert.equal(out.result.combat.damage,16);hits[actorId]++;}
+  assert.equal(out.state.actors[opponent].living.health.hp,s.actors[opponent].living.health.hp-out.result.combat.damage);
+  s=out.state;validate(s);
+ }
+ assert.ok(hits.a+hits.b>0);assert.equal(s.time,start+60);
+ for(const [id,opponent] of [['a','b'],['b','a']]){assert.equal(s.actors[id].living.health.hp,175-16*hits[opponent]);assert.ok(s.actors[id].living.health.hp>0);assert.equal(s.actors[id].living.health.stamina,70);assert.equal(s.actors[id].mana,0);}
+});
