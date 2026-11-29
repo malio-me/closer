@@ -181,3 +181,25 @@ export function sacredRestorationActions(s,{site,practitioner,patient,injury}){
  }
  return {mission:key,inputs:{targets}};
 }
+
+// Generate a specific proposed treatment contract only when there is a real
+// local need. Reuse the native temple charter and its existing service owner.
+export function sacredServiceActions(s,{site,provider,patient,manager,injury,fee=3}){
+ const v=s.mysticismSites?.[site],temple=s.mysticismTemples?.[site],m=s.mysticism?.[provider],a=s.actors[provider],b=s.actors[patient],f=s.actors[manager],kind=injury===undefined?'heal':'injury',h=b?.living?.health;
+ if(!v||!temple||!m||m.law!==v.law||m.patron!==v.patron||m.proofs.length<(kind==='heal'?9:13)||provider===patient||provider===manager||!a||!b||!f||[a,b,f].some(x=>x.location!==v.location||!x.living?.health.hp)||![a,b,f].every(x=>x.knowledge.includes(v.fact))||!Number.isSafeInteger(fee)||fee<1||fee>1000000||(kind==='heal'?h.hp>=h.maxHp:!h.injuries.some(x=>x.id===injury)))throw Error('no eligible local sacred service');
+ const current=Object.entries(s.mysticismServices??{}).find(([id,z])=>id.startsWith('sacred-service-')&&z.site===site&&z.provider===provider&&z.patient===patient&&z.kind===kind&&z.injury===injury&&(!z.state||['offered','accepted'].includes(z.state.status)&&z.state.until>s.time));
+ if(current)return {service:current[0],mission:current[0]+'-deliver',inputs:{targets:{}}};
+ const id='sacred-service-'+createHash('sha256').update(JSON.stringify([site,provider,patient,injury??null,s.revision])).digest('hex').slice(0,24),fact='fact-'+id,mission=id+'-deliver',targets={};
+ const rite=(key,kind,extra={},location=v.location,seconds=8)=>targets[id+'-'+key]={location,progress:0,mysticism:{law:v.law,site,kind,seconds,dc:8,...extra}};
+ for(const [key,k] of [['offer','offer-temple-service'],['accept','accept-temple-service'],['fund','fund-temple-service'],['cancel','cancel-temple-service'],['deliver','deliver-temple-service']])rite(key,k,{subject:id});
+ rite('petition','petition',{purpose:'temple-service',mission},v.location,30);
+ rite('answer','answer',{subject:provider},s.actors[v.patron].location,30);
+ for(const who of new Set([provider,patient,manager])){
+  const key=id+'-inspect-'+createHash('sha256').update(who).digest('hex').slice(0,12);
+  targets[key]={location:v.location,progress:0,context:{actorId:who,description:'Read the proposed temple treatment and its fee, without accepting it.',dc:1,cost:0,seconds:6,uses:1,requiresKnowledge:[v.fact],successFacts:[fact]}};
+ }
+ return {service:id,mission,inputs:{
+  entities:{[id]:{kind:'service',name:'Proposed sacred treatment',summary:'A proposed local temple service; delivery requires separate acceptance, funding and sacred approval.',links:[{kind:'entity',id:site},{kind:'actor',id:provider},{kind:'actor',id:patient}]}},
+  facts:{[fact]:{entityId:id,kind:'fact',discovery:'narrative',text:'A proposed temple treatment for '+fee+' coins. No payment or consent has been recorded.'}},
+  mysticismServices:{[id]:{site,provider,patient,fact,kind,fee,...(kind==='injury'?{injury}:{})}},targets}};
+}

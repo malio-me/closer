@@ -77,8 +77,41 @@ function healerGoals(s,a){
   return !n.memory.some(e=>e.actorId===a&&e.targetId===id&&(e.intent==='treat'&&e.outcome==='success'||e.intent==='request-care'&&e.outcome==='declined'));
  }).map(([targetId])=>({id:targetId,source:'rehabilitation',targetId,intent:'treat',motive:'aid',priority:30,repeat:false,done:false}));
 }
+// Reuse the ordinary clinical care preference for real incoming sacred
+// treatments. Native planners still own exact consent, funding and costs.
+function sacredResponseGoals(s,a){
+ const actor=s.actors[a],n=actor.agency;if(!actor.living.health.hp)return [];
+ const candidates=[],add=(targetId,motive,priority,intent='cultivate-mysticism')=>{if(!n.goals.some(g=>!g.done&&g.targetId===targetId))candidates.push({id:targetId,source:'rehabilitation',targetId,intent,motive,priority,repeat:false,done:false});};
+ for(const [id,t] of Object.entries(s.targets)){
+  if(t.location!==actor.location)continue;
+  const p=t.mysticism;
+  if(t.context?.actorId===a&&id.startsWith('sacred-service-')&&t.context.uses===1){
+   const z=Object.values(s.mysticismServices??{}).find(z=>t.context.successFacts.includes(z.fact));
+   // Only a named party or a local treasury manager reads the proposed terms.
+   if(z&&(!z.state||['offered','accepted'].includes(z.state.status)&&z.state.until>s.time)&&!actor.knowledge.includes(z.fact))add(id,'duty',85,'attempt');
+  }
+  if(!p)continue;
+  if(id.startsWith('sacred-restore-')&&['accept-restoration','refuse-restoration'].includes(p.kind)){
+   const x=s.targets[p.mission]?.mysticism,o=s.mysticism?.[x?.subject]?.restorationOffer;
+   if(x?.patient===a&&o?.mission===p.mission&&o.status==='offered'&&o.until>s.time&&actor.location===s.actors[x.subject]?.location){
+    const willing=willingCare(actor,x.subject);
+    if((p.kind==='accept-restoration')===willing)add(id,'survival',95);
+   }
+  }
+  if(id.startsWith('sacred-service-')&&['accept-temple-service','fund-temple-service','cancel-temple-service'].includes(p.kind)){
+   const z=s.mysticismServices?.[p.subject],o=z?.state,d=s.mysticismTemples?.[p.site];
+   if(!o||!['offered','accepted'].includes(o.status)||o.until<=s.time||!actor.knowledge.includes(z.fact))continue;
+   if(a===z.patient&&o.status==='offered'){
+    if((p.kind==='accept-temple-service'&&willingCare(actor,z.provider))||(p.kind==='cancel-temple-service'&&!willingCare(actor,z.provider)))add(id,'survival',95);
+   }
+   if(p.kind==='fund-temple-service'&&a!==z.provider&&a!==z.patient&&!o.funder&&o.status==='accepted'&&d&&s.organisations[d.organisation]?.roles[s.organisations[d.organisation]?.members[a]?.role]?.permissions.includes('treasury')&&n.personality.compassion>=40)add(id,'duty',90);
+  }
+ }
+ return candidates;
+}
 function nativeGoalRelevant(s,a,g){
  const t=s.targets[g.targetId],p=t?.covenant,rite=t?.mysticism,m=s.mysticism?.[a],rank=m?.proofs.length??0;
+ if(g.id.endsWith('-pilgrim-chapel-visit')){const source=s.mysticism?.a;return rank>=2&&m.charge>=12&&source?.proofs.length>=16&&source.patron===m.patron&&source.sanctum?.destination&&s.mysticismSites[source.sanctum.destination]?.location===t?.travel?.to&&source.domain?.until>s.time&&!source.sanctum.revoked;}
  // Explicit initiation curricula stop petitioning for completed proofs.
  // Renewable fields can still be requested when a later rite needs them.
  if(g.id.includes('-initiate-')&&m&&rite){
@@ -100,7 +133,7 @@ function nativeGoalRelevant(s,a,g){
 }
 export function rankedGoals(s,actorId){
  const a=s.actors[actorId],n=a.agency;
- return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))&&nativeGoalRelevant(s,actorId,g)),...opportunityGoals(s,a),...eventGoals(s,a),...militaryGoals(s,actorId),...reactiveCombatGoals(s,actorId),...rehabilitationGoals(s,actorId),...healerGoals(s,actorId),...livelihoodGoals(s,actorId),...civilianGoals(s,actorId),...sponsorshipGoals(s,actorId),...circleCompetitionGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
+ return [...n.goals.filter(g=>!g.done&&(g.nextAt??0)<=s.time&&(!g.requiresKnowledge||a.knowledge.includes(g.requiresKnowledge))&&nativeGoalRelevant(s,actorId,g)),...opportunityGoals(s,a),...eventGoals(s,a),...militaryGoals(s,actorId),...reactiveCombatGoals(s,actorId),...rehabilitationGoals(s,actorId),...healerGoals(s,actorId),...sacredResponseGoals(s,actorId),...livelihoodGoals(s,actorId),...civilianGoals(s,actorId),...sponsorshipGoals(s,actorId),...circleCompetitionGoals(s,actorId)].map(g=>({g,score:goalScore(s,actorId,g)})).sort((a,b)=>b.score-a.score||(a.g.id<b.g.id?-1:a.g.id>b.g.id?1:0)).map(x=>x.g);
 }
 export function finishGoal(s,actorId,goal,targetId,intent,result,traveling=false){
  const a=s.actors[actorId],n=a.agency,g=['opportunity','military','combat','rehabilitation','livelihood','commerce','civilian','sponsorship','circle-competition','event'].includes(goal.source)?goal:n.goals.find(g=>g.id===goal.id);
