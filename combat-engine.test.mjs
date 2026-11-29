@@ -1033,6 +1033,12 @@ test('earned local Arcane perception permits paid first-contact defence without 
   n=commit(act(n,'probe'));
   target(n,'reply','b',{kind:'strike',opponent:'a',damage:1,damageKind:'magical',scaling:'native',repeatable:true,...(mode==='structural-interruption'?{injury:{site:'mana-circuit',description:'Disrupted casting circuit',blocks:['arcane-casting']}}:{})},{arcaneUse:{spell:'sense-spell-1',application:'heat'}});
   Object.assign(n.targets.reply.context,{cost:0,seconds:mode==='structural-interruption'?2:5});
+  if(mode==='structural-interruption'){
+   // Isolate the functional wound from native output large enough to
+   // incapacitate the specimen: use a modest ordinary magical contact.
+   delete n.targets.reply.arcaneUse;delete n.targets.reply.combat.scaling;
+   n.targets.reply.combat.damage=12;n.targets.reply.context.cost=3;
+  }
   n.actors.b.agency.goals=[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}];
   delete n.targets.brace;
   if(mode==='funded-tie'){
@@ -1043,7 +1049,7 @@ test('earned local Arcane perception permits paid first-contact defence without 
   }
   const request=req(n,'native-cast'),out=resolveEncounter(n,request,'player'),after=commit(out),exchange=out.result.combat.exchange;
   assert.equal(exchange?.reaction.kind,'strike',JSON.stringify(out.result));assert.equal(after.time,n.time+(mode==='structural-interruption'?2:5));
-  assert.ok(after.actors.b.mana<n.actors.b.mana);assert.ok(after.actors.a.mana<n.actors.a.mana);
+  assert.ok(after.actors.b.mana<n.actors.b.mana||after.actors.b.living.health.stamina<n.actors.b.living.health.stamina);assert.ok(after.actors.a.mana<n.actors.a.mana);
   if(mode!=='structural-interruption'){assert.equal(exchange.simultaneous,true);assert.equal(out.result.combat.interrupted,undefined);assert.equal(exchange.reaction.at,exchange.scheduledAt);}
   else{assert.equal(out.result.combat.interrupted,'combat-native-function-blocked');assert.equal(out.result.combat.damage,0);assert.ok(after.actors.a.living.health.injuries.some(i=>i.blocks?.includes('arcane-casting')));assert.ok(after.actors.a.living.health.hp>0);}
   if(mode==='funded-tie'){
@@ -1053,4 +1059,23 @@ test('earned local Arcane perception permits paid first-contact defence without 
   }
   assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
  }
+});
+
+
+test('an earlier autonomous grapple interrupts a committed strike using the existing hold receipt and expenditure',()=>{
+ let s=setup();s.actors.a.attribute=30;s.actors.b.attribute=100;
+ for(const [id,x] of [['a',0],['b',1]]){s.actors[id].combatCoordinates={location:'yard',x,y:0};Object.assign(s.actors[id].living.health,{stamina:50,maxStamina:100});}
+ s.actors.b.controller='world';
+ target(s,'grasp','b',{kind:'control',mode:'grapple',opponent:'a',requires:['grip','movement'],repeatable:true});
+ Object.assign(s.targets.grasp.context,{cost:1,seconds:5});
+ s.actors.b.agency={personality:{ambition:90,diligence:60,caution:10,compassion:20,sociability:10},relationships:{},goals:[{id:'grasp',intent:'attempt',targetId:'grasp',motive:'survival',priority:100,repeat:true,done:false}],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+ strike(s,'probe',{damage:1,repeatable:true});s.targets.probe.context.seconds=1;
+ s=commit(act(s,'probe'));strike(s,'slow-strike',{damage:15,repeatable:true});s.targets['slow-strike'].context.seconds=8;
+ const request=req(s,'slow-strike'),out=resolveEncounter(s,request,'player'),after=commit(out);
+ assert.equal(out.result.combat.exchange?.reaction.kind,'control',JSON.stringify(out.result));
+ assert.equal(out.result.combat.exchange.reaction.mode,'grapple');assert.equal(out.result.combat.exchange.reaction.established,true);
+ assert.equal(out.result.combat.interrupted,'combat-held');assert.equal(after.time,s.time+5);
+ assert.equal(after.actors.a.combatHold.holder,'b');assert.equal(after.actors.b.living.health.stamina,s.actors.b.living.health.stamina-5);
+ assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
+ assert.deepEqual(decode(JSON.stringify(after),after.campaignId),after);
 });

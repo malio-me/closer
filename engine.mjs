@@ -840,7 +840,7 @@ export function resolveEncounter(s,q,principal){return resolveAction(s,q,princip
 const exchangeNative=['martialUse','martialIntentUse','arcaneUse','runicUse','soulAccess','dimensionalUse','transmutationUse','covenantUse','mysticismUse','godhoodUse'];
 function localExchange(p){
  const t=p.t,c=t.combat;
- return c?.repeatable===true&&['strike','guard','reposition','reinforce'].includes(c.kind)&&Object.keys(t).every(k=>['location','progress','context','combat',...exchangeNative].includes(k))&&
+ return c?.repeatable===true&&(['strike','guard','reposition','reinforce'].includes(c.kind)||c.kind==='control'&&c.mode==='grapple')&&Object.keys(t).every(k=>['location','progress','context','combat',...exchangeNative].includes(k))&&
   !p.arena&&!p.sponsorship&&!p.circlePrize&&!p.patronageEffect&&!p.utility&&!p.grand&&!p.support&&!p.travel;
 }
 function preparableStrike(s,p){
@@ -878,14 +878,20 @@ function preparableStrike(s,p){
 // casting cost against their own mana barrier. Other protection owners
 // still require separate joint expenditure arbitration.
 function simultaneousStrikes(s,p,other){
- const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse)&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
+ const projection=x=>x.t.soulAccess?.form==='projection'&&x.t.combat.damageKind==='spiritual'&&x.soulAccess?.su>0&&!x.soulAccess.coherence&&!x.soulAccess.consume;
+ const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse||projection(x))&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
  if(!plain(p)||!plain(other))return false;
- const magical=p.t.arcaneUse||other.t.arcaneUse;
- const directPair=!!p.t.arcaneUse&&!!other.t.arcaneUse;
- if(magical&&(p.t.combat.injury||other.t.combat.injury))return false;
- return [p.t.context.actorId,other.t.context.actorId].every(a=>{
-  const x=s.actors[a],m=s.arcane?.[a];
-  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&(!m.barrier&&m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||directPair&&m.circle<8&&m.stability>=2&&!m.middle?.field&&!m.middle?.sustained))&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
+ const magical=p.t.arcaneUse||other.t.arcaneUse,spiritual=projection(p)||projection(other);
+ const nativePair=[p,other].every(x=>!!x.t.arcaneUse||projection(x));
+ if((magical||spiritual)&&(p.t.combat.injury||other.t.combat.injury))return false;
+ return [p,other].every(plan=>{
+  const a=plan.t.context.actorId,x=s.actors[a],m=s.arcane?.[a],z=s.souls?.[a];
+  // Projection-stage souls without inherited/advanced resource reactions
+  // have only their own SU ward competing for casting expenditure.
+  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&
+   (!m||magical&&(!m.barrier&&m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||nativePair&&plan.t.arcaneUse&&m.circle<8&&m.stability>=2&&!m.middle?.field&&!m.middle?.sustained))&&
+   (!z||nativePair&&projection(plan)&&z.proofs.length===9&&!z.resonanceWard&&!z.architecture&&!z.origins&&z.coherence>0&&z.integrity>0&&z.consciousness>0)&&
+   !['martial','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
  });
 }
 // First-contact cues are local observations, not knowledge of a target
@@ -956,8 +962,8 @@ function earlyReaction(s,q,p){
   // registered strike. Allow its first use in the reaction window as well
   // as later uses; keep all native preparation and simultaneous gates.
   if(candidate.contextualTarget&&!candidate.q.targetId.startsWith('composed-combat-'))return false;
-  if(candidate.q.targetId.startsWith('composed-combat-')&&!['guard','reposition'].includes(x.combat.kind)&&!preparableStrike(s,x))return false;
-  if(x.action.seconds>p.action.seconds||x.combat.kind==='strike'&&x.combat.opponent!==q.actorId)return false;
+  if(candidate.q.targetId.startsWith('composed-combat-')&&!['guard','reposition','control'].includes(x.combat.kind)&&!preparableStrike(s,x))return false;
+  if(x.action.seconds>p.action.seconds||['strike','control'].includes(x.combat.kind)&&x.combat.opponent!==q.actorId)return false;
   // A newly recognized channel is actual knowledge, unlike the private
   // incoming definition. Do not commit a mismatched typed counter against
   // that cue merely because its authored priority exceeds other responses.
@@ -971,14 +977,14 @@ function earlyReaction(s,q,p){
  // Reserve the player's exact already feasible spell expenditure while
  // resolving the first journal entry. No deduction yet: the original
  // resolver pays that cost once, after the shared contact instant.
- const selected=simultaneous&&p.t.arcaneUse&&chosen.planned.t.arcaneUse?{...chosen,planned:{...chosen.planned,combat:{...chosen.planned.combat,committedContactMana:p.action.cost}}}:chosen;
+ const selected=simultaneous&&(p.t.arcaneUse||p.t.soulAccess)?{...chosen,planned:{...chosen.planned,combat:{...chosen.planned.combat,committedContactMana:p.action.cost,committedContactSU:p.soulAccess?.su??0}}}:chosen;
  const out=resolveAction(s,turn,'world',false,selected);
  if(out.state===s||out.result.status!=='committed')return null;
  const c=out.result.combat,before=s.actors[q.actorId],after=out.state.actors[q.actorId],manaDelta=after.mana-before.mana;
  const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
  // Only the player's actual resource changes and visible response are
  // projected, not the opponent's reserve, roll or undisclosed capability.
- return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(cue==='visible-preparation'?{awareness:cue}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:c.kind==='reinforce'?{established:c.established,...(c.established?{until:c.until}:{})}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
+ return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(cue==='visible-preparation'?{awareness:cue}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...((after&&out.state.souls?.[q.actorId]?.su)!==s.souls?.[q.actorId]?.su?{ownSoulDelta:out.state.souls[q.actorId].su-s.souls[q.actorId].su}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:['guard','control'].includes(c.kind)?{mode:c.mode,established:c.established}:c.kind==='reinforce'?{established:c.established,...(c.established?{until:c.until}:{})}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
 }
 function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  validate(s);
@@ -1760,7 +1766,7 @@ import {spendHunterCounter} from './adventurer-contracts.mjs';
 function resolveCombatImpact(n,q,t,p,success){
  const kit=spendHunterCounter(n,q.actorId,p.kit);
  const b=p.opponent,weaponWear=spendEquipmentWear(n,p.weapon),activation=spendEquipmentActivation(n,p.weapon),hit=incomingCombat(n,p,success);let harm=null,death=null;
- if(hit){const scene={location:t.location,combatImpact:true,...(p.committedContactMana?{committedContactMana:p.committedContactMana}:{}),...(p.breach?{tacticalBreach:p.breach}:{})};harm=resolveIncomingDamage(n,b,scene,hit,true,{dimensionalWard:p.ward,biologicalProtection:p.biological,targetId:q.targetId}).health;
+ if(hit){const scene={location:t.location,combatImpact:true,...(p.committedContactMana?{committedContactMana:p.committedContactMana}:{}),...(p.committedContactSU?{committedContactSU:p.committedContactSU}:{}),...(p.breach?{tacticalBreach:p.breach}:{})};harm=resolveIncomingDamage(n,b,scene,hit,true,{dimensionalWard:p.ward,biologicalProtection:p.biological,targetId:q.targetId}).health;
   death=recordDeath(n,b,q.targetId,harm);if(death)removeWildDeath(n,b);const soul=retainSoul(n,b,death);retainCovenantSpirit(n,b,death,soul);
  }
  observeCombat(n,b,q.actorId,q.targetId,success,harm);

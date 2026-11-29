@@ -393,6 +393,25 @@ test('earned Soul perception distinguishes spiritual preparation from visual cov
  s.targets.project={location:'yard',progress:0,context:context('a',5,0),soulAccess:{law:'sc',minimum:9,su:3,form:'projection'},combat:{kind:'strike',opponent:'b',damage:3,damageKind:'spiritual',scaling:'native',repeatable:true,reach:30}};
  s.targets['spirit-counter']={location:'yard',progress:0,context:context('b',2,0),soulAccess:{law:'sc',minimum:9,su:3,form:'projection'},combat:{kind:'guard',mode:'counter',against:'spiritual',scaling:'native',repeatable:true}};
  s.targets.brace={location:'yard',progress:0,context:context('b',1,3),combat:{kind:'guard',mode:'brace',repeatable:true}};
+ // Test an independently paid ward and reciprocal projection from the
+ // same attained opening before establishing ordinary physical cover.
+ {
+  let n=structuredClone(s);
+  n.targets.ward=t('raise-soul-ward',{su:10,seconds:1});n=step(n,'ward');
+  n.targets.probe={location:'yard',progress:0,context:context('a',1,1),combat:{kind:'strike',opponent:'b',damage:1,damageKind:'magical',repeatable:true}};
+  n=step(n,'probe','attempt');
+  n.targets.reply={location:'yard',progress:0,context:context('b',5,0),soulAccess:{law:'sc',minimum:9,su:3,form:'projection'},combat:{kind:'strike',opponent:'a',damage:3,damageKind:'spiritual',scaling:'native',repeatable:true,reach:30}};
+  n.actors.b.attribute=400;
+  n.actors.b.agency.goals=[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}];
+  n.souls.a.su=5;
+  const request=q(n,'project','attempt'),out=resolveEncounter(n,request,'player'),after=out.state;
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(after);
+  const exchange=out.result.combat.exchange;
+  assert.equal(exchange?.simultaneous,true,JSON.stringify(out.result));assert.equal(exchange.reaction.hit,true);
+  assert.equal(exchange.reaction.ownSoulDelta,-2);assert.equal(out.result.soulUse.suDelta,-3);
+  assert.equal(after.souls.a.su,0);assert.equal(after.souls.b.su,n.souls.b.su-3);
+  assert.equal(after.time,n.time+5);assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
+ }
  s=step(s,'shelter','attempt');
  s.targets.veil={location:'yard',progress:0,context:context('a',2,0),soulAccess:{law:'sc',minimum:9,su:3,form:'projection'},combat:{kind:'position',mode:'soul-veiled',repeatable:true}};
  // A paid veil attenuates only this preparation's spiritual signature.

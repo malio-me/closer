@@ -4,9 +4,9 @@
 const sites=Object.freeze({martial:['meridian','dantian'],arcane:['mana-circuit','mana-core'],soul:['soul-anchor','soul-core'],dimensional:['spatial-lattice','spatial-nucleus'],transmutation:['genesis-core']});
 const owners={martial:['martial','martialLaws'],arcane:['arcane','arcaneLaws'],soul:['souls','soulLaws'],dimensional:['dimensional','dimensionalLaws'],transmutation:['transmutation','transmutationLaws']};
 const channels={martial:'kinetic',arcane:'magical',soul:'spiritual',dimensional:'magical',transmutation:'kinetic'};
-function native(s,a,system){
+function native(s,a,system,functional=false){
  const [key,laws]=owners[system]??[],m=s[key]?.[a],l=s[laws]?.[m?.law];
- if(!l?.refinementLaw||!m)return null;
+ if(!l||!m||!l.refinementLaw&&!(functional&&s.embodiedAscension===true))return null;
  if(system==='arcane'?m.circle<0:system==='martial'?!m.awake:!m.proofs?.length)return null;
  return {m,l};
 }
@@ -55,7 +55,7 @@ export function combatNativeFunctionBlocked(s,a,t){
   [t.dimensionalUse,'dimensional','spatial-weaving'],
   [t.transmutationUse,'transmutation','genesis-regulation']
  ];
- return tags.some(([used,system,tag])=>used&&native(s,a,system)&&s.actors[a].living.health.injuries.some(i=>sites[system].includes(i.site)&&i.blocks?.includes(tag)));
+ return tags.some(([used,system,tag])=>used&&native(s,a,system,true)&&s.actors[a].living.health.injuries.some(i=>sites[system].includes(i.site)&&i.blocks?.includes(tag)));
 }
 export function restoreNativeWound(s,a,system,id){
  if(!nativeWound(s,a,system,id))return false;
