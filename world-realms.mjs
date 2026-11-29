@@ -84,17 +84,20 @@ export function glassreachIndustry({entity,link,fact}){
   b.targets[site+'-construct-proof']={location,progress:0,context:{actorId:worker,description:'Operate the commissioned construct by independent choice.',dc:8,cost:0,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},runicUse:{site,application:'warm',construct:true}};
   goal(worker,site+'-construct-proof','attempt',100);
   action('authorize-production',{other:recipe,application:'warm',amount:2});
-  const terms={organisation:guild,role,wage:2};
+  const terms={organisation:guild,role,wage:2,commissionFee:12,procurement:{role:'member',item:ore,amount:2,price:6,maxStock:8}};
   action('offer-enterprise',terms);
   goal(master,action('accept-enterprise',terms),'cultivate-runic',97);
   goal(worker,action('enterprise-produce',{other:recipe,application:'warm',amount:1}),'cultivate-runic',96,true);
-  action('enterprise-charge',{amount:20});action('enterprise-maintain');
-  for(const item of [ore,plate,core,fitting]){const amount=item===ore?2:1;const deposit=action('enterprise-deposit',{item,amount});action('enterprise-withdraw',{item,amount});if(suffix==='far'&&item===ore)goal(worker,deposit,'cultivate-runic',98,true);}
+  goal(worker,action('enterprise-charge',{amount:20}),'cultivate-runic',94,true);
+  action('enterprise-maintain');
+  for(const item of [ore,plate,core,fitting]){const amount=item===ore?2:1;action('enterprise-deposit',{item,amount});action('enterprise-withdraw',{item,amount});}
+  const supply=action('enterprise-supply',{item:ore,amount:2,price:6});
+  if(suffix==='far')goals[worker].push({id:supply,intent:'cultivate-runic',targetId:supply,motive:'growth',priority:99,repeat:true,done:false,cooldown:60});
  }
  // Finite existing supplier and market; no duplicate quartz stock.
  const trade=(kind,item,amount,other,price)=>{const id=homeSite+'-'+kind+'-'+item;b.targets[id]={location:home,progress:0,runic:{law,kind,subject:homeSite,seconds:60,dc:8,item,amount,other,price}};return id;};
- trade('enterprise-buy',plate,1,'continental-runic-supply',2);
- trade('enterprise-buy',ore,2,'market-asteria',21);
+ goal(master,trade('enterprise-buy',plate,1,'continental-runic-supply',2),'cultivate-runic',95,true);
+ goal(master,trade('enterprise-buy',ore,2,'market-asteria',21),'cultivate-runic',93,true);
  goal(master,trade('enterprise-sell',fitting,1,'market-asteria',24),'cultivate-runic',90,true);
  b.targets['buy-asteria-lattice-fitting']={location:home,progress:0,goods:{kind:'buy',item:fitting,vendor:'market-asteria',quantity:1,price:30,cost:0,seconds:60,dc:0,uses:12}};
  b.targets['join-artificers-glassreach']={location:far,progress:0,organisation:{id:guild,kind:'join',seconds:1200,cost:0,uses:20}};

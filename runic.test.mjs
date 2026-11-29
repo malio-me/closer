@@ -325,3 +325,21 @@ test('motivated independent artificer originates and demonstrates a personal Run
  assert.ok(s.runicArtifacts[site]?.proven);assert.equal(s.runicArtifacts[site].owner,'a');assert.equal(s.runic.a.patterns[id],s.runicLaws.ra.mastery);
  assert.equal(s.goods.stocks.a.plate,stock.plate-1);assert.equal(s.runic.a.order,5);assert.ok(s.time>start);validate(s);
 });
+
+test('earned construct attracts independent guild investment and paid material supply through the shared journal',()=>{
+ let s=industrialSetup(true);
+ const agreement={...guildTerms,commissionFee:12,procurement:{role:'worker',item:'plate',amount:2,price:5,maxStock:4}};
+ s=addRunic(s,{joinGuild:{location:'yard',progress:0,organisation:{id:'guild',kind:'join',seconds:2,cost:0,uses:1}},offerGuild:t('offer-enterprise','triple',agreement),acceptGuild:t('accept-enterprise','triple',agreement),supplyGuild:t('enterprise-supply','triple',{item:'plate',amount:2,price:5}),depositWood:t('enterprise-deposit','triple',{item:'wood',amount:1}),produceGuild:t('enterprise-produce','triple',{other:'temper',application:'warm',amount:2,seconds:4})},{actors:{d:enterpriseNpc('Guild treasurer')},entities:{guild:entity('Artificers Guild')},accounts:['guild','d'],stocks:{triple:{}},organisations:{guild:{roles:{manager:{title:'Treasurer',rank:2,permissions:['appoint','treasury']},worker:{title:'Artisan',rank:1,permissions:[]}},members:{d:{role:'manager'}},entryRole:'worker',open:true,objectives:{}}}});
+ s.economy.balances.guild=100;assert.equal(s.runic.a.order,13);assert.equal(s.runicArtifacts.triple.apex.construct,true);
+ s=enterpriseTurn(s,'c','join','joinGuild').state;
+ while(s.runicArtifacts.triple.integrity<8)s=step(s,'repairIndustrial');while(s.runicArtifacts.triple.charge<22)s=step(s,'chargeIndustrial');
+ s=step(step(s,'permit'),'offerGuild');assert.equal(s.economy.balances.a,10);
+ const accepted=enterpriseTurn(s,'d','cultivate-runic','acceptGuild');s=accepted.state;assert.equal(accepted.result.runicCultivation.commissionFee,12);assert.equal(s.economy.balances.a,22);assert.equal(s.economy.balances.guild,88);assert.deepEqual(resolve(s,accepted.req,'world').state,s);
+ for(let i=0;i<2;i++){const supplied=enterpriseTurn(s,'c','cultivate-runic','supplyGuild');s=supplied.state;assert.equal(supplied.result.runicCultivation.price,5);assert.deepEqual(resolve(s,supplied.req,'world').state,s);}
+ assert.equal(s.goods.stocks.c.plate,2);assert.equal(s.economy.balances.c,10);assert.equal(s.economy.balances.guild,78);
+ s=enterpriseTurn(s,'c','cultivate-runic','depositWood').state;
+ const made=enterpriseTurn(s,'c','cultivate-runic','produceGuild');s=made.state;
+ assert.equal(s.goods.stocks.triple.widget,2);assert.equal(s.goods.stocks.triple.plate,undefined);assert.equal(s.economy.balances.c,16);assert.equal(s.economy.balances.guild,72);
+ assert.equal(s.runicArtifacts.triple.owner,'a');assert.equal(s.runicArtifacts.triple.creator,'a');assert.equal(s.runic.c,undefined);
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);assert.deepEqual(resolve(s,made.req,'world').state,s);
+});
