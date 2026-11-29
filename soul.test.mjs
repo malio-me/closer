@@ -244,3 +244,16 @@ test('contextual conventional soul openings resolve once through the ordinary ga
  assert.deepEqual(await executeGameplay(provider,request,'player',{worldTurns:0}),result);assert.equal(writes,1);
  assert.ok(!nativeProgressionOptions(s,'a','player').some(x=>x.targetId===option.targetId));
 });
+
+test('expressed Soul gift becomes a contextual personal action without duplicating a source or granting essence',()=>{
+ let s=perception(identitySetup(['heaven-devouring-core']));s=step(s,'gather');
+ const options=()=>nativeProgressionOptions(s,'a','player').filter(x=>x.kind==='devour-essence');
+ assert.deepEqual(options(),[]);
+ s=step(s,'awaken-heaven-devouring-core');
+ const before=JSON.stringify(s),choice=options().find(x=>x.source==='contextual');assert.ok(choice);assert.equal(JSON.stringify(s),before);
+ const v=sv(s).su,essence=sv(s).essence,cap=sv(s).capacity;
+ const request=q(s,choice.targetId,choice.intent),result=resolve(s,request,'player');
+ assert.equal(result.result.status,'committed',JSON.stringify(result.result));assert.equal(result.result.success,true);s=result.state;
+ assert.equal(sv(s).su,Math.min(cap,v+30));assert.equal(sv(s).essence,essence-5);assert.equal(rank(s),2);
+ assert.deepEqual(resolve(s,request,'player'),result);validate(s);
+});

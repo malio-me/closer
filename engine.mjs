@@ -17,7 +17,7 @@ import {applyBattlefield} from './military-native.mjs';
 import {advanceMilitary} from './military-logistics.mjs';
 import {validateWarfare,prepareWarfare,applyWarfare,settleMilitaryTruces,warfareView} from './warfare.mjs';
 import {applyIntrinsicDurability,intrinsicDurability} from './native-durability.mjs';
-import {inheritanceTrainingView} from './inheritance-training.mjs';
+import {inheritanceTrainingView,personalGiftCandidates} from './inheritance-training.mjs';
 import {combatCatalogue,combatExpenditure} from './combat-options.mjs';
 import {recoveryCatalogue} from './combat-endurance.mjs';
 import {prepareInvestment} from './combat-investment.mjs';
@@ -120,12 +120,12 @@ export function fixture(id='disposable') {
 // Do not copy finite essence sources, named opponents, gifts, consent,
 // secret techniques, or world-specific advancement proofs between places.
 const conventionalTraining={
- martial:new Set(['condition','prove','assess','awaken-vital','circulate','reinforce','open-pathway','open-gate','refine-pathway','prove-network','form-chamber','form-dantian','condense-vital','form-vital-core']),
- soul:new Set(['awaken','assess','meditate','stabilize','open-structure','study-perception','study-resonance','study-refinement','perceive','fortify','resonate','condense','core','palace','refine']),
+ martial:new Set(['condition','prove','assess','awaken-vital','circulate','reinforce','open-pathway','open-gate','refine-pathway','prove-network','form-chamber','form-dantian','condense-vital','form-vital-core','express-gift']),
+ soul:new Set(['awaken','assess','meditate','stabilize','open-structure','study-perception','study-resonance','study-refinement','perceive','fortify','resonate','condense','core','palace','refine','lotus-renewal','devour-essence']),
  arcane:new Set(['ignite','assess','open-structure','study-principle','circulate','stabilize']),
  runic:new Set(['assess-runic','study-glyph','evolve-runic-trait']),
- dimensional:new Set(['assess','open-position','study','recover','stabilize']),
- transmutation:new Set(['assess','open-position','study','nourish','generate-charge','regulate']),
+ dimensional:new Set(['assess','open-position','study','recover','stabilize','harmonize-resonance']),
+ transmutation:new Set(['assess','open-position','study','nourish','generate-charge','regulate','renew-tissue']),
  covenant:new Set(['assess','open-position','study','resonate','regulate']),
  mysticism:new Set(['assess','prepare-rite']),
  godhood:new Set(['assess','draw-essence','ignite-spark','open-position','open-constellation','open-firmament-batch','stabilize-circulation'])
@@ -160,6 +160,7 @@ function contextualTraining(s,actorId){
  }
  for(const x of firmamentTrainingOptions(s,actorId))add('godhood',x.target);
  for(const x of runicEvolutionCandidates(s,actorId))add('runic',x);
+ for(const {key,target} of personalGiftCandidates(s,actorId))add(key,target);
  return result;
 }
 // A read-only, actor-authorized view of presently feasible self-training.
@@ -168,11 +169,11 @@ function contextualTraining(s,actorId){
 export function nativeProgressionOptions(s,actorId,principal){
  validate(s);if(!authorized(s,principal,actorId))throw Error('unauthorized');
  if(s.actors[actorId].agency)return [];
- const actor=s.actors[actorId],generated=contextualTraining(s,actorId),options=[];
+ const actor=s.actors[actorId],generated=contextualTraining(s,actorId),options=[],runicProofs=runicEvolutionCandidates(s,actorId);
  const inspect=(id,key,t,source)=>{
   const m=s[trainingOwners[key]]?.[actorId];if(!m||t[key].law!==m.law||t.location!==actor.location||!plainTraining(t,key))return;
   const p=t[key];
-  if(key==='runic'&&p.kind==='evolve-runic-trait'&&!runicEvolutionCandidates(s,actorId).some(x=>JSON.stringify(x.runic)===JSON.stringify(p)))return;
+  if(key==='runic'&&p.kind==='evolve-runic-trait'&&!runicProofs.some(x=>x.runic.subject===p.subject&&x.runic.other===p.other&&x.runic.amount===p.amount))return;
   if(key==='martial'&&p.subject&&s.martialLaws[m.law].pathways[p.subject]?.trait)return;
   const state=source==='contextual'?{...s,targets:{...s.targets,[id]:t}}:s;
   const intent='cultivate-'+key,plan=planAction(state,{actorId,targetId:id,intent},principal);

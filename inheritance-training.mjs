@@ -36,3 +36,29 @@ export function inheritanceTrainingTargets(s,actors){
 export function inheritanceTrainingView(s,a,prepare){
  return opportunities(s,a).filter(e=>own(s.targets,e.id)&&s.actors[a].location===e.target.location&&(e.phase==='awaken'?e.c.expression==='dormant':e.c.expression==='expressed')&&!prepare(e.id,'cultivate-'+e.system).reason).map(e=>({targetId:e.id,intent:'cultivate-'+e.system,system:e.system,kind:e.phase,label:e.phase==='awaken'?'Attempt constitution awakening':'Develop '+s.inheritanceCatalog[e.c.id].name}));
 }
+
+// Personal, expressed abilities use the native owner's ordinary action law.
+// No external target, source stock, artifact, partner or location-bound
+// authority is manufactured. Native planners decide whether a gift is ready.
+export function personalGiftCandidates(s,a){
+ const actor=s.actors[a],out=[];
+ if(!actor?.living?.health.hp)return out;
+ const add=(key,m,kind,subject,fields)=>out.push({key,target:{location:actor.location,progress:0,[key]:{law:m.law,kind,subject,seconds:8,dc:8,...fields}}});
+ for(const c of actor.living.development?.constitutions??[]){
+  if(c.expression!=='expressed')continue;
+  if(c.nativeLaw==='martial-v1'){
+   const m=s.martial?.[a],g=s.martialLaws?.[m?.law]?.traits[c.id]?.gift;
+   if(g)add('martial',m,'express-gift',c.id,{vitalCost:g.cost,cost:0});
+  }else if(c.nativeLaw==='soul-v1'){
+   const m=s.souls?.[a],g=s.soulLaws?.[m?.law]?.traits[c.id]?.gift;
+   if(g&&['lotus','devour'].includes(g.kind))add('soul',m,g.kind==='lotus'?'lotus-renewal':'devour-essence',c.id,{su:g.su,cost:0});
+  }else if(c.nativeLaw==='transmutation-v1'&&c.id==='heart-of-unending-renewal'){
+   const m=s.transmutation?.[a],l=s.transmutationLaws?.[m?.law];
+   if(l?.identity?.traits[c.id])for(const amount of [1,2,3,4])add('transmutation',m,'renew-tissue',c.id,{amount});
+  }else if(c.nativeLaw==='dimensional-v1'&&c.id==='origin-resonance-vessel'){
+   const m=s.dimensional?.[a],l=s.dimensionalLaws?.[m?.law];
+   if(l?.identity?.traits[c.id])for(const amount of [1,2,3,4])add('dimensional',m,'harmonize-resonance',c.id,{amount});
+  }
+ }
+ return out;
+}
