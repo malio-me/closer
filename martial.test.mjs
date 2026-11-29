@@ -98,7 +98,7 @@ test('a faster independent blow interrupts a trained Martial technique and spend
 });
 
 test('a Martial practitioner develops a personal refined-pathway technique and proves and uses it at native cost',async()=>{
- const {inspectTechniqueDesign,inspectComposition}=await import('./gameplay.mjs');
+ const {inspectTechniqueDesign,inspectComposition,inspectMartialApplication}=await import('./gameplay.mjs');
  let s=trained();s=step(s,'circulate');
  const inspect=x=>inspectTechniqueDesign({text:JSON.stringify(s)},s.campaignId,'player','a',x);
  const design={name:'Rooted Blade Wave',template:'wave',application:'projection',additionalPathways:['root']};
@@ -115,7 +115,8 @@ test('a Martial practitioner develops a personal refined-pathway technique and p
  s.actors.b=combatDummy();s.actors.a.attribute=80;
  s.targets.templateStrike={...structuredClone(s.targets.project),context:{...s.targets.project.context,dc:1,successFacts:[]},combat:{kind:'strike',opponent:'b',damage:10,damageKind:'kinetic',scaling:'native',repeatable:true}};
  const composition=()=>inspectComposition({text:JSON.stringify(s)},s.campaignId,'player','a',{template:'templateStrike',opponent:'b',tempo:'committed',investment:1,technique:id});
- assert.equal(composition().ready,false);
+ const application=(targetId='project',techniqueId=id)=>inspectMartialApplication({text:JSON.stringify(s)},s.campaignId,'player','a',targetId,techniqueId);
+ assert.equal(composition().ready,false);assert.equal(application().ready,false);
  for(let i=0;i<6&&s.martial.a.depth.techniques[id].practice<d.benchmark;i++){s=step(s,'circulate');s=step(s,id+'-study');}
  assert.equal(s.martial.a.depth.techniques[id].practice,d.benchmark);assert.equal(composition().ready,false);
  s=step(s,'circulate');s=step(s,id+'-prove');s=step(s,'circulate');
@@ -123,4 +124,15 @@ test('a Martial practitioner develops a personal refined-pathway technique and p
  const hit=resolve(s,{...q(s,action.targetId,action.intent),inputs:action.inputs},'player');assert.equal(hit.result.status,'committed',JSON.stringify(hit.result));assert.equal(hit.result.success,true);
  assert.equal(hit.result.techniqueUse.technique,id);assert.ok(hit.result.combat.damage>0);assert.equal(hit.state.martial.a.vital,original-action.expenditure.find(x=>x.resource==='vital').amount);
  assert.equal(hit.state.martial.a.depth.techniques.wave.proven,true);assert.equal(hit.state.martial.a.depth.techniques[id].proven,true);validate(hit.state);
+ s=step(hit.state,'circulate');
+ const source=structuredClone(s.targets.project),beforeUse=JSON.stringify(s),app=application();
+ assert.ok(app.ready);assert.equal(JSON.stringify(s),beforeUse);assert.equal(application('templateStrike').ready,false);assert.equal(application('project','absent').ready,false);
+ const applyReq={...q(s,app.targetId,app.intent),inputs:app.inputs},vital=s.martial.a.vital,oldTime=s.time;
+ const work=resolve(s,applyReq,'player');assert.equal(work.result.status,'committed',JSON.stringify(work.result));assert.equal(work.result.success,true);
+ assert.equal(work.result.techniqueUse.technique,id);assert.equal(work.result.techniqueUse.vitalDelta,-app.vitalCost);assert.equal(work.state.martial.a.vital,vital-app.vitalCost);
+ assert.equal(work.state.time,oldTime+app.seconds);assert.equal(work.state.targets.project.martialUse.technique,source.martialUse.technique);
+ assert.equal(work.state.targets.project.context.uses,0);assert.ok(work.state.actors.a.knowledge.includes('fact-result'));
+ assert.equal(work.state.targets.project.progress,source.progress+1);validate(work.state);
+ assert.deepEqual(resolve(work.state,applyReq,'player'),work);
+ s=work.state;assert.equal(application().ready,false);
 });
