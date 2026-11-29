@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {candidateGodhoodLaw,withMiddleGodhood,withAdvancedGodhood,withApexGodhood,withGodhoodIdentity,withGodhoodRefinement} from './godhood.mjs';
 import {candidateMysticismLaw,withMiddleMysticism,withAdvancedMysticism,withApexMysticism,withTranscendentMysticism,withMysticismIdentity,withMysticismInfrastructure,withMysticismRefinement} from './mysticism.mjs';
 // Newly authored traditional divine inhabitants, not invented mortal ancestors.
@@ -111,7 +112,72 @@ export function sacredCurriculum(s,player=false){
    // Existing early benediction targets need goals to be usable by faithful NPCs.
    (goals[actor]??=[]).push(...[['benediction',100,false],['petition-benediction',98,true]].map(([id,priority,repeat])=>({id:prefix+'-'+id,intent:'cultivate-mysticism',targetId:slug+'-'+id,motive:'growth',priority,repeat,done:false,...(repeat?{cooldown:8}:{})})));
   }
-  batches.push({batch:{targets},goals,patron,actor,patient,slug});
+  // Existing institutional ownership and professional qualification rules
+  // govern the temple. No charter or contributed reserve is granted.
+  const temple={organisation:org,credential:{profession:'ritual-service',qualification:'ritual-service-competency'},capacity:60};
+  rite('commission-temple','commission-temple');rite('petition-temple','petition',{purpose:'temple-charter',mission:prefix+'-commission-temple'},loc,30);
+  rite('contribute-temple','contribute-temple',{amount:12});rite('suspend-temple','suspend-temple',{},'divine-heavens');
+  if(player){
+   const destination='sacred-site-'+slug+'-chapel',chapel=slug+'-quiet-chapel',destinationFact='fact-'+destination;
+   use('incarnation-use','incarnation','Exercise an actual finite sacred incarnation.');
+   use('sovereignty-work','sovereign','Complete a specifically authorized sovereign sacred application.');
+   use('concord-work','concord','Channel a mutually accepted link between two sacred sites.');
+   use('theophany-work','theophany','Channel the jointly accepted and separately sealed divine theophany.');
+   rite('incarnate','incarnate');rite('dismiss-incarnation','dismiss-incarnation');rite('link-sanctum','link-sanctum',{destination});
+   rite('revoke-sanctum','revoke-sanctum',{subject:actor},'divine-heavens');
+   for(const [purpose,mission] of [['incarnation'],['sovereignty','sovereignty-work'],['sanctum','link-sanctum'],['concord','concord-work'],['theophany','theophany-work']])rite('petition-'+purpose,'petition',{purpose,...(mission?{mission:prefix+'-'+mission}:{})},loc,30);
+   for(const key of ['concord','theophany']){
+    const mission=prefix+'-'+key+'-work',fields={mission,partner:worker};
+    rite('offer-'+key,'offer-concord',fields);
+    rite('accept-'+key,'accept-concord',fields,chapel);rite('withdraw-'+key,'withdraw-concord',fields,chapel);
+    rite('cancel-'+key,'withdraw-concord',fields,loc);
+    goal(worker,'accept-'+key,'cultivate-mysticism',100,true,'growth');
+    if(key==='theophany'){rite('seal-theophany','seal-theophany',fields,'divine-heavens',30);goal(patron,'seal-theophany','cultivate-mysticism',100,true,'growth');}
+   }
+   targets[prefix+'-chapel-survey']={location:loc,progress:0,context:{actorId:actor,description:'Examine the charter of the nearby associated chapel.',dc:1,cost:0,seconds:8,uses:1,requiresKnowledge:[siteFact],successFacts:[destinationFact]}};
+   targets[prefix+'-chapel-use']={location:chapel,progress:0,context:{actorId:actor,description:'Use the linked sanctum at its actual destination.',dc:8,cost:0,seconds:4,uses:1,requiresKnowledge:[destinationFact],successFacts:[]},mysticismUse:{law:mystic,site:destination,mode:'sanctum'}};
+   targets[prefix+'-chapel-prepare']={location:chapel,progress:0,mysticism:{law:mystic,kind:'prepare-rite',site:destination,seconds:8,dc:1,amount:6}};
+   (goals[worker]??=[]).push({id:prefix+'-chapel-visit',intent:'move',targetId:'road-'+chapel,motive:'growth',priority:96,repeat:true,done:false,cooldown:30,requiresKnowledge:destinationFact});
+   goal(worker,'chapel-prepare','cultivate-mysticism',80,true,'growth');
+  }
+  batches.push({batch:{targets,...(!player?{mysticismTemples:{[site]:temple}}:{})},goals,patron,actor,patient,slug});
  }
  return batches;
+}
+
+// A secondary site is an ordinary local chapel, not another realm or
+// separate progression system. Only the relevant player's campaign needs it.
+export function sacredChapelDefinitions(s,{entity,link,fact,route}){
+ if(!s.mysticism?.a)return [];
+ return [['hearth','valedorn'],['stars','asteria'],['tides','lythria']].map(([slug,region])=>{
+  const location=slug+'-quiet-chapel',capital=region+'-capital',site='sacred-site-'+slug+'-chapel',siteFact='fact-'+site,patron='deity-'+slug,worker='power-'+slug+'-worker';
+  return {slug,patron,worker,fact:siteFact,definition:{entities:{
+   [location]:entity('location','Quiet chapel of '+divineTraditions[slug][0],'A small separate chapel adjoining the capital, accessible by an ordinary short walk.',[link('entity',capital)]),
+   [site]:entity('sacred-site','Associated chapel','A separate sacred site of the same patron, with no active sanctum granted.',[link('entity',location)])},
+   facts:{[siteFact]:fact(site,'The nearby chapel is associated with '+divineTraditions[slug][0]+'. Its rites require real preparation and permission.')},
+   targets:{['road-'+location]:route(capital,location,30),['road-'+location+'-return']:route(location,capital,30),
+   ['mana-rest-'+location]:{location,progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}}}},
+   registration:{mysticismSites:{[site]:{law:mystic,patron,location,fact:siteFact}}}};
+ });
+}
+
+// Trusted contextual authoring: bind an existing specific injury, not a
+// fictional patient or hardcoded wound. The ordinary gm-register transaction
+// registers the proposed targets; the native law owns approval and healing.
+export function sacredRestorationActions(s,{site,practitioner,patient,injury}){
+ const v=s.mysticismSites?.[site],m=s.mysticism?.[practitioner],a=s.actors[practitioner],b=s.actors[patient];
+ if(!v||!m||m.law!==v.law||m.patron!==v.patron||m.proofs.length<12||practitioner===patient||a?.location!==v.location||b?.location!==v.location||!a.living.health.hp||!b.living.health.hp||!a.knowledge.includes(v.fact)||!b.living.health.injuries.some(x=>x.id===injury))throw Error('no eligible local sacred restoration');
+ const key='sacred-restore-'+createHash('sha256').update(JSON.stringify([site,practitioner,patient,injury])).digest('hex').slice(0,24),targets={};
+ const rite=(id,kind,extra,location=v.location,seconds=8)=>targets[id]={location,progress:0,mysticism:{law:v.law,site,kind,seconds,dc:8,...extra}};
+ rite(key,'restore-injury',{subject:practitioner,patient,injury});
+ rite(key+'-petition','petition',{purpose:'restoration',mission:key},v.location,30);
+ for(const kind of ['offer','accept','refuse'])rite(key+'-'+kind,kind+'-restoration',{mission:key});
+ rite(key+'-answer','answer',{subject:practitioner},s.actors[v.patron].location,30);
+ rite(key+'-decline','decline',{subject:practitioner},s.actors[v.patron].location,30);
+ // Idempotent preparation of definitions, not repetition of resolved actions.
+ for(const [id,target] of Object.entries(targets))if(s.targets[id]){
+  if(JSON.stringify(s.targets[id])!==JSON.stringify(target))throw Error('conflicting sacred restoration definition');
+  delete targets[id];
+ }
+ return {mission:key,inputs:{targets}};
 }

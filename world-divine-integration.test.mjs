@@ -68,6 +68,12 @@ test('higher sacred opportunities are real mission definitions without seeded ch
   assert.equal(s.targets[p+'ministry'].mysticism.patient,patient);
   assert.equal(s.targets[p+'ministry'].mysticism.organisation,'power-'+slug);
   assert.equal(s.targets[p+'mandate-work'].mysticismUse.site,site);
+  assert.equal(s.targets[p+'link-sanctum'].mysticism.destination,site+'-chapel');
+  assert.equal(s.mysticismSites[site+'-chapel'].patron,'deity-'+slug);
+  assert.equal(s.targets[p+'accept-concord'].location,slug+'-quiet-chapel');
+  assert.equal(s.targets[p+'seal-theophany'].location,'divine-heavens');
+  assert.equal(s.mysticismTemples[site].charter,undefined);
+  assert.equal(s.mysticismTemples[site].credential.qualification,'ritual-service-competency');
   assert.ok(s.actors[patient].agency.goals.some(x=>x.targetId===p+'accept-miracle'));
   assert.ok(s.actors['power-'+slug+'-leader'].agency.goals.some(x=>x.targetId===p+'approve-ministry'));
  }
