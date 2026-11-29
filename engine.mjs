@@ -366,6 +366,7 @@ export function inspectRunicApplication(s,actorId,principal,targetId,siteId){
 function validComposition(x){
  // Ordinary bodily defence does not need a learned supernatural template.
  if(record(x)&&Object.hasOwn(x,'stance'))return Object.keys(x).length===1&&['brace','evade'].includes(x.stance);
+ if(record(x)&&Object.hasOwn(x,'movement'))return Object.keys(x).length===1&&record(x.movement)&&Object.keys(x.movement).length===2&&validId(x.movement.template)&&record(x.movement.to)&&Object.keys(x.movement.to).length===2&&['x','y'].every(k=>Number.isSafeInteger(x.movement.to[k])&&Math.abs(x.movement.to[k])<=1000000);
  return record(x)&&Object.keys(x).every(k=>['template','opponent','tempo','investment','spell','technique'].includes(k))&&(!Object.hasOwn(x,'spell')||validId(x.spell))&&(!Object.hasOwn(x,'technique')||validId(x.technique)&&!Object.hasOwn(x,'spell'))&&validId(x.template)&&Number.isSafeInteger(x.investment)&&x.investment>=1&&x.investment<=4&&
   (Object.hasOwn(x,'opponent')||Object.hasOwn(x,'tempo')?validId(x.opponent)&&['quick','committed','heavy'].includes(x.tempo):true);
 }
@@ -378,6 +379,23 @@ function composeCombat(s,a,x){
   if(!actor.living?.health.hp||!Object.hasOwn(actor.living.health,'stamina'))return null;
   const target={location:actor.location,progress:0,context:{actorId:a,description:x.stance==='brace'?'Brace for impact':'Ready an evasive stance',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'guard',mode:x.stance,requires:['movement'],repeatable:true}};
   return composedTarget(s,a,'ordinary-stance',target);
+ }
+ if(x.movement){
+  // Compose a portion of a known, registered local movement corridor.
+  // This is not permission to invent a passage through unknown terrain.
+  const h=actor.living?.health,pos=actor.combatCoordinates,{template,to}=x.movement,t=s.targets[template],c=t?.combat,ctx=t?.context;
+  if(!h?.hp||!Object.hasOwn(h,'stamina')||pos?.location!==actor.location||template.startsWith('composed-combat-')||t?.secret||t?.location!==actor.location||ctx?.actorId!==a||c?.kind!=='reposition'||!c.repeatable||ctx.requiresKnowledge.some(k=>!actor.knowledge.includes(k))||ctx.successFacts.length)return null;
+  const dx=c.to.x-c.from.x,dy=c.to.y-c.from.y,length=Math.hypot(dx,dy);
+  const onSegment=p=>{
+   const px=p.x-c.from.x,py=p.y-c.from.y,dot=px*dx+py*dy;
+   return px*dy===py*dx&&dot>=0&&dot<=dx*dx+dy*dy;
+  };
+  // Preserve the authored direction; a return route must be known too.
+  const forward=(to.x-pos.x)*dx+(to.y-pos.y)*dy;
+  if(!onSegment(pos)||!onSegment(to)||forward<=0)return null;
+  const ratio=Math.hypot(to.x-pos.x,to.y-pos.y)/length;
+  const target={location:actor.location,progress:0,context:{...ctx,description:'Move along known local route',seconds:Math.max(1,Math.ceil(ctx.seconds*ratio)),cost:Math.max(1,Math.ceil(ctx.cost*ratio)),uses:1},combat:{kind:'reposition',from:{x:pos.x,y:pos.y},to:{...to},requires:[...new Set([...(c.requires??[]),'movement'])],repeatable:true}};
+  return composedTarget(s,a,template,target);
  }
  if(x.template.startsWith('composed-combat-'))return null;
  const t=s.targets[x.template],p=t?.combat,context=t?.context;

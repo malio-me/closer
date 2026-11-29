@@ -788,3 +788,28 @@ test('ordinary contextual defences cost bodily stamina and affect the next real 
  assert.equal(evaded.result.combat.established,true);assert.equal(s.actors.b.combatGuard.mode,'evade');assert.equal(s.actors.b.living.health.stamina,10);assert.equal(s.actors.b.mana,0);
  assert.equal(s.time,9);
 });
+
+test('contextual movement traverses portions of a known local corridor with actual time, stamina, position and contact',async()=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ let s=setup();s.actors.a.combatCoordinates={location:'yard',x:0,y:0};s.actors.b.combatCoordinates={location:'yard',x:2,y:0};
+ Object.assign(s.actors.b.living.health,{stamina:20,maxStamina:100});s.actors.b.mana=0;
+ strike(s,'incoming',{damage:30,reach:2,repeatable:true});
+ target(s,'corridor','b',{kind:'reposition',from:{x:2,y:0},to:{x:10,y:0},repeatable:true});
+ Object.assign(s.targets.corridor.context,{seconds:8,cost:4,requiresKnowledge:['open-corridor']});s.actors.b.knowledge.push('open-corridor');
+ const inspect=(to,state=s)=>inspectComposition({text:JSON.stringify(state)},state.campaignId,'defender','b',{movement:{template:'corridor',to}});
+ const before=JSON.stringify(s),first=inspect({x:6,y:0});assert.ok(first.ready);assert.equal(first.seconds,4);assert.deepEqual(first.expenditure,[{resource:'stamina',amount:2,owner:'actor'}]);assert.equal(JSON.stringify(s),before);
+ assert.equal(inspect({x:6,y:1}).ready,false);assert.equal(inspect({x:11,y:0}).ready,false);assert.equal(inspect({x:1,y:0}).ready,false);
+ const unknown=structuredClone(s);unknown.actors.b.knowledge=[];assert.equal(inspect({x:6,y:0},unknown).ready,false);
+ const hurt=structuredClone(s);hurt.actors.b.living.health.injuries.push({id:'leg-wound',site:'leg',description:'Injured leg',blocks:['movement']});assert.equal(inspect({x:6,y:0},hurt).ready,false);
+ const exhausted=structuredClone(s);exhausted.actors.b.living.health.stamina=1;assert.equal(inspect({x:6,y:0},exhausted).ready,false);
+ const req1={...req(s,first.targetId,'b'),inputs:first.inputs};
+ const moved=resolve(s,req1,'defender');s=commit(moved);assert.equal(moved.result.combat.moved,true);assert.equal(moved.result.elapsed,4);assert.equal(moved.result.staminaDelta,-2);assert.equal(moved.result.manaDelta,0);
+ assert.deepEqual(s.actors.b.combatCoordinates,{location:'yard',x:6,y:0});assert.equal(s.actors.b.living.health.stamina,18);
+ assert.deepEqual(resolve(s,req1,'defender'),{state:s,result:moved.result});
+ assert.equal(act(s,'incoming').result.reason,'combat-out-of-reach');
+ assert.equal(inspect({x:4,y:0}).ready,false);assert.equal(inspect({x:6,y:0}).ready,false);
+ const second=inspect({x:10,y:0});assert.ok(second.ready);assert.equal(second.seconds,4);
+ const last=resolve(s,{...req(s,second.targetId,'b'),inputs:second.inputs},'defender');s=commit(last);
+ assert.deepEqual(s.actors.b.combatCoordinates,{location:'yard',x:10,y:0});assert.equal(s.time,8);assert.equal(s.actors.b.living.health.stamina,16);assert.equal(s.actors.b.mana,0);
+ assert.equal(s.targets.corridor.progress,0);assert.equal(s.targets.corridor.context.uses,1);
+});
