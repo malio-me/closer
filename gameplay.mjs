@@ -1,7 +1,7 @@
 // Trusted campaign host: one player action plus a bounded number of autonomous
 // turns, committed atomically via the existing provider revision contract.
 import {decode,digest} from './cloud-adapter.mjs';
-import {resolve,nextNpcTurn,view,worldView} from './engine.mjs';
+import {resolve,nextNpcTurn,view,worldView,nativeProgressionOptions} from './engine.mjs';
 import {reconcile} from './bridge.mjs';
 import {statusWindows,actionWindows} from './system-windows.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -15,6 +15,12 @@ function projection(s,actorId,principal){
 }
 export function inspectGameplay(snapshot,campaignId,principal,actorId){
  return projection(decode(snapshot.text,campaignId),actorId,principal);
+}
+// Explicit inspection, not another always-visible HUD. Selected target IDs
+// use the ordinary prepare/replace/reconcile transaction below.
+export function inspectProgression(snapshot,campaignId,principal,actorId){
+ const s=decode(snapshot.text,campaignId);
+ return {revision:s.revision,time:s.time,options:nativeProgressionOptions(s,actorId,principal)};
 }
 export function prepareGameplay(snapshot,q,principal,{worldTurns=1}={}){
  budget(worldTurns);

@@ -2,7 +2,7 @@ import {deepenSoulLaw} from './soul-architecture.mjs';
 import {soulHeritage,soulAptitudes,supremeSoulNames} from './soul-identity.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fixture,resolve,validate,view,worldView,nextNpcTurn} from './engine.mjs';
+import {fixture,resolve,validate,view,worldView,nextNpcTurn,nativeProgressionOptions} from './engine.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {candidateSoulLaw,transformations,soulGroups,soulStructures} from './soul.mjs';
@@ -219,4 +219,28 @@ test('cross-system calibration: attained Soul and Arcane applications respect in
  assert.ok(ar.state.actors.b.mana<magical.actors.b.mana);assert.equal(ar.state.souls.a.su,magical.souls.a.su);
  assert.deepEqual(ar.state.souls.a.ward,magical.souls.a.ward);
  for(const r of [sr,ar]){const x=r.result.combat.impact;assert.equal(x.output,x.guardAndCover+x.nativeAbsorbed+x.delivered);}
+});
+
+test('contextual conventional soul openings resolve once through the ordinary gameplay host',async()=>{
+ const {executeGameplay,inspectProgression}=await import('./gameplay.mjs');
+ let s=setup();s=step(s,'awaken');s=step(s,'fill');
+ // The test uses the same conventional law as the continental curriculum;
+ // a second training location supplies an ordinary opening template.
+ s.soulLaws['foundation-soul']=s.soulLaws.sc;
+ s.souls.a.law='foundation-soul';
+ for(const t of Object.values(s.targets))if(t.soul?.law==='sc')t.soul.law='foundation-soul';else if(t.soulAccess?.law==='sc')t.soulAccess.law='foundation-soul';else if(t.soulInsight?.law==='sc')t.soulInsight.law='foundation-soul';
+ // Keep sc registered for any unrelated fixture-specific references.
+ const remote=gm(s,{targets:{'remote-facet-7':{location:'other-yard',progress:0,soul:{law:'foundation-soul',kind:'open-structure',seconds:120,cost:0,dc:8,su:1,subject:'facet-7'}}}});
+ assert.equal(remote.result.status,'committed',JSON.stringify(remote.result));s=remote.state;
+ const old=JSON.stringify(s),options=nativeProgressionOptions(s,'a','player'),option=options.find(x=>x.source==='contextual'&&x.subject==='facet-7');
+ assert.ok(option);assert.equal(JSON.stringify(s),old);
+ let providerRevision='0',writes=0;
+ const provider={read:async()=>({text:JSON.stringify(s),revision:providerRevision}),replace:async(revision,before,after)=>{assert.equal(revision,providerRevision);assert.equal(before,JSON.stringify(s));s=JSON.parse(after);validate(s);providerRevision=String(++writes);}};
+ const snapshot=await provider.read(),projection=inspectProgression(snapshot,s.campaignId,'player','a');assert.ok(projection.options.some(x=>x.targetId===option.targetId));assert.throws(()=>inspectProgression(snapshot,s.campaignId,'other','a'),/unauthorized/);
+ const request={...q(s,option.targetId,option.intent),requestId:'contextual-soul-opening'};
+ const rejected=await executeGameplay(provider,{...request,targetId:'native-training-forged'},'player',{worldTurns:0});assert.equal(rejected.status,'rejected');assert.equal(writes,0);
+ const rev=s.revision,su=s.souls.a.su,result=await executeGameplay(provider,request,'player',{worldTurns:0});
+ assert.equal(result.status,'committed');assert.equal(result.success,true);assert.equal(s.revision,rev+1);assert.equal(s.souls.a.su,su-1);assert.ok(s.souls.a.open.includes('facet-7'));
+ assert.deepEqual(await executeGameplay(provider,request,'player',{worldTurns:0}),result);assert.equal(writes,1);
+ assert.ok(!nativeProgressionOptions(s,'a','player').some(x=>x.targetId===option.targetId));
 });

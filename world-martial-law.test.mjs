@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createStartingWorld} from './starting-world.mjs';
-import {resolve,validate,view} from './engine.mjs';
+import {resolve,validate,view,nativeProgressionOptions} from './engine.mjs';
 import {meridians,gates} from './martial-mc01.mjs';
 import {martialProductionFoundation,martialWorldLaw} from './world-martial-law.mjs';
 const fresh=()=>createStartingWorld({campaignId:'mc01-world',playerName:'Mira',region:'dravaryn',creation:{origin:'commoner',discipline:'martial'}});
@@ -25,7 +25,8 @@ test('normal Martial character earns physiological realms and awakening, not ela
  }
  assert.equal(h.state.actors.a.living.health.maxHp,hp+54);h.step('mc-awaken');assert.equal(view(h.state,'a','player').martial.realm.number,6);assert.equal(h.state.martial.a.vital,0);
  assert.equal(h.act('mc-open-meridian-primary-1').reason,'vital-force');h.step('mc-circulate');const v=h.state.martial.a.vital;
- assert.equal(h.act('mc-open-meridian-primary-2').reason,'martial-capability');assert.equal(h.act('mc-open-gate-foundation-1').reason,'martial-capability');
+ assert.equal(h.act('mc-open-meridian-primary-2').reason,'martial-capability');
+ const before=JSON.stringify(h.state),options=nativeProgressionOptions(h.state,'a','player');assert.ok(options.some(x=>x.targetId==='mc-open-meridian-primary-1'));assert.ok(!options.some(x=>x.targetId==='mc-open-meridian-primary-2'));assert.equal(JSON.stringify(h.state),before);assert.throws(()=>nativeProgressionOptions(h.state,'a','other'),/unauthorized/);assert.equal(h.act('mc-open-gate-foundation-1').reason,'martial-capability');
  h.step('mc-open-meridian-primary-1');assert.equal(h.state.martial.a.vital,v-2);
  h.step('mc-open-gate-foundation-1');h.step('mc-refine-meridian-primary-1');assert.equal(h.act('mc-prove-opening').reason,'martial-capability');
  assert.equal(view(h.state,'a','player').martial.realm.number,6);assert.equal(h.state.actors.a.living.development.potential.filter(x=>x.group.startsWith('martial')).length,6);

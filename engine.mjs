@@ -25,7 +25,7 @@ import {commitTempo,activeRecovery} from './combat-timing.mjs';
 import {applyGroup,clearGroupMovement,withdrawalSupport,interceptionSupport} from './combat-team.mjs';
 import {observeDeparture,observePursuitArrival,applyTracking} from './combat-pursuit.mjs';
 import {observeCombat} from './npc-agency.mjs';
-import {godhoodIntent,validateGodhood,prepareGodhood,applyGodhood,godhoodView} from './godhood.mjs';
+import {firmamentTrainingOptions,godhoodIntent,validateGodhood,prepareGodhood,applyGodhood,godhoodView} from './godhood.mjs';
 import {retainCovenantSpirit,disembodiedCovenantAction} from './covenant-infrastructure.mjs';
 import {mysticismIntent,validateMysticism,prepareMysticism,applyMysticism,mysticismView} from './mysticism.mjs';
 import {covenantIntent,validateCovenant,prepareCovenant,applyCovenant,covenantView} from './covenant.mjs';
@@ -114,6 +114,73 @@ const hash = x => createHash('sha256').update(JSON.stringify(x)).digest('hex');
 export function fixture(id='disposable') {
  return {schema:2,rulesVersion:'b02b',campaignId:id,revision:0,time:0,rng:123456789,actors:{a:{controller:'player',location:'yard',mana:100,attribute:14,proficiency:2,knowledge:[]}},targets:{stone:{location:'yard',progress:0,secret:'hidden'}},history:{}};
 }
+// Only conventional self-training may be made available contextually.
+// A registered local training opportunity establishes a suitable place.
+// Do not copy finite essence sources, named opponents, gifts, consent,
+// secret techniques, or world-specific advancement proofs between places.
+const conventionalTraining={
+ martial:new Set(['condition','prove','assess','awaken-vital','circulate','reinforce','open-pathway','open-gate','refine-pathway','prove-network','form-chamber','form-dantian','condense-vital','form-vital-core']),
+ soul:new Set(['awaken','assess','meditate','stabilize','open-structure','study-perception','study-resonance','study-refinement','perceive','fortify','resonate','condense','core','palace','refine']),
+ arcane:new Set(['ignite','assess','open-structure','study-principle','circulate','stabilize']),
+ runic:new Set(['assess','study-glyph']),
+ dimensional:new Set(['assess','open-position','study','recover','stabilize']),
+ transmutation:new Set(['assess','open-position','study','nourish','generate-charge','regulate']),
+ covenant:new Set(['assess','open-position','study','resonate','regulate']),
+ mysticism:new Set(['assess','prepare-rite']),
+ godhood:new Set(['assess','draw-essence','ignite-spark','open-position','open-constellation','open-firmament-batch','stabilize-circulation'])
+};
+const trainingOwners={martial:'martial',soul:'souls',arcane:'arcane',runic:'runic',dimensional:'dimensional',transmutation:'transmutation',covenant:'covenant',mysticism:'mysticism',godhood:'divineFirmaments'};
+const plainTraining=(t,key)=>!!t?.[key]&&Object.keys(t).every(k=>['location','progress',key].includes(k))&&conventionalTraining[key].has(t[key].kind);
+function contextualTraining(s,actorId){
+ const actor=s.actors[actorId],result={};
+ if(!actor?.living?.health.hp)return result;
+ const add=(key,target)=>{
+  const id='native-training-'+hash([key,target]).slice(0,32);
+  if(!Object.hasOwn(s.targets,id))result[id]={key,target};
+ };
+ for(const key of ['martial','soul']){
+  const m=s[trainingOwners[key]]?.[actorId];if(!m)continue;
+  // Native world laws alone use the established regional curricula.
+  if(m.law!=='foundation-'+key)continue;
+  const local=Object.values(s.targets).filter(t=>plainTraining(t,key)&&t[key].law===m.law&&t.location===actor.location);
+  const recovery=key==='martial'?'circulate':'meditate';
+  if(!local.some(t=>t[key].kind===recovery))continue;
+  const portable=key==='martial'?new Set(['open-pathway','open-gate','refine-pathway']):new Set(['open-structure']);
+  const known=new Set(local.map(t=>JSON.stringify(t[key])));
+  for(const t of Object.values(s.targets)){
+   if(!plainTraining(t,key)||t[key].law!==m.law||!portable.has(t[key].kind)||known.has(JSON.stringify(t[key])))continue;
+   // Conventional anatomy only. Inherited routes retain their own disclosure.
+   const p=t[key];
+   if(key==='martial'&&(!/^(meridian|gate)-[a-z]+-[0-9]+$/.test(p.subject)||s.martialLaws[m.law].pathways[p.subject]?.trait))continue;
+   if(key==='soul'&&!/^(facet|channel|node|anchor|veil)-[0-9]+$/.test(p.subject))continue;
+   const target={location:actor.location,progress:0,[key]:structuredClone(p)};
+   add(key,target);known.add(JSON.stringify(p));
+  }
+ }
+ for(const x of firmamentTrainingOptions(s,actorId))add('godhood',x.target);
+ return result;
+}
+// A read-only, actor-authorized view of presently feasible self-training.
+// Use the exact same planner as execution. No hidden traits, approvals,
+// other actors' plans, raw definitions or speculative rolls are returned.
+export function nativeProgressionOptions(s,actorId,principal){
+ validate(s);if(!authorized(s,principal,actorId))throw Error('unauthorized');
+ if(s.actors[actorId].agency)return [];
+ const actor=s.actors[actorId],generated=contextualTraining(s,actorId),options=[];
+ const inspect=(id,key,t,source)=>{
+  const m=s[trainingOwners[key]]?.[actorId];if(!m||t[key].law!==m.law||t.location!==actor.location||!plainTraining(t,key))return;
+  const p=t[key];
+  if(key==='martial'&&p.subject&&s.martialLaws[m.law].pathways[p.subject]?.trait)return;
+  const state=source==='contextual'?{...s,targets:{...s.targets,[id]:t}}:s;
+  const intent='cultivate-'+key,plan=planAction(state,{actorId,targetId:id,intent},principal);
+  if(plan.reason)return;
+  options.push({targetId:id,intent,kind:p.kind,...(p.subject!==undefined?{subject:p.subject}:{}),...(p.amount!==undefined?{amount:p.amount}:{}),seconds:plan.action.seconds,manaCost:plan.action.cost,source});
+ };
+ for(const [id,t] of Object.entries(s.targets))for(const key of Object.keys(conventionalTraining))if(t[key])inspect(id,key,t,'registered');
+ for(const [id,{key,target}] of Object.entries(generated))inspect(id,key,target,'contextual');
+ return options;
+}
+
 export function resolve(s,q,principal) {
  validate(s);
  const reject=reason=>({state:s,result:{status:'rejected',reason}});
@@ -128,7 +195,7 @@ export function resolve(s,q,principal) {
  if(old) return old.fingerprint===fingerprint?{state:s,result:old.result}:reject('conflict');
  if(q.expectedRevision!==s.revision) return reject('revision');
  const npc=s.actors[q.actorId].agency;
- let goal,planned,traveling=false;
+ let goal,planned,traveling=false,contextualTarget;
  if(q.intent==='npc-turn'){
   if(!npc||q.targetId!==q.actorId)return reject('unsupported');
   if(!due(s.actors[q.actorId],s.time))return reject('routine-not-due');
@@ -137,10 +204,17 @@ export function resolve(s,q,principal) {
   ({goal,planned,traveling,q}=selected);
  }else{
   if(npc)return reject('npc-autonomous');
-  planned=planAction(s,q,principal);if(planned.reason)return reject(planned.reason);
+  if(!Object.hasOwn(s.targets,q.targetId)&&q.targetId.startsWith('native-training-')){
+   const option=contextualTraining(s,q.actorId)[q.targetId];
+   if(!option||q.intent!=='cultivate-'+option.key||q.inputs!=null)return reject('unsupported');
+   contextualTarget=option.target;
+  }
+  const planning=contextualTarget?{...s,targets:{...s.targets,[q.targetId]:contextualTarget}}:s;
+  planned=planAction(planning,q,principal);if(planned.reason)return reject(planned.reason);
  }
  const {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,runicTrial,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection,combat,warfare,screen,interception,arena,sponsorship,circlePrize}=planned;
  const n=structuredClone(s);
+ if(contextualTarget)n.targets[q.targetId]=structuredClone(contextualTarget);
  let roll=null,total=null;
  if(!certain){
   // Rejection sampling avoids modulo bias over the uint32 generator output.
