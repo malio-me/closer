@@ -4,7 +4,16 @@ import assert from 'node:assert/strict';
 import {createStartingWorld} from './starting-world.mjs';
 import {regions,guilds,YEAR} from './starting-world-data.mjs';
 import {resolve,validate,view,nextNpcTurn,worldView} from './engine.mjs';
-const start=(region='valedorn',detailedWildlife=false)=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region,detailedWildlife});
+// Build each canonical configuration once per test file. The cache is
+// test-only and never handed to an action or an assertion that mutates it.
+// Tests of fresh creation/determinism deliberately call buildOpening again.
+const buildOpening=(region='valedorn',detailedWildlife=false)=>createStartingWorld({campaignId:'foundation-test',playerName:'Mira',region,detailedWildlife});
+const openingFixtures=new Map();
+function start(region='valedorn',detailedWildlife=false){
+ const key=JSON.stringify([region,detailedWildlife]);
+ if(!openingFixtures.has(key))openingFixtures.set(key,buildOpening(region,detailedWildlife));
+ return structuredClone(openingFixtures.get(key));
+}
 const req=(s,intent,targetId)=>({requestId:'test-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
 test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, five academies and eight guilds as actual shared engine entities',()=>{
  const s=start();validate(s);assert.equal(Object.keys(s.actors).length,160);assert.equal(Object.keys(s.families).length,15);assert.equal(Object.keys(s.organisations).length,61);
@@ -12,7 +21,10 @@ test('fresh canonical foundation instantiates five kingdoms, fifteen dynasties, 
  for(const r of regions){assert.equal(s.organisations[r.id].members[r.id+'-ruler'].role,'leader');assert.equal(s.kinship[r.id+'-heir'].parents[0],r.id+'-ruler');assert.equal(s.organisations[r.id+'-academy'].members[r.id+'-student-1'].role,'member');assert.equal(s.actors[r.id+'-professor'].career.scholarship.skills.includes('instruction'),true);}
  for(const [slug] of guilds)assert.ok(s.organisations['guild-'+slug]);
  assert.equal(view(s,'a','player').publishedRegisters,undefined);assert.equal(worldView(s,'player','a').actors,undefined);
- assert.deepEqual(start(),s);const other=start('asteria');assert.equal(other.actors.a.location,'asteria-capital');assert.notEqual(other.actors, s.actors);
+ assert.deepEqual(buildOpening(),s);const other=start('asteria');assert.equal(other.actors.a.location,'asteria-capital');assert.notEqual(other.actors,s.actors);
+ // Prove nested mutable state is not shared between otherwise identical tests.
+ const copy=start(),openingMana=s.actors.a.mana;copy.actors.a.mana=openingMana+1;copy.actors.a.knowledge.push('fixture-only');copy.time++;
+ assert.equal(s.actors.a.mana,openingMana);assert.deepEqual(start(),s);assert.notEqual(copy.actors.a.knowledge,s.actors.a.knowledge);
  assert.ok(s.time>0&&s.time<60);assert.equal(s.targets.stone,undefined);
 });
 test('a new campaign can travel through real routes, enrol locally, and learn a published historical register without exposing hidden profiles',()=>{
@@ -42,7 +54,7 @@ test('founding hereditary houses use native transmission and correlated potentia
   assert.ok(!view(s,'a','player').knowledge.includes('fact-'+slug+'-ancestral-archive'));
   assert.equal(view(s,slug+'-heir','world').inheritances,undefined);
  }
- assert.deepEqual(start(),s);
+ assert.deepEqual(buildOpening(),s);
 });
 test('a native hereditary awakening follows a paid resolved action and remains private to its actual owner',()=>{
  let s=start();s.time=3600;const actorId='ardent-heir',item=houseHeritages.ardent.trait;

@@ -5,7 +5,10 @@ import {fixture,resolve,validate,view} from './engine.mjs';
 import {realmAt,scopeTotals,scopeContains,realmAtlasView} from './world-scope.mjs';
 import {prepareTravel} from './travel-law.mjs';
 import {decode} from './cloud-adapter.mjs';
-const start=()=>createStartingWorld({campaignId:'realm-civilization',playerName:'Mira',region:'asteria'});
+// Keep actual authored Glassreach integration, but isolate each trajectory
+// with a fresh clone of the same genuinely generated opening state.
+let opening;
+const start=()=>structuredClone(opening??=createStartingWorld({campaignId:'realm-civilization',playerName:'Mira',region:'asteria'}));
 const req=(s,intent,targetId,actorId='a')=>({requestId:'realm-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId,intent,targetId});
 test('higher realm is an independent inhabited scope; atlas discovery does not grant traversal, ranks, or hidden facts',()=>{
  let s=start();validate(s);
