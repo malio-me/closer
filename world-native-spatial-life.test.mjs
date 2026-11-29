@@ -294,7 +294,20 @@ test('Genesis practitioner earns I-XVII through actual healing, bilateral symbio
  for(const a of ['skeletal','muscular','respiratory','integrative'])complete(a);study('genesis');provision(24,120,32);outward();step('claim-conservation-world');refill(60,12);const created=step('form-conservation-biosphere');assert.equal(m().proofs.length,16);assert.equal(h.state.biospheres[region].populations[variant],60);assert.equal(h.state.biospheres[region].populations[moss],180);assert.equal(h.state.biospheres[other].populations[seed],30);back();
  open('sanctuary-seed');study('primordial');assert.equal(m().open.length,602);provision(32,72,18);outward();const unified=step('unify-conservation-realm');assert.equal(m().proofs.length,17);assert.equal(h.state.lifeDominions[realm].owner,'a');assert.equal(h.state.biospheres[other].populations[seed],30);assert.equal(h.state.biospheres[other].populations[moss],150);
  ctx.diagnostic('Genesis native apex '+JSON.stringify({accepted:accepted.npcAction,reconstructed:reconstructed.transmutation,created:created.transmutation,unified:unified.transmutation,positions:m().open.length}));
- back();validate(h.state);
+ // The disposable campaign actually uses its earned destructive capability.
+ // No residents or real-world campaign saves are involved.
+ h.step('gather','genesis-harvest-moss-grove');back();
+ provision(0,80,14);outward();
+ const lost=step('unmake-conservation-realm');assert.equal(lost.transmutation.scopeEffect.populationBefore,420);assert.equal(lost.transmutation.scopeEffect.populationAfter,0);
+ assert.equal(lost.transmutation.scopeEffect.affected,420);assert.deepEqual(lost.transmutation.scopeEffect.regions,[region,other].sort());
+ assert.equal(lost.transmutation.gcuDelta,-80);assert.deepEqual(h.state.biospheres[region].populations,{});assert.deepEqual(h.state.biospheres[other].populations,{});
+ assert.equal(h.act('cultivate-transmutation','genesis-unmake-conservation-realm').status,'rejected');
+ // Use an unconsumed gathering opportunity in the other bounded world.
+ h.step('move','road-genesis-conservation-isle');
+ assert.equal(h.act('gather','genesis-harvest-moss-isle').reason,'biosphere-depleted');
+ h.step('move','road-genesis-conservation-isle-return');back();validate(h.state);
+ assert.deepEqual(JSON.parse(JSON.stringify(h.state)).biospheres[other].populations,{});
+ ctx.diagnostic('Genesis realm ecological loss '+JSON.stringify(lost.transmutation.scopeEffect));
 });
 test('Genesis apex world exposes all conventional positions and scoped conservation opportunities without granting claims',()=>{
  const s=fresh('transmutation','elaris'),h=harness(s),l=s.transmutationLaws['foundation-transmutation'];
@@ -305,7 +318,7 @@ test('Genesis apex world exposes all conventional positions and scoped conservat
  assert.deepEqual(s.biospheres[region].populations,{'species-genesis-silver-reed':60});assert.deepEqual(s.biospheres[other].populations,{'species-genesis-silver-reed':30});
  assert.equal(h.act('move','road-genesis-conservation').status,'rejected');
  h.step('attempt','genesis-survey-conservation');h.step('move','road-genesis-conservation');h.step('attempt','genesis-survey-conservation-scopes');
- for(const k of ['reconstruct-reed','claim-conservation-region','claim-conservation-world','form-conservation-biosphere','unify-conservation-realm'])assert.equal(h.act('cultivate-transmutation','genesis-'+k).status,'rejected');
+ for(const k of ['reconstruct-reed','claim-conservation-region','claim-conservation-world','form-conservation-biosphere','unify-conservation-realm','unmake-conservation-world','unmake-conservation-realm'])assert.equal(h.act('cultivate-transmutation','genesis-'+k).status,'rejected');
  assert.equal(h.state.lifeDominions?.[realm],undefined);assert.equal(h.state.transmutation.a.proofs.length,0);
  h.step('move','road-genesis-conservation-isle');assert.equal(h.state.actors.a.location,'genesis-conservation-isle');h.step('move','road-genesis-conservation-isle-return');h.step('move','road-genesis-conservation-return');validate(h.state);
 });

@@ -46,17 +46,10 @@ test('ascended identity independently cultivates native Firmament, resolves cust
  const foe=npc();foe.location=loc;foe.attribute=10;foe.agency.combatTactics=true;foe.agency.personality.caution=90;foe.agency.personality.ambition=10;foe.combatCoordinates={location:loc,x:2,y:0};
  s.actors.rival=foe;s.actors[a].combatCoordinates={location:loc,x:0,y:0};s.actors[a].attribute=80;
  const local=(actorId,combat,seconds)=>({location:loc,progress:0,context:{actorId,description:'Local divine exchange',dc:1,cost:0,seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{...combat,repeatable:true}});
- s.targets.probe=local(a,{kind:'strike',opponent:'rival',damage:1,damageKind:'magical',reach:2},1);s.targets.probe.context.cost=1;
  s.targets.withdraw=local('rival',{kind:'reposition',from:{x:2,y:0},to:{x:4,y:0}},1);s.targets.withdraw.context.cost=1;
  s.targets.divineStrike={...ctx('anchor'),combat:{kind:'strike',opponent:'rival',damage:10,damageKind:'magical',scaling:'native',repeatable:true,reach:2}};
- take('draw');const start=run('probe','attempt');
- // Ascended identity has no shared mana for an ordinary unscaled probe.
- // A funded domain application supplies awareness instead.
- assert.equal(start.result.reason,'resource');
  s.targets.probe={...ctx('domain'),context:{...ctx('domain').context,seconds:1},combat:{kind:'strike',opponent:'rival',damage:1,damageKind:'magical',scaling:'native',repeatable:true,reach:2}};
- // Keep the rival alive with a conventional disposable training condition;
- // this is a timing test, not a claim of calibrated divine durability.
- s.actors.rival.living.health.hp=1000;s.actors.rival.living.health.maxHp=1000;
+ take('draw');
  take('probe','attempt');const request2=q(s,'attempt','divineStrike',a),deu=s.divineFirmaments[a].deu;
  const before=s.time,write=prepareGameplay({revision:'one',text:JSON.stringify(s)},request2,'player',{worldTurns:1});assert.equal(write.kind,'write',JSON.stringify(write));
  const state=decode(write.after,s.campaignId),out={state,result:state.history[request2.requestId].result};

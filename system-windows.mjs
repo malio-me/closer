@@ -78,6 +78,7 @@ export function actionWindows(r){
   if(typeof x.kind==='string')changes.unshift(row('Action',label(x.kind)));
   if(changes.length)out.push(panel(key,title,changes));
  }
+ if(r.transmutation?.scopeEffect){const x=r.transmutation.scopeEffect;out.push(panel('ecological-consequence','Ecological consequence',[row('Scope',label(x.scope)),row('Effect',label(x.kind)),row('Affected population',x.affected),row('Population before',x.populationBefore),row('Population after',x.populationAfter),row('Regions affected',x.regions?.length)]));}
  if(r.wildlifeMeal)out.push(panel('wildlife-meal','Foraging resolved',[row('Prey',label(r.wildlifeMeal.prey)),row('Consumed',r.wildlifeMeal.consumed)]));
  if(r.evolvedAbility)out.push(panel('natural-ability',r.evolvedAbility.name,[row('Manifestation',r.evolvedAbility.utility),row('Recovery until',r.evolvedAbility.readyAt)]));
  if(r.evolution)out.push(panel('evolution',r.evolution.name,[row('Previous form',r.evolution.previousForm),row('Maximum health',signed(r.evolution.maxHpDelta),'HP'),row('Natural attack bonus',r.evolution.naturalAttackBonus)]));

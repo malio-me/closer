@@ -237,6 +237,11 @@ export function genesisConservationGrounds({entity,link,route}){
  add('claim-conservation-world','assert-life-dominion',{subject:world});
  add('form-conservation-biosphere','form-biosphere',{subject:world,species:colonist});
  add('unify-conservation-realm','unify-primordial',{subject:realm,species:colonist});
+ // The apex destructive route is available as an actual contextual action,
+ // not an automatic outcome of attainment. The reserve has no mortal towns.
+ add('unmake-conservation-world','unmake-biosphere',{subject:world});
+ add('unmake-conservation-realm','unmake-biosphere',{subject:realm});
+ for(const [id,place] of [['grove',loc],['isle',remote]])targets['genesis-harvest-moss-'+id]={location:place,progress:0,goods:{kind:'gather',item:food,quantity:1,cost:0,seconds:60,dc:1,uses:1,requiresKnowledge:['fact-'+colonist],harvest:{species:colonist,individuals:1}}};
  for(const [key,subject] of [['region',region],['world',world],['realm',realm]])add('release-conservation-'+key,'release-life-dominion',{subject});
  for(const [key,kind,extra] of [['nourish','nourish',{amount:4}],['charge','generate-charge',{amount:4}],['regulate','regulate',{amount:4}]])add('conservation-'+key,kind,extra);
  targets['mana-rest-'+loc]={location:loc,progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
