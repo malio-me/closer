@@ -458,6 +458,7 @@ test('local rift industry uses site knowledge, reusable tools, finite stock and 
  assert.equal(adapted.result.status,'committed',JSON.stringify(adapted.result));assert.equal(adapted.result.success,true);
  assert.equal(s.actors.a.living.health.hp-out.state.actors.a.living.health.hp,20);
  assert.ok(dwarf.actors.a.living.health.hp-adapted.state.actors.a.living.health.hp<20);
+ assert.equal(out.result.inventory.coinDelta,0);assert.equal(adapted.result.inventory.coinDelta,0);
  s=out.state;assert.equal(s.goods.stocks.deposit['pressure-quartz'],2);assert.equal(s.goods.stocks.a['pressure-quartz'],2);assert.equal(s.goods.stocks.a.hammer,1);assert.equal(s.dimensional?.a,undefined);
  assert.deepEqual(resolve(s,gather,'player').result,out.result);
  assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);

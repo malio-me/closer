@@ -179,7 +179,8 @@ export function prepareTrade(s,owner,p){
  if(own(s.militaryDepots,p.vendor))return {reason:'military-depot-access'};
  const g=s.goods,m=g.stocks[owner],v=g.stocks[p.vendor],d={[p.item]:p.kind==='sell'?-p.quantity:p.quantity},other={[p.item]:-d[p.item]};
  if(!fits(m,d)||!fits(v,other))return {reason:'stock'};
- const price=marketPrice(s,p),coin=p.kind==='sell'?price:-price;
+ // Free trades have canonical zero coin movement, including after JSON replay.
+ const price=marketPrice(s,p),coin=price===0?0:p.kind==='sell'?price:-price;
  if(coin){const b=s.economy?.balances;if(!own(b,owner)||!fits(b,{[owner]:coin,[p.vendor]:-coin}))return {reason:'funds'};}
  return {success:d,failure:{},vendor:p.vendor,other,coin,...(p.market?{quotedPrice:price}:{})};
 }
