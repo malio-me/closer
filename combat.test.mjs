@@ -84,7 +84,10 @@ test('independent earlier defence and movement affect a prepared strike on the s
    // An unrestricted autonomous turn prefers the explicitly prioritised
    // twelve-second strike, but that cannot answer an eight-second contact.
    s.targets.deliberate=target('b',{kind:'strike',opponent:'a',damage:40,damageKind:'kinetic',reach:2},12);
-   s.actors.b.agency.goals.push({id:'deliberate',intent:'attempt',targetId:'deliberate',motive:'survival',priority:100,repeat:true,done:false});
+   // Use a retaliation-oriented personality for this specimen; the
+   // cautious retreat specimen keeps its original independent motives.
+   Object.assign(s.actors.b.agency.personality,{ambition:90,caution:10});
+   s.actors.b.agency.goals.push({id:'deliberate',intent:'attempt',targetId:'deliberate',motive:'growth',priority:100,repeat:true,done:false});
    validate(s);
    const ordinary=resolve(s,{...request('ordinary-choice'),actorId:'b',intent:'npc-turn',targetId:'b'},'world');
    assert.equal(ordinary.result.status,'committed');
