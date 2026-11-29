@@ -32,7 +32,7 @@ import {advancedArcaneSpells,arcaneHigherCurriculum,soulFoundation,nativeAcademy
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
 import {nativeFieldBatches} from './world-native-combat.mjs';
 import {expandedFieldBatches,sacredFieldDefinitions,sacredFieldActions,divineDefences} from './world-native-field-expansion.mjs';
-import {covenantCurriculum,playerCovenantAgreement} from './world-covenant-combat.mjs';
+import {covenantCurriculum,playerCovenantAgreement,covenantAnnexCurriculum} from './world-covenant-combat.mjs';
 import {continentalCatalogueBatches,continentalPools,continentalBirthRegions} from './world-inheritance.mjs';
 import {initializeCharacter,validateCreation} from './starting-character.mjs';
 import {heritageFoundation,addHouseHeritage} from './starting-world-heritage.mjs';
@@ -321,7 +321,8 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
   s=register(s,agreement.batch,'player-covenant-agreement');
   const q={requestId:'foundation-player-covenant-terms',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:agreement.spirit,facts:[agreement.fact,...agreement.extraFacts]}};
   const r=resolve(s,q,'gm');if(r.result.status!=='committed')throw Error(JSON.stringify(r.result));s=r.state;
-  const spirit=s.actors[agreement.spirit];spirit.agency.shareable.push(agreement.fact);spirit.agency.goals.push(...agreement.goals);
+  const spirit=s.actors[agreement.spirit];spirit.agency.shareable.push(agreement.fact);spirit.agency.goals.push(...agreement.goals);spirit.agency.routine={interval:8,nextAt:s.time};
+  for(const [i,b] of covenantAnnexCurriculum(s).entries())s=register(s,b,'covenant-annex-curriculum-'+i);
  }
  const inheritedTraining=inheritanceTrainingTargets(s,Object.keys(s.actors));if(Object.keys(inheritedTraining).length)s=register(s,{targets:inheritedTraining},'inherited-training');
  // Ordinary local knowledge only; no automatic access to the GM's facts.

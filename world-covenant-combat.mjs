@@ -7,7 +7,6 @@ export function playerCovenantAgreement(s,{entity,link,route,person,batch}){
  const add=(id,kind,extra={})=>b.targets['root-player-'+id]={location,progress:0,covenant:{law,kind,seconds:10,dc:8,subject:pact,...extra}};
  for(const [id,kind] of [['offer','offer-pact'],['accept','accept-pact'],['seal','seal-pact'],['contribute','contribute-resonance'],['withdraw','withdraw-pact'],['settle','settle-pact'],['amend','propose-amendment'],['accept-amend','accept-amendment'],['seal-amend','seal-amendment'],['revoke','revoke-technique'],['renew','propose-renewal'],['accept-renew','accept-renewal'],['reject-renew','reject-renewal'],['seal-renew','seal-renewal']])add(id,kind);
  b.targets['root-player-read-terms']={location,progress:0,social:{npc:spirit,kind:'request-knowledge',topic:fact,seconds:30}};
- b.targets['root-player-offer-song']={location,progress:0,covenant:{law,kind:'offer-communion',subject:'a',fact:'fact-root-echo-observance',seconds:4,dc:1}};
  const guard=(id,description,mode)=>b.targets[id]={location,progress:0,context:{actorId:'a',description,dc:8,cost:0,seconds:5,uses:1,requiresKnowledge:[fact],successFacts:[]},covenantUse:{law,pact,...(mode?{mode}:{})},combat:{kind:'guard',mode:'counter',against:'spiritual',scaling:'native',...(mode?{repeatable:true}:{})}};
  guard('root-player-harmony-counter','Channel a fulfilled pact into a spiritual counter.');
  guard('root-player-cooperative-counter','Invoke an independently authorized cooperative spiritual counter.','cooperative');
@@ -56,9 +55,10 @@ export function playerCovenantAgreement(s,{entity,link,route,person,batch}){
  for(const [key,kind] of [['resonate','resonate'],['regulate','regulate']])native('root-annex-'+key,annex,kind,{amount:4});
  b.targets['mana-rest-'+annex]={location:annex,progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
  const goal=(id,targetId,priority,repeat=true)=>({id,intent:'cultivate-covenant',targetId,motive:'social',priority,repeat,done:false,...(repeat?{cooldown:8}:{})});
- b.actors[second].agency.goals.push(goal('mist-perceive','mist-perceive',100,false),goal('mist-attune-offer','mist-offer-attunement',96),goal('mist-accept','mist-player-accept',95),goal('mist-contribute','mist-player-contribute',94),goal('mist-renew','mist-player-accept-renew',93),goal('mist-join','root-network-join',92),goal('mist-authorize','root-network-authorize',91),goal('mist-resonate','root-annex-resonate',55),goal('mist-regulate','root-annex-regulate',54));
+ b.actors[second].agency.routine={interval:8,nextAt:s.time};
+ b.actors[second].agency.goals.push(goal('mist-perceive','mist-perceive',100,false),goal('mist-attune-offer','mist-offer-attunement',96),goal('mist-accept','mist-player-accept',95),goal('mist-contribute','mist-player-contribute',94),goal('mist-renew','mist-player-accept-renew',93),goal('mist-join','root-network-join',92),goal('mist-authorize','root-network-authorize',91),goal('mist-resonate','root-annex-resonate',55),goal('mist-regulate','root-annex-regulate',54),{id:'mist-rest',intent:'rest',targetId:'mana-rest-'+annex,motive:'survival',priority:10,repeat:true,done:false,cooldown:8});
  return {batch:b,spirit,fact,extraFacts:[annexFact,networkFact],goals:[
-  goal('player-communion','root-player-offer-song',100),
+  goal('player-communion','root-offer-player-song',100),
   goal('player-renew','root-player-accept-renew',95),
   goal('player-annex-renew','root-annex-accept-renew',95),
   goal('player-project','root-player-project',94),
@@ -69,6 +69,8 @@ export function playerCovenantAgreement(s,{entity,link,route,person,batch}){
   goal('player-network-permission','root-network-authorize',89),
   goal('player-annex-resonate','root-annex-resonate',60),
   goal('player-annex-regulate','root-annex-regulate',59),
+  {id:'root-rest-home',intent:'rest',targetId:'mana-rest-'+location,motive:'survival',priority:10,repeat:true,done:false,cooldown:8},
+  {id:'root-rest-annex',intent:'rest',targetId:'mana-rest-'+annex,motive:'survival',priority:10,repeat:true,done:false,cooldown:8},
   {id:'player-pact-accept',intent:'cultivate-covenant',targetId:'root-player-accept',motive:'social',priority:90,repeat:false,done:false},
   {id:'player-pact-contribute',intent:'cultivate-covenant',targetId:'root-player-contribute',motive:'social',priority:89,repeat:false,done:false},
   {id:'player-pact-amend',intent:'cultivate-covenant',targetId:'root-player-accept-amend',motive:'social',priority:88,repeat:false,done:false},
@@ -83,5 +85,16 @@ export function covenantCurriculum(s){
  for(const id of Object.keys(l.positions))if(id!=='core')add('root-'+id,'open-position',{subject:id,seconds:4});
  for(const subject of ['reciprocity','harmony','specificity','coordination','projection','embodiment','transformation','network','integration','sovereignty','world-manifestation','realm-manifestation'])add('root-study-'+subject,'study',{subject,effort:6,seconds:6});
  for(const [key,kind] of [['resonate-deep','resonate'],['regulate-deep','regulate']])add('root-'+key,kind,{amount:4,seconds:8});
+ const entries=Object.entries(targets),batches=[];for(let i=0;i<entries.length;i+=50)batches.push({targets:Object.fromEntries(entries.slice(i,i+50))});return batches;
+}
+
+// Training at the annex preserves the same native positions and study owner,
+// not a second curriculum or additional advancement track.
+export function covenantAnnexCurriculum(s){
+ if(!s.covenant?.a)return [];
+ const targets={};
+ for(const [id,t] of Object.entries(s.targets))if(id.startsWith('root-')&&t.location===location&&t.covenant?.law===law&&['open-position','study'].includes(t.covenant.kind)){
+  targets['annex-'+id]={...structuredClone(t),location:'rootwater-echo-annex',covenant:{...t.covenant,seconds:t.covenant.kind==='study'?6:4}};
+ }
  const entries=Object.entries(targets),batches=[];for(let i=0;i<entries.length;i+=50)batches.push({targets:Object.fromEntries(entries.slice(i,i+50))});return batches;
 }

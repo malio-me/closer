@@ -266,11 +266,12 @@ test('Genesis practitioner earns I-XVII through actual healing, bilateral symbio
  deepen('hereditary',20);deepen('endocrine',20);study('heredity');supply(substrate,10);refill(32,12);step('imprint-endurance');assert.equal(m().proofs.length,10);
  deepen('immune',24);deepen('integrative',24);study('symbiosis');
  const partner='power-grovekeepers-worker';
- for(let i=0;h.state.transmutation[partner].proofs.length<1&&i<12;i++)h.npc(partner);
+ const partnerTurn=()=>{while(h.state.time<h.state.actors[partner].agency.routine.nextAt){h.step('move','road-elaris-asteria');h.step('move','road-asteria-elaris');}return h.npc(partner);};
+ for(let i=0;h.state.transmutation[partner].proofs.length<1&&i<12;i++)partnerTurn();
  assert.equal(h.state.transmutation[partner].proofs.length,1);
  assert.equal(h.act('cultivate-transmutation','genesis-symbiosis-share').status,'rejected');
  step('symbiosis-offer');assert.equal(m().bond.status,'offered');assert.equal(h.state.transmutation[partner].bond,undefined);
- let accepted;for(let i=0;m().bond?.status!=='active'&&i<12;i++){const result=h.npc(partner);if(result.npcAction?.targetId==='genesis-symbiosis-accept')accepted=result;}
+ let accepted;for(let i=0;m().bond?.status!=='active'&&i<12;i++){const result=partnerTurn();if(result.npcAction?.targetId==='genesis-symbiosis-accept')accepted=result;}
  assert.equal(accepted?.success,true);assert.equal(m().bond.status,'active');assert.equal(h.state.transmutation[partner].bond.other,'a');
  refill();const oldPartner=h.state.transmutation[partner].gcu;step('symbiosis-share');assert.equal(m().proofs.length,11);assert.equal(h.state.transmutation[partner].gcu-oldPartner,4);
  step('symbiosis-withdraw');assert.equal(m().bond,undefined);assert.equal(h.state.transmutation[partner].bond,undefined);
@@ -307,4 +308,47 @@ test('Genesis apex world exposes all conventional positions and scoped conservat
  for(const k of ['reconstruct-reed','claim-conservation-region','claim-conservation-world','form-conservation-biosphere','unify-conservation-realm'])assert.equal(h.act('cultivate-transmutation','genesis-'+k).status,'rejected');
  assert.equal(h.state.lifeDominions?.[realm],undefined);assert.equal(h.state.transmutation.a.proofs.length,0);
  h.step('move','road-genesis-conservation-isle');assert.equal(h.state.actors.a.location,'genesis-conservation-isle');h.step('move','road-genesis-conservation-isle-return');h.step('move','road-genesis-conservation-return');validate(h.state);
+});
+
+test('Covenant annex, complete Nexus and twin network are registered without granting spirit consent or proof',()=>{
+ const s=fresh('covenant','elaris'),h=harness(s),l=s.covenantLaws['foundation-covenant'],second='mist-echo',n='rootwater-twin-accord';
+ assert.equal(Object.keys(l.positions).length,538);
+ for(const k of Object.keys(l.positions).filter(k=>k!=='core')){
+  assert.equal(s.targets['root-'+k].covenant.subject,k);
+  assert.equal(s.targets['annex-root-'+k].covenant.subject,k);
+ }
+ assert.deepEqual(s.covenant[second].proofs,[]);assert.equal(s.covenantPacts['mist-player-pact'].state,undefined);assert.equal(s.covenantNetworks[n].state,undefined);
+ assert.equal(h.act('move','road-root-annex').status,'rejected');h.step('attempt','root-survey-annex');h.step('move','road-root-annex');
+ assert.equal(h.act('cultivate-covenant','mist-accept-attunement').status,'rejected');
+ assert.equal(h.act('cultivate-covenant','root-network-form').status,'rejected');
+ assert.equal(h.act('attempt','root-network-use').status,'rejected');
+ h.step('move','road-root-annex-return');validate(h.state);
+});
+test('Covenant practitioner earns I-VII through independently resolved communion, reciprocity and renewal',ctx=>{
+ const h=harness(fresh('covenant','elaris')),m=()=>h.state.covenant.a,l=h.state.covenantLaws['foundation-covenant'],spirit='root-echo',pact=()=>h.state.covenantPacts['root-player-pact'].state;
+ const step=k=>{if(h.state.actors.a.mana<20)h.step('rest','mana-rest-elaris-capital');return h.step('cultivate-covenant','root-'+k);};
+ const refill=(need=12)=>{if(m().strain>=10)step('regulate-deep');for(let i=0;m().cru<need&&i<20;i++){step('resonate-deep');if(m().strain>=10)step('regulate-deep');}assert.ok(m().cru>=need);};
+ const open=(group,n)=>{for(let i=1;i<=n;i++)if(!m().open.includes(group+'-'+i)){refill();step(group+'-'+i);}};
+ const study=k=>{refill();step(k);};
+ h.step('attempt','root-survey-annex');
+ const spiritTurn=()=>{while(h.state.time<h.state.actors[spirit].agency.routine.nextAt){h.step('move','road-root-annex');h.step('move','road-root-annex-return');}return h.npc(spirit);};
+ const until=(predicate)=>{for(let i=0;!predicate()&&i<24;i++)spiritTurn();assert.ok(predicate());};
+ step('perceive');open('facet',12);study('communication');refill();
+ until(()=>h.state.spiritMessages?.a?.spirit===spirit);step('receive-song');assert.equal(m().proofs.length,2);
+ open('axis',8);open('channel',36);study('resonance-study');refill();step('attune');assert.equal(m().proofs.length,3);
+ open('node',36);open('chamber',1);study('study-reciprocity');refill(16);
+ // Terms are disclosed in actual social interaction, not injected.
+ h.step('request-knowledge','root-player-read-terms');
+ step('player-offer');assert.equal(pact().status,'offered');
+ until(()=>pact().status==='accepted');
+ while(h.state.actors.a.mana<90)h.step('rest','mana-rest-elaris-capital');
+ refill(16);step('player-seal');assert.equal(m().proofs.length,4);
+ open('link',24);open('chamber',3);study('study-harmony');
+ refill(20);until(()=>pact().paid.spirit===1);step('player-contribute');assert.equal(pact().status,'fulfilled');
+ const harmony=h.step('attempt','root-player-harmony-counter');assert.equal(m().proofs.length,5);study('study-specificity');
+ step('player-amend');until(()=>pact().amendment?.accepted===true);refill(16);step('player-seal-amend');assert.equal(m().proofs.length,6);
+ const old=pact().until;step('player-renew');until(()=>pact().renewal?.accepted===true);refill(16);const renewed=step('player-seal-renew');assert.ok(pact().until>old);
+ study('study-coordination');refill(16);until(()=>pact().permission?.target==='root-player-cooperative-counter');
+ const coordinated=h.step('attempt','root-player-cooperative-counter');assert.equal(m().proofs.length,7);assert.equal(pact().permission,undefined);
+ ctx.diagnostic('Native Covenant VII '+JSON.stringify({harmony:harmony.covenant,renewed:renewed.covenant,coordination:coordinated.covenant,proofs:m().proofs}));validate(h.state);
 });
