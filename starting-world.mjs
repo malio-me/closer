@@ -28,7 +28,7 @@ import {regionalPowers,regionalPowerProfessions,buildRegionalPower} from './star
 import {martialProductionFoundation,martialTrainingBatches} from './world-martial-law.mjs';
 import {spatialLifeFoundation,spatialTraining,spatialAdvancedTraining,spatialRiftFoundation,spatialPlayerPocket,genesisTraining,genesisAdvancedTraining,genesisPartnerTraining,playerGenesisGarden,genesisConservationGrounds} from './world-native-spatial-life.mjs';
 import {settlementManaRest} from './world-native-recovery.mjs';
-import {glassreachCivilization} from './world-realms.mjs';
+import {glassreachCivilization,glassreachIndustry,glassreachExpeditionGates} from './world-realms.mjs';
 import {arcaneApexCurriculum,runicApexWorkshop} from './world-native-apex.mjs';
 import {advancedArcaneSpells,arcaneHigherCurriculum,soulFoundation,nativeAcademyExtension,soulTraining,soulApexCurriculum,runicWorkshop,runicHigherWorkshop} from './world-native-integration.mjs';
 import {inheritanceTrainingTargets} from './inheritance-training.mjs';
@@ -165,7 +165,7 @@ function guildBatch(g){
  const info='fact-'+id;b.facts[info]=fact(id,summary);
  person(b,{id:actor,name:leader,location:loc,age:39,story:leader+' administers the '+name+' headquarters and oversees '+duty+'.',traits:[72,83,60,67,73],job:career('guild-service',['administration','assessment'],26,24),org:id,goal:id+'-duty',share:[info]});
  b.accounts.push(id);b.stocks[id]={};
- b.organisations[id]=institution(leaderRoles('Guild master'),[[actor,'leader']]);b.organisations[id].open=true;
+ b.organisations[id]=institution({...leaderRoles('Guild master'),...(slug==='artificers'?{quartermaster:role('Expedition quartermaster',1,['treasury'])}:{})},[[actor,'leader']]);b.organisations[id].open=true;
  work(b,id+'-duty',loc,id,'guild-service','administration',['leader']);
  b.targets['join-'+id]={location:loc,progress:0,organisation:{id,kind:'join',seconds:1200,cost:0,uses:100}};
  return b;
@@ -237,6 +237,8 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  s=register(s,regionalMarketBatch({batch,entity,link,fact,person,career}),'regional-markets');
  const helpers={batch,entity,link,fact,person,career,institution,leaderRoles,work,relation};
  s=register(s,glassreachCivilization({...helpers,route}),'glassreach-civilization');
+ const industry=glassreachIndustry(helpers);s=register(s,industry.batch,'glassreach-industry');
+ for(const [actorId,goals] of Object.entries(industry.goals))s.actors[actorId].agency.goals.push(...goals);
  if(!beastHeritages||typeof beastHeritages!=='object'||Array.isArray(beastHeritages)||Object.keys(beastHeritages).some(k=>!['wildlife-valedorn','wildlife-asteria','wildlife-dravaryn','wildlife-lythria','wildlife-elaris','wildlife-crownwind'].includes(k)))throw Error('invalid beast heritage selection');
  // One deliberately rare encounter in the normal opening world. Other
  // packages are available for trusted campaign authoring, not player choice.
@@ -329,6 +331,14 @@ export function createStartingWorld({campaignId,playerName,region='valedorn',pla
  const partnerResult=resolve(s,partnerKnowledge,'gm');if(partnerResult.result.status!=='committed')throw Error(JSON.stringify(partnerResult.result));s=partnerResult.state;
  s.actors[partner.actor].agency.shareable.push(partner.fact);s.actors[partner.actor].agency.goals.push(...partner.goals);
  const pocket=spatialPlayerPocket(s);if(pocket)s=register(s,pocket,'spatial-player-pocket');
+ const expedition=glassreachExpeditionGates(s,helpers);
+ if(expedition){
+  s=register(s,expedition.batch,'glassreach-expedition-gates');
+  const actorId='guild-artificers-leader',q={requestId:'foundation-expedition-charter',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId,facts:expedition.facts}};
+  const out=resolve(s,q,'gm');if(out.result.status!=='committed')throw Error(JSON.stringify(out.result));s=out.state;
+  s.actors[actorId].agency.shareable.push(...expedition.facts);
+  s.actors[actorId].agency.goals.push({id:'appoint-expedition-quartermaster',intent:'appoint',targetId:expedition.appointment,motive:'duty',priority:85,repeat:false,done:false});
+ }
  const garden=playerGenesisGarden(s);if(garden)s=register(s,garden,'genesis-player-garden');
  const agreement=playerCovenantAgreement(s,{entity,link,route,person,batch});
  if(agreement){

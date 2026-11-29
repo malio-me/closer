@@ -65,3 +65,59 @@ export function glassreachCivilization(h){
  b.actors[miner].agency.goals.push({id:'sell-quartz',intent:'sell',targetId:'glassreach-sell-quartz',motive:'growth',priority:95,repeat:true,done:false},{id:'quarry-quartz',intent:'gather',targetId:'glassreach-local-quarry',motive:'growth',priority:70,repeat:true,done:false});
  return b;
 }
+
+const guild='guild-artificers',master='guild-artificers-leader',prospector='glassreach-prospector',home='asteria-capital',far='glassreach-basin',homeSite='asteria-lattice-workshop',farSite='glassreach-lattice-workshop',ore='glassreach-resonant-quartz',plate='continental-inscription-plate',core='continental-inscription-core',fitting='lattice-brace-fitting',recipe='refine-lattice-fitting';
+// Definitions only: neither an artifact nor a contract, stock, charge, proof,
+// office or powered gate is created here. Existing native actions earn them.
+export function glassreachIndustry({entity,link,fact}){
+ const b={entities:{},facts:{},items:{[fitting]:{name:'Resonant lattice fitting',kind:'material'},'lattice-quartz-slag':{name:'Spent quartz slag',kind:'material'}},recipes:{[recipe]:{inputs:{[ore]:2},outputs:{[fitting]:1},failure:{'lattice-quartz-slag':1},tools:{}}},stocks:{},runicSites:{},targets:{}};
+ const law='foundation-runic',pattern='continental-warm-pattern-4';
+ const goals={[master]:[],[prospector]:[]};
+ const goal=(actor,id,intent,priority,repeat=false)=>goals[actor].push({id,intent,targetId:id,motive:'duty',priority,repeat,done:false,...(repeat?{cooldown:60}:{})});
+ for(const [suffix,location,site,worker,role] of [['home',home,homeSite,master,'leader'],['far',far,farSite,prospector,'member']]){
+  b.entities[site]=entity('object',suffix==='home'?'Asterian Lattice Works':'Glassreach Lattice Works','An empty workshop site reserved for a proven Runic construct and independently accepted institutional operating agreement.',[link('entity',location),link('entity',guild)]);
+  b.stocks[site]={};b.runicSites[site]={location,pattern};
+  const action=(kind,extra={},seconds=12)=>{const id=site+'-'+kind+(extra.item?'-'+extra.item:'');b.targets[id]={location,progress:0,runic:{law,kind,subject:site,seconds,dc:8,...extra}};return id;};
+  action('inscribe');action('charge-core',{amount:50});action('repair-artifact');
+  b.targets[site+'-prove']={location,progress:0,context:{actorId:'a',description:'Prove the actual working inscription.',dc:8,cost:0,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},runicUse:{site,application:'warm'}};
+  action('commission-construct',{other:worker});
+  b.targets[site+'-construct-proof']={location,progress:0,context:{actorId:worker,description:'Operate the commissioned construct by independent choice.',dc:8,cost:0,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},runicUse:{site,application:'warm',construct:true}};
+  goal(worker,site+'-construct-proof','attempt',100);
+  action('authorize-production',{other:recipe,application:'warm',amount:2});
+  const terms={organisation:guild,role,wage:2};
+  action('offer-enterprise',terms);
+  goal(master,action('accept-enterprise',terms),'cultivate-runic',97);
+  goal(worker,action('enterprise-produce',{other:recipe,application:'warm',amount:1}),'cultivate-runic',96,true);
+  action('enterprise-charge',{amount:20});action('enterprise-maintain');
+  for(const item of [ore,plate,core,fitting]){const amount=item===ore?2:1;const deposit=action('enterprise-deposit',{item,amount});action('enterprise-withdraw',{item,amount});if(suffix==='far'&&item===ore)goal(worker,deposit,'cultivate-runic',98,true);}
+ }
+ // Finite existing supplier and market; no duplicate quartz stock.
+ const trade=(kind,item,amount,other,price)=>{const id=homeSite+'-'+kind+'-'+item;b.targets[id]={location:home,progress:0,runic:{law,kind,subject:homeSite,seconds:60,dc:8,item,amount,other,price}};return id;};
+ trade('enterprise-buy',plate,1,'continental-runic-supply',2);
+ trade('enterprise-buy',ore,2,'market-asteria',21);
+ goal(master,trade('enterprise-sell',fitting,1,'market-asteria',24),'cultivate-runic',90,true);
+ b.targets['buy-asteria-lattice-fitting']={location:home,progress:0,goods:{kind:'buy',item:fitting,vendor:'market-asteria',quantity:1,price:30,cost:0,seconds:60,dc:0,uses:12}};
+ b.targets['join-artificers-glassreach']={location:far,progress:0,organisation:{id:guild,kind:'join',seconds:1200,cost:0,uses:20}};
+ goal(prospector,'join-artificers-glassreach','join',5);
+ return {batch:b,goals};
+}
+export function glassreachExpeditionGates(s,{entity,link,fact}){
+ if(s.dimensional?.a?.law!=='foundation-dimensional')return null;
+ const b={entities:{},facts:{},targets:{},dimensionalGates:{}},law='foundation-dimensional';
+ const pairs=[['out',home,far,'continental-spatial-anchor-asteria','glassreach-lattice','glassreach-rift-outward',homeSite,farSite],['back',far,home,'glassreach-lattice','continental-spatial-anchor-asteria','glassreach-rift-return',farSite,homeSite]];
+ for(const [suffix,location,to,fromAnchor,toAnchor,rift,source,destination] of pairs){
+  const id='guild-glassreach-transit-'+suffix,info='fact-'+id;
+  b.entities[id]=entity('object','Guild Glassreach transit '+suffix,'A surveyed engineering proposal; no passage until an authorised spatial practitioner establishes finite supply.',[link('entity',location),link('entity',guild)]);
+  b.facts[info]=fact(id,'The guild proposes a directed paid transit service. Known plans do not grant attunement or an active passage.');
+  b.dimensionalGates[id]={owner:'a',law,from:fromAnchor,to:toAnchor,organisation:guild,fact:info,price:3,rift,brace:{site:source,item:fitting,amount:1,duration:900}};
+  const action=(kind,extra={},seconds=12)=>{const key=id+'-'+kind+(extra.item?'-'+extra.item:'');b.targets[key]={location,progress:0,dimensional:{law,kind,subject:id,seconds,dc:8,...extra}};};
+  action('open-transit-gate',{amount:3});action('replenish-transit-gate',{amount:3});action('brace-transit-gate',{amount:3});action('close-transit-gate',{},2);
+  for(const item of [ore,plate,core,fitting])action('gate-freight',{fromSite:source,toSite:destination,item,amount:item===ore?2:1},4);
+  b.targets[id+'-passage']={location,progress:0,travel:{to,cost:0,seconds:6,requires:['walk'],knowledge:info},dimensionalGateAccess:id};
+  b.targets[id+'-study']={location,progress:0,context:{actorId:'a',description:'Study the proposed local institutional transit plan.',dc:1,cost:0,seconds:30,uses:1,requiresKnowledge:[],successFacts:[info]}};
+ }
+ // Appointment remains a separate independent guild-master action.
+ const appointment='guild-appoint-expedition-quartermaster';
+ b.targets[appointment]={location:home,progress:0,organisation:{id:guild,kind:'appoint',subject:'a',role:'quartermaster',seconds:60,cost:0,uses:1}};
+ return {batch:b,appointment,facts:Object.keys(b.facts)};
+}

@@ -99,3 +99,29 @@ test('Asterian quartz resale depends on imported stock; ordinary grain quotes do
  assert.equal(buy.vendor,sell.vendor);assert.equal(buy.item,sell.item);assert.ok(buy.price>sell.price);assert.ok(buy.market);
  assert.ok(s.targets['glassreach-import-grain'].goods.price<s.targets['glassreach-buy-grain'].goods.price);
 });
+
+test('authored inter-realm industry starts as empty sites and separate proposals, never prebuilt capacity',()=>{
+ let s=start();
+ assert.equal(s.runicLaws['foundation-runic'].enterprise,true);assert.equal(s.dimensionalLaws['foundation-dimensional'].infrastructure,true);
+ for(const site of ['asteria-lattice-workshop','glassreach-lattice-workshop']){
+  assert.equal(s.runicArtifacts?.[site],undefined);assert.deepEqual(s.goods.stocks[site],{});assert.equal(s.runicSites[site].pattern,'continental-warm-pattern-4');
+  assert.equal(s.targets[site+'-offer-enterprise'].runic.organisation,'guild-artificers');
+ }
+ assert.deepEqual(s.goods.recipes['refine-lattice-fitting'].inputs,{'glassreach-resonant-quartz':2});
+ assert.equal(s.goods.stocks['market-asteria']['lattice-brace-fitting'],undefined);
+ assert.equal(resolve(s,req(s,'cultivate-runic','asteria-lattice-workshop-offer-enterprise'),'player').result.status,'rejected');
+ assert.equal(s.dimensionalGates?.['guild-glassreach-transit-out'],undefined);
+ const built=createStartingWorld({campaignId:'realm-charter',playerName:'Mira',region:'asteria',creation:{origin:'commoner',discipline:'dimensional'}});
+ s=built;const id='guild-glassreach-transit-out',g=s.dimensionalGates[id],manager='guild-artificers-leader';
+ assert.equal(g.owner,'a');assert.equal(g.supply,undefined);assert.deepEqual(s.dimensional.a.proofs,[]);assert.equal(s.organisations['guild-artificers'].members.a,undefined);
+ assert.equal(resolve(s,req(s,'cultivate-dimensional',id+'-brace-transit-gate'),'player').result.status,'rejected');
+ const act=(intent,targetId)=>{const out=resolve(s,req(s,intent,targetId),'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));s=out.state;};
+ act('attempt',id+'-study');assert.equal(view(s,'a','player').dimensionalTransit[0].available,false);
+ act('join','join-guild-artificers');assert.equal(s.organisations['guild-artificers'].members.a.role,'member');
+ // Appointment is an independent NPC action, not an automatic guild-join benefit.
+ clock(s,Math.max(s.time,s.actors[manager].agency.routine.nextAt));
+ const q=req(s,'npc-turn',manager,manager),out=resolve(s,q,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.npcAction.targetId,'guild-appoint-expedition-quartermaster');s=out.state;
+ assert.equal(s.organisations['guild-artificers'].members.a.role,'quartermaster');
+ assert.equal(resolve(s,req(s,'cultivate-dimensional',id+'-open-transit-gate'),'player').result.status,'rejected');
+ validate(s);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});

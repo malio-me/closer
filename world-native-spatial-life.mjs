@@ -2,6 +2,7 @@
 import {candidateDimensionalLaw,withIntermediateDimensional,withAdvancedDimensional,withApexDimensional} from './dimensional.mjs';
 import {withDimensionalIdentity} from './dimensional-identity.mjs';
 import {withDimensionalRefinement} from './dimensional-refinement.mjs';
+import {withDimensionalInfrastructure} from './dimensional-infrastructure.mjs';
 import {candidateTransmutationLaw} from './transmutation.mjs';
 import {withIntermediateTransmutation} from './transmutation-middle.mjs';
 import {withAdvancedTransmutation} from './transmutation-advanced.mjs';
@@ -11,7 +12,7 @@ import {withGenesisRefinement} from './transmutation-refinement.mjs';
 const spatial='foundation-dimensional',genesis='foundation-transmutation',food='genesis-nutrient-fruit',substrate='genesis-living-substrate';
 export function spatialLifeFoundation(){return {
  items:{[food]:{name:'Cultivated nutrient fruit',kind:'food'},[substrate]:{name:'Prepared living substrate',kind:'material'}},
- dimensionalLaws:{[spatial]:{...withDimensionalRefinement(withDimensionalIdentity(withApexDimensional(withAdvancedDimensional(withIntermediateDimensional(candidateDimensionalLaw()))))),name:'Continental Dimensional Arts'}},
+ dimensionalLaws:{[spatial]:{...withDimensionalInfrastructure(withDimensionalRefinement(withDimensionalIdentity(withApexDimensional(withAdvancedDimensional(withIntermediateDimensional(candidateDimensionalLaw())))))),name:'Continental Dimensional Arts'}},
  transmutationLaws:{[genesis]:{...withGenesisRefinement(withGenesisIdentity(withApexTransmutation(withAdvancedTransmutation(withIntermediateTransmutation(candidateTransmutationLaw(food,substrate)))))),name:'Continental Living Transmutation'}}
 };}
 const context=(description,seconds=4)=>({actorId:'a',description,dc:8,cost:1,seconds,uses:1,requiresKnowledge:[],successFacts:[]});

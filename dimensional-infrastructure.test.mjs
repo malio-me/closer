@@ -165,3 +165,43 @@ test('material-funded rift bracing sustains an independent institutional apertur
 test('free transit yields canonical zero in the shared fare receipt',()=>{
  const s=openGate();s.dimensionalGates.gate.price=0;const before=structuredClone(s.economy.balances);const result=applyGateTravel(s,'b',ride(s));assert.equal(result.coinDelta,0);assert.deepEqual(JSON.parse(JSON.stringify(result)),result);assert.deepEqual(s.economy.balances,before);
 });
+
+import {candidateRunicLaw,prepareRunic,applyRunic} from './runic.mjs';
+import {withRunicIndustry} from './runic-industry.mjs';
+import {withRunicEnterprise,validateEnterpriseTarget} from './runic-enterprise.mjs';
+test('earned gate freight becomes commissioned Runic production and real institutional sale',()=>{
+ const s=readyGate(),g=s.dimensionalGates.gate;delete g.route;g.rift='rift';g.to='far';s.targets.portal.travel.to='far-realm';
+ const l=withRunicEnterprise(withRunicIndustry(candidateRunicLaw(2)));l.materials={plate:{tolerance:20,durability:20,families:['thermal','light']}};l.cores={crystal:{capacity:50,throughput:20}};
+ s.runicLaws={ra:l};s.runicPatterns={pattern:{law:'ra',glyphs:['thermal-warm','thermal-cool','light-illuminate','capacity-1'],material:'plate',core:'crystal'}};
+ s.runicSites={source:{location:'yard',pattern:'pattern'},destination:{location:'far-realm',pattern:'pattern'}};
+ // Isolated commissioned construct fixture, as in the enterprise suite;
+ // acceptance, procurement, freight, manufacturing and sale are real actions.
+ const maker={location:'yard',mana:100,knowledge:[],living:{health:{hp:100,injuries:[]}}};
+ s.actors.maker=maker;s.actors.b.location='far-realm';s.actors.b.mana=100;
+ s.runic={maker:{law:'ra',order:13,patterns:{pattern:4},study:{}}};
+ const artifact=()=>({creator:'maker',owner:'maker',proven:true,integrity:20,charge:50,apex:{construct:true},production:{recipe:'fit',application:'warm',maxBatch:2}});
+ s.runicArtifacts={source:artifact(),destination:artifact()};
+ Object.assign(s.goods.items,{plate:{kind:'material'},crystal:{kind:'material'},fitting:{kind:'material'},slag:{kind:'material'}});
+ s.goods.recipes.fit={inputs:{ore:2},outputs:{fitting:1},failure:{slag:1},tools:{}};
+ Object.assign(s.goods.stocks,{source:{},destination:{},vendor:{ore:8},buyer:{},b:{}});
+ s.world.entities.vendor={links:[{kind:'entity',id:'yard'}]};s.world.entities.buyer={links:[{kind:'entity',id:'far-realm'}]};
+ Object.assign(s.economy.balances,{vendor:20,buyer:50});s.organisations.guild.members.b={role:'worker'};
+ const run=(actor,site,kind,extra={},success=true)=>{const t={location:s.runicSites[site].location,progress:0,runic:{law:'ra',kind,subject:site,seconds:4,dc:1,...extra}};validateEnterpriseTarget(s,l,t);const p=prepareRunic(s,{actorId:actor},t);assert.equal(p.reason,undefined,JSON.stringify(p));s.actors[actor].mana-=p.action.cost;s.time+=p.action.seconds;return applyRunic(s,{actorId:actor},p,success);};
+ const terms={organisation:'guild',role:'worker',wage:2};
+ run('maker','source','offer-enterprise',terms);run('a','source','accept-enterprise',terms);
+ // Local commissioning parties at their real site; low-level fixture
+ // positions the maker, while the spatial owner actually realmwalks.
+ s.actors.maker.location='far-realm';run('maker','destination','offer-enterprise',terms);
+ refill(s);act(s,realm(s,'west'));run('a','destination','accept-enterprise',terms);refill(s);act(s,realm(s,'far'));
+ run('a','source','enterprise-buy',{item:'ore',amount:6,other:'vendor',price:12});assert.equal(s.goods.stocks.vendor.ore,2);
+ g.brace={site:'source',item:'ore',amount:2,duration:900};refill(s);act(s,here(s,'brace-transit-gate',{subject:'gate',amount:3,seconds:12}));
+ assert.equal(s.goods.stocks.source.ore,4);
+ refill(s);act(s,here(s,'gate-freight',{subject:'gate',fromSite:'source',toSite:'destination',item:'ore',amount:4,seconds:4}));
+ assert.equal(s.goods.stocks.source.ore,undefined);assert.equal(s.goods.stocks.destination.ore,4);assert.equal(supply(s).remaining,2);
+ const production=run('b','destination','enterprise-produce',{other:'fit',application:'warm',amount:2});
+ assert.equal(production.success,true);assert.equal(s.goods.stocks.destination.ore,undefined);assert.equal(s.goods.stocks.destination.fitting,2);assert.equal(production.coinDelta,4);
+ refill(s);act(s,realm(s,'west'));run('a','destination','enterprise-sell',{item:'fitting',amount:2,other:'buyer',price:20});
+ assert.equal(s.goods.stocks.buyer.fitting,2);assert.equal(s.goods.stocks.destination.fitting,undefined);
+ assert.equal(s.economy.balances.guild,104);assert.equal(s.economy.balances.vendor,32);assert.equal(s.economy.balances.buyer,30);assert.equal(s.economy.balances.b,24);
+ assert.deepEqual(JSON.parse(JSON.stringify(s)),s);
+});
