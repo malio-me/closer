@@ -103,6 +103,7 @@ const uint = x => Number.isSafeInteger(x) && x>=0;
 const actions = Object.freeze({practice:{cost:10,seconds:6,dc:12}});
 export function validate(s) {
  if(!s || s.schema!==2 || s.rulesVersion!=='b02b' || !validId(s.campaignId) || !uint(s.revision) || !uint(s.time) || !uint(s.rng) || s.rng>4294967295 || !record(s.actors) || !record(s.targets) || !record(s.history)) throw Error('invalid save');
+ if(Object.hasOwn(s,'embodiedAscension')&&s.embodiedAscension!==true)throw Error('invalid embodied rule');
  for(const [id,a] of Object.entries(s.actors)) if(!record(a)||!validId(id)||!validId(a.controller)||!validId(a.location)||!uint(a.mana)||!uint(a.attribute)||!uint(a.proficiency)||!Array.isArray(a.knowledge)||!a.knowledge.every(x=>typeof x==='string')) throw Error('invalid actor');
  for(const a of Object.values(s.actors)) if(Object.hasOwn(a,"living")){validateLiving(a.living);if(a.living.evidence?.some(e=>e.revision>s.revision))throw Error('future developmental evidence');}
  for(const [id,t] of Object.entries(s.targets)) if(!record(t)||!validId(id)||!validId(t.location)||!uint(t.progress)) throw Error('invalid target');
@@ -888,7 +889,7 @@ function visiblePreparation(s,q,p,b){
  const position=combatView(s,a).combatPosition;
  if(['sheltered','flanking'].includes(position?.mode))return false;
  const from=x.combatCoordinates,to=y.combatCoordinates;
- return from.location===to.location&&Math.hypot(from.x-to.x,from.y-to.y)<=2;
+ return from.location===to.location&&Math.hypot(from.x-to.x,from.y-to.y)<=2+(embodiedCapability(s,b).perception??0);
 }
 function earlyReaction(s,q,p){
  if(q.intent!=='attempt'||q.inputs!=null&&!q.inputs.composition||!preparableStrike(s,p)||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
@@ -1061,9 +1062,12 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  const soulUse=soulAccess?applySoulAccess(n,q,soulAccess):null;
  const cultivation=martial?applyMartial(n,q,martial,success):null;
  const techniqueUse=technique?applyTechniqueUse(n,q,technique):null;
+ // Legacy campaign pilot follows its original cultivation-only growth
+ // path. New campaigns compare actual before/after proofs after all
+ // application, protection and other native effects have resolved.
  const bodilyAttainment=success&&(martial||transmutation||arcane||soul||runic||dimensional||covenant||mysticism||godhood);
- const maxStaminaDelta=bodilyAttainment?growEndurance(s,n,q.actorId):0;
- const maxHpDelta=bodilyAttainment?growEmbodiedHealth(s,n,q.actorId):0;
+ let maxStaminaDelta=!s.embodiedAscension&&bodilyAttainment?growEndurance(s,n,q.actorId):0;
+ let maxHpDelta=!s.embodiedAscension&&bodilyAttainment?growEmbodiedHealth(s,n,q.actorId):0;
  const {health,formationEffect,divineProtection}=resolveIncomingDamage(n,q.actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId:q.targetId});
  let combatResult;
  if(interrupted)combatResult={kind:'strike',opponent:combat.opponent,hit:false,damage:0,interrupted};
@@ -1128,6 +1132,20 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  const spiritualInsight=applySoulInsight(n,q,soulInsight,success);
  const survivingSoul=retainSoul(n,q.actorId,death);
  const survivingSpirit=retainCovenantSpirit(n,q.actorId,death,survivingSoul);
+ if(s.embodiedAscension){
+  // Only the active practitioner and actual recipients of this action's
+  // impacts can acquire native protection/application proofs here.
+  const affected=new Set([q.actorId,...(combat?.kind==='strike'?[combat.opponent]:combat?.kind==='area'?combat.impacts.map(p=>p.opponent):[])]);
+  for(const id of affected){
+   if(!s.actors[id]?.living?.health||!n.actors[id]?.living?.health?.hp)continue;
+   const stamina=growEndurance(s,n,id),hp=growEmbodiedHealth(s,n,id);
+   if(id===q.actorId){maxStaminaDelta=stamina;maxHpDelta=hp;}
+   else if(stamina||hp){
+    const report=combatResult?.kind==='area'?combatResult.impacts.find(x=>x.opponent===id):combatResult;
+    if(report)report.embodiedGrowth={...(stamina?{maxStaminaDelta:stamina}:{}),...(hp?{maxHpDelta:hp}:{})};
+   }
+  }
+ }
  const result={status:'committed',revision:n.revision,roll,total,dc:action.dc,success,manaDelta:n.actors[q.actorId].mana-a.mana,...(maxStaminaDelta?{maxStaminaDelta}:{}),...(maxHpDelta?{maxHpDelta}:{}),...(exertion.cost||care?.staminaGain||combat?.staminaGain?{staminaDelta:n.actors[q.actorId].living.health.stamina-a.living.health.stamina}:{}),elapsed:action.seconds,observedProgress:success?1:0,...(certain?{resolution:'certain'}:{}),...(development?{development}:{}),...(health?{health}:{}),...(combatResult?{combat:combatResult}:{}),...(arenaResult?{arena:arenaResult}:{}),...(sponsorshipResult?{sponsorship:sponsorshipResult}:{}),...(interaction?{social:interaction}:{}),...(movement?{movement}:{}),...(departure?{departure}:{}),...(movement&&interception?{interception}:{}),...(withdrawal?{withdrawal:{provider:withdrawal.provider}}:{}),...(transit?{transit}:{}),...(occupation?{occupation}:{}),...(discovery?{discovery}:{}),...(formulaShare&&success?{formulaShare:{offered:true}}:{}),...(inventory?{inventory}:{}),...(publicService?{publicService}:{}),...(formationEffect?.report?{formation:formationEffect.report}:{}),...(institution?{institution}:{}),...(political?{political}:{}),...(military?{military}:{}),...(legacy?{legacy}:{}),...(death?{death}:{}),...(survivingSoul?{survivingSoul}:{}),...(survivingSpirit?{survivingSpirit}:{}),...(divine?{divine}:{}),...(cultivation?{cultivation}:{}),...(martialConditioning?{martialConditioning}:{}),...(martialMastery?{martialMastery}:{}),...(arcaneCultivation?{arcaneCultivation}:{}),...(spellUse?{spellUse}:{}),...(formulaInsight?{formulaInsight}:{}),...(runicCultivation?{runicCultivation}:{}),...(dimensionalResult?{dimensional:dimensionalResult}:{}),...(transmutationResult?{transmutation:transmutationResult}:{}),...(covenantResult?{covenant:covenantResult}:{}),...(mysticismResult?{mysticism:mysticismResult}:{}),...(godhoodResult?{godhood:godhoodResult}:{}),...(patronageResult?{patronage:patronageResult}:{}),...(divineProtection.report?{patronageEffect:divineProtection.report}:{}),...(runeUse?{runeUse}:{}),...(glyphInsight?{glyphInsight}:{}),...(soulCultivation?{soulCultivation}:{}),...(spiritualInsight?{spiritualInsight}:{}),...(soulUse?{soulUse}:{}),...(techniqueUse?{techniqueUse}:{}),...(goal?{npcAction:{intent:q.intent,targetId:q.targetId}}:{})};
  if(affiliation&&q.intent!=='request-care'&&achieved(result))result.affiliation=applyAffiliation(n,q.actorId,affiliation);
  const circleContest=applyCirclePrize(n,q,circlePrize,success)??recordCircleFinish(n,q,result);if(circleContest)result.circleContest=circleContest;

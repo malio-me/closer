@@ -41,8 +41,11 @@ function contact(s,a,b,c,seconds){
 function prepareReposition(s,a,t,seconds){
  const c=t.combat,actor=s.actors[a],old=position(s,a);
  if(old&&!samePoint(old,c.from)||!actor.living?.health.hp)return {reason:'combat-position-unavailable'};
- const d=distance(c.from,c.to),speed=1+embodiedCapability(s,a).agility;
- return {kind:'reposition',from:{...c.from},to:{...c.to},distance:d,seconds:Math.max(seconds,Math.ceil(d/speed)),staminaCost:Math.max(1,Math.ceil(d/4))};
+ const d=distance(c.from,c.to),body=embodiedCapability(s,a),speed=body.speed??1+body.agility;
+ // For newly embodied practitioners, accelerate and decelerate along the
+ // registered route. The authored minimum still governs terrain/setup.
+ const accel=body.acceleration,travel=body.system&&accel?d<=speed*speed/accel?2*Math.sqrt(d/accel):d/speed+speed/accel:d/speed;
+ return {kind:'reposition',from:{...c.from},to:{...c.to},distance:d,seconds:Math.max(seconds,Math.ceil(travel)),staminaCost:Math.max(1,Math.ceil(d/4))};
 }
 export function applyReposition(s,q,p,success){
  if(!success)return {kind:'reposition',moved:false};
@@ -263,7 +266,7 @@ function prepareImpact(s,q,t,seconds,damage,offense,refined){
  const domain=domainContest(s,q.actorId,b,t,seconds,offense,refined);
  const support=supportedPressure(combinedAuthorityPressure(contest,domain),group),pressure=support.adjustment;
  const breach=tacticalBreach(t,refined,group,opening);
- const dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0) +nativeEvasion(s,b,c.damageKind)+pressure+(c.damageKind==='kinetic'?embodiedCapability(s,b).agility-embodiedCapability(s,q.actorId).agility:0));if(!int(dc,1))return {reason:'overflow'};
+ const dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0) +nativeEvasion(s,b,c.damageKind)+pressure+(c.damageKind==='kinetic'?(embodiedCapability(s,b).reflexes??embodiedCapability(s,b).agility)-(embodiedCapability(s,q.actorId).reflexes??embodiedCapability(s,q.actorId).agility):0));if(!int(dc,1))return {reason:'overflow'};
  const physical=preparePhysical(x,{physical:{onSuccess:effect({...c,damage})}},s.revision,q.targetId);if(physical.reason)return physical;
  return {kind:'strike',opponent:b,dc,physical,guard:guard?.mode??null,...(group?{group}:{}),...(opening?{opening}:{}),...(guard?.counter?{counter:guard.counter}:{}),...(contest?{authorityContest:contest.report}:{}),...(domain?{domainContest:domain.report}:{}),...(breach?{breach}:{}),...(support.support?{authoritySupport:support.support}:{}),...((contest&&domain||support.support)?{authorityPressure:pressure>0?'suppressed':pressure<0?'dominant':'contested'}:{})};
 }

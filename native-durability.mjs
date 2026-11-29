@@ -106,7 +106,12 @@ export function fundedInterception(damage,percent,funded,advanced){
 // Provisional embodied capability of attained native architectures. A
 // drained reserve does not erase anatomy; damaged architecture can still
 // impair the current expression. This is not a common power rank.
-// Opt-in via the existing physical endurance pilot, preserving older saves.
+// New campaigns use the permanent embodied rule independently of the
+// optional ordinary endurance pilot. Unmarked historical campaigns retain
+// their established stamina-enabled semantics until explicitly migrated.
+export function embodiedEnabled(s,a){
+ const x=s.actors[a];return !!x?.living?.health&&(Object.hasOwn(x.living.health,'stamina')||s.embodiedAscension===true);
+}
 export function embodiedDevelopment(s,a){
  const m=s.martial?.[a],arc=s.arcane?.[a],soul=s.souls?.[a],runic=s.runic?.[a],sp=s.dimensional?.[a],g=s.transmutation?.[a],co=s.covenant?.[a],my=s.mysticism?.[a],div=s.divineFirmaments?.[a];
  const realm=m?.mc01?mcRealm(m):0;
@@ -129,15 +134,30 @@ export function embodiedDevelopment(s,a){
 }
 export function embodiedCapability(s,a){
  const h=s.actors[a]?.living?.health;
- if(!h?.hp||!Object.hasOwn(h,'stamina'))return {force:1,resistance:0,agility:0,endurance:0,system:null};
+ if(!h?.hp||!embodiedEnabled(s,a))return {force:1,resistance:0,agility:0,endurance:0,system:null};
  let best={force:1,resistance:0,agility:0,endurance:0,system:null};
+ // Distinct bodily expressions, not another rank or resource. Preserve
+ // the calibrated force/resistance curves; separate sensory and movement
+ // contributions are strongest-per-property, never multiplied together.
+ const differentiated=s.embodiedAscension===true;
+ if(differentiated)Object.assign(best,{speed:1,acceleration:1,reflexes:0,perception:0});
  for(const [system,depth] of embodiedDevelopment(s,a)){
   if(!depth)continue;
   const scale=2**depth,condition=architectureCondition(s,a,system);
   const force=1+Math.floor((scale-1)*condition/100),resistance=Math.floor(8*(scale-1)*condition/100),agility=Math.floor(2*depth*condition/100),endurance=10*(scale-1);
   // Hybrid paths do not multiply each other's bodily force. Take the
   // strongest available contribution separately for each bodily property.
-  best={force:Math.max(best.force,force),resistance:Math.max(best.resistance,resistance),agility:Math.max(best.agility,agility),endurance:Math.max(best.endurance,endurance),system:resistance>best.resistance?system:best.system};
+  best={...best,force:Math.max(best.force,force),resistance:Math.max(best.resistance,resistance),agility:Math.max(best.agility,agility),endurance:Math.max(best.endurance,endurance),system:resistance>best.resistance?system:best.system};
+  if(differentiated){
+   const extraSpeed=['martial','dimensional'].includes(system)?depth:0;
+   const extraReflex=['martial','soul'].includes(system)?depth:0;
+   const extraSense=['arcane','soul','dimensional','covenant','mysticism','godhood'].includes(system)?depth:0;
+   const functional=n=>Math.floor(n*condition/100);
+   best.speed=Math.max(best.speed,1+agility+functional(extraSpeed));
+   best.acceleration=Math.max(best.acceleration,1+functional(depth+(['martial','dimensional','transmutation'].includes(system)?depth:0)));
+   best.reflexes=Math.max(best.reflexes,agility+functional(extraReflex));
+   best.perception=Math.max(best.perception,functional(depth+extraSense));
+  }
  }
  return best;
 }

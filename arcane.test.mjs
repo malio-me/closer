@@ -563,3 +563,21 @@ test('earned Absolute Magi can exchange real native impacts while an ordinary op
  assert.equal(body.time-bodyStart,110);
  ctx.diagnostic('Absolute Magi depleted bodily exchanges '+JSON.stringify({capacity,initialStamina,gained,cost,output:option.delivery.amount,hits,bodilyDamage,elapsed:body.time-bodyStart,remainingHp:{a:body.actors.a.living.health.hp,b:body.actors.b.living.health.hp},remainingStamina:{a:body.actors.a.living.health.stamina,b:body.actors.b.living.health.stamina},mana:0,mortalDamage:mortal.result.combat.damage}));
 });
+
+
+test('default embodied rule grants real permanent capacity at earned Circle milestones without optional mortal stamina',async()=>{
+ const {embodiedCapability}=await import('./native-durability.mjs');
+ const initial=middleSetup();initial.embodiedAscension=true;assert.equal(initial.actors.a.living.health.stamina,undefined);
+ let s=firstFive(initial);assert.equal(s.arcane.a.circle,5);
+ const h=s.actors.a.living.health;assert.equal(h.maxHp,175);assert.equal(h.hp,175);assert.equal(h.maxStamina,130);assert.equal(h.stamina,100);
+ const before=embodiedCapability(s,'a');assert.equal(before.force,4);assert.equal(before.speed,5);assert.equal(before.acceleration,3);assert.equal(before.reflexes,4);assert.equal(before.perception,4);
+ s.actors.a.mana=0;assert.deepEqual(embodiedCapability(s,'a'),before);
+ const legacy=structuredClone(s);delete legacy.embodiedAscension;delete legacy.actors.a.living.health.stamina;delete legacy.actors.a.living.health.maxStamina;
+ assert.equal(embodiedCapability(legacy,'a').force,1);
+ const staminaFree=structuredClone(s);delete staminaFree.actors.a.living.health.stamina;delete staminaFree.actors.a.living.health.maxStamina;
+ assert.equal(embodiedCapability(staminaFree,'a').force,4);
+ s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ s.targets.run={location:'yard',progress:0,context:{actorId:'a',description:'Known unobstructed route',dc:1,cost:1,seconds:1,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'reposition',from:{x:0,y:0},to:{x:20,y:0},repeatable:true}};
+ const q1=q(s,'run','attempt'),out=resolve(s,q1,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.elapsed,6);assert.equal(out.result.staminaDelta,-5);assert.equal(out.result.manaDelta,0);
+ assert.equal(out.state.actors.a.combatCoordinates.x,20);assert.deepEqual(resolve(out.state,q1,'player'),out);assert.deepEqual(decode(JSON.stringify(out.state),s.campaignId),out.state);
+});

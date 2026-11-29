@@ -1,4 +1,4 @@
-import {embodiedDevelopment} from './native-durability.mjs';
+import {embodiedDevelopment,embodiedEnabled} from './native-durability.mjs';
 import {mcRealm} from './martial-mc01.mjs';
 import {fieldRemedy} from './field-items.mjs';
 import {deceased} from './lifecycle.mjs';
@@ -121,7 +121,13 @@ export function enduranceDevelopment(s,id){
 }
 export function growEndurance(before,after,id){
  const h=after.actors[id].living?.health;
- if(!h||!Object.hasOwn(h,'stamina'))return 0;
+ if(!h?.hp||!embodiedEnabled(after,id))return 0;
+ // Initialize the existing health-owned stamina reservoir on the first
+ // actually attained embodied milestone in a new campaign. No historical
+ // actor is rewritten, and later development never refills spent stamina.
+ const first=after.embodiedAscension===true&&!Object.hasOwn(h,'stamina')&&embodiedDevelopment(after,id).some(([,depth])=>depth>0);
+ if(first){h.stamina=100;h.maxStamina=100+enduranceDevelopment(after,id);return h.maxStamina;}
+ if(!Object.hasOwn(h,'stamina'))return 0;
  const gain=Math.max(0,enduranceDevelopment(after,id)-enduranceDevelopment(before,id));
  if(!gain)return 0;
  const delta=Math.min(gain,Number.MAX_SAFE_INTEGER-h.maxStamina);
@@ -134,7 +140,7 @@ export function growEndurance(before,after,id){
 // retroactive rank bonus, injury cure, or active-reserve conversion.
 export function growEmbodiedHealth(before,after,id){
  const h=after.actors[id].living?.health;
- if(!h?.hp||!Object.hasOwn(h,'stamina'))return 0;
+ if(!h?.hp||!embodiedEnabled(after,id))return 0;
  const capacity=s=>Math.max(0,...embodiedDevelopment(s,id).map(([,depth])=>25*(2**depth-1)));
  const delta=Math.min(Math.max(0,capacity(after)-capacity(before)),Number.MAX_SAFE_INTEGER-h.maxHp);
  // As with ordinary living health advancement, retain the existing absolute
