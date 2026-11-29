@@ -1,7 +1,7 @@
 // Trusted campaign host: one player action plus a bounded number of autonomous
 // turns, committed atomically via the existing provider revision contract.
 import {decode,digest} from './cloud-adapter.mjs';
-import {resolve,resolveEncounter,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers,inspectSpellApplication,inspectOriginalTechnique,inspectOriginalRunic} from './engine.mjs';
+import {resolve,resolveEncounter,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers,inspectSpellApplication,inspectOriginalTechnique,inspectOriginalRunic,inspectRunicApplication} from './engine.mjs';
 import {reconcile} from './bridge.mjs';
 import {statusWindows,actionWindows} from './system-windows.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -28,6 +28,7 @@ export function inspectTechniqueDesign(snapshot,campaignId,principal,actorId,des
 export function inspectFormula(snapshot,campaignId,principal,actorId,formula){return inspectOriginalFormula(decode(snapshot.text,campaignId),actorId,principal,formula);}
 export function inspectShareFormula(snapshot,campaignId,principal,actorId,share){return inspectFormulaShare(decode(snapshot.text,campaignId),actorId,principal,share);}
 export function inspectOfferedFormulas(snapshot,campaignId,principal,actorId){return inspectFormulaOffers(decode(snapshot.text,campaignId),actorId,principal);}
+export function inspectInscriptionApplication(snapshot,campaignId,principal,actorId,targetId,siteId){return inspectRunicApplication(decode(snapshot.text,campaignId),actorId,principal,targetId,siteId);}
 export function inspectApplication(snapshot,campaignId,principal,actorId,targetId,spell){return inspectSpellApplication(decode(snapshot.text,campaignId),actorId,principal,targetId,spell);}
 export function inspectComposition(snapshot,campaignId,principal,actorId,composition){return inspectCombatComposition(decode(snapshot.text,campaignId),actorId,principal,composition);}
 export function prepareGameplay(snapshot,q,principal,{worldTurns=1}={}){

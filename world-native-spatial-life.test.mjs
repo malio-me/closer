@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createStartingWorld} from './starting-world.mjs';
 import {resolve,validate,view} from './engine.mjs';
 const fresh=(discipline,region)=>createStartingWorld({campaignId:'native-'+discipline,playerName:'Mira',region,creation:{origin:'commoner',discipline}});
-function harness(s){s.actors.a.attribute=100;return {get state(){return s;},npc(actorId){const q={requestId:'native-npc-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId,intent:'npc-turn',targetId:actorId};const r=resolve(s,q,'world');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);return r.result;},learn(facts){if(!facts.length)return;const q={requestId:'native-learn-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts}};const r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);},act(intent,targetId){const q={requestId:'native-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId};const r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;},step(intent,targetId){const r=this.act(intent,targetId);assert.equal(r.status,'committed',JSON.stringify(r));assert.equal(r.success,true,JSON.stringify(r));return r;}};}
+function harness(s){s.actors.a.attribute=100;return {get state(){return s;},npc(actorId,allowIdle=false){const q={requestId:'native-npc-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId,intent:'npc-turn',targetId:actorId};const r=resolve(s,q,'world');if(allowIdle&&r.result.reason==='no-feasible-goal'){assert.equal(r.state,s);return r.result;}assert.equal(r.result.status,'committed',JSON.stringify({result:r.result,actorId,time:s.time,actor:s.actors[actorId],covenant:s.covenant?.[actorId],pacts:s.covenantPacts}));s=r.state;validate(s);assert.deepEqual(resolve(s,q,'world').result,r.result);return r.result;},learn(facts){if(!facts.length)return;const q={requestId:'native-learn-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts}};const r=resolve(s,q,'gm');assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;validate(s);},act(intent,targetId){const q={requestId:'native-'+s.revision+'-'+targetId,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId};const r=resolve(s,q,'player');if(r.result.status==='committed'){s=r.state;validate(s);assert.deepEqual(resolve(s,q,'player').result,r.result);}return r.result;},step(intent,targetId){const r=this.act(intent,targetId);assert.equal(r.status,'committed',JSON.stringify(r));assert.equal(r.success,true,JSON.stringify(r));return r;}};}
 test('ordinary dimensional enrollment starts unawakened and requires native evidence before orientation',()=>{
  const h=harness(fresh('dimensional','asteria'));assert.equal(h.state.dimensionalLaws['foundation-dimensional'].maxAttainment,19);assert.equal(h.state.dimensionalLaws['foundation-dimensional'].refinementLaw.version,1);
  assert.deepEqual(h.state.dimensional.a.proofs,[]);assert.equal(h.act('attempt','spatial-orient').status,'rejected');h.step('cultivate-dimensional','spatial-awaken');
@@ -297,7 +297,7 @@ test('Genesis practitioner earns I-XVII through actual healing, bilateral symbio
  // The disposable campaign actually uses its earned destructive capability.
  // No residents or real-world campaign saves are involved.
  h.step('gather','genesis-harvest-moss-grove');back();
- provision(0,80,14);outward();
+ provision(0,80,14);while(m().strain>l.strain-20)regulate();outward();
  const lost=step('unmake-conservation-realm');assert.equal(lost.transmutation.scopeEffect.populationBefore,420);assert.equal(lost.transmutation.scopeEffect.populationAfter,0);
  assert.equal(lost.transmutation.scopeEffect.affected,420);assert.deepEqual(lost.transmutation.scopeEffect.regions,[region,other].sort());
  assert.equal(lost.transmutation.gcuDelta,-80);assert.deepEqual(h.state.biospheres[region].populations,{});assert.deepEqual(h.state.biospheres[other].populations,{});
@@ -353,7 +353,11 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  const open=(group,n)=>{for(let i=1;i<=n;i++)if(!m().open.includes(group+'-'+i)){refill();step(group+'-'+i);}};
  const study=k=>{refill();step(k);};
  h.step('attempt','root-survey-annex');
- const spiritTurn=(who=spirit)=>{for(let i=0;h.state.time<h.state.actors[who].agency.routine.nextAt&&i<30;i++){if(annex()){h.step('move','road-root-annex-return');h.step('move','road-root-annex');}else{h.step('move','road-root-annex');h.step('move','road-root-annex-return');}}return h.npc(who);};
+ // A due actor may legitimately be idle while all relevant goals cool
+ // down. Advance actual world time via the existing local round trip;
+ // never treat an idle response as permission or an earned action.
+ const waitInterval=()=>{if(annex()){h.step('move','road-root-annex-return');h.step('move','road-root-annex');}else{h.step('move','road-root-annex');h.step('move','road-root-annex-return');}};
+ const spiritTurn=(who=spirit)=>{for(let i=0;h.state.time<h.state.actors[who].agency.routine.nextAt&&i<30;i++)waitInterval();const out=h.npc(who,true);if(out.reason==='no-feasible-goal')waitInterval();return out;};
  const until=(predicate,who=spirit)=>{for(let i=0;!predicate()&&i<36;i++)spiritTurn(who);assert.ok(predicate(),JSON.stringify({who,time:h.state.time,spirit:h.state.covenant[who],pact:pact(),location:local()}));};
  step('perceive');open('facet',12);study('communication');refill();
  while(h.state.actors.a.mana<85)h.step('rest','mana-rest-elaris-capital');until(()=>h.state.spiritMessages?.a?.spirit===spirit);step('receive-song');assert.equal(m().proofs.length,2);
@@ -398,6 +402,12 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  const ready=(need=24)=>{restFund();reserve(need);};
  function fundTimed(need){maintain();for(let i=0;h.state.actors.a.mana<85&&i<12;i++){h.step('rest','mana-rest-'+local());maintain();}assert.ok(h.state.actors.a.mana>=85);reserve(need);}
  train('chamber',4);learn('projection');fundTimed(32);
+ // Remote training cannot renew a local agreement. Fund the independent
+ // spirit before leaving and renew the actual pact while both are present.
+ // A long bodily rest after embodiment could otherwise consume its window.
+ until(()=>sm(spirit).cru>=18&&sm(spirit).strain<=4&&h.state.actors[spirit].mana>=40,spirit);
+ renewPact('root-player-pact',spirit,'root-player-',true);
+ assert.ok(pact().until-h.state.time>3500);
  h.step('move','road-root-annex');assert.equal(h.state.actors[spirit].location,'elaris-capital');
  assert.equal(h.act('attempt','root-player-projection').status,'rejected');
  until(()=>pact().permission?.target==='root-player-projection',spirit);
@@ -405,6 +415,8 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  // Prepare the embodiment gates before independently resolved physical return.
  train('link',36);train('chamber',5);learn('embodiment');ready(30);
  until(()=>pact().embodied===true&&h.state.actors[spirit].location===local(),spirit);
+ assert.ok(pact().until>h.state.time,'pact expired during remote training/embodiment');
+ maintain();
  until(()=>pact().permission?.target==='root-player-embodiment',spirit);
  const embodied=h.step('attempt','root-player-embodiment');assert.equal(m().proofs.length,9);assert.equal(h.state.actors[spirit].location,local());
  train('channel',48);train('node',48);train('link',48);train('chamber',6);learn('transformation');ready(26);
