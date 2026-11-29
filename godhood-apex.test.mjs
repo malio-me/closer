@@ -84,3 +84,13 @@ test('contextual delegation retains independent acceptance and actual source exp
  act(s,s.targets[id+'-accept'],'other');const before=m(s).deu,uses=m(s).manifestation.remaining;
  act(s,s.targets[id+'-use'],'other');assert.equal(m(s).deu,before-5000);assert.equal(m(s).manifestation.remaining,uses-1);assert.ok(plan(s,s.targets[id+'-use'],'other').reason);
 });
+
+test('contextual constellation discovery uses native dependencies and affordable batch sizes',()=>{
+ const s=twelve(),before=JSON.stringify(s),options=firmamentTrainingOptions(s,a);
+ assert.equal(JSON.stringify(s),before);
+ const x=options.find(o=>o.target.godhood.kind==='open-constellation'&&o.target.godhood.subject==='facet');
+ assert.ok(x);assert.ok(x.positions.length>0&&x.positions.length<=64);
+ assert.equal(options.some(o=>o.target.godhood.kind==='open-constellation'&&o.target.godhood.subject==='channel'),false);
+ const selected=divineTrainingAction(s,{actorId:a,kind:'open-constellation',subject:'facet',amount:x.positions.length});Object.assign(s.targets,selected.inputs.targets);
+ const balance=m(s).deu;act(s,s.targets[selected.targetId]);assert.equal(m(s).deu,balance-x.deuCost);assert.ok(x.positions.every(k=>m(s).open.includes(k)));validateGodhood(s);
+});

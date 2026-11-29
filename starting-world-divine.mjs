@@ -233,7 +233,7 @@ export function divineJurisdictionDefinitions(s,{entity,link,fact,route}){
  const rf=add(rivalDomain,'divine-domain','Threshold and hospitality','A distinct jurisdiction sharing the hearth concept; competing manifestations must be genuine.',[link('entity',realm)]);
  divineDomains[rivalDomain]={law,location:realm,fact:rf,concept:s.divineDomains['domain-hearth'].concept,custodian:'deity-hearth'};
  knowledge[rival].push(rf);knowledge['deity-hearth'].push(rf);
- return {definition:{entities,facts,targets},knowledge,registration:{divineDomains,divineEssenceSources,divineFirmamentEnroll:{[rival]:{law,talent:{group:'divine',disciplines:['godhood'],profile:'B'},focus:'authority'}}}};
+ return {definition:{entities,facts,targets:Object.fromEntries(Object.entries(targets).filter(([,t])=>!t.godhood))},knowledge,registration:{targets:Object.fromEntries(Object.entries(targets).filter(([,t])=>t.godhood)),divineDomains,divineEssenceSources,divineFirmamentEnroll:{[rival]:{law,talent:{group:'divine',disciplines:['godhood'],profile:'B'},focus:'authority'}}}};
 }
 
 // Small reusable progression curriculum, shared native definitions and

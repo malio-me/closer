@@ -25,7 +25,7 @@ export function playerCovenantAgreement(s,{entity,link,route,person,batch}){
  b.entities[pact2]=entity('covenant','Reedmist reciprocal agreement','Proposed reciprocal cooperation; neither participant is bound before actual acceptance.',[link('actor','a'),link('actor',second)]);
  b.facts[secondFact]={entityId:pact2,text:'Each party contributes one resonance unit; further permissions are separate and revocable.',kind:'fact',discovery:'narrative'};
  b.entities[network]=entity('covenant','Twin Rootwater Accord','A proposed cooperative network, requiring both independent spirits to join.',[link('actor','a'),link('actor',spirit),link('actor',second)]);
- b.facts[networkFact]={entityId:network,text:'Both fulfilled agreements must remain operational. Each joint application requires both partners to authorize the exact use.',kind:'fact',discovery:'resolved'};
+ b.facts[networkFact]={entityId:network,text:'Both fulfilled agreements must remain operational. Each joint application requires both partners to authorize the exact use.',kind:'fact',discovery:'narrative'};
  Object.assign(b.entities,extra.entities);Object.assign(b.facts,extra.facts);Object.assign(b.targets,extra.targets);
  b.actors=extra.actors;b.accounts=extra.accounts;b.stocks=extra.stocks;b.lifecycles=extra.lifecycles;
  b.actors[second].knowledge.push(nature,secondFact,networkFact);b.actors[second].agency.shareable.push(nature,secondFact);
@@ -111,7 +111,7 @@ export function covenantApexGrounds(s,{entity,link,route}){
  if(!s.covenant?.a)return null;
  const annex='rootwater-echo-annex',isle='rootwater-distant-echo',realm='rootwater-echo-realm',world='rootwater-echo-world',other='rootwater-distant-world',region='rootwater-echo-region',far='rootwater-distant-region',network='rootwater-twin-accord';
  const entities={},facts={},worldScopes={},biospheres={},targets={},goals=[];
- const record=(id,kind,name,summary,links=[])=>{entities[id]=entity(kind,name,summary,links);const f='fact-'+id;facts[f]={entityId:id,text:summary,kind:'fact',discovery:'resolved'};return f;};
+ const record=(id,kind,name,summary,links=[])=>{entities[id]=entity(kind,name,summary,links);const f='fact-'+id;facts[f]={entityId:id,text:summary,kind:'fact',discovery:'narrative'};return f;};
  const isleFact=record(isle,'location','Distant Echo Isle','A separately bounded threshold in a second echo world.',[link('entity',annex)]);
  for(const [id,kind,parent,name,locations] of [[realm,'realm',null,'Rootwater Echo Realm'],[world,'world',realm,'Near Echo World'],[other,'world',realm,'Distant Echo World'],[region,'region',world,'Rootwater Echo Region',[annex]],[far,'region',other,'Distant Echo Region',[isle]]]){
   worldScopes[id]={kind,...(parent?{parent}:{}),...(locations?{locations}:{}),fact:record(id,kind,name,'Mapped spiritual scope: '+name,parent?[link('entity',parent)]:[]),resistance:2};
