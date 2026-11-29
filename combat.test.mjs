@@ -256,3 +256,49 @@ test('ordinary composed retaliation enters earlier and equal-time contact using 
   assert.equal(out.result.combat.exchange,undefined);assert.equal(out.state.actors.b.living.health.stamina,s.actors.b.living.health.stamina);
  }
 });
+
+
+test('first visible ordinary preparation allows independent responses without fabricated prior assault; surprise stays possible',async()=>{
+ const {fixture,resolveEncounter,validate}=await import('./engine.mjs');
+ const {ordinaryHuman}=await import('./living-actor.mjs');
+ const {emptyWorld}=await import('./world-registry.mjs');
+ const {inspectComposition,prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ const setup=({known=true,caution=90,blind=false,stamina=100,distance=2,tempo='heavy',due=true,authored=false}={})=>{
+  const s=fixture('first-contact');s.world=emptyWorld('gm');
+  const body=(name,controller,x,attribute)=>({controller,location:'yard',attribute,proficiency:0,mana:0,knowledge:[],living:ordinaryHuman(name),combatCoordinates:{location:'yard',x,y:0}});
+  s.actors.a=body('Attacker','player',0,14);s.actors.b=body('Defender','world',distance,80);
+  Object.assign(s.actors.a.living.health,{stamina:100,maxStamina:100});Object.assign(s.actors.b.living.health,{stamina,maxStamina:100});
+  s.actors.b.agency={personality:{ambition:100-caution,diligence:80,caution,compassion:10,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:due?0:1},combatTactics:true};
+  if(blind)s.actors.b.living.health.injuries.push({id:'eye-wound',site:'eyes',description:'Sight obstructed',blocks:['sight']});
+  for(const id of ['a','b']){
+   s.world.entities['person-'+id]={kind:'person',name:s.actors[id].living.name,summary:'Recognised local person',links:[{kind:'actor',id}],revision:0};
+   s.world.facts['fact-person-'+id]={entityId:'person-'+id,text:'Recognised local person',kind:'fact',discovery:'narrative',revision:0};
+  }
+  s.actors.a.knowledge.push('fact-person-b');if(known)s.actors.b.knowledge.push('fact-person-a');
+  if(authored)s.targets['owned-brace']={location:'yard',progress:0,context:{actorId:'b',description:'Brace',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'guard',mode:'brace',repeatable:true}};
+  let targetId,inputs;
+  if(distance>2){
+   targetId='opening';s.targets.opening={location:'yard',progress:0,context:{actorId:'a',description:'Prepared ordinary strike',dc:1,cost:1,seconds:8,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent:'b',damage:18,damageKind:'kinetic',reach:distance,tempo:'heavy',repeatable:true}};
+  }else{
+   const p=inspectComposition({text:JSON.stringify(s)},s.campaignId,'player','a',{unarmed:{opponent:'b',tempo}});assert.ok(p.ready,JSON.stringify(p));({targetId,inputs}=p);
+  }
+  const q={requestId:'first',campaignId:s.campaignId,expectedRevision:0,rulesVersion:s.rulesVersion,actorId:'a',intent:'attempt',targetId,...(inputs?{inputs}:{})};
+  validate(s);return {s,q};
+ };
+ for(const [caution,kind,authored] of [[90,'guard',false],[0,'strike',false],[90,'guard',true]]){
+  const {s,q}=setup({caution,authored}),snapshot={revision:'before',text:JSON.stringify(s)},before=JSON.stringify(s);
+  assert.deepEqual(s.actors.b.agency.memory,[]);
+  const plan=prepareGameplay(snapshot,q,'player',{worldTurns:1});assert.equal(plan.kind,'write');assert.equal(JSON.stringify(s),before);
+  const next=JSON.parse(plan.after),receipt=next.history.first.result,reaction=receipt.combat.exchange.reaction;
+  validate(next);assert.equal(reaction.kind,kind);assert.equal(reaction.awareness,'visible-preparation');assert.equal(reaction.at,2);assert.equal(next.time,8);assert.equal(next.revision,2);
+  const npc=Object.values(next.history).map(x=>x.result).find(x=>x.npcAction);assert.ok(npc);
+  assert.equal(npc.staminaDelta,kind==='guard'?-5:-2);assert.equal(next.actors.b.living.health.stamina,100+npc.staminaDelta);
+  if(authored)assert.equal(npc.npcAction.targetId,'owned-brace');
+  assert.equal(next.actors.b.agency.memory.filter(m=>m.actorId==='a'&&['attacked-hit','attacked-miss'].includes(m.outcome)).length,1);
+  const committed={revision:'after',text:plan.after};assert.equal(reconcileGameplay(committed,q,'player').status,'committed');assert.deepEqual(prepareGameplay(committed,q,'player',{worldTurns:1}).result,receipt);
+ }
+ for(const options of [{known:false},{blind:true},{stamina:1},{tempo:'quick'},{due:false},{distance:3}]){
+  const {s,q}=setup(options),out=resolveEncounter(s,q,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(out.state);
+  assert.equal(out.result.combat.exchange,undefined);assert.equal(out.state.revision,1);assert.equal(out.state.actors.b.living.health.stamina,s.actors.b.living.health.stamina);
+ }
+});

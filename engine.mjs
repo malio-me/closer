@@ -708,14 +708,17 @@ function validComposition(x){
   (Object.hasOwn(x,'opponent')||Object.hasOwn(x,'tempo')?validId(x.opponent)&&['quick','committed','heavy'].includes(x.tempo):true);
 }
 // Shared local disclosure, not an enumeration of private actor identities.
-function disclosedCombatOpponent(s,a,opponent){
+function knownCombatActor(s,a,opponent){
+ return s.actors[a].knowledge.some(k=>s.world?.entities[s.world.facts[k]?.entityId]?.links.some(z=>z.kind==='actor'&&z.id===opponent));
+}
+function disclosedCombatOpponent(s,a,opponent,awareness){
  const actor=s.actors[a],b=s.actors[opponent];
  if(a===opponent||!b?.living?.health.hp||b.location!==actor.location)return false;
- return actor.knowledge.some(k=>s.world?.entities[s.world.facts[k]?.entityId]?.links.some(z=>z.kind==='actor'&&z.id===opponent))||
+ return knownCombatActor(s,a,opponent)||
   Object.values(s.targets).some(t=>t.location===actor.location&&!t.secret&&(t.social?.npc===opponent||t.context?.actorId===a&&t.combat?.opponent===opponent&&!t.combat.fatal&&t.context.requiresKnowledge.every(k=>actor.knowledge.includes(k))))||
-  actor.agency?.combatTactics===true&&combatAwareness(s,a).threats.has(opponent);
+  actor.agency?.combatTactics===true&&(awareness??combatAwareness(s,a)).threats.has(opponent);
 }
-function composeCombat(s,a,x){
+function composeCombat(s,a,x,awareness){
  if(!validComposition(x))return null;
  const actor=s.actors[a];
  if(x.unarmed){
@@ -724,7 +727,7 @@ function composeCombat(s,a,x){
   // Same local disclosure boundary as other contextual interactions.
   // An independently observed attacker also becomes an eligible opponent
   // for tactical NPCs. Never search private targets to disclose an actor.
-  if(!disclosedCombatOpponent(s,a,opponent))return null;
+  if(!disclosedCombatOpponent(s,a,opponent,awareness))return null;
   // Candidate ordinary impact values; attained force, actual opposing
   // protection and the shared exertion/tempo law determine delivered harm.
   const damage={quick:6,committed:12,heavy:18}[tempo];
@@ -771,7 +774,7 @@ function composeCombat(s,a,x){
  if(t.beastUtility||p.hunterKit||p.naturalForm||p.scaling==='patronage'||t.covenantUse||t.mysticismUse||t.godhoodUse||t.arcaneUse?.origin||t.soulAccess?.trait||t.dimensionalUse?.authority||t.runicUse&&['network','array','construct','relay','authority'].some(k=>Object.hasOwn(t.runicUse,k)))return null;
  // A target must already be locally disclosed by a known encounter; never
  // enumerate hidden actors or grant lethal authority against another foe.
- if(!guard&&x.opponent!==p.opponent&&(p.fatal||p.injury||!disclosedCombatOpponent(s,a,x.opponent)))return null;
+ if(!guard&&x.opponent!==p.opponent&&(p.fatal||p.injury||!disclosedCombatOpponent(s,a,x.opponent,awareness)))return null;
  const target=structuredClone(t);target.progress=0;target.context.uses=1;
  if(!guard)target.context.seconds=Math.max(context.seconds,tempoProfile(x.tempo).seconds);
  if(x.spell){const m=s.arcane?.[a],spell=s.arcaneSpells?.[x.spell];if(!t.arcaneUse||Object.keys(t.arcaneUse).some(k=>!['spell','application'].includes(k))||!m?.spells?.[x.spell]?.proven||spell?.law!==m.law)return null;target.arcaneUse.spell=x.spell;target.context.seconds=Math.max(target.context.seconds,spell.seconds);}
@@ -864,10 +867,31 @@ function simultaneousStrikes(s,p,other){
   return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&m.circle<3&&!m.barrier&&!s.arcaneLaws[m.law]?.refinementLaw)&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
  });
 }
+// A conservative open-space first-contact cue, not omniscient knowledge
+// of an intended attack. Only recognisable ordinary bodily preparation
+// inside close contact range is eligible without prior combat observation.
+// Secret preparations, concealed positions and non-visual native effects
+// require actual prior awareness or a future native perception law.
+function visiblePreparation(s,q,p,b){
+ const a=q.actorId,x=s.actors[a],y=s.actors[b],c=p.t.combat;
+ if(p.t.secret||c.scaling||c.damageKind!=='kinetic'||exchangeNative.some(k=>Object.hasOwn(p.t,k))||p.action.seconds<=2||!knownCombatActor(s,b,a))return false;
+ if(y.living.health.injuries.some(i=>i.blocks?.some(k=>['sight','vision','perception'].includes(k))))return false;
+ const position=combatView(s,a).combatPosition;
+ if(['sheltered','flanking'].includes(position?.mode))return false;
+ const from=x.combatCoordinates,to=y.combatCoordinates;
+ return from.location===to.location&&Math.hypot(from.x-to.x,from.y-to.y)<=2;
+}
 function earlyReaction(s,q,p){
  if(q.intent!=='attempt'||q.inputs!=null&&!q.inputs.composition||!preparableStrike(s,p)||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
  const b=p.combat.opponent,foe=s.actors[b];
- if(!s.actors[q.actorId].combatCoordinates||!foe?.combatCoordinates||foe.controller!=='world'||!foe.agency?.combatTactics||!foe.agency.routine||!due(foe,s.time)||!combatAwareness(s,b).threats.has(q.actorId))return null;
+ if(!s.actors[q.actorId].combatCoordinates||!foe?.combatCoordinates||foe.controller!=='world'||!foe.agency?.combatTactics||!foe.agency.routine||!due(foe,s.time))return null;
+ const awareness=combatAwareness(s,b),first=!awareness.threats.has(q.actorId);
+ if(first){
+  if(!visiblePreparation(s,q,p,b))return null;
+  // Ephemeral observation for this deliberation only. No fabricated attack
+  // receipt, relationship change, or durable memory before actual contact.
+  awareness.threats.set(q.actorId,{actorId:q.actorId,kind:'kinetic',time:s.time,hit:false,preparing:true});
+ }
  const requestId='reaction-'+hash([q.requestId,s.revision,b]).slice(0,32);
  if(Object.hasOwn(s.history,requestId)||requestId===q.requestId)return null;
  const turn={requestId,campaignId:s.campaignId,expectedRevision:s.revision,actorId:b,intent:'npc-turn',targetId:b,rulesVersion:s.rulesVersion};
@@ -883,8 +907,8 @@ function earlyReaction(s,q,p){
   if(candidate.contextualTarget&&!candidate.q.targetId.startsWith('composed-combat-'))return false;
   if(candidate.q.targetId.startsWith('composed-combat-')&&!['guard','reposition'].includes(x.combat.kind)&&!preparableStrike(s,x))return false;
   if(x.action.seconds>p.action.seconds||x.combat.kind==='strike'&&x.combat.opponent!==q.actorId)return false;
-  return x.action.seconds<p.action.seconds||simultaneousStrikes(s,p,x);
- });
+  return x.action.seconds<p.action.seconds||!first&&simultaneousStrikes(s,p,x);
+ },awareness);
  if(!chosen)return null;
  const simultaneous=chosen.planned.action.seconds===p.action.seconds;
  // Commit exactly the independently ranked feasible response. Re-selecting
@@ -895,7 +919,7 @@ function earlyReaction(s,q,p){
  const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
  // Only the player's actual resource changes and visible response are
  // projected, not the opponent's reserve, roll or undisclosed capability.
- return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
+ return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(first?{awareness:'visible-preparation'}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
 }
 function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  validate(s);
@@ -1471,12 +1495,12 @@ function npcDevelopmentChoices(s,actorId,principal){
  }
  return {choices,targets,invention};
 }
-function selectNpc(s,q,principal,eligible=()=>true){
- const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,strategic=!!a.agency.militaryStrategy,awareness=tactical?combatAwareness(s,q.actorId):null;
+function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
+ const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,strategic=!!a.agency.militaryStrategy,awareness=tactical?(contactAwareness??combatAwareness(s,q.actorId)):null;
  let best=null,bestScore=-Infinity;
  const consider=candidate=>{if(!eligible(candidate))return;const score=goalScore(s,q.actorId,candidate.goal)+(tactical?tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness):0)+strategicAdjustment(s,q.actorId,candidate.goal,candidate.planned);if(score>bestScore){bestScore=score;best=candidate;}};
  const growth=tactical||strategic?{choices:[],targets:{}}:npcDevelopmentChoices(s,q.actorId,principal);
- const goals=[...rankedGoals(s,q.actorId),...growth.choices].sort((x,y)=>goalScore(s,q.actorId,y)-goalScore(s,q.actorId,x)||(x.id<y.id?-1:x.id>y.id?1:0));
+ const goals=[...rankedGoals(s,q.actorId,awareness),...growth.choices].sort((x,y)=>goalScore(s,q.actorId,y)-goalScore(s,q.actorId,x)||(x.id<y.id?-1:x.id>y.id?1:0));
  for(const goal of goals){
   if(!runicRoutineRelevant(s,goal))continue;
   if(tactical&&!tacticalAllowed(s,q.actorId,goal,awareness))continue;
@@ -1536,7 +1560,7 @@ function selectNpc(s,q,principal,eligible=()=>true){
     for(const opponent of awareness.threats.keys()){
      if(opponent===t.combat.opponent||retargets>=16)continue;
      const candidate={template,opponent,tempo:t.combat.tempo??'committed',investment:1};
-     if(composeCombat(s,q.actorId,candidate)){options.push(candidate);retargets++;}
+     if(composeCombat(s,q.actorId,candidate,awareness)){options.push(candidate);retargets++;}
     }
    }
    if(t.combat.kind!=='reposition')continue;
@@ -1546,7 +1570,7 @@ function selectNpc(s,q,principal,eligible=()=>true){
    if(Number.isSafeInteger(mid.x)&&Number.isSafeInteger(mid.y))options.push({movement:{template,to:mid}});
   }
   for(const option of options){
-   const x=option.breathing?contextualBreathing(s,q.actorId):composeCombat(s,q.actorId,option);if(!x)continue;
+   const x=option.breathing?contextualBreathing(s,q.actorId):composeCombat(s,q.actorId,option,awareness);if(!x)continue;
    const contextualTarget=s.targets[x.id]?undefined:x.target;
    const planning=contextualTarget?{...s,targets:{...s.targets,[x.id]:x.target}}:s;
    const goal={id:x.id,source:'combat',targetId:x.id,intent:'attempt',motive:'survival',priority:20,repeat:true,done:false};

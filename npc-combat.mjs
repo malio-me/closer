@@ -95,7 +95,7 @@ export function tacticalAdjustment(s,a,g,p,awareness){
  }else if(c.kind==='strike'){
   const foe=awareness.threats.get(c.opponent),rel=n.relationships[c.opponent];
   if(foe){score+=25+Math.floor((rel?.resentment??0)/4);const until=foe.time+(tempoProfile(foe.tempo)?.recovery??0);
-   if(until>=s.time+p.action.seconds)score+=25;
+   if(!foe.preparing&&until>=s.time+p.action.seconds)score+=25;
   }
   const recentAttempt=awareness.history.find(e=>e.opponent===c.opponent&&e.kind===c.damageKind);
   if(recentAttempt?.outcome==='combat-countered')score-=35-12*((c.investment??1)-1);
@@ -128,10 +128,10 @@ export function tacticalOutcome(result){
  return 'combat-hit';
 }
 
-export function reactiveCombatGoals(s,a){
+export function reactiveCombatGoals(s,a,contactAwareness){
  const actor=s.actors[a],n=actor.agency;
  if(!n.combatTactics)return [];
- const observed= combatAwareness(s,a),recovering=!!activeRecovery(s,a);
+ const observed=contactAwareness??combatAwareness(s,a),recovering=!!activeRecovery(s,a);
  if(!observed.threats.size&&!recovering&&!observed.trails.length)return [];
  const actions=Object.entries(s.targets).filter(([id,t])=>{
   // Committed contextual targets are historical receipts, not authored
