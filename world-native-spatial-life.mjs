@@ -139,12 +139,12 @@ export function spatialRiftFoundation(s,{entity,link}){
  addFact(riftFar,'Glassreach Basin','realm','An isolated quartz basin reached by a natural seasonal rift. A sheltered survey camp provides ordinary rest.',null);
  addFact(farAnchor,'Glassreach lattice landmark','object','A mapped lattice landmark in the Glassreach Basin; local attunement is not granted by knowing its position.',riftFar);
  addFact(thirdAnchor,'Dravaryn survey landmark','object','A measured anchor on the continental road network.',third);
- addFact(outward,'Glassreach outward rift','rift','A directed natural passage from Asteria to Glassreach, open for the first 180 days of the survey season.',riftHome);
- addFact(inward,'Glassreach return rift','rift','A separately mapped return passage. It closes with the same season; return requires knowledge and local attunement.',riftFar);
+ addFact(outward,'Glassreach outward rift','rift','A directed natural passage from Asteria to Glassreach, open for 180 days of each 360-day lattice cycle.',riftHome);
+ addFact(inward,'Glassreach return rift','rift','A separately mapped return passage. It closes with the same 180-day opening phase and reopens with the next 360-day lattice cycle; return requires knowledge and local attunement.',riftFar);
  addFact(courtAnchor,'Asterian secondary court lattice','object','A separately surveyed local lattice for two-anchor spatial dominion.',riftHome);
  addFact(vein,'Glassreach quartz vein','object','A finite accessible deposit of resonant quartz; extraction removes actual stock.',riftFar);
  for(const [id,location] of [[farAnchor,riftFar],[thirdAnchor,third],[courtAnchor,riftHome]])dimensionalAnchors[id]={law:spatial,location,fact:'fact-'+id};
- for(const [id,from,to] of [[outward,homeAnchor,farAnchor],[inward,farAnchor,homeAnchor]])dimensionalRifts[id]={law:spatial,from,to,fact:'fact-'+id,opensAt:s.time,closesAt:s.time+180*86400,requires:['walk'],mana:5};
+ for(const [id,from,to] of [[outward,homeAnchor,farAnchor],[inward,farAnchor,homeAnchor]])dimensionalRifts[id]={law:spatial,from,to,fact:'fact-'+id,opensAt:s.time,closesAt:s.time+180*86400,period:360*86400,requires:['walk'],mana:5};
  targets['spatial-survey-glassreach']=localSurvey('Survey the natural rift and map its distant landmark.', ['fact-'+outward,'fact-'+farAnchor,'fact-'+riftFar],riftHome);
  targets['spatial-survey-glassreach-return']=localSurvey('Locate the separate return passage and inspect the accessible vein.',['fact-'+inward,'fact-'+vein],riftFar);
  targets['survey-spatial-dravaryn']=localSurvey('Survey the Dravaryn landmark.',['fact-'+thirdAnchor],third);

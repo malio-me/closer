@@ -53,3 +53,31 @@ test('new and hybrid environments register through the existing GM world owner, 
  const again=decode(JSON.stringify(s),s.campaignId);assert.deepEqual(realmAtlasView(again,'a'),realmAtlasView(s,'a'));assert.equal(again.time,0);
  for(const bad of ['__proto__','not a category','-bad']){const n=structuredClone(s);n.worldScopes[id].realmProfile.category=bad;assert.throws(()=>validate(n),/invalid cosmological realm profile/);}
 });
+
+test('resident extraction, shared finite exchange and seasonal relief use actual independent actions',()=>{
+ let s=start();
+ const miner='glassreach-prospector',market='market-glassreach',ore='glassreach-resonant-quartz',grain='highmere-grain',vein='glassreach-quartz-vein',rift=s.dimensionalRifts['glassreach-rift-outward'],key='glassreach-grain-relief';
+ assert.equal(rift.period,360*86400);assert.equal(s.dimensionalRifts['glassreach-rift-return'].period,rift.period);
+ // Start this scenario after seasonal closure; no time simulation or
+ // traversal credit is invented. The resident already lives in the basin.
+ s.time=rift.closesAt;
+ const initial=s.goods.stocks[vein][ore],hp=s.actors[miner].living.health.hp,cash=s.economy.balances[miner],treasury=s.economy.balances[market];
+ function turn(){s.time=Math.max(s.time,s.actors[miner].agency.routine.nextAt);const q=req(s,'npc-turn',miner,miner),out=resolve(s,q,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true,JSON.stringify(out.result));s=out.state;assert.deepEqual(resolve(s,q,'world').result,out.result);return out.result;}
+ assert.equal(turn().npcAction.targetId,'glassreach-local-quarry');assert.equal(s.goods.stocks[vein][ore],initial-2);assert.equal(s.goods.stocks[miner][ore],2);assert.equal(s.goods.stocks[miner]['glassreach-quarry-pick'],1);assert.equal(s.dimensional?.[miner],undefined);
+ const damage=hp-s.actors[miner].living.health.hp;assert.ok(damage>0&&damage<10);
+ assert.equal(turn().npcAction.targetId,'road-glassreach-haven');assert.equal(s.actors[miner].location,'glassreach-haven');
+ assert.equal(turn().npcAction.targetId,'glassreach-sell-quartz');assert.equal(s.goods.stocks[market][ore],2);assert.equal(s.goods.stocks[miner][ore],undefined);assert.equal(s.economy.balances[miner],cash+5);assert.equal(s.economy.balances[market],treasury-5);
+ assert.equal(s.worldEvents?.[key],undefined);
+ // Local buyer fixture, not a granted crossing or proof. Resolve all purchases.
+ s.actors.a.location='glassreach-haven';s.actors.a.knowledge.push('fact-market-glassreach','fact-glassreach-grain-relief','fact-glassreach-trade');
+ function buy(target){const out=resolve(s,req(s,'buy',target),'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;}
+ buy('glassreach-buy-grain');assert.equal(s.goods.stocks[market][grain],10);assert.equal(s.worldEvents?.[key],undefined);
+ buy('glassreach-buy-grain');assert.equal(s.goods.stocks[market][grain],8);assert.equal(s.worldEvents[key].status,'open');assert.equal(view(s,'a','player').worldEvents.find(x=>x.id===key).response,'glassreach-relief-delivery');
+ const before=s.economy.balances[market];assert.equal(turn().npcAction.targetId,'glassreach-relief-delivery');
+ assert.equal(s.worldEvents[key].actor,miner);assert.equal(s.goods.stocks[market][grain],10);assert.equal(s.goods.stocks[miner][grain],undefined);assert.equal(s.economy.balances[market],before-8);assert.equal(s.economy.balances[miner],cash+13);
+ validate(s);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+ assert.equal(resolve(s,req(s,'sell','asteria-import-quartz'),'player').result.status,'rejected');
+ assert.equal(s.targets['asteria-import-quartz'].goods.vendor,'market-asteria');assert.equal(s.targets['glassreach-buy-quartz'].goods.price,7);
+ // Historic event remains valid at the next opening.
+ s.time=rift.opensAt+rift.period;validate(s);assert.equal(s.worldEvents[key].status,'resolved');
+});
