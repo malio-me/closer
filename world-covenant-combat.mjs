@@ -7,6 +7,10 @@ export function playerCovenantAgreement(s,{entity,link,route,person,batch}){
  const add=(id,kind,extra={})=>b.targets['root-player-'+id]={location,progress:0,covenant:{law,kind,seconds:10,dc:8,subject:pact,...extra}};
  for(const [id,kind] of [['offer','offer-pact'],['accept','accept-pact'],['seal','seal-pact'],['contribute','contribute-resonance'],['withdraw','withdraw-pact'],['settle','settle-pact'],['amend','propose-amendment'],['accept-amend','accept-amendment'],['seal-amend','seal-amendment'],['revoke','revoke-technique'],['renew','propose-renewal'],['accept-renew','accept-renewal'],['reject-renew','reject-renewal'],['seal-renew','seal-renewal']])add(id,kind);
  b.targets['root-player-read-terms']={location,progress:0,social:{npc:spirit,kind:'request-knowledge',topic:fact,seconds:30}};
+ // The written proposed terms are public to a practitioner who has actually
+ // perceived Syll. Reading is not disclosure of private memory or consent.
+ b.facts[fact].discovery='resolved';
+ b.targets['root-inspect-terms']={location,progress:0,context:{actorId:'a',description:'Examine the written proposed reciprocal terms.',dc:1,cost:0,seconds:6,uses:1,requiresKnowledge:['fact-root-echo-nature'],successFacts:[fact]}};
  const guard=(id,description,mode)=>b.targets[id]={location,progress:0,context:{actorId:'a',description,dc:8,cost:0,seconds:5,uses:1,requiresKnowledge:[fact],successFacts:[]},covenantUse:{law,pact,...(mode?{mode}:{})},combat:{kind:'guard',mode:'counter',against:'spiritual',scaling:'native',...(mode?{repeatable:true}:{})}};
  guard('root-player-harmony-counter','Channel a fulfilled pact into a spiritual counter.');
  guard('root-player-cooperative-counter','Invoke an independently authorized cooperative spiritual counter.','cooperative');
@@ -48,6 +52,8 @@ export function playerCovenantAgreement(s,{entity,link,route,person,batch}){
  native('mist-accept-attunement',annex,'accept-attunement',{subject:second});
  b.targets['mist-read-terms']={location:annex,progress:0,social:{npc:second,kind:'request-knowledge',topic:secondFact,seconds:30}};
  b.targets['mist-read-nature']={location:annex,progress:0,social:{npc:second,kind:'request-knowledge',topic:nature,seconds:30}};
+ b.facts[secondFact].discovery='resolved';b.facts[nature].discovery='resolved';
+ b.targets['mist-inspect-terms']={location:annex,progress:0,context:{actorId:'a',description:'Read the public introduction and proposed Reedmist terms at the annex.',dc:1,cost:0,seconds:6,uses:1,requiresKnowledge:[networkFact],successFacts:[nature,secondFact]}};
  b.targets['mist-player-harmony']={location:annex,progress:0,context:{actorId:'a',description:'Channel the fulfilled reciprocal Reedmist agreement.',dc:8,cost:0,seconds:4,uses:1,requiresKnowledge:[secondFact],successFacts:[]},covenantUse:{law,pact:pact2}};
  for(const [key,kind] of [['join','join-network'],['leave','leave-network'],['form','form-network'],['revoke','revoke-network']])native('root-network-'+key,annex,kind,{subject:network});
  b.targets['root-network-use']={location:annex,progress:0,context:{actorId:'a',description:'Channel the two independently authorized partners in a single harmonic integration.',dc:8,cost:0,seconds:4,uses:1,requiresKnowledge:[networkFact],successFacts:[]},covenantUse:{law,network,mode:'network'}};

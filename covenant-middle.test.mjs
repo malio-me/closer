@@ -57,7 +57,7 @@ test('termination removes unspent permissions and pending amendments without era
 test('permission issuance rejects exhausted or differently owned contextual attempts',()=>{const s=readyVII(ext());s.targets.cooperative={...cooperative,context:{...cooperative.context,actorId:b}};assert.equal(plan(s,auth(),b).reason,'covenant-capability');s.targets.cooperative={...cooperative,context:{...cooperative.context,uses:0}};assert.equal(plan(s,auth(),b).reason,'covenant-capability');});
 
 test('renewal requires a fresh bilateral proposal, paid acceptance and paid sealing without erasing history',()=>{
- const s=readyVII(ext()),c=s.covenantPacts.pact2.state,until=c.until,proofs=[...m(s).proofs];
+ const s=readyVII(ext()),c=s.covenantPacts.pact2.state,until=c.until,proofs=[...m(s).proofs];s.time=Math.max(s.time,until-900);
  const renew=k=>amend(k+'-renewal');
  assert.equal(plan(s,renew('seal')).reason,'covenant-capability');
  act(s,renew('propose'));assert.equal(plan(s,renew('accept')).reason,'covenant-capability');
