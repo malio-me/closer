@@ -317,3 +317,36 @@ test('a personally demonstrated Soul perception method routes additional facets 
  const app=application(p.methodId);assert.ok(app.ready);assert.equal(app.suCost,5);const old=s.souls.a.su,req={...q(s,app.targetId,app.intent),inputs:app.inputs},read=resolve(s,req,'player');
  assert.equal(read.result.status,'committed',JSON.stringify(read.result));assert.equal(read.result.success,true);assert.equal(read.state.souls.a.su,old-5);assert.deepEqual(read.result.discovery.learned,['fact-second-origin']);assert.equal(read.state.targets['read-second'].context.uses,0);assert.equal(read.state.targets['read-second'].soulAccess.focus,undefined);assert.deepEqual(resolve(read.state,req,'player'),read);validate(read.state);
 });
+
+test('a shared Soul method requires an independently earned demonstration before another practitioner can apply it',async()=>{
+ const {inspectSoulDesign,inspectSoulApplication,inspectSoulLearning,inspectShareFormula,inspectOfferedFormulas}=await import('./gameplay.mjs');
+ let s=fill(fortified());
+ const reveal=(a,facts)=>{const o=resolve(s,{requestId:'learn-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:a,facts}},'gm');assert.equal(o.result.status,'committed');s=o.state;};
+ reveal('a',['fact-echo']);s=step(s,'analyse','attempt');s=fill(s);
+ const p=inspectSoulDesign({text:JSON.stringify(s)},s.campaignId,'player','a',{name:'Twin Facet Reading',template:'analyse',facets:['facet-3','facet-4']});assert.ok(p.ready);
+ const devised=resolve(s,{...q(s,p.targetId,p.intent),inputs:p.inputs},'player');assert.equal(devised.result.success,true);s=devised.state;
+ const id=p.methodId,manual='fact-'+id,proof=manual+'-proven';
+ const observation=(description,fact)=>({location:'yard',progress:0,context:{actorId:'b',description,dc:1,cost:0,seconds:2,uses:1,requiresKnowledge:['fact-echo'],successFacts:[fact]},soulAccess:{law:'sc',minimum:2,su:3}});
+ const registered=gm(s,{actors:{b:{controller:'player',location:'yard',mana:100,attribute:50,proficiency:2,knowledge:[],living:ordinaryHuman('Disciple')}},soulEnroll:{b:{law:'sc',talent:{group:'spirit',disciplines:['soul'],profile:'F'}}},facts:{'fact-other-echo':{entityId:'echo',kind:'fact',discovery:'resolved',text:'Another echo is understood.'}},targets:{'b-observe':observation('Read the observed echo','fact-origin'),'b-apply':observation('Read another echo','fact-other-echo')}});
+ assert.equal(registered.result.status,'committed',JSON.stringify(registered.result));s=registered.state;
+ const snap=()=>({text:JSON.stringify(s)}),offer=inspectShareFormula(snap(),s.campaignId,'player','a',{method:id,recipient:'b'});assert.ok(offer.ready);
+ const offered=resolve(s,{...q(s,offer.targetId,offer.intent),inputs:offer.inputs},'player');assert.equal(offered.result.success,true);s=offered.state;assert.ok(!s.actors.b.knowledge.includes(manual));
+ const b=(targetId,intent='cultivate-soul',inputs)=>{const out=resolve(s,{...q(s,targetId,intent),actorId:'b',...(inputs?{inputs}:{})},'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);s=out.state;validate(s);return out.result;};
+ const reads=inspectOfferedFormulas(snap(),s.campaignId,'player','b');assert.equal(reads.length,1);b(reads[0].targetId,'attempt');
+ assert.ok(s.actors.b.knowledge.includes(manual));assert.ok(!s.actors.b.knowledge.includes(proof));assert.equal(s.souls.b.proofs.length,0);
+ const study=()=>inspectSoulLearning(snap(),s.campaignId,'player','b',{method:id,template:'b-observe'}),app=()=>inspectSoulApplication(snap(),s.campaignId,'player','b','b-apply',id);
+ assert.equal(study().ready,false);assert.equal(app().ready,false);
+ for(const k of ['awaken','fill','facet-1','facet-2','perception','perceive','facet-3','facet-4','fortify','fill'])b(k);
+ reveal('b',['fact-echo']);b('b-observe','attempt');b('fill');assert.equal(app().ready,false);
+ const lesson=study();assert.ok(lesson.ready);const before=s.souls.b.su;assert.equal(b(lesson.targetId,lesson.intent,lesson.inputs).soulUse.suDelta,-lesson.suCost);
+ assert.equal(s.souls.b.su,before-lesson.suCost);assert.ok(s.actors.b.knowledge.includes(proof));assert.equal(study().ready,false);
+ const application=app();assert.ok(application.ready);b(application.targetId,application.intent,application.inputs);assert.ok(s.actors.b.knowledge.includes('fact-other-echo'));assert.equal(s.souls.b.proofs.length,3);assert.equal(s.targets['b-apply'].context.uses,0);
+});
+
+test('an independent Soul cultivator originates and proves a focus method from earned observation and anatomy',()=>{
+ let s=fill(fortified());
+ const reveal=resolve(s,{requestId:'observe-npc-method',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-echo']}},'gm');assert.equal(reveal.result.status,'committed');s=fill(step(reveal.state,'analyse','attempt'));
+ s.actors.a.controller='world';s.actors.a.agency={personality:{ambition:90,diligence:80,caution:20,compassion:40,sociability:20},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open'};
+ const before=s.souls.a.su,time=s.time,o=resolve(s,q(s,'a','npc-turn'),'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));assert.equal(o.result.success,true);s=o.state;
+ const id=Object.keys(s.world.entities).find(k=>k.startsWith('original-soul-'));assert.ok(id);assert.ok(s.actors.a.knowledge.includes('fact-'+id+'-proven'));assert.equal(s.souls.a.su,before-5);assert.equal(s.time,time+8);assert.equal(s.souls.a.proofs.length,3);validate(s);
+});
