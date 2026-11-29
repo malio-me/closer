@@ -46,7 +46,7 @@ export function statusWindows(v){
  if(v.inventory?.length)out.push(panel('inventory','Inventory',v.inventory.map(x=>row(x.name,x.quantity))));
  if(v.portableItems?.length)out.push(panel('portable-items','Carried item actions',v.portableItems.map(x=>row(x.name,label(x.intent)+(x.injury?' · '+x.injury:x.hp?' · '+x.hp+' HP':'')))));
  if(v.worldEvents?.length)out.push(panel('events','Known world events',v.worldEvents.map(x=>row(x.name,x.status))));
- if(v.justiceCases?.length)out.push(panel('justice','Known judicial cases',v.justiceCases.map(x=>row(label(x.law),x.status))));
+ if(v.justiceCases?.length||v.justiceOptions?.length)out.push(panel('justice','Judicial record',[...(v.justiceCases??[]).map(x=>row(label(x.law),x.status)),...(v.justiceOptions??[]).map(x=>row(x.description,x.seconds+'s'))],[],{options:(v.justiceOptions??[]).map(x=>({targetId:x.targetId,intent:x.intent,inputs:x.inputs}))}));
  return {revision:v.revision,time:v.time,...(v.date?{date:structuredClone(v.date)}:{}),windows:out};
 }
 export function actionWindows(r){

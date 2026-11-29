@@ -97,7 +97,8 @@ export function registryView(s,principal,actorId){
 // Context-specific attempts use the original hybrid d20 owner, not a generic power law.
 export function validateContext(s,t){
  const c=t.context;
- if(!only(c,['actorId','description','dc','cost','seconds','uses','requiresKnowledge','minimumAttribute','successFacts','riftSurvey','sharedSurvey','siteSurvey'])||(!(c.sharedSurvey===true&&!own(c,'actorId'))&&(!id(c.actorId)||!own(s.actors,c.actorId)))||!text(c.description)||!uint(c.dc)||!c.dc||!uint(c.cost)||!uint(c.seconds)||!c.seconds||![0,1].includes(c.uses)||!list(c.requiresKnowledge,factId)||!list(c.successFacts,factId)||[...c.requiresKnowledge,...c.successFacts].some(k=>!own(s.world.facts,k))||c.minimumAttribute!==undefined&&!uint(c.minimumAttribute)||['profession','travel','social','healthCare','nativePractice','nativeChallenge','opportunity','goods','organisation','political'].some(k=>own(t,k)))throw Error('invalid contextual attempt');
+ if(!only(c,['actorId','description','dc','cost','seconds','uses','requiresKnowledge','minimumAttribute','successFacts','riftSurvey','sharedSurvey','siteSurvey','sharedJustice'])||(!((c.sharedSurvey===true||c.sharedJustice===true)&&!own(c,'actorId'))&&(!id(c.actorId)||!own(s.actors,c.actorId)))||!text(c.description)||!uint(c.dc)||!c.dc||!uint(c.cost)||!uint(c.seconds)||!c.seconds||![0,1].includes(c.uses)||!list(c.requiresKnowledge,factId)||!list(c.successFacts,factId)||[...c.requiresKnowledge,...c.successFacts].some(k=>!own(s.world.facts,k))||c.minimumAttribute!==undefined&&!uint(c.minimumAttribute)||['profession','travel','social','healthCare','nativePractice','nativeChallenge','opportunity','goods','organisation','political'].some(k=>own(t,k)))throw Error('invalid contextual attempt');
+ if(own(c,'sharedJustice')&&(c.sharedJustice!==true||own(c,'actorId')||c.uses!==1||c.successFacts.length||!only(t,['location','progress','context'])||own(c,'sharedSurvey')||own(c,'siteSurvey')||own(c,'riftSurvey')||!Object.entries(s.justiceActions??{}).some(([k,p])=>s.targets[k]===t&&['investigate','adjudicate','pay'].includes(p.kind)&&!own(p,'offense'))))throw Error('invalid shared justice procedure');
  if(own(c,'sharedSurvey')&&(c.sharedSurvey!==true||own(c,'actorId')||c.uses!==1||(!own(c,'riftSurvey')===!own(c,'siteSurvey'))||!only(t,['location','progress','context','physical'])||!c.successFacts.length))throw Error('invalid shared survey');
  if(own(c,'siteSurvey')){const region=s.worldScopes?.[c.siteSurvey];if(c.sharedSurvey!==true||region?.kind!=='region'||!region.locations.includes(t.location)||!c.successFacts.includes(region.fact))throw Error('invalid site survey');}
  // A survey must be tied to an actual directed aperture at its origin and
@@ -105,7 +106,7 @@ export function validateContext(s,t){
  if(own(c,'riftSurvey')){const r=s.dimensionalRifts?.[c.riftSurvey];if(!id(c.riftSurvey)||!r||s.dimensionalAnchors?.[r.from]?.location!==t.location||!c.successFacts.includes(r.fact)||s.world.facts[r.fact]?.discovery!=='resolved')throw Error('invalid rift survey');}
 }
 export function prepareContext(a,t,q,s){
- const c=t.context;if(!c||c.sharedSurvey!==true&&c.actorId!==q.actorId)return {reason:'unsupported'};
+ const c=t.context;if(!c||c.sharedSurvey!==true&&c.sharedJustice!==true&&c.actorId!==q.actorId)return {reason:'unsupported'};
  if(c.sharedSurvey===true&&c.successFacts.every(k=>a.knowledge.includes(k)))return {reason:'already-surveyed'};
  if(!c.uses)return {reason:'attempt-exhausted'};
  if(c.riftSurvey!==undefined&&!canCrossRift(s.dimensionalRifts[c.riftSurvey],s.time,c.seconds))return {reason:'rift-unavailable'};
@@ -113,7 +114,7 @@ export function prepareContext(a,t,q,s){
  return {action:{cost:c.cost,seconds:c.seconds,dc:c.dc},successFacts:c.successFacts};
 }
 export function applyContext(s,q,plan,success){
- if(s.targets[q.targetId].context.sharedSurvey!==true&&!(s.targets[q.targetId].warfare&&s.targets[q.targetId].militaryRoutine===true)&&s.targets[q.targetId].combat?.repeatable!==true&&s.targets[q.targetId].wildlifeInstinct?.kind!=='feed'&&(!s.targets[q.targetId].biologicalEvolution||success))s.targets[q.targetId].context.uses--;
+ if(s.targets[q.targetId].context.sharedSurvey!==true&&s.targets[q.targetId].context.sharedJustice!==true&&!(s.targets[q.targetId].warfare&&s.targets[q.targetId].militaryRoutine===true)&&s.targets[q.targetId].combat?.repeatable!==true&&s.targets[q.targetId].wildlifeInstinct?.kind!=='feed'&&(!s.targets[q.targetId].biologicalEvolution||success))s.targets[q.targetId].context.uses--;
  const a=s.actors[q.actorId],learned=success?plan.successFacts.filter(k=>!a.knowledge.includes(k)):[];
  a.knowledge.push(...learned);return {learned};
 }

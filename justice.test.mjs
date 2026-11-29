@@ -26,3 +26,36 @@ test('judgment requires independent officials and unpaid fines persist without f
  s.economy.balances.seller=5;assert.equal(prepareJustice(s,q('seller','pay')).reason,'justice-funds');assert.equal(s.justiceCases.sale.status,'assessed');assert.equal(s.economy.balances.court,20);
  s.economy.balances.seller=10;act(s,'seller','pay');assert.equal(s.economy.balances.seller,4);assert.equal(s.economy.balances.court,26);assert.equal(prepareJustice(s,q('seller','pay')).reason,'justice-capability');
 });
+
+import {justiceOptions} from './justice.mjs';
+test('one local shared court procedure can handle separate cases without revealing unknown audit leads',()=>{
+ const s=setup();
+ s.world.facts['audit-lead']={entityId:'court'};s.actors.inspector.location=s.actors.judge.location=s.actors.seller.location='port';
+ s.actors.inspector.knowledge.push('audit-lead');
+ s.justiceActions.sale.lead='audit-lead';
+ s.targets.sale2=structuredClone(s.targets.sale);
+ s.justiceActions.sale2={law:'law',kind:'offense',lead:'audit-lead'};
+ for(const [key,kind] of [['investigate','investigate'],['adjudicate','adjudicate'],['pay','pay']]){
+  delete s.targets[key].context.actorId;s.targets[key].context.sharedJustice=true;delete s.justiceActions[key].offense;
+ }
+ validateJustice(s);
+ for(const key of ['sale','sale2']){
+  s.targets[key].goods.uses=0;s.revision++;s.time++;
+  const request=q('seller',key,'sell'),result={success:true,inventory:{kind:'sell'}};
+  s.history[key]={result:{...result,justice:applyJustice(s,request,result),revision:s.revision}};
+ }
+ const procedure=(who,targetId,caseId)=>{
+  const request={...q(who,targetId),inputs:{justiceCase:caseId}};
+  assert.equal(prepareJustice(s,request),null);s.revision++;s.time++;return applyJustice(s,request,{success:true});
+ };
+ assert.equal(justiceOptions(s,'inspector').length,2);
+ const unknown=structuredClone(s);unknown.actors.inspector.knowledge=['law-fact'];assert.deepEqual(justiceOptions(unknown,'inspector'),[]);
+ assert.equal(prepareJustice(s,{...q('inspector','investigate'),inputs:{justiceCase:'missing'}}).reason,'justice-capability');
+ assert.equal(prepareJustice(s,{...q('seller','adjudicate'),inputs:{justiceCase:'sale'}}).reason,'justice-capability');
+ for(const key of ['sale','sale2']){
+  procedure('inspector','investigate',key);procedure('judge','adjudicate',key);
+ }
+ s.economy.balances.seller=12;
+ for(const key of ['sale','sale2'])procedure('seller','pay',key);
+ assert.equal(s.economy.balances.court,32);assert.equal(s.economy.balances.seller,0);assert.deepEqual(justiceOptions(s,'seller'),[]);validateJustice(s);
+});
