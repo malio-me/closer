@@ -22,6 +22,7 @@ export function inspectProgression(snapshot,campaignId,principal,actorId){
  const s=decode(snapshot.text,campaignId);
  return {revision:s.revision,time:s.time,options:nativeProgressionOptions(s,actorId,principal)};
 }
+export function inspectCombat(snapshot,campaignId,principal,actorId){const s=decode(snapshot.text,campaignId),v=view(s,actorId,principal);return {revision:s.revision,time:s.time,options:v.combatOptions??[],recovery:v.combatRecoveryOptions??[]};}
 export function inspectComposition(snapshot,campaignId,principal,actorId,composition){return inspectCombatComposition(decode(snapshot.text,campaignId),actorId,principal,composition);}
 export function prepareGameplay(snapshot,q,principal,{worldTurns=1}={}){
  budget(worldTurns);

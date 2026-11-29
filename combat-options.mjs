@@ -66,12 +66,12 @@ export function combatCatalogue(s,a,prepare){
  if(!actor.living||!actor.living.health.hp)return options;
  for(const [targetId,t] of Object.entries(s.targets)){
   const c=t.combat,x=t.context;
-  if(!c||!x||t.secret||x.actorId!==a||t.location!==actor.location||x.requiresKnowledge.some(k=>!actor.knowledge.includes(k)))continue;
+  if(targetId.startsWith('composed-combat-')||!c||!x||t.secret||x.actorId!==a||t.location!==actor.location||x.requiresKnowledge.some(k=>!actor.knowledge.includes(k)))continue;
   if(!x.uses&&!c.repeatable)continue;
   const system=c.kind==='track'?(t.arcaneUse?'arcane':'soul'):c.kind==='guard'&&c.mode==='counter'?counterDefinition(t)?.system:offensiveSystem(t)??(c.scaling==='native'&&c.kind==='battlefield'&&c.mode==='protect'?counterDefinition({...t,combat:{kind:'guard',mode:'counter',against:c.damageKind,scaling:c.scaling}})?.system:null);
   const plan=prepare(targetId),ready=!plan.reason;
   const funding=ready&&c.repeatable?fundingCeiling(s,a,plan):null,renewal=c.repeatable?combatRenewal(t):[],delivery=ready?combatDelivery(plan):null;
-  options.push({targetId,description:x.description,kind:c.kind,...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{}),...(delivery?{delivery}:{}),...(ready&&plan.combat?.staminaGain?{staminaGain:plan.combat.staminaGain}:{}),...(funding?{funding}: {}),...(renewal.length?{renewalRequired:renewal}:{})});
+  options.push({targetId,description:x.description,kind:c.kind,...(c.kind==='strike'?{opponent:c.opponent}:{}),...(c.mode?{mode:c.mode}:{}),...(system?{system}:{}),...(c.damageKind?{channel:c.damageKind}:c.against?{channel:c.against}:{}),...(c.tempo?{tempo:c.tempo}:{}),investment:c.investment??1,repeatable:c.repeatable===true,seconds:ready?plan.action.seconds:x.seconds,ready,...(ready?{expenditure:combatExpenditure(plan)}:{}),...(delivery?{delivery}:{}),...(ready&&plan.combat?.staminaGain?{staminaGain:plan.combat.staminaGain}:{}),...(funding?{funding}: {}),...(renewal.length?{renewalRequired:renewal}:{})});
  }
  return options.sort((x,y)=>x.targetId<y.targetId?-1:x.targetId>y.targetId?1:0);
 }

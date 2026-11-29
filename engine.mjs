@@ -216,6 +216,15 @@ function composeStrike(s,a,x){
  }
  return {id,target};
 }
+// A brief recovery action is an ordinary physical capability, not a
+// site-specific technique. No additional HP, mana or native reserve recovery.
+function contextualBreathing(s,a){
+ const actor=s.actors[a],h=actor.living?.health;
+ if(!h?.hp||!Object.hasOwn(h,'stamina')||h.stamina>=h.maxStamina&&!activeRecovery(s,a))return null;
+ const target={location:actor.location,progress:0,context:{actorId:a,description:'Catch your breath',dc:1,cost:0,seconds:10,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'recover',repeatable:true}};
+ const id='combat-breath-'+hash([a,target]).slice(0,32);
+ return {id,target:s.targets[id]??target};
+}
 export function inspectCombatComposition(s,actorId,principal,composition){
  validate(s);if(!authorized(s,principal,actorId)||s.actors[actorId].agency)throw Error('unauthorized');
  const x=composeStrike(s,actorId,composition);if(!x)return {ready:false,reason:'composition-capability'};
@@ -253,6 +262,9 @@ export function resolve(s,q,principal) {
    const option=contextualTraining(s,q.actorId)[q.targetId];
    if(!option||q.intent!=='cultivate-'+option.key||q.inputs!=null)return reject('unsupported');
    contextualTarget=option.target;
+  }
+  if(q.targetId.startsWith('combat-breath-')&&!Object.hasOwn(s.targets,q.targetId)){
+   const x=contextualBreathing(s,q.actorId);if(!x||x.id!==q.targetId||q.intent!=='attempt'||q.inputs!=null)return reject('unsupported');contextualTarget=x.target;
   }
   if(q.inputs?.composition){
    const x=composeStrike(s,q.actorId,q.inputs.composition);if(!x||x.id!==q.targetId)return reject('composition-capability');
@@ -623,7 +635,9 @@ export function view(s,actorId,principal) {
  validate(s);
  if(!authorized(s,principal,actorId)) throw Error('unauthorized');
  const a=s.actors[actorId];
- const options=combatCatalogue(s,actorId,targetId=>planAction(s,{actorId,targetId,intent:'attempt'},principal));
+ const breath=!a.agency?contextualBreathing(s,actorId):null;
+ const combatState=breath&&!s.targets[breath.id]?{...s,targets:{...s.targets,[breath.id]:breath.target}}:s;
+ const options=combatCatalogue(combatState,actorId,targetId=>planAction(combatState,{actorId,targetId,intent:'attempt'},principal));
  const recoveryOptions=recoveryCatalogue(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal));
  const genesisRestoration=genesisRestorationOptions(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal));
  const durability=intrinsicDurability(s,actorId);

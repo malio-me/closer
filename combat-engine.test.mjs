@@ -737,3 +737,29 @@ test('contextual combat composition preserves known targets, paid effort, native
  const result=resolve(s,request,'player');s=commit(result);assert.equal(result.result.staminaDelta,-8);assert.equal(result.result.manaDelta,0);assert.equal(result.result.combat.opponent,'c');assert.equal(s.actors.c.living.health.hp,88);assert.equal(s.actors.b.living.health.hp,100);assert.equal(result.result.elapsed,8);
  assert.deepEqual(resolve(s,request,'player'),result);assert.equal(inspect(x).ready,false);
 });
+
+test('earned Arcane application composes a paid strike without gaining a new spell or granting a rank',async()=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ let s=setup();s.actors.b.attribute=220;
+ const l=withArcaneRefinement(candidateArcaneLaw(3)),spell={law:'ac',name:'Flame lance',components:['flame','lance'],seconds:2};
+ registerArcane(s,{arcaneLaws:{ac:l},arcaneSpells:{flame:spell},arcaneEnroll:{b:{law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}}}});
+ function train(kind,extra={}){s.targets.train={location:'yard',progress:0,arcane:{law:'ac',kind,seconds:2,dc:1,...extra}};s=commit(act(s,'train','b','cultivate-arcane'));}
+ train('ignite');for(const subject of spell.components)train('study-principle',{subject,effort:100});for(const kind of ['weave-spell','practice-spell','prove-spell'])train(kind,{subject:'flame',...(kind==='practice-spell'?{effort:100}:{})});
+ for(let i=0;s.actors.b.mana<arcaneView(s,'b').arcane.capacity&&i<100;i++)train('circulate',{effort:100});
+ target(s,'native-lance','b',{kind:'strike',opponent:'a',damage:3,damageKind:'magical',scaling:'native',repeatable:true},{arcaneUse:{spell:'flame',application:'heat'}});
+ s.targets['native-lance'].context.cost=0;Object.assign(s.actors.b.living.health,{stamina:10,maxStamina:100});
+ const x={template:'native-lance',opponent:'a',tempo:'heavy',investment:1},p=inspectComposition({text:JSON.stringify(s)},s.campaignId,'defender','b',x);
+ assert.equal(p.ready,true);assert.equal(p.seconds,8);const cost=p.expenditure.find(e=>e.resource==='mana').amount,rank=s.arcane.b.circle,mana=s.actors.b.mana;
+ const q={...req(s,p.targetId,'b'),inputs:p.inputs},out=resolve(s,q,'defender');s=commit(out);
+ assert.equal(out.result.manaDelta,-cost);assert.equal(s.actors.b.mana,mana-cost);assert.equal(s.actors.b.living.health.stamina,10);assert.equal(s.arcane.b.circle,rank);assert.ok(out.result.combat.damage>0);assert.deepEqual(resolve(s,q,'defender'),out);
+ assert.ok(!view(s,'b','defender').combatOptions.some(o=>o.targetId===p.targetId));
+});
+test('a stamina-enabled character can catch their breath without a bespoke local recovery definition',async()=>{
+ const {inspectCombat}=await import('./gameplay.mjs');
+ let s=setup();Object.assign(s.actors.a.living.health,{hp:70,stamina:0,maxStamina:160});s.actors.a.mana=0;
+ const before=JSON.stringify(s),p=inspectCombat({text:before},s.campaignId,'player','a').options.find(x=>x.kind==='recover');
+ assert.ok(p?.ready);assert.equal(p.staminaGain,8);assert.equal(JSON.stringify(s),before);
+ const q=req(s,p.targetId),out=resolve(s,q,'player');s=commit(out);
+ assert.equal(out.result.staminaDelta,8);assert.equal(out.result.elapsed,10);assert.equal(s.actors.a.mana,0);assert.equal(s.actors.a.living.health.hp,70);
+ assert.deepEqual(resolve(s,q,'player'),out);assert.ok(s.targets[p.targetId]);
+});
