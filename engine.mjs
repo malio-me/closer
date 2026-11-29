@@ -838,7 +838,7 @@ export function resolveEncounter(s,q,principal){return resolveAction(s,q,princip
 const exchangeNative=['martialUse','martialIntentUse','arcaneUse','runicUse','soulAccess','dimensionalUse','transmutationUse','covenantUse','mysticismUse','godhoodUse'];
 function localExchange(p){
  const t=p.t,c=t.combat;
- return c?.repeatable===true&&['strike','guard','reposition'].includes(c.kind)&&Object.keys(t).every(k=>['location','progress','context','combat',...exchangeNative].includes(k))&&
+ return c?.repeatable===true&&['strike','guard','reposition','reinforce'].includes(c.kind)&&Object.keys(t).every(k=>['location','progress','context','combat',...exchangeNative].includes(k))&&
   !p.arena&&!p.sponsorship&&!p.circlePrize&&!p.patronageEffect&&!p.utility&&!p.grand&&!p.support&&!p.travel;
 }
 function preparableStrike(s,p){
@@ -847,6 +847,11 @@ function preparableStrike(s,p){
  if(!exchangeNative.some(k=>Object.hasOwn(t,k)))return !c.scaling&&c.damageKind==='kinetic';
  if(c.reinforcement===true&&t.martialUse)return c.damageKind==='kinetic'&&!!p.technique;
  if(c.reinforcement===true&&t.transmutationUse)return c.damageKind==='kinetic'&&p.transmutation?.metamorph&&!p.transmutation.proof&&!p.transmutation.consume&&!p.transmutation.vital;
+ // These funded bodily applications already have interruption settlement
+ // through their native owners. No first proofs or delegated permissions.
+ if(c.reinforcement===true&&t.arcaneUse)return c.damageKind==='kinetic'&&p.arcaneUse?.sustained&&t.arcaneUse.application==='bodily-enchantment';
+ if(c.reinforcement===true&&t.soulAccess)return c.damageKind==='kinetic'&&t.soulAccess.form==='incarnation'&&!!p.soulAccess&&!p.soulAccess.consume;
+ if(c.reinforcement===true&&t.covenantUse)return c.damageKind==='kinetic'&&p.covenant?.consumePermission&&!p.covenant.proof&&!p.covenant.networkUse;
  if(c.scaling!=='native')return false;
  if(t.arcaneUse)return c.damageKind==='magical'&&Object.keys(t.arcaneUse).every(k=>['spell','application'].includes(k))&&!s.arcaneSpells[t.arcaneUse.spell]?.sustained;
  if(t.martialUse||t.martialIntentUse)return c.damageKind==='kinetic'&&!!p.technique;
@@ -898,8 +903,9 @@ function earlyReaction(s,q,p){
  const b=p.combat.opponent,foe=s.actors[b];
  if(!s.actors[q.actorId].combatCoordinates||!foe?.combatCoordinates||foe.controller!=='world'||!foe.agency?.combatTactics||!foe.agency.routine||!due(foe,s.time))return null;
  const awareness=combatAwareness(s,b),first=!awareness.threats.has(q.actorId);
- if(first){
-  if(!visiblePreparation(s,q,p,b))return null;
+ const visible=visiblePreparation(s,q,p,b);
+ if(first&&!visible)return null;
+ if(visible){
   // Ephemeral observation for this deliberation only. No fabricated attack
   // receipt, relationship change, or durable memory before actual contact.
   awareness.threats.set(q.actorId,{actorId:q.actorId,kind:'kinetic',time:s.time,hit:false,preparing:true});
@@ -931,7 +937,7 @@ function earlyReaction(s,q,p){
  const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
  // Only the player's actual resource changes and visible response are
  // projected, not the opponent's reserve, roll or undisclosed capability.
- return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(first?{awareness:'visible-preparation'}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
+ return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(visible?{awareness:'visible-preparation'}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:c.kind==='reinforce'?{established:c.established,...(c.established?{until:c.until}:{})}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
 }
 function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  validate(s);

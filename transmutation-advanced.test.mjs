@@ -27,7 +27,8 @@ function reach(s,n){if(n===1){act(s,use('perceive'));return s;}ready2(s);if(n===
 
 import {withIntermediateTransmutation,prepareBiologicalProtection,applyBiologicalProtection} from './transmutation-middle.mjs';
 import {preparePhysical,applyPhysical,growEndurance,growEmbodiedHealth} from './physical-health.mjs';
-import {fixture,resolve,validate} from './engine.mjs';
+import {fixture,resolve,resolveEncounter,validate} from './engine.mjs';
+import {middleSetup as arcaneSetup,midReady as arcaneReady,midProof as arcaneProof,step as arcaneStep,fill as arcaneFill} from './arcane-test-fixture.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {ordinaryHuman} from './living-actor.mjs';
 import {embodiedCapability} from './native-durability.mjs';
@@ -173,4 +174,50 @@ test('prepared biological defence rechecks supporting organs and expiry before s
  const hurt=structuredClone(s);hurt.actors.a.living.health.injuries.push({id:'fracture',site:'bone',description:'Broken bone'});hurt.time+=2;
  const blocked=applyBiologicalProtection(hurt,'a',p,physical,true);assert.equal(blocked.report,undefined);assert.equal(m(hurt).gcu,m(s).gcu);assert.equal(m(hurt).adaptation.uses,m(s).adaptation.uses);
  const expired=structuredClone(s);expired.time=m(s).adaptation.until+1;const late=applyBiologicalProtection(expired,'a',p,physical,true);assert.equal(late.report.adaptation,undefined);assert.equal(m(expired).gcu,m(s).gcu);
+});
+
+
+test('independently earned High Sage and Genesis regulation exchange native attacks, exhaust biological adaptation and resolve an NPC interruption',ctx=>{
+ let s=earnedCombatOpening('magical');
+ const startMage=arcaneSetup();startMage.embodiedAscension=true;
+ const mage=arcaneFill(arcaneStep(arcaneProof(arcaneReady(10,startMage),10),'circle-10'));
+ assert.equal(mage.arcane.a.circle,10);
+ s.world=structuredClone(mage.world);s.arcaneLaws=mage.arcaneLaws;s.arcaneSpells=mage.arcaneSpells;s.arcane={d:mage.arcane.a};
+ s.actors.d={...mage.actors.a,controller:'mage',location:'garden',attribute:50,proficiency:0};s.actors.d.living.name='High Sage';
+ s.time=Math.max(s.time,mage.time)+120;
+ s.actors.d.combatCoordinates={location:'garden',x:1,y:0};s.actors.a.combatCoordinates={location:'garden',x:0,y:0};
+ const body=embodiedCapability(s,'a'),mageBody=embodiedCapability(s,'d');
+ assert.equal(body.force,mageBody.force);assert.equal(s.actors.a.living.health.maxHp,s.actors.d.living.health.maxHp);
+ const context=(actorId,seconds,cost)=>({actorId,description:'Local cross-discipline exchange',dc:1,cost,seconds,uses:1,requiresKnowledge:[],successFacts:[]});
+ const cast=(damage,seconds)=>({location:'garden',progress:0,context:context('d',seconds,0),combat:{kind:'strike',opponent:'a',damage,damageKind:'magical',scaling:'native',repeatable:true},arcaneUse:{spell:'spell-5',application:'heat'}});
+ s.targets.cast=cast(10,5);s.targets.probe={...cast(1,1),context:context('d',1,1),combat:{kind:'strike',opponent:'a',damage:1,damageKind:'magical',repeatable:true}};delete s.targets.probe.arcaneUse;
+ s.targets.reply={location:'garden',progress:0,context:context('a',2,1),combat:{kind:'strike',opponent:'d',damage:12,damageKind:'kinetic',reinforcement:true,repeatable:true},transmutationUse:{law:'lt',application:'metamorphic'}};
+ // Complete native activation before handing the practitioner to autonomous
+ // control. A previous real contact, not hidden rank, establishes awareness.
+ s=committed(s,'a','activate-a','cultivate-transmutation').state;
+ s=committed(s,'a','adapt-a','cultivate-transmutation').state;
+ s.actors.a.controller='world';s.actors.a.agency={personality:{ambition:90,diligence:60,caution:10,compassion:10,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0},combatTactics:true};
+ s=committed(s,'d','probe').state;validate(s);
+ const opening=structuredClone(s),start=s.time;let exchanges=0,adaptations=0,damage=0;
+ // Normal resolver advances the actor-owned native adaptation. Encounter
+ // resolver independently selects the earlier powered NPC contact.
+ for(let i=0;i<3;i++){
+  const req=combatReq(s,'d','cast'),out=resolveEncounter(s,req,'mage');
+  assert.equal(out.result.status,'committed',JSON.stringify(out.result));validate(out.state);
+  assert.equal(out.result.combat.exchange.reaction.kind,'strike');assert.equal(out.result.combat.exchange.reaction.at,s.time+2);
+  assert.equal(out.state.transmutation.a.form.remaining,2-i);
+  assert.equal(out.state.actors.d.mana,s.actors.d.mana+out.result.manaDelta);
+  assert.ok(out.state.transmutation.a.gcu<=s.transmutation.a.gcu-6);
+  if(out.result.combat.biologicalProtection?.adaptation){adaptations++;assert.equal(out.state.transmutation.a.adaptation.uses,s.transmutation.a.adaptation.uses-1);}
+  damage+=out.result.combat.damage;exchanges++;
+  assert.deepEqual(resolveEncounter(out.state,req,'mage'),out);s=out.state;
+ }
+ assert.equal(exchanges,3);assert.ok(adaptations>0);assert.equal(s.transmutation.a.form.remaining,0);
+ assert.ok(s.actors.a.living.health.hp>0&&s.actors.d.living.health.hp>0);
+ const depleted=structuredClone(s);depleted.transmutation.a.gcu=0;depleted.transmutation.a.metabolic=0;
+ assert.equal(embodiedCapability(depleted,'a').force,body.force);
+ const interrupted=structuredClone(opening);interrupted.actors.d.living.health.hp=1;interrupted.actors.a.attribute=100;
+ const req=combatReq(interrupted,'d','cast'),out=resolveEncounter(interrupted,req,'mage');
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.combat.interrupted,'combat-capability');assert.equal(out.result.roll,null);assert.equal(out.result.combat.damage,0);assert.equal(out.state.actors.d.living.health.hp,0);assert.ok(out.result.manaDelta<0);assert.deepEqual(resolveEncounter(out.state,req,'mage'),out);validate(out.state);
+ ctx.diagnostic('High Sage vs Genesis regulation '+JSON.stringify({exchanges,adaptations,damage,elapsed:s.time-start,hp:{sage:s.actors.d.living.health.hp,genesis:s.actors.a.living.health.hp},remainingForm:s.transmutation.a.form.remaining,remainingAdaptation:s.transmutation.a.adaptation.uses,interruption:out.result.combat.interrupted}));
 });
