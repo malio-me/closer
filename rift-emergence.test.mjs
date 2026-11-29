@@ -179,3 +179,31 @@ test('a naturally walkable expedition surveys, crosses, extracts, returns and cr
  s=state;register({targets:{equip:{location:'yard',progress:0,goods:{kind:'equip',item:blade,cost:0,seconds:2,dc:0,uses:1}}}});s=act(s,'equip','equip').state;
  assert.equal(s.goods.equipment.a.weapon,blade);validate(s);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
 });
+
+
+test('independent fieldworker carries a real frontier sample home and receives a finite survey wage; closure cannot teleport a stranded explorer',()=>{
+ let s=setup(undefined,true);s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const ore=base+'-ore',deposit=base+'-deposit',initial=s.goods.stocks[deposit][ore],id='explorer';
+ const register=inputs=>{const o=resolve(s,{requestId:'define-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs},'gm');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;validate(s);};
+ register({entities:{patron:{kind:'business',name:'Survey office',summary:'A finite funded fieldwork employer',links:[]}},professions:{adventuring:{skills:['fieldcraft'],qualifications:[],levels:[{cp:0,title:'Explorer'}]}},accounts:[id,'patron'],stocks:{[id]:{}},actors:{[id]:{controller:'world',location:'yard',mana:100,attribute:50,proficiency:3,knowledge:[],living:ordinaryHuman('Independent surveyor'),agency:{personality:{ambition:80,diligence:70,caution:60,compassion:40,sociability:40},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0}}}},targets:{report:{location:'yard',progress:0,profession:{kind:'work',profession:'adventuring',minimumCP:0,cost:0,seconds:12,dc:1,cp:1,uses:1,requiresSkills:['fieldcraft'],requiresQualifications:[],wage:8,fee:0,employer:'patron',reputation:2,surveyReport:{survey:base+'-survey-site',sample:ore}}}}});
+ // Starting credentials/contract are authored employment, not travel,
+ // survey, material, wage or native cultivation outcomes.
+ s.actors[id].career={adventuring:{cp:0,skills:['fieldcraft'],qualifications:[],reputation:0}};
+ s.economy.balances.patron=20;
+ s.actors[id].agency.goals.push({id:'report',intent:'work',targetId:'report',motive:'duty',priority:100,repeat:false,done:false});
+ validate(s);
+ const turn=(n)=>{n.time=Math.max(n.time,n.actors[id].agency.routine.nextAt);const request={...q(n,'npc-turn',id),actorId:id},o=resolve(n,request,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));assert.equal(o.result.success,true);validate(o.state);assert.deepEqual(resolve(o.state,request,'world').result,o.result);return o;};
+ const early=resolve(s,{...q(s,'work','report'),actorId:id},'world');assert.equal(early.result.reason,'survey-report-evidence');
+ for(const expected of ['survey-out','pass-out','survey-back','survey-site','gather']){
+  const o=turn(s);assert.equal(o.result.npcAction.targetId,base+'-'+expected,JSON.stringify(o.result));s=o.state;
+ }
+ assert.equal(s.actors[id].location,base+'-landing');assert.equal(s.goods.stocks[id][ore],2);assert.equal(s.goods.stocks[deposit][ore],initial-2);
+ const stranded=structuredClone(s);stranded.time=1001;
+ assert.equal(resolve(stranded,{...q(stranded,'move',base+'-pass-back'),actorId:id},'world').result.reason,'rift-closed');
+ assert.equal(stranded.actors[id].location,base+'-landing');assert.equal(stranded.goods.stocks[id][ore],2);
+ stranded.time=1212;const returned=turn(stranded);assert.equal(returned.result.npcAction.targetId,base+'-pass-back');assert.equal(returned.state.actors[id].location,'yard');
+ s=returned.state;const paid=turn(s);s=paid.state;
+ assert.equal(paid.result.npcAction.targetId,'report');assert.deepEqual(paid.result.occupation.surveyReport,{survey:base+'-survey-site',sample:ore});
+ assert.equal(s.economy.balances[id],8);assert.equal(s.economy.balances.patron,12);assert.equal(s.goods.stocks[id][ore],2);assert.equal(s.targets.report.profession.uses,0);assert.equal(s.dimensional?.[id],undefined);
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});

@@ -32,6 +32,19 @@ export function prepareHuntReport(s,q,t){
  if(!member(s,q.actorId)||!Object.values(s.history).some(x=>x.result?.status==='committed'&&x.result.success===true&&x.result.inventory?.huntContract?.actor===q.actorId&&x.result.inventory.huntContract.target===target))return {reason:'hunt-report-evidence'};
  return {target};
 }
+// A posted survey contract pays for a real finding and the return of a
+// physical sample. It does not buy the sample or confer a travel right.
+export function validateSurveyReport(s,t){
+ const p=t.profession,r=p.surveyReport;if(r===undefined)return;
+ const survey=s.targets[r?.survey],item=s.goods?.items[r?.sample];
+ if(!r||Object.keys(r).some(k=>!['survey','sample'].includes(k))||p.kind!=='work'||p.profession!=='adventuring'||p.uses>1||!p.requiresSkills.includes('fieldcraft')||!survey?.context?.sharedSurvey||!survey.context.siteSurvey||!survey.context.successFacts.length||survey.location===t.location||item?.kind!=='material'||item.material?.origin!==survey.location)throw Error('invalid survey report');
+}
+export function prepareSurveyReport(s,q,t){
+ const r=t.profession.surveyReport;if(!r)return null;
+ const a=s.actors[q.actorId],survey=s.targets[r.survey];
+ if(!survey.context.successFacts.every(k=>a.knowledge.includes(k))||!(s.goods?.stocks?.[q.actorId]?.[r.sample]>0))return {reason:'survey-report-evidence'};
+ return {survey:r.survey,sample:r.sample};
+}
 export function validateHunterCounter(s,t){
  const key=t.combat.hunterKit;if(key===undefined)return;
  const k=Object.hasOwn(hunterKits,key)?hunterKits[key]:undefined,w=s.actors[t.combat.opponent]?.wildlife;

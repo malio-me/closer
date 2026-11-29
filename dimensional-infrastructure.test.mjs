@@ -162,6 +162,14 @@ test('material-funded rift bracing sustains an independent institutional apertur
  act(s,gate(s,'close-transit-gate'));assert.equal(supply(s),undefined);assert.equal(ride(s).reason,'dimensional-gate-access');validateDimensional(s);
  assert.deepEqual(s.dimensionalRifts.rift,natural);assert.deepEqual(JSON.parse(JSON.stringify(s)),s);
 });
+test('gate admission requires the entire actual delayed journey, not just its nominal travel time',()=>{
+ const s=openGate(),t=s.targets.portal;s.time=supply(s).until-t.travel.seconds;
+ assert.equal(ride(s).reason,undefined);
+ assert.equal(prepareGateTravel(s,'b',t,t.travel.seconds+1).reason,'dimensional-gate-access');
+ assert.equal(gateView(s,'b').dimensionalTransit[0].available,true);
+ s.time++;assert.equal(gateView(s,'b').dimensionalTransit[0].available,false);
+ assert.equal(ride(s).reason,'dimensional-gate-access');
+});
 test('free transit yields canonical zero in the shared fare receipt',()=>{
  const s=openGate();s.dimensionalGates.gate.price=0;const before=structuredClone(s.economy.balances);const result=applyGateTravel(s,'b',ride(s));assert.equal(result.coinDelta,0);assert.deepEqual(JSON.parse(JSON.stringify(result)),result);assert.deepEqual(s.economy.balances,before);
 });

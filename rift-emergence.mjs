@@ -145,8 +145,39 @@ export function frontierOptions(s,actorId){
  }
  return options;
 }
+// An experienced explorer can undertake a small independent expedition
+// using only local observations, carried supplies and the public window.
+// No remote inventory inspection, automatic companions or quest tracker.
+function expeditionGoals(s,actorId){
+ const a=s.actors[actorId],p=a.agency.personality,h=a.living.health,stock=s.goods?.stocks?.[actorId];
+ if(!stock||!a.career?.adventuring?.skills.includes('fieldcraft')||!h.hp)return [];
+ const goal=(targetId,intent,motive,priority)=>[{id:targetId,source:'frontier-provision',targetId,intent,motive,priority,repeat:false,done:false}];
+ for(const [source,anchor] of Object.entries(s.dimensionalAnchors??{})){
+  if(!anchor.emergence?.walkable)continue;
+  const base='natural-'+anchor.emergence.key,landing=base+'-landing',region=s.worldScopes?.[base+'-region'];
+  if(!region)continue;
+  if(a.location===anchor.location){
+   const t=s.targets[base+'-pass-out'],pass=localPassageOptions(s,actorId).find(x=>x.targetId===base+'-pass-out');
+   if(p.ambition>=70&&p.diligence>=50&&h.hp>=Math.ceil(h.maxHp*0.8)&&!a.knowledge.includes(region.fact)&&pass?.available&&a.mana>=2*t.travel.cost+4&&pass.windowClosesAt-s.time>=Math.max(40,160+4*(a.agency.routine?.interval??0)))return goal(pass.targetId,'move','growth',45);
+   continue;
+  }
+  if(a.location!==landing)continue;
+  const back=base+'-pass-back',route=s.targets[back],known=a.knowledge.includes(route.travel.knowledge),pass=known&&localPassageOptions(s,actorId).find(x=>x.targetId===back),surveys=localSurveyOptions(s,actorId),interval=a.agency.routine?.interval??0;
+  // Discover the exit while it is locally observable. A lost window
+  // leaves the actor in the actual realm until a real route reopens.
+  if(!known&&surveys.some(x=>x.targetId===base+'-survey-back'))return goal(base+'-survey-back','attempt','growth',80);
+  const surveyed=a.knowledge.includes(region.fact),gather=s.targets[base+'-gather'].goods;
+  if(pass?.available&&(h.hp<=Math.ceil(h.maxHp/2)||a.mana<route.travel.cost+3||surveyed&&(stock[gather.item]??0)>=gather.quantity||pass.windowClosesAt-s.time<route.travel.seconds+interval+(surveyed?gather.seconds:6)))return goal(back,'move','survival',100);
+  if(!surveyed&&surveys.some(x=>x.targetId===base+'-survey-site'))return goal(base+'-survey-site','attempt','growth',60);
+  if(surveyed&&pass?.available&&h.hp>Math.ceil(h.maxHp/2)&&a.mana>=route.travel.cost+gather.cost&&!(stock[gather.item]>0)&&pass.windowClosesAt-s.time>=gather.seconds+interval+route.travel.seconds)return goal(base+'-gather','gather','growth',60);
+  if(pass?.available)return goal(back,'move','survival',90);
+ }
+ return [];
+}
 export function frontierProvisionGoals(s,actorId){
  const a=s.actors[actorId],p=a.agency.personality,stock=s.goods?.stocks?.[actorId],h=a.living.health;
+ const expedition=expeditionGoals(s,actorId);
+ if(expedition.length)return expedition;
  if(!stock||h.hp<Math.ceil(h.maxHp*0.9)||a.mana<1)return [];
  return frontierOptions(s,actorId).filter(o=>{
   const g=s.targets[o.targetId].goods;
