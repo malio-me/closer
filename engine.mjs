@@ -244,16 +244,31 @@ export function inspectOriginalFormula(s,actorId,principal,formula){
 // own completely refined additional pathways; no user-authored damage,
 // arbitrary modifier, free mastery or reserved advancement technique.
 function validTechniqueDesign(x){
- return record(x)&&Object.keys(x).length===4&&typeof x.name==='string'&&!!x.name.trim()&&x.name.length<=80&&validId(x.template)&&validId(x.application)&&Array.isArray(x.additionalPathways)&&x.additionalPathways.length>=1&&x.additionalPathways.length<=4&&x.additionalPathways.every(validId)&&new Set(x.additionalPathways).size===x.additionalPathways.length;
+ if(!record(x)||typeof x.name!=='string'||!x.name.trim()||x.name.length>80||!validId(x.application))return false;
+ const routing=Object.hasOwn(x,'pathways'),p=routing?x.pathways:x.additionalPathways;
+ return (routing?Object.keys(x).length===3&&['reinforcement','projection','focus'].includes(x.application):Object.keys(x).length===4&&validId(x.template))&&Array.isArray(p)&&p.length>=1&&p.length<=4&&p.every(validId)&&new Set(p).size===p.length;
 }
 function originalTechniquePlan(s,a,x){
  if(!validTechniqueDesign(x)||!s.world||!s.actors[a]?.living?.health.hp)return null;
  const actor=s.actors[a],m=s.martial?.[a],l=s.martialLaws?.[m?.law],source=s.martialTechniques?.[x.template];
- if(!l?.depth||!m.depth?.techniques[x.template]?.proven||source?.law!==m.law||!source.applications.includes(x.application)||source.knowledge&&!actor.knowledge.includes(source.knowledge))return null;
- if([...Object.values(l.mc01?.embodiment??{}),...Object.values(l.mc01?.apex??{})].some(z=>z.technique===x.template))return null;
- if(x.additionalPathways.some(k=>source.pathways.includes(k)||!m.open.includes(k)||!Object.hasOwn(l.depth.refinement,k)||m.depth.refined[k]!==l.depth.refinement[k]))return null;
- const pathways=[...source.pathways,...x.additionalPathways].sort(),extra=x.additionalPathways.length;
- const technique={law:m.law,name:x.name.trim(),pathways,sea:source.sea,benchmark:source.benchmark+2*extra,vitalCost:source.vitalCost+extra,modifier:Math.min(100,source.modifier+extra),applications:[x.application]};
+ if(!l?.depth||!m.awake||!m.depth)return null;
+ const independent=Object.hasOwn(x,'pathways'),routed=independent?x.pathways:x.additionalPathways;
+ if(routed.some(k=>!m.open.includes(k)||!Object.hasOwn(l.depth.refinement,k)||m.depth.refined[k]!==l.depth.refinement[k]))return null;
+ let technique,pathways;
+ if(independent){
+  // Foundational techniques arise from integrated anatomy and intended
+  // application, not obligatory possession of someone else's technique.
+  // These conservative candidate costs use the same native mastery law.
+  if(x.application==='projection'&&!m.depth.sea)return null;
+  pathways=[...routed].sort();
+  technique={law:m.law,name:x.name.trim(),pathways,sea:x.application==='projection',benchmark:2+2*pathways.length,vitalCost:2+pathways.length,modifier:1+pathways.length,applications:[x.application]};
+ }else{
+  if(!m.depth.techniques[x.template]?.proven||source?.law!==m.law||!source.applications.includes(x.application)||source.knowledge&&!actor.knowledge.includes(source.knowledge))return null;
+  if([...Object.values(l.mc01?.embodiment??{}),...Object.values(l.mc01?.apex??{})].some(z=>z.technique===x.template)||routed.some(k=>source.pathways.includes(k)))return null;
+  pathways=[...source.pathways,...routed].sort();
+  const extra=routed.length;
+  technique={law:m.law,name:x.name.trim(),pathways,sea:source.sea,benchmark:source.benchmark+2*extra,vitalCost:source.vitalCost+extra,modifier:Math.min(100,source.modifier+extra),applications:[x.application]};
+ }
  const id='original-technique-'+hash([a,technique.law,technique.name,pathways,x.application]).slice(0,32),manual='fact-'+id,targetId=id+'-study';
  if(s.martialTechniques?.[id])return actor.knowledge.includes(manual)&&s.targets[targetId]?{id,targetId,state:s}:null;
  if(Object.entries(s.martialTechniques??{}).some(([k,p])=>p.law===m.law&&(m.depth.techniques[k]||p.knowledge&&actor.knowledge.includes(p.knowledge))&&p.applications.includes(x.application)&&JSON.stringify([...p.pathways].sort())===JSON.stringify(pathways)))return null;
@@ -705,7 +720,7 @@ export function inspectRunicApplication(s,actorId,principal,targetId,siteId){
 function validComposition(x){
  if(record(x)&&Object.hasOwn(x,'control'))return Object.keys(x).length===1&&record(x.control)&&Object.keys(x.control).length===2&&validId(x.control.opponent)&&['grapple','escape','release','disarm','maintain','pin','capture','surrender'].includes(x.control.mode);
  if(record(x)&&Object.hasOwn(x,'weapon'))return Object.keys(x).length===1&&record(x.weapon)&&Object.keys(x.weapon).every(k=>['opponent','tempo','powered'].includes(k))&&validId(x.weapon.opponent)&&['quick','committed','heavy'].includes(x.weapon.tempo)&&(!Object.hasOwn(x.weapon,'powered')||x.weapon.powered===true);
- if(record(x)&&Object.hasOwn(x,'unarmed'))return Object.keys(x).length===1&&record(x.unarmed)&&Object.keys(x.unarmed).every(k=>['opponent','tempo','forceCap'].includes(k))&&validId(x.unarmed.opponent)&&['quick','committed','heavy'].includes(x.unarmed.tempo)&&(!Object.hasOwn(x.unarmed,'forceCap')||Number.isSafeInteger(x.unarmed.forceCap)&&x.unarmed.forceCap>=1);
+ if(record(x)&&Object.hasOwn(x,'unarmed'))return Object.keys(x).length===1&&record(x.unarmed)&&Object.keys(x.unarmed).every(k=>['opponent','tempo','forceCap','technique'].includes(k))&&(!Object.hasOwn(x.unarmed,'technique')||validId(x.unarmed.technique)&&!Object.hasOwn(x.unarmed,'forceCap'))&&validId(x.unarmed.opponent)&&['quick','committed','heavy'].includes(x.unarmed.tempo)&&(!Object.hasOwn(x.unarmed,'forceCap')||Number.isSafeInteger(x.unarmed.forceCap)&&x.unarmed.forceCap>=1);
  // Ordinary bodily defence does not need a learned supernatural template.
  if(record(x)&&Object.hasOwn(x,'stance'))return Object.keys(x).length===1&&['brace','evade'].includes(x.stance);
  if(record(x)&&Object.hasOwn(x,'movement'))return Object.keys(x).length===1&&record(x.movement)&&Object.keys(x.movement).length===2&&validId(x.movement.template)&&record(x.movement.to)&&Object.keys(x.movement.to).length===2&&['x','y'].every(k=>Number.isSafeInteger(x.movement.to[k])&&Math.abs(x.movement.to[k])<=1000000);
@@ -735,7 +750,7 @@ function composeCombat(s,a,x,awareness){
   return composedTarget(s,a,'ordinary-control',target);
  }
  if(x.unarmed||x.weapon){
-  const armed=!!x.weapon,{opponent,tempo,forceCap,powered}=x.weapon??x.unarmed,b=s.actors[opponent],h=actor.living?.health;
+  const armed=!!x.weapon,{opponent,tempo,forceCap,powered,technique}=x.weapon??x.unarmed,b=s.actors[opponent],h=actor.living?.health;
   if(!h?.hp||!Object.hasOwn(h,'stamina')||a===opponent||!b?.living?.health.hp||b.location!==actor.location||actor.wildlife)return null;
   // Same local disclosure boundary as other contextual interactions.
   // An independently observed attacker also becomes an eligible opponent
@@ -745,7 +760,14 @@ function composeCombat(s,a,x,awareness){
   // protection and the shared exertion/tempo law determine delivered harm.
   const damage={quick:6,committed:12,heavy:18}[tempo];
   const target={location:actor.location,progress:0,context:{actorId:a,description:(armed?'Equipped weapon ':'Unarmed ')+tempo+' strike',dc:1,cost:1,seconds:tempoProfile(tempo).seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',requires:['grip','movement'],tempo,repeatable:true,...(armed?{weapon:true,...(powered?{weaponPower:true}:{})}:{}),...(forceCap!==undefined?{forceCap}:{})}};
-  return composedTarget(s,a,armed?'ordinary-weapon':'ordinary-unarmed',target);
+  if(technique){
+   const m=s.martial?.[a],method=s.martialTechniques?.[technique];
+   if(!m?.depth?.techniques[technique]?.proven||method?.law!==m.law||!method.applications.includes('reinforcement')||method.knowledge&&!actor.knowledge.includes(method.knowledge))return null;
+   target.context.description=method.name+' · '+tempo+' strike';
+   target.martialUse={law:m.law,technique,application:'reinforcement'};
+   target.combat.reinforcement=true;
+  }
+  return composedTarget(s,a,technique?'personal-reinforcement':armed?'ordinary-weapon':'ordinary-unarmed',target);
  }
  if(x.stance){
   // The stamina-enabled bodily pilot owns the cost; no free legacy mana
