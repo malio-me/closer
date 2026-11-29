@@ -144,6 +144,9 @@ export function spatialRiftFoundation(s,{entity,link}){
  addFact(courtAnchor,'Asterian secondary court lattice','object','A separately surveyed local lattice for two-anchor spatial dominion.',riftHome);
  addFact(vein,'Glassreach quartz vein','object','A finite accessible deposit of resonant quartz; extraction removes actual stock.',riftFar);
  for(const [id,location] of [[farAnchor,riftFar],[thirdAnchor,third],[courtAnchor,riftHome]])dimensionalAnchors[id]={law:spatial,location,fact:'fact-'+id};
+ // Independent natural source at the existing court landmark. The actual
+ // frontier is registered only once the campaign crosses its formation time.
+ dimensionalAnchors[courtAnchor].emergence={key:'opal-mist',opensAt:s.time+30*86400,closesAt:s.time+44*86400,period:90*86400,stability:{initial:90,loss:15,interval:2*86400},profile:{stratum:'higher',category:'opal-mist',categories:['elemental','fractured-light'],aether:'rich',fabric:'variable'}};
  for(const [id,from,to] of [[outward,homeAnchor,farAnchor],[inward,farAnchor,homeAnchor]])dimensionalRifts[id]={law:spatial,from,to,fact:'fact-'+id,opensAt:s.time,closesAt:s.time+180*86400,period:360*86400,requires:['walk'],mana:5};
  targets['spatial-survey-glassreach']=localSurvey('Survey the natural rift and map its distant landmark.', ['fact-'+outward,'fact-'+farAnchor,'fact-'+riftFar],riftHome);
  targets['spatial-survey-glassreach-return']=localSurvey('Locate the separate return passage and inspect the accessible vein.',['fact-'+inward,'fact-'+vein],riftFar);
