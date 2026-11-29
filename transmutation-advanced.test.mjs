@@ -126,7 +126,7 @@ function earnedCombatOpening(mode){
   state.targets['breathe-'+id]={location:'garden',progress:0,context:ctx(id,10,0),combat:{kind:'recover',repeatable:true}};
  }
  state.targets.mortal=strike('a','d',{reinforcement:true},true);
- state.targets.wound=strike('c','a',{damage:18,repeatable:false,injury:{site:pairs[mode][0],description:'Damaged integrated organ',blocks:['reinforcement']}});
+ state.targets.wound=strike('c','a',{damage:18,injury:{site:pairs[mode][0],description:'Damaged integrated organ',blocks:['reinforcement']}});delete state.targets.wound.combat.repeatable;
  validate(state);return state;
 }
 const combatReq=(s,id,k,intent='attempt')=>({requestId:'enc-'+s.revision+'-'+k,campaignId:s.campaignId,rulesVersion:s.rulesVersion,expectedRevision:s.revision,actorId:id,targetId:k,intent});
