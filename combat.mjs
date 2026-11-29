@@ -1,4 +1,5 @@
-import {embodiedCapability} from './native-durability.mjs';
+import {embodiedCapability,embodiedDevelopment} from './native-durability.mjs';
+import {architectureCondition} from './native-trauma.mjs';
 import {staminaRecovery} from './physical-health.mjs';
 import {evolvedAttack} from './biological-evolution.mjs';
 // Actor-targeted combat uses the engine's contextual action, roll and health owners.
@@ -38,20 +39,37 @@ function contact(s,a,b,c,seconds){
  if(d>reach)return {reason:'combat-out-of-reach'};
  return {distance:d,reach,at:s.time+seconds};
 }
-function prepareReposition(s,a,t,seconds){
+// One proven, paid native application modifies this action only. Discounts
+// from genuine mastery preserve the authored nominal technique intensity.
+function reinforcementDefinition(t){
+ const c=t.combat;
+ return c.reinforcement===true&&t.martialUse?.application==='reinforcement'&&native.filter(k=>own(t,k)).length===1&&['strike','reposition'].includes(c.kind)&&!c.scaling&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!c.fatal&&!c.injury&&!own(c,'forceCap')&&!own(c,'investment')&&(c.kind==='reposition'||c.damageKind==='kinetic');
+}
+function prepareReinforcement(s,a,t,plans){
+ if(!own(t.combat,'reinforcement'))return null;
+ const m=s.martial?.[a],p=plans.technique,body=embodiedCapability(s,a),depth=embodiedDevelopment(s,a).find(([k])=>k==='martial')?.[1]??0;
+ if(s.embodiedAscension!==true||!reinforcementDefinition(t)||!depth||!m?.awake||!p||p.technique!==t.martialUse.technique||!int(p.cost,1)||!Object.hasOwn(s.actors[a].living.health,'stamina'))return {reason:'combat-reinforcement-capability'};
+ const nominal=s.martialTechniques[p.technique].vitalCost,condition=architectureCondition(s,a,'martial');
+ // No multiplication of a hybrid practitioner's strongest foreign body:
+ // augmentation is bounded by the Martial anatomy and nominal intensity.
+ const effort=Math.min(nominal,2**depth),extraForce=Math.floor(effort*condition/100),extraMotion=Math.floor(Math.min(depth,effort)*condition/100);
+ if(!extraForce)return {reason:'combat-reinforcement-capability'};
+ return {system:'martial',technique:p.technique,vitalCost:p.cost,addedForce:extraForce,addedSpeed:extraMotion,addedAcceleration:extraMotion,addedReflexes:extraMotion};
+}
+function prepareReposition(s,a,t,seconds,reinforcement){
  const c=t.combat,actor=s.actors[a],old=position(s,a);
  if(old&&!samePoint(old,c.from)||!actor.living?.health.hp)return {reason:'combat-position-unavailable'};
- const d=distance(c.from,c.to),body=embodiedCapability(s,a),speed=body.speed??1+body.agility;
+ const d=distance(c.from,c.to),body=embodiedCapability(s,a),speed=(body.speed??1+body.agility)+(reinforcement?.addedSpeed??0);
  // For newly embodied practitioners, accelerate and decelerate along the
  // registered route. The authored minimum still governs terrain/setup.
- const accel=body.acceleration,travel=body.system&&accel?d<=speed*speed/accel?2*Math.sqrt(d/accel):d/speed+speed/accel:d/speed;
- return {kind:'reposition',from:{...c.from},to:{...c.to},distance:d,seconds:Math.max(seconds,Math.ceil(travel)),staminaCost:Math.max(1,Math.ceil(d/4))};
+ const accel=(body.acceleration??0)+(reinforcement?.addedAcceleration??0),travel=body.system&&accel?d<=speed*speed/accel?2*Math.sqrt(d/accel):d/speed+speed/accel:d/speed;
+ return {kind:'reposition',from:{...c.from},to:{...c.to},distance:d,seconds:Math.max(seconds,Math.ceil(travel)),staminaCost:Math.max(1,Math.ceil(d/4)),...(reinforcement?{reinforcement}: {})};
 }
 export function applyReposition(s,q,p,success){
  if(!success)return {kind:'reposition',moved:false};
  const a=s.actors[q.actorId];a.combatCoordinates={location:a.location,...p.to};
  delete a.combatGuard;clearGroupMovement(s,q.actorId);
- return {kind:'reposition',moved:true,from:p.from,to:p.to,distance:p.distance,arrivedAt:s.time};
+ return {kind:'reposition',moved:true,from:p.from,to:p.to,distance:p.distance,arrivedAt:s.time,...(p.reinforcement?{reinforcement:p.reinforcement}:{})};
 }
 // A short paid physical hold is a combat condition, not a new ownership
 // or imprisonment system. The held actor owns the optional receipt record.
@@ -160,7 +178,7 @@ export function validateCombat(s){
    if(!trackingDefinition(s,t)||native.filter(k=>own(t,k)).length!==1)throw Error('invalid native tracking action');continue;
   }
   if(c.kind==='reposition'){
-   if(!only(c,['kind','from','to','requires','repeatable'])||!coordinate(c.from)||!coordinate(c.to)||samePoint(c.from,c.to)||native.some(k=>own(t,k))||!int(t.context.cost,1)||t.context.dc!==1||t.context.successFacts.length)throw Error('invalid combat reposition');
+   if(!only(c,['kind','from','to','requires','repeatable','reinforcement'])||!coordinate(c.from)||!coordinate(c.to)||samePoint(c.from,c.to)||(own(c,'reinforcement')?!reinforcementDefinition(t):native.some(k=>own(t,k)))||!int(t.context.cost,1)||t.context.dc!==1||t.context.successFacts.length)throw Error('invalid combat reposition');
    validatePhysical({physical:{requires:c.requires}});continue;
   }
   if(c.kind==='recover'){
@@ -181,7 +199,7 @@ export function validateCombat(s){
    if(!only(c,['kind','opponents','damage','damageKind','fatal','injury','requires','scaling','tempo','repeatable','investment','reach'])||own(c,'reach')&&!int(c.reach,1,2000000)||!Array.isArray(c.opponents)||c.opponents.length<2||c.opponents.length>12||new Set(c.opponents).size!==c.opponents.length||c.opponents.some(b=>typeof b!=='string'||b===a||!own(s.actors,b)||!s.actors[b].living||c.fatal===true&&!own(s.lifecycles,b))||!int(c.damage,c.opponents.length)||!['kinetic','magical','spiritual'].includes(c.damageKind)||c.scaling!=='native'||!offensiveSystem(t)||!['committed','heavy'].includes(c.tempo)||t.context.seconds<tempoProfile(c.tempo).seconds)throw Error('invalid combat area');
    validatePhysical({physical:{requires:c.requires,onSuccess:effect(c)}});continue;
   }
-  if(c.kind!=='strike'||!only(c,['kind','opponent','damage','damageKind','fatal','injury','requires','scaling','tempo','repeatable','investment','weapon','weaponPower','naturalForm','hunterKit','reach','forceCap'])||own(c,'forceCap')&&(!int(c.forceCap,1)||c.damageKind!=='kinetic'||c.scaling||c.weapon||c.naturalForm||c.hunterKit||native.some(k=>own(t,k))||c.fatal||c.injury)||own(c,'reach')&&!int(c.reach,1,2000000)||own(c,'weapon')&&c.weapon!==true||own(c,'weaponPower')&&(c.weaponPower!==true||c.weapon!==true)||c.opponent===a||!own(s.actors,c.opponent)||!s.actors[c.opponent].living||!int(c.damage,1)||!['kinetic','magical','spiritual'].includes(c.damageKind)||c.fatal===true&&!own(s.lifecycles,c.opponent))throw Error('invalid combat strike');
+  if(c.kind!=='strike'||!only(c,['kind','opponent','damage','damageKind','fatal','injury','requires','scaling','tempo','repeatable','investment','weapon','weaponPower','naturalForm','hunterKit','reach','forceCap','reinforcement'])||own(c,'reinforcement')&&!reinforcementDefinition(t)||own(c,'forceCap')&&(!int(c.forceCap,1)||c.damageKind!=='kinetic'||c.scaling||c.weapon||c.naturalForm||c.hunterKit||native.some(k=>own(t,k))||c.fatal||c.injury)||own(c,'reach')&&!int(c.reach,1,2000000)||own(c,'weapon')&&c.weapon!==true||own(c,'weaponPower')&&(c.weaponPower!==true||c.weapon!==true)||c.opponent===a||!own(s.actors,c.opponent)||!s.actors[c.opponent].living||!int(c.damage,1)||!['kinetic','magical','spiritual'].includes(c.damageKind)||c.fatal===true&&!own(s.lifecycles,c.opponent))throw Error('invalid combat strike');
   validateHunterCounter(s,t);
   if(own(c,'scaling')&&(!['native','patronage'].includes(c.scaling)||!offensiveSystem(t)||c.scaling==='patronage'&&native.some(k=>own(t,k)))||['covenantUse','mysticismUse','godhoodUse'].some(k=>own(t,k))&&c.scaling!=='native')throw Error('invalid native combat scaling');
   if(own(c,'tempo')&&(!tempoProfile(c.tempo)||t.context.seconds<tempoProfile(c.tempo).seconds))throw Error('invalid combat tempo');
@@ -215,7 +233,8 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
   return activeRecovery(s,a)||staminaGain?{kind:'recover',...(staminaGain?{staminaGain}:{})}:{reason:'combat-recovery-unneeded'};
  }
  if(activeRecovery(s,a))return {reason:'combat-recovering'};
- if(c.kind==='reposition')return prepareReposition(s,a,t,seconds);
+ const reinforcement=prepareReinforcement(s,a,t,plans);if(reinforcement?.reason)return reinforcement;
+ if(c.kind==='reposition')return prepareReposition(s,a,t,seconds,reinforcement);
  if(c.kind==='track')return prepareTracking(s,q,t,plans);
  if(c.kind==='battlefield'){const field=prepareBattlefield(s,q,t,seconds,plans);return field.reason?field:{...field,precision:deliveryPrecision(s,a,t,field.power.system,plans)};}
  if(['team','position'].includes(c.kind))return prepareGroup(s,q,t,seconds);
@@ -248,17 +267,17 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  const weapon=weaponDelivery(s,a,t,offense,seconds);if(weapon?.reason)return weapon;
  const kit=prepareHunterCounter(s,q,t);if(kit?.reason)return kit;
  const baseDamage=weapon?.damage??offense?.potentialDamage??Math.min(Number.MAX_SAFE_INTEGER-evolvedAttack(s,a,t),c.damage)+evolvedAttack(s,a,t);
- const body=embodiedCapability(s,a),unarmed=c.damageKind==='kinetic'&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!offense&&!native.some(k=>own(t,k));
+ const body=embodiedCapability(s,a),unarmed=c.damageKind==='kinetic'&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!offense&&(!native.some(k=>own(t,k))||!!reinforcement);
  if(c.forceCap!==undefined&&(!unarmed||!Object.hasOwn(s.actors[a].living.health,'stamina')||s.actors[a].wildlife))return {reason:'combat-force-capability'};
- const force=unarmed?Math.min(body.force,c.forceCap??body.force):1;
+ const force=unarmed?Math.min(body.force,c.forceCap??body.force)+(reinforcement?.addedForce??0):1;
  const damage=unarmed?Number([BigInt(baseDamage)*BigInt(force),BigInt(Number.MAX_SAFE_INTEGER)].reduce((x,y)=>x<y?x:y)):baseDamage;
- const p=prepareImpact(s,q,t,seconds,damage,offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans));if(p.reason)return p;
+ const p=prepareImpact(s,q,t,seconds,damage,offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans),reinforcement);if(p.reason)return p;
  // The same actual bodily force used to deliver this ordinary impact
  // determines its physical expenditure. Native applications keep their
  // independent channel costs; a weapon or creature is not an unarmed blow.
- return {...p,...(unarmed&&(force>1||c.forceCap!==undefined)?{bodilyForce:force,bodilyOutput:damage}:{}),...(c.forceCap!==undefined?{controlledForce:{expressed:force,cap:c.forceCap}}:{}),...(approach?{contact:approach}:{}),...(kit?{kit}:{}),...(tempo?{tempo}:{}),...(offense?{offense}:{}),...(weapon?{weapon}:{}),...(offense||weapon?{precision:(offense?deliveryPrecision(s,a,t,offense.system,plans):0)+(weapon?.precision??0)}:{})};
+ return {...p,...(reinforcement?{reinforcement}:{}),...(unarmed&&(force>1||c.forceCap!==undefined)?{bodilyForce:force,bodilyOutput:damage}:{}),...(c.forceCap!==undefined?{controlledForce:{expressed:force,cap:c.forceCap}}:{}),...(approach?{contact:approach}:{}),...(kit?{kit}:{}),...(tempo?{tempo}:{}),...(offense?{offense}:{}),...(weapon?{weapon}:{}),...(offense||weapon?{precision:(offense?deliveryPrecision(s,a,t,offense.system,plans):0)+(weapon?.precision??0)}:{})};
 }
-function prepareImpact(s,q,t,seconds,damage,offense,refined){
+function prepareImpact(s,q,t,seconds,damage,offense,refined,reinforcement){
  const c=t.combat,b=c.opponent,x=s.actors[b];
  const opening=exposedDefence(s,b,seconds),group=prepareGroupStrike(s,q,t,seconds);
  const current=activeCombatGuard(s,b,seconds),guard=current?.mode==='counter'&&current.counter.against!==c.damageKind?null:current;
@@ -266,7 +285,7 @@ function prepareImpact(s,q,t,seconds,damage,offense,refined){
  const domain=domainContest(s,q.actorId,b,t,seconds,offense,refined);
  const support=supportedPressure(combinedAuthorityPressure(contest,domain),group),pressure=support.adjustment;
  const breach=tacticalBreach(t,refined,group,opening);
- const dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0) +nativeEvasion(s,b,c.damageKind)+pressure+(c.damageKind==='kinetic'?(embodiedCapability(s,b).reflexes??embodiedCapability(s,b).agility)-(embodiedCapability(s,q.actorId).reflexes??embodiedCapability(s,q.actorId).agility):0));if(!int(dc,1))return {reason:'overflow'};
+ const dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0) +nativeEvasion(s,b,c.damageKind)+pressure+(c.damageKind==='kinetic'?(embodiedCapability(s,b).reflexes??embodiedCapability(s,b).agility)-(embodiedCapability(s,q.actorId).reflexes??embodiedCapability(s,q.actorId).agility)-(reinforcement?.addedReflexes??0):0));if(!int(dc,1))return {reason:'overflow'};
  const physical=preparePhysical(x,{physical:{onSuccess:effect({...c,damage})}},s.revision,q.targetId);if(physical.reason)return physical;
  return {kind:'strike',opponent:b,dc,physical,guard:guard?.mode??null,...(group?{group}:{}),...(opening?{opening}:{}),...(guard?.counter?{counter:guard.counter}:{}),...(contest?{authorityContest:contest.report}:{}),...(domain?{domainContest:domain.report}:{}),...(breach?{breach}:{}),...(support.support?{authoritySupport:support.support}:{}),...((contest&&domain||support.support)?{authorityPressure:pressure>0?'suppressed':pressure<0?'dominant':'contested'}:{})};
 }

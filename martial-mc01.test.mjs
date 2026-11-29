@@ -195,3 +195,31 @@ test('earned Martial core funds a bounded extraordinary load through native rein
  const empty=structuredClone(s);empty.martial.a.vital=0;assert.equal(act(empty,'funded').result.reason,'vital-force');
  const req=q(s,'funded'),out=resolve(s,req,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);assert.equal(out.state.martial.a.vital,v-4);assert.equal(out.result.staminaDelta,-5);assert.equal(out.result.manaDelta,0);assert.equal(out.result.embodiedFeat.reinforcement.addedLoadKg,200);assert.equal(out.state.targets.funded.progress,1);assert.equal(out.state.time-s.time,5);assert.deepEqual(embodiedCapability(out.state,'a'),body);assert.deepEqual(resolve(out.state,req,'player'),out);validate(out.state);
 });
+
+
+test('earned proven Martial reinforcement funds one contact or movement and existing native counter, without changing innate capacity',async()=>{
+ const {embodiedCapability}=await import('./native-durability.mjs');
+ let s=coreReady(true,true);s.embodiedAscension=true;s.actors.a.attribute=80;s=step(s,'fill');
+ const def={law:'mc',name:'Circulating reinforcement',pathways:[root],sea:true,benchmark:2,vitalCost:4,modifier:1,applications:['reinforcement']};
+ const targets={studyBody:t('study-technique',{subject:'body-flow',effort:2,vitalCost:4}),proveBody:t('prove-technique',{subject:'body-flow',vitalCost:4})};
+ const g=gm(s,{martialTechniques:{'body-flow':def},targets});assert.equal(g.result.status,'committed',JSON.stringify(g.result));s=g.state;
+ s=step(s,'studyBody');s=step(s,'proveBody');s=step(s,'fill');
+ s.actors.b={...structuredClone(s.actors.a),controller:'defender'};s.actors.b.living.name='Peer';s.martial.b=structuredClone(s.martial.a);
+ s.actors.a.combatCoordinates={location:'yard',x:0,y:0};s.actors.b.combatCoordinates={location:'yard',x:1,y:0};
+ const body=embodiedCapability(s,'a'),vital=s.martial.a.vital;
+ const use={law:'mc',technique:'body-flow',application:'reinforcement'};
+ const make=(actorId,combat,paid=false,seconds=5)=>({location:'yard',progress:0,context:{actorId,description:'Local physical action',dc:1,cost:1,seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{...combat,repeatable:true},...(paid?{martialUse:use}:{})});
+ const blow={kind:'strike',opponent:'b',damage:12,damageKind:'kinetic',requires:['grip','movement']};
+ s.targets.normal=make('a',blow);s.targets.reinforced=make('a',{...blow,reinforcement:true},true);
+ const move={kind:'reposition',from:{x:0,y:0},to:{x:60,y:0},requires:['movement']};
+ s.targets.walk=make('a',move,false,1);s.targets.dash=make('a',{...move,reinforcement:true},true,1);
+ s.targets.counter=make('b',{kind:'guard',mode:'counter',against:'kinetic',scaling:'native'},true,2);
+ validate(s);const bad=structuredClone(s);delete bad.targets.reinforced.martialUse;assert.throws(()=>validate(bad),/invalid combat strike/);
+ const empty=structuredClone(s);empty.martial.a.vital=0;assert.equal(act(empty,'reinforced','attempt').result.reason,'vital-force');
+ const known=view(s,'a','player').combatOptions,ordinary=known.find(x=>x.targetId==='normal'),paid=known.find(x=>x.targetId==='reinforced');
+ assert.ok(ordinary.ready&&paid.ready);assert.equal(paid.delivery.amount,ordinary.delivery.amount+48);assert.equal(paid.reinforcement.vitalCost,4);
+ const req=q(s,'reinforced','attempt'),out=resolve(s,req,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.state.martial.a.vital,vital-4);assert.equal(out.result.combat.reinforcement.addedForce,4);assert.deepEqual(embodiedCapability(out.state,'a'),body);assert.deepEqual(resolve(out.state,req,'player'),out);
+ const walk=act(s,'walk','attempt'),dash=act(s,'dash','attempt');assert.equal(dash.result.status,'committed',JSON.stringify(dash.result));assert.ok(dash.result.elapsed<walk.result.elapsed);assert.equal(dash.state.martial.a.vital,vital-4);assert.equal(dash.state.actors.a.combatCoordinates.x,60);assert.deepEqual(embodiedCapability(dash.state,'a'),body);validate(dash.state);
+ const guard=resolve(s,{...q(s,'counter','attempt'),actorId:'b'},'defender');assert.equal(guard.result.status,'committed',JSON.stringify(guard.result));assert.equal(guard.result.success,true);assert.equal(guard.state.martial.b.vital,vital-4);assert.equal(guard.result.combat.counter.system,'martial');
+ const guarded=act(guard.state,'reinforced','attempt');assert.equal(guarded.result.status,'committed',JSON.stringify(guarded.result));assert.equal(guarded.state.martial.a.vital,vital-4);assert.equal(guarded.state.martial.b.vital,vital-4);assert.equal(guarded.state.actors.b.combatGuard,undefined);validate(guarded.state);
+});
