@@ -47,3 +47,39 @@ test('early natural collapse disrupts supply before the nominal closing time and
  s.time=170;s.revision++;assert.equal(advanceEvents(s,q('a','other'),{success:true})[0].status,'expired');
  s.time=220;s.revision++;validateEvents(s);assert.equal(s.worldEvents.shortage.openedAt,50);
 });
+
+import {fixture,resolve,validate,view} from './engine.mjs';
+import {ordinaryHuman} from './living-actor.mjs';
+import {emptyWorld} from './world-registry.mjs';
+test('civilian grievance opens a known service call, and real professional labour resolves it without a duplicate quest reward',()=>{
+ let s=fixture();s.world=emptyWorld('gm');s.actors.a.living=ordinaryHuman('Healer');s.actors.a.attribute=50;
+ const entity=name=>({kind:'institution',name,summary:'Local public institution.',links:[]});
+ const official={controller:'world',location:'yard',mana:100,attribute:50,proficiency:2,knowledge:[],living:ordinaryHuman('Steward'),agency:{personality:{ambition:50,diligence:80,caution:50,compassion:70,sociability:50},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'open',routine:{interval:1,nextAt:0}}};
+ const service={location:'yard',progress:0,context:{actorId:'a',description:'Run a public health clinic',dc:1,cost:0,seconds:60,uses:1,requiresKnowledge:['fact-clinic'],successFacts:[]},militaryRoutine:true,warfare:{kind:'civic-service',settlement:'town',org:'council',service:'public-health',credential:{profession:'healer',qualification:'licensed'},item:'supplies',amount:2,wage:4}};
+ const input={entities:{council:entity('Council'),town:entity('Town')},facts:{'fact-clinic':{entityId:'town',text:'Public health service duties are posted.',kind:'fact',discovery:'narrative'}},actors:{steward:official},accounts:['council','town','a'],organisations:{council:{entryRole:'member',open:true,roles:{member:{title:'Member',rank:0,permissions:[]},leader:{title:'Steward',rank:1,permissions:['appoint','treasury']}},members:{steward:{role:'leader'}},objectives:{}}},professions:{healer:{skills:['care'],qualifications:['licensed'],levels:[{cp:0,title:'Healer'}]}},items:{grain:{name:'Grain',kind:'food'},supplies:{name:'Clinic supplies',kind:'material'}},stocks:{town:{grain:400,supplies:6},council:{}},civilianSettlements:{town:{name:'Town',location:'yard',founder:'council',food:'grain',population:100,storage:1000,productivity:10,governance:true}},targets:{clinic:service,join:{location:'yard',progress:0,organisation:{id:'council',kind:'join',seconds:1,cost:0,uses:1}},observe:{location:'yard',progress:0,context:{actorId:'a',description:'Observe the town',dc:1,cost:0,seconds:1,uses:1,requiresKnowledge:[],successFacts:[]}}},worldEventLaws:{health:{name:'Public health call',location:'yard',fact:'fact-clinic',settlement:'town',threshold:20,duration:600,response:'clinic'}}};
+ const gm=(intent,inputs)=>resolve(s,{requestId:'gm-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent,inputs},'gm');
+ const r=gm('gm-register',input);assert.equal(r.result.status,'committed',JSON.stringify(r.result));s=r.state;
+ const reveal=gm('gm-reveal',{actorId:'a',facts:['fact-clinic']});assert.equal(reveal.result.status,'committed',JSON.stringify(reveal.result));s=reveal.state;
+ const request=(intent,targetId)=>({requestId:'p-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,actorId:'a',intent,targetId});
+ const step=(intent,targetId)=>{const o=resolve(s,request(intent,targetId),'player');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;return o.result;};
+ s.economy.balances.town=20;
+ step('join','join');assert.equal(s.worldEvents,undefined);
+ s.civilianSettlements.town.governance.grievances=25;
+ step('attempt','observe');assert.equal(s.worldEvents.health.status,'open');assert.equal(s.worldEvents.health.openingGrievances,25);
+ assert.equal(view(s,'a','player').worldEvents[0].service,'public-health');assert.equal(eventView(s,'steward').worldEvents,undefined);
+ assert.equal(resolve(s,request('attempt','clinic'),'player').result.reason,'civilian-capability');
+ s.actors.a.career={healer:{cp:0,skills:['care'],qualifications:['licensed'],reputation:0}};
+ const q=request('attempt','clinic'),out=resolve(s,q,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));s=out.state;
+ assert.equal(s.worldEvents.health.status,'resolved');assert.equal(s.goods.stocks.town.supplies,4);assert.equal(s.economy.balances.town,16);assert.equal(s.economy.balances.a,4);assert.equal(s.civilianSettlements.town.governance.grievances,22);
+ assert.equal(out.result.worldEvents[0].status,'resolved');assert.deepEqual(resolve(s,q,'player'),{state:s,result:out.result});validate(s);
+});
+test('a civic call expiring does not prohibit the underlying ordinary service',()=>{
+ const s=setup();s.civilianSettlements={town:{location:'port',governance:{grievances:30}}};
+ s.targets.clinic={location:'port',progress:0,context:{actorId:'a',seconds:60,uses:1,requiresKnowledge:['notice']},warfare:{kind:'civic-service',settlement:'town',service:'public-health',wage:4}};
+ s.actors.a.location='port';
+ registerEvents(s,{worldEventLaws:{health:{name:'Clinic call',location:'port',fact:'notice',settlement:'town',threshold:20,duration:120,response:'clinic'}}});
+ s.revision++;advanceEvents(s,q('a','other'),{success:true});validateEvents(s);
+ assert.equal(eventGoals(s,s.actors.a).some(x=>x.targetId==='clinic'),true);assert.equal(eventGoals(s,s.actors.b).length,0);
+ s.time=121;s.revision++;advanceEvents(s,q('a','other'),{success:true});validateEvents(s);
+ assert.equal(s.worldEvents.health.status,'expired');assert.equal(prepareEvent(s,{...q('a','clinic'),intent:'attempt'}),null);assert.equal(eventGoals(s,s.actors.a).length,0);
+});
