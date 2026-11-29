@@ -128,6 +128,13 @@ function nativeGoalRelevant(s,a,g){
   if(k==='petition'&&purpose==='sanctification'&&rank>=8)return false;
   if((k==='manifest'||k==='petition'&&purpose==='manifestation')&&rank>=8)return false;
  }
+ // A reunion is already satisfied while the two parties are together.
+ // Remote goal planning must not move a spirit to the route's origin
+ // merely to make its own return trip appear feasible.
+ if(p?.kind==='embody-spirit'){
+  const pact=s.covenantPacts?.[p.subject];
+  if(pact?.spirit===a&&s.actors[pact.initiator]?.location===s.actors[a].location)return false;
+ }
  if(p?.kind==='authorize-sovereignty')return sovereignConsentRelevant(s,t);
  if(p?.kind==='offer-communion'&&(s.covenant?.[p.subject]?.proofs.length??0)!==1)return false;
  if(s.spirits?.[a]&&t?.location!==s.actors[a].location&&(['resonate','regulate'].includes(p?.kind)||g.intent==='rest')){

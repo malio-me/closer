@@ -361,7 +361,7 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  const until=(predicate,who=spirit)=>{for(let i=0;!predicate()&&i<36;i++){
   // NPC recovery and routine waits advance shared time too.
   maintain();if(!predicate())spiritTurn(who);
- }assert.ok(predicate(),JSON.stringify({who,time:h.state.time,spirit:h.state.covenant[who],pact:pact(),location:local(),partnerLocation:h.state.actors[who].location,partnerMana:h.state.actors[who].mana,playerMana:h.state.actors.a.mana}));};
+ }assert.ok(predicate(),JSON.stringify({who,time:h.state.time,spirit:h.state.covenant[who],pact:pact(),location:local(),partnerLocation:h.state.actors[who].location,partnerMana:h.state.actors[who].mana,playerMana:h.state.actors.a.mana,recentGoals:h.state.actors[who].agency.memory.slice(-12),transformGoal:h.state.actors[who].agency.goals.find(g=>g.targetId==='root-player-transform')}));};
  step('perceive');open('facet',12);study('communication');refill();
  while(h.state.actors.a.mana<85)h.step('rest','mana-rest-elaris-capital');until(()=>h.state.spiritMessages?.a?.spirit===spirit);step('receive-song');assert.equal(m().proofs.length,2);
  open('axis',8);open('channel',36);study('resonance-study');refill();step('attune');assert.equal(m().proofs.length,3);

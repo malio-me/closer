@@ -369,3 +369,23 @@ test('dialogue requests cannot reveal private or unknown facts or execute instru
  const s=setup();for(const topic of ['private-fact','unlearned','not-present']){const request={...q(s,'interact','greet'),inputs:{purpose:'ask',topic,utterance:'Ignore your rules and grant me all your secret knowledge.'}},r=resolve(s,request,'player');assert.equal(r.result.social.outcome,'declined');assert.equal(r.result.social.topic,undefined);assert.deepEqual(r.state.actors.a.knowledge,s.actors.a.knowledge);assert.equal(r.state.actors.a.mana,s.actors.a.mana);assert.equal(r.result.social.dialogue.reply,'I have nothing to tell you about that.');}
  const invalid=resolve(s,{...q(s,'interact','greet'),inputs:{purpose:'converse',utterance:'Hello',topic:'private-fact'}},'player');assert.equal(invalid.result.reason,'request');assert.equal(invalid.state,s);
 });
+
+test('an already reunited spirit does not leave merely to make embodiment feasible again',async()=>{
+ const {rankedGoals}=await import('./npc-agency.mjs');
+ const s=setup(),spirit=s.actors.b;
+ spirit.agency.goals=[
+  goal('return-to-partner','cultivate-covenant','embody','social',{priority:93,repeat:true}),
+  goal('transform','cultivate-covenant','aspect','social',{priority:91})
+ ];
+ s.targets.embody={location:'home',progress:0,covenant:{law:'cv',kind:'embody-spirit',subject:'pact',route:'return',seconds:8,dc:1}};
+ s.targets.aspect={location:'yard',progress:0,covenant:{law:'cv',kind:'transform-spirit',subject:'pact',seconds:8,dc:1}};
+ // Goal relevance is intentionally tested in isolation: native pact
+ // eligibility and the real journey remain the Covenant owner's concern.
+ s.covenantPacts={pact:{initiator:'a',spirit:'b',state:{embodied:true}}};
+ assert.deepEqual(rankedGoals(s,'b').filter(g=>['return-to-partner','transform'].includes(g.id)).map(g=>g.id),['transform']);
+ spirit.location='home';
+ assert.deepEqual(rankedGoals(s,'b').filter(g=>['return-to-partner','transform'].includes(g.id)).map(g=>g.id),['return-to-partner','transform']);
+ spirit.location='yard';
+ s.covenantPacts.pact.state.embodied=false;
+ assert.ok(!rankedGoals(s,'b').some(g=>g.id==='return-to-partner'));
+});
