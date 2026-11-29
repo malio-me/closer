@@ -432,3 +432,35 @@ test('prestigious designs and professional work require independent earned recog
  const w=act(r.state,'work','prestigeWork');assert.equal(w.result.success,true);validate(w.state);assert.equal(w.result.occupation.coinDelta,1);
  const bad=structuredClone(s);bad.goods.recipes.prestige.creation.recognition.distinctions=0;assert.throws(()=>validate(bad),/invalid creation recognition/);
 });
+
+test('local rift industry uses site knowledge, reusable tools, finite stock and real environmental protection without native traversal proof',async()=>{
+ const {candidateDimensionalLaw,withIntermediateDimensional}=await import('./dimensional.mjs');
+ const {mortalBody}=await import('./species.mjs');
+ let s=setup();
+ const entity=(kind,name)=>({kind,name,summary:'A surveyed resource site.',links:[]});
+ const fact=id=>({entityId:id,text:'Surveyed '+id,kind:'fact',discovery:'narrative'});
+ const material={name:'Pressure quartz',kind:'material',material:{grade:4,rarity:'uncommon',purity:80,condition:100,origin:'Test higher-realm deposit',form:'crystal',unit:'piece',properties:{hardness:35},traits:[]}};
+ const local=target('gather',{item:'pressure-quartz',vendor:'deposit',quantity:2,price:0,rift:'passage',riftAccess:'local',requiresKnowledge:['fact-local-anchor'],tools:{hammer:1}});
+ local.physical={requires:['grip'],onSuccess:{damage:20,damageKind:'environment'}};
+ const expedition=target('gather',{item:'pressure-quartz',vendor:'deposit',quantity:2,price:0,rift:'passage',requiresKnowledge:['fact-local-anchor']});
+ const inputs={entities:{deposit:entity('site','Pressure quartz deposit'),passage:entity('rift','Seasonal passage'),'local-anchor':entity('object','Local landmark'),'distant-anchor':entity('object','Distant landmark')},facts:{'fact-passage':fact('passage'),'fact-local-anchor':fact('local-anchor'),'fact-distant-anchor':fact('distant-anchor')},dimensionalLaws:{da:withIntermediateDimensional(candidateDimensionalLaw())},dimensionalAnchors:{'local-anchor':{law:'da',location:'yard',fact:'fact-local-anchor'},'distant-anchor':{law:'da',location:'elsewhere',fact:'fact-distant-anchor'}},dimensionalRifts:{passage:{law:'da',from:'distant-anchor',to:'local-anchor',fact:'fact-passage',opensAt:0,closesAt:1,requires:['walk'],mana:5}},items:{'pressure-quartz':material},stocks:{deposit:{'pressure-quartz':4}},targets:{localQuartz:local,expeditionQuartz:expedition,sellQuartz:target('sell',{item:'pressure-quartz',vendor:'shop',quantity:2,price:8})}};
+ const invalid=structuredClone(inputs);invalid.targets.localQuartz.goods.requiresKnowledge=['fact-passage'];assert.equal(author(s,invalid).result.status,'rejected');
+ const invalidTools=structuredClone(inputs);invalidTools.targets.localQuartz.goods.tools={ore:1};assert.equal(author(s,invalidTools).result.status,'rejected');
+ const built=author(s,inputs);assert.equal(built.result.status,'committed',JSON.stringify(built.result));s=built.state;
+ reject(s,'gather','localQuartz','goods-knowledge');
+ const q={requestId:'learn-local-site',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-reveal',inputs:{actorId:'a',facts:['fact-local-anchor','fact-passage']}};
+ const learned=resolve(s,q,'gm');assert.equal(learned.result.status,'committed',JSON.stringify(learned.result));s=learned.state;
+ reject(s,'gather','localQuartz','materials-or-tools');reject(s,'gather','expeditionQuartz','rift-resource-access');
+ s=step(s,'buy','hammer');assert.ok(s.time>=s.dimensionalRifts.passage.closesAt);
+ const dwarf=structuredClone(s);dwarf.actors.a.living=mortalBody('Worker','dwarf');validate(dwarf);
+ const gather=req(s,'gather','localQuartz'),out=resolve(s,gather,'player'),adapted=resolve(dwarf,gather,'player');
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);
+ assert.equal(adapted.result.status,'committed',JSON.stringify(adapted.result));assert.equal(adapted.result.success,true);
+ assert.equal(s.actors.a.living.health.hp-out.state.actors.a.living.health.hp,20);
+ assert.ok(dwarf.actors.a.living.health.hp-adapted.state.actors.a.living.health.hp<20);
+ s=out.state;assert.equal(s.goods.stocks.deposit['pressure-quartz'],2);assert.equal(s.goods.stocks.a['pressure-quartz'],2);assert.equal(s.goods.stocks.a.hammer,1);assert.equal(s.dimensional?.a,undefined);
+ assert.deepEqual(resolve(s,gather,'player').result,out.result);
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+ s=step(s,'sell','sellQuartz');assert.equal(s.economy.balances.a,15);assert.equal(s.goods.stocks.shop['pressure-quartz'],2);assert.equal(s.goods.stocks.a['pressure-quartz'],undefined);
+ s=step(s,'gather','localQuartz');assert.equal(s.goods.stocks.deposit['pressure-quartz'],undefined);reject(s,'gather','localQuartz','stock');validate(s);
+});

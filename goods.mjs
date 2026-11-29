@@ -70,7 +70,15 @@ export function validateGoods(s){
   if(p)validateHuntContract(s,t);
   if(!rec(p)||!kinds.includes(p.kind)||!uint(p.cost)||!positive(p.seconds)||!uint(p.uses)||!uint(p.dc)||['travel','social','healthCare','nativePractice','nativeChallenge','profession','context'].some(k=>own(t,k)))throw Error('invalid goods target');
   if(p.requiresKnowledge!==undefined&&(!Array.isArray(p.requiresKnowledge)||!p.requiresKnowledge.length||new Set(p.requiresKnowledge).size!==p.requiresKnowledge.length||p.requiresKnowledge.some(k=>!own(s.world?.facts,k))))throw Error('invalid goods knowledge requirement');
-  if(p.rift!==undefined){const d=s.dimensionalRifts?.[p.rift];if(p.kind!=='gather'||!d||![s.dimensionalAnchors?.[d.from]?.location,s.dimensionalAnchors?.[d.to]?.location].includes(t.location)||!g.items[p.item]?.material)throw Error('invalid rift resource target');}
+  if(p.rift!==undefined){
+   const d=s.dimensionalRifts?.[p.rift],endpoints=d?[s.dimensionalAnchors?.[d.from],s.dimensionalAnchors?.[d.to]]:[],site=endpoints.find(x=>x?.location===t.location);
+   if(p.kind!=='gather'||!d||!site||!g.items[p.item]?.material)throw Error('invalid rift resource target');
+   // Historical expedition access is the default. A separately authored
+   // local claim needs genuine knowledge of the site and a real local route.
+   if(own(p,'riftAccess')&&(p.riftAccess!=='local'||!p.requiresKnowledge?.includes(site.fact)))throw Error('invalid local rift resource access');
+  }else if(own(p,'riftAccess'))throw Error('invalid local rift resource access');
+  // Gathering equipment is reusable stock, not another progression system.
+  if(own(p,'tools')&&(p.kind!=='gather'||!quantities(g,p.tools)||!Object.keys(p.tools).length||Object.keys(p.tools).some(k=>g.items[k].kind!=='tool')))throw Error('invalid gathering tools');
   if(p.kind!=='certify'&&own(p,'certification'))throw Error('invalid certification target');
   if(p.kind!=='repair'&&own(p,'repair'))throw Error('invalid repair target');
   if(p.kind!=='appraise'&&own(p,'appraisal'))throw Error('invalid appraisal target');
@@ -123,7 +131,16 @@ export function prepareGoods(s,a,t,q){
  if(institution){const o=s.organisations[owner],role=o.roles[o.members[q.actorId]?.role];if(!role||!t.affiliation.roles.includes(o.members[q.actorId].role)||p.kind!=='craft'&&!role.permissions.includes('treasury'))return {reason:'organisation-authority'};}
  if(!p.uses)return {reason:'goods-unavailable'};
  if(p.requiresKnowledge?.some(k=>!a.knowledge.includes(k)))return {reason:'goods-knowledge'};
- if(p.rift!==undefined){const r=s.dimensionalRifts[p.rift];if(!a.knowledge.includes(r.fact)||!s.dimensional?.[q.actorId]?.riftHistory?.includes(p.rift))return {reason:'rift-resource-access'};}
+ if(p.rift!==undefined){
+  const r=s.dimensionalRifts[p.rift];
+  if(p.riftAccess==='local'){
+   const site=[s.dimensionalAnchors[r.from],s.dimensionalAnchors[r.to]].find(x=>x.location===t.location);
+   if(a.location!==t.location||!site||!a.knowledge.includes(site.fact))return {reason:'rift-resource-access'};
+  }else if(!a.knowledge.includes(r.fact)||!s.dimensional?.[q.actorId]?.riftHistory?.includes(p.rift))return {reason:'rift-resource-access'};
+ }
+ // Check the actual owner of the work's stock (personal or institutional).
+ // No item is consumed merely for being used as a gathering tool.
+ if(p.tools&&Object.entries(p.tools).some(([k,n])=>count(g.stocks[owner],k)<n))return {reason:'materials-or-tools'};
  if(p.kind==='gather'&&g.items[p.item]?.kind==='food'&&ecologyDepleted(s,t.location))return {reason:'biosphere-depleted'};
  const m=g.stocks[owner],action={cost:p.cost,seconds:p.seconds,dc:p.dc};
  if(['commission','cancel-commission'].includes(p.kind)){const plan=prepareCommission(s,q,t);return plan.reason?plan:{action,success:{},failure:{},...plan};}
