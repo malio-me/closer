@@ -182,3 +182,16 @@ test('completed Phoenix regenerative anatomy enhances resting vitality without w
  assert.equal(out.state.martial.a.vital,vital);assert.ok(out.state.actors.a.living.health.injuries.some(x=>x.id==='old'));validate(out.state);
  s=step(out.state,'repair');assert.equal(s.martial.a.vital,vital-25);assert.ok(!s.actors.a.living.health.injuries.some(x=>x.id==='old'));
 });
+
+
+test('earned Martial core funds a bounded extraordinary load through native reinforce without altering permanent force',async()=>{
+ const {embodiedCapability}=await import('./native-durability.mjs');
+ let s=coreReady(true,true);s.embodiedAscension=true;s=step(s,'fill');s.actors.a.mana=0;s.actors.a.attribute=80;
+ const body=embodiedCapability(s,'a'),v=s.martial.a.vital;assert.equal(body.force,16);assert.equal(body.loadKg,1175);
+ const load=body.loadKg+100,feat={loadKg:load,stamina:5};
+ s.targets.unfunded={location:'yard',progress:0,context:{actorId:'a',description:'Raise obstruction without reinforcement',dc:1,cost:1,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},physical:{feat}};
+ s.targets.funded={...t('reinforce',{seconds:5,vitalCost:4}),physical:{feat}};
+ validate(s);assert.equal(act(s,'unfunded','attempt').result.reason,'embodied-capability');
+ const empty=structuredClone(s);empty.martial.a.vital=0;assert.equal(act(empty,'funded').result.reason,'vital-force');
+ const req=q(s,'funded'),out=resolve(s,req,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);assert.equal(out.state.martial.a.vital,v-4);assert.equal(out.result.staminaDelta,-5);assert.equal(out.result.manaDelta,0);assert.equal(out.result.embodiedFeat.reinforcement.addedLoadKg,200);assert.equal(out.state.targets.funded.progress,1);assert.equal(out.state.time-s.time,5);assert.deepEqual(embodiedCapability(out.state,'a'),body);assert.deepEqual(resolve(out.state,req,'player'),out);validate(out.state);
+});

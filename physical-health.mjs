@@ -1,4 +1,4 @@
-import {embodiedDevelopment,embodiedEnabled,embodiedVitality} from './native-durability.mjs';
+import {embodiedDevelopment,embodiedEnabled,embodiedVitality,embodiedCapability} from './native-durability.mjs';
 import {mcRealm} from './martial-mc01.mjs';
 import {fieldRemedy} from './field-items.mjs';
 import {deceased} from './lifecycle.mjs';
@@ -16,6 +16,10 @@ export function validateInjuryEffects(i){
 export function validatePhysical(t){
  const p=t.physical;
  if(!record(p)||!optionalTags(p.requires))throw Error('invalid physical action');
+ if(p.feat!==undefined){
+  const f=p.feat,keys=['loadKg','speed','reflexes','perception','stamina'];
+  if(!record(f)||Object.keys(f).some(k=>!keys.includes(k))||!keys.slice(0,4).some(k=>Object.hasOwn(f,k))||Object.values(f).some(x=>!uint(x)||x===0)||!uint(f.stamina)||!f.stamina||t.combat||(!t.context&&t.martial?.kind!=='reinforce')||(t.martial&&t.martial.kind!=='reinforce')||['arcaneUse','martialUse','martialIntentUse','runicUse','soulAccess','dimensionalUse','transmutationUse','covenantUse','mysticismUse','godhoodUse','goods','healthCare','travel','social','nativePractice','nativeChallenge'].some(k=>Object.hasOwn(t,k)))throw Error('invalid embodied feat');
+ }
  for(const effect of [p.onSuccess,p.onFailure]){
   if(effect===undefined)continue;
   if(!record(effect)||!uint(effect.damage)||effect.damageKind!==undefined&&!['kinetic','environment','magical','spiritual','backlash'].includes(effect.damageKind)||effect.fatal!==undefined&&(typeof effect.fatal!=='boolean'||effect.fatal&&!effect.damage))throw Error('invalid physical damage');
@@ -38,6 +42,28 @@ export function validateCare(t,s){
  if(t.physical||t.nativePractice||t.nativeChallenge)throw Error('care target cannot be a training target');
 }
 function blocked(l,requires=[]){return l.health.injuries.some(i=>i.blocks?.some(k=>requires.includes(k)));}
+// A trusted local obstacle/observation defines requirements, never the
+// player. Native reinforcement is a funded Martial action, not a new pool
+// or a standing buff. A failed attempt still spends its prepared costs.
+export function prepareEmbodiedFeat(s,q,t,martial){
+ const f=t.physical?.feat;if(!f)return null;
+ const a=q.actorId,h=s.actors[a].living?.health;
+ if(s.embodiedAscension!==true||!h?.hp)return {reason:'embodied-capability'};
+ const b=embodiedCapability(s,a);
+ if(h.injuries.some(i=>i.blocks?.some(k=>f.loadKg&&['grip','movement','exertion'].includes(k)||f.speed&&['movement','exertion'].includes(k)||f.reflexes&&['movement','reflexes'].includes(k)||f.perception&&['sight','vision','perception'].includes(k))))return {reason:'physical-capability'};
+ let load=b.loadKg??50,reinforcement=0;
+ if(martial?.p.kind==='reinforce'){
+  const depth=embodiedDevelopment(s,a).find(([k])=>k==='martial')?.[1]??0;
+  if(!depth||!f.loadKg)return {reason:'martial-capability'};
+  // Existing native owner has already validated and reserved vitalCost.
+  // Bounded, local load support only; no damage/HP/rank multiplication.
+  reinforcement=50*Math.min(martial.p.vitalCost,2**depth);
+  load+=reinforcement;
+ }
+ if((f.loadKg??0)>load||(f.speed??0)>(b.speed??1)||(f.reflexes??0)>(b.reflexes??0)||(f.perception??0)>(b.perception??0))return {reason:'embodied-capability'};
+ if(!Object.hasOwn(h,'stamina')||h.stamina<f.stamina)return {reason:'stamina'};
+ return {requirements:{...f},...(reinforcement?{reinforcement:{system:'martial',vitalCost:martial.p.vitalCost,addedLoadKg:reinforcement}}:{})};
+}
 export function preparePhysical(a,t,revision,targetId){
  const p=t.physical;if(!p)return null;
  if(!a.living||blocked(a.living,p.requires))return {reason:'physical-capability'};
@@ -96,6 +122,7 @@ export function applyCare(s,targetId,p){
 // stamina retain their previous costs. No implied conversion of native units.
 export function preparePhysicalExertion(a,t,combat,action){
  const h=a.living?.health,c=t.combat;
+ if(t.physical?.feat)return h?.stamina>=t.physical.feat.stamina?{cost:t.physical.feat.stamina,mana:t.martial?action.cost:0}:{reason:'stamina'};
  if(!h||!Object.hasOwn(h,'stamina')||!combat||!c)return {cost:0,mana:action.cost};
  if(c.kind==='control'&&['release','surrender'].includes(c.mode))return {cost:0,mana:0};
  const bodily=c.kind==='control'||c.kind==='strike'&&c.damageKind==='kinetic'||c.kind==='guard'&&c.mode!=='counter'||['team','position','reposition'].includes(c.kind);

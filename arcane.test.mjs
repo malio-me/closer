@@ -586,7 +586,7 @@ test('default embodied rule grants real permanent capacity at earned Circle mile
 test('earned Circle V resting physiology restores real HP with full mana and stamina, never repairs wounds or changes age chronology',async()=>{
  const initial=middleSetup();initial.embodiedAscension=true;let s=firstFive(initial);
  s.lifecycles={a:{ageSeconds:18*31536000,registeredAt:0}};
- const h=s.actors.a.living.health;h.hp-=20;h.stamina=h.maxStamina;s.actors.a.mana=arcaneView(s,'a').arcane.capacity;
+ const h=s.actors.a.living.health;h.hp-=20;h.stamina=h.maxStamina;s.actors.a.mana=av(s).capacity;
  h.injuries.push({id:'arm-wound',site:'arm',description:'Fracture',blocks:['grip']});
  s.targets.repose={location:'yard',progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:1800,uses:1,manaRecovery:{amount:25,ceiling:100}}};
  const v=view(s,'a','player'),option=v.combatRecoveryOptions.find(x=>x.targetId==='repose');
@@ -598,4 +598,21 @@ test('earned Circle V resting physiology restores real HP with full mana and sta
  assert.deepEqual(out.state.arcane.a,s.arcane.a);validate(out.state);assert.deepEqual(resolve(out.state,q1,'player'),out);
  const blocked=structuredClone(s);blocked.actors.a.living.health.injuries[0].blocks=['recovery'];assert.equal(act(blocked,'repose','rest').result.reason,'no-recovery-needed');
  const legacy=structuredClone(s);delete legacy.embodiedAscension;assert.equal(act(legacy,'repose','rest').result.reason,'no-recovery-needed');
+});
+
+
+test('earned depleted mage performs actual load and sensory feats through existing local actions',()=>{
+ const initial=middleSetup();initial.embodiedAscension=true;let s=firstFive(initial);
+ s.actors.a.mana=0;
+ const target=(description,feat)=>({location:'yard',progress:0,context:{actorId:'a',description,dc:1,cost:1,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},physical:{feat}});
+ s.targets.lift=target('Lift a 180 kg obstruction',{loadKg:180,stamina:5});
+ s.targets.heavy=target('Lift a 201 kg obstruction',{loadKg:201,stamina:5});
+ s.targets.observe=target('Discern a distant visible mark',{perception:4,stamina:1});
+ s.targets.hidden=target('Unresolved distant mark',{perception:5,stamina:1});
+ validate(s);
+ for(const k of ['heavy','hidden']){const out=act(s,k,'attempt');assert.equal(out.result.reason,'embodied-capability');assert.equal(out.state,s);}
+ const blinded=structuredClone(s);blinded.actors.a.living.health.injuries.push({id:'vision',site:'eye',description:'Impaired sight',blocks:['sight']});assert.equal(act(blinded,'observe','attempt').result.reason,'physical-capability');
+ const q1=q(s,'lift','attempt'),out=resolve(s,q1,'player');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);assert.equal(out.result.staminaDelta,-5);assert.equal(out.result.manaDelta,0);assert.equal(out.result.embodiedFeat.requirements.loadKg,180);assert.equal(out.state.targets.lift.progress,1);assert.equal(out.state.time-s.time,5);assert.deepEqual(resolve(out.state,q1,'player'),out);
+ s=out.state;const observed=act(s,'observe','attempt');assert.equal(observed.result.success,true);assert.equal(observed.result.staminaDelta,-1);assert.equal(observed.state.targets.observe.progress,1);assert.equal(observed.state.actors.a.mana,0);validate(observed.state);
+ const tired=structuredClone(s);tired.actors.a.living.health.stamina=0;assert.equal(act(tired,'observe','attempt').result.reason,'stamina');
 });

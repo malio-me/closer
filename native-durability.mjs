@@ -140,7 +140,7 @@ export function embodiedCapability(s,a){
  // the calibrated force/resistance curves; separate sensory and movement
  // contributions are strongest-per-property, never multiplied together.
  const differentiated=s.embodiedAscension===true;
- if(differentiated)Object.assign(best,{speed:1,acceleration:1,reflexes:0,perception:0});
+ if(differentiated)Object.assign(best,{speed:1,acceleration:1,reflexes:0,perception:0,loadKg:50});
  for(const [system,depth] of embodiedDevelopment(s,a)){
   if(!depth)continue;
   const scale=2**depth,condition=architectureCondition(s,a,system);
@@ -157,6 +157,11 @@ export function embodiedCapability(s,a){
    best.acceleration=Math.max(best.acceleration,1+functional(depth+(['martial','dimensional','transmutation'].includes(system)?depth:0)));
    best.reflexes=Math.max(best.reflexes,agility+functional(extraReflex));
    best.perception=Math.max(best.perception,functional(depth+extraSense));
+   // Candidate short-duration load capacity, not strike damage or a
+   // universal power rank. Native structural specialization changes the
+   // supported load independently of the already calibrated attack curve.
+   const loadUnit=system==='martial'?75:['runic','transmutation'].includes(system)?60:50;
+   best.loadKg=Math.max(best.loadKg,50+functional(loadUnit*(scale-1)));
   }
  }
  return best;
