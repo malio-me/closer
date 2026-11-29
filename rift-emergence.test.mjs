@@ -6,10 +6,11 @@ import {emptyWorld} from './world-registry.mjs';
 import {candidateDimensionalLaw,withIntermediateDimensional} from './dimensional.mjs';
 import {decode} from './cloud-adapter.mjs';
 import {scopeTotals,advanceNaturalEcology,untrackedPopulation} from './world-scope.mjs';
-function setup(ecology){
+function setup(ecology,walkable=false){
  let s=fixture('emergence-test');s.world=emptyWorld('gm');s.actors.a.living=ordinaryHuman('Surveyor');s.actors.a.attribute=50;
  const req={requestId:'register-source',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs:{entities:{source:{kind:'object',name:'Source landmark',summary:'A potential natural source.',links:[]}},facts:{'fact-source':{entityId:'source',text:'Source landmark.',kind:'fact',discovery:'resolved'}},dimensionalLaws:{da:withIntermediateDimensional(candidateDimensionalLaw())},dimensionalAnchors:{source:{law:'da',location:'yard',fact:'fact-source',emergence:{key:'violet-dawn',opensAt:12,closesAt:72,period:100,stability:{initial:80,loss:20,interval:10},profile:{stratum:'higher',category:'violet-dawn',aether:'rich',fabric:'variable'}}}},targets:{wait:{location:'yard',progress:0},wait2:{location:'yard',progress:0}},accounts:['a'],stocks:{a:{}}}};
  if(ecology)req.inputs.dimensionalAnchors.source.emergence.ecology=ecology;
+ if(walkable)Object.assign(req.inputs.dimensionalAnchors.source.emergence,{walkable:true,closesAt:1000,period:1200,stability:{initial:100,loss:1,interval:1000}});
  const invalid=structuredClone(req);invalid.inputs.dimensionalAnchors.source.emergence.profile.category='not valid';assert.equal(resolve(s,invalid,'gm').result.status,'rejected');
  const out=resolve(s,req,'gm');assert.equal(out.result.status,'committed',JSON.stringify(out.result));return out.state;
 }
@@ -136,4 +137,45 @@ test('fatal frontier encounter and single carcass recovery conserve population a
  const recovered=act(s,'gather',base+'-recover-hide');s=recovered.state;assert.equal(s.goods.stocks.a[base+'-hide'],1);assert.equal(s.biospheres[region].populations[species],n-1);
  assert.equal(resolve(s,q(s,'gather',base+'-recover-hide'),'player').result.reason,'goods-unavailable');
  assert.equal(view(s,'a','player').frontierEncounters,undefined);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+
+
+test('a naturally walkable expedition surveys, crosses, extracts, returns and crafts a real piece of equipment without native enrolment',async()=>{
+ const {executeGameplay}=await import('./gameplay.mjs');
+ let s=setup(undefined,true);
+ const register=inputs=>{const o=resolve(s,{requestId:'define-'+s.revision,campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs},'gm');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;validate(s);};
+ // Local artisan's starting experience and workshop are scenario setup;
+ // no materials, traversal, discovery, native proofs or creation granted.
+ register({professions:{smith:{skills:['forging'],qualifications:[],levels:[{cp:0,title:'Smith'}]}},items:{example:{name:'Known crystal',kind:'material',material:{grade:2,rarity:'uncommon',purity:60,condition:100,origin:'yard',form:'crystal',unit:'piece',properties:{hardness:15,resonance:20},traits:[]}},blade:{name:'Resonant blade',kind:'weapon'}},recipes:{blade:{inputs:{example:2},outputs:{blade:1},tools:{},failure:{},creation:{profession:'smith',skills:['forging'],challenge:50,properties:{hardness:['example'],resonance:['example']},alternatives:{example:{form:'crystal',minimumGrade:2,minimumPurity:60,properties:{hardness:15,resonance:20}}},equipment:{slot:'weapon',channel:'kinetic',property:'hardness',divisor:5}}}},targets:{forge:{location:'yard',progress:0,goods:{kind:'craft',recipe:'blade',cost:1,seconds:60,dc:10,uses:2}}}});
+ s.actors.a.career={smith:{cp:0,skills:['forging'],qualifications:[],reputation:0,mastery:{forging:70}}};
+ s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const ore=base+'-ore',deposit=base+'-deposit',out=base+'-pass-out',back=base+'-pass-back',stock=s.goods.stocks[deposit][ore];
+ assert.equal(view(s,'a','player').localPassages,undefined);
+ assert.equal(resolve(s,q(s,'move',out),'player').result.reason,'route-unknown');
+ assert.equal(resolve(s,q(s,'craft','forge'),'player').result.reason,'materials-or-tools');
+ s=act(s,'attempt',base+'-survey-out').state;
+ assert.equal(view(s,'a','player').localPassages[0].available,true);
+ const closed=structuredClone(s);closed.time=998;
+ assert.equal(view(closed,'a','player').localPassages[0].available,false);
+ assert.equal(resolve(closed,q(closed,'move',out),'player').result.reason,'rift-closed');
+ const injured=structuredClone(s);injured.actors.a.living.health.injuries.push({id:'leg',site:'leg',description:'Immobilised leg',blocks:['walk']});
+ assert.equal(resolve(injured,q(injured,'move',out),'player').result.reason,'physical-capability');
+ const mana=s.actors.a.mana,cross=act(s,'move',out);s=cross.state;
+ assert.equal(s.actors.a.location,base+'-landing');assert.equal(s.actors.a.mana,mana-5);assert.equal(s.dimensional?.a,undefined);
+ assert.equal(resolve(s,q(s,'move',back),'player').result.reason,'route-unknown');
+ assert.equal(resolve(s,q(s,'gather',base+'-gather'),'player').result.reason,'goods-knowledge');
+ s=act(s,'attempt',base+'-survey-site').state;s=act(s,'attempt',base+'-survey-back').state;
+ s=act(s,'gather',base+'-gather').state;
+ assert.equal(s.goods.stocks[deposit][ore],stock-2);assert.equal(s.goods.stocks.a[ore],2);
+ assert.equal(s.goods.items[ore].material.origin,base+'-landing');
+ s=act(s,'move',back).state;assert.equal(s.actors.a.location,'yard');assert.equal(s.dimensional?.a,undefined);
+ const input={...q(s,'craft','forge'),inputs:{materials:{example:ore}}};
+ let state=s,writes=0;const provider={read:async()=>({revision:String(writes),text:JSON.stringify(state)}),replace:async(rev,before,after)=>{assert.equal(rev,String(writes));assert.equal(before,JSON.stringify(state));state=decode(after,state.campaignId);writes++;}};
+ const made=await executeGameplay(provider,input,'player',{worldTurns:0});assert.equal(made.status,'committed',JSON.stringify(made));assert.equal(made.success,true);
+ const creation=state.history[input.requestId].result.inventory.creation,blade=creation.item;
+ assert.deepEqual(creation.components,{[ore]:2});assert.equal(state.goods.stocks.a[ore],undefined);assert.equal(state.goods.stocks.a[blade],1);assert.equal(state.goods.stocks[deposit][ore],stock-2);
+ assert.ok(creation.properties.hardness>0);assert.ok(creation.properties.resonance>0);assert.equal(creation.maker,'a');
+ assert.deepEqual(await executeGameplay(provider,input,'player',{worldTurns:0}),made);assert.equal(writes,1);
+ s=state;register({targets:{equip:{location:'yard',progress:0,goods:{kind:'equip',item:blade,cost:0,seconds:2,dc:0,uses:1}}}});s=act(s,'equip','equip').state;
+ assert.equal(s.goods.equipment.a.weapon,blade);validate(s);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
 });

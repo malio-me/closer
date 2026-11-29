@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
-import {validRiftWindow,canCrossRift} from './rift-window.mjs';
+import {validRiftWindow,canCrossRift,riftWindow} from './rift-window.mjs';
+import {prepareTravel} from './travel-law.mjs';
 import {validRealmProfile,advanceNaturalEcology,untrackedPopulation} from './world-scope.mjs';
 import {fieldProfile} from './wildlife-field-guide.mjs';
 import {installWildlifeInstinct} from './wildlife-instinct-authoring.mjs';
@@ -12,7 +13,7 @@ const key=x=>typeof x==='string'&&/^[a-z][a-z0-9-]{0,29}$/.test(x);
 const label=x=>typeof x==='string'&&x.trim().length>0&&x.length<=80;
 const validEcology=e=>rec(e)&&Object.keys(e).every(k=>['producer','grazer','exposure','embodied'].includes(k))&&(!own(e,'embodied')||e.embodied===true)&&label(e.producer)&&label(e.grazer)&&Number.isSafeInteger(e.exposure)&&e.exposure>=1&&e.exposure<=100;
 export function validEmergence(e){
- return rec(e)&&Object.keys(e).every(k=>['key','opensAt','closesAt','period','stability','profile','ecology'].includes(k))&&key(e.key)&&validRiftWindow(e)&&validRealmProfile(e.profile)&&(!own(e,'ecology')||validEcology(e.ecology));
+ return rec(e)&&Object.keys(e).every(k=>['key','opensAt','closesAt','period','stability','profile','ecology','walkable'].includes(k))&&(!own(e,'walkable')||e.walkable===true)&&key(e.key)&&validRiftWindow(e)&&validRealmProfile(e.profile)&&(!own(e,'ecology')||validEcology(e.ecology));
 }
 function batchFor(s,origin,a){
  const e=a.emergence,base='natural-'+e.key,realm=base+'-realm',world=base+'-world',region=base+'-region',landing=base+'-landing',anchor=base+'-anchor',out=base+'-out',back=base+'-back',deposit=base+'-deposit',ore=base+'-ore';
@@ -41,6 +42,10 @@ function batchFor(s,origin,a){
  survey(base+'-survey-back',landing,'Survey the local return aperture.',[bf,af,a.fact],{riftSurvey:back});
  survey(base+'-survey-site',landing,'Survey the local frontier, realm and mineral deposit.',[rf,wf,rg,'fact-'+landing,af,df],{siteSurvey:region});
  for(const [suffix,location,subject] of [['out',a.location,out],['back',landing,back]])b.targets[base+'-cross-'+suffix]={location,progress:0,dimensional:{law:a.law,kind:'cross-rift',subject,seconds:6,dc:10}};
+ // Some naturally coherent apertures permit bodily passage without
+ // operating a lattice. The exact same directed connection and schedule
+ // govern the route. Native manipulation remains a separate capability.
+ if(e.walkable)for(const [suffix,location,to,subject,fact] of [['out',a.location,landing,out,of],['back',landing,a.location,back,bf]])b.targets[base+'-pass-'+suffix]={location,progress:0,travel:{to,cost:5,seconds:6,requires:['walk'],knowledge:fact,rift:subject}};
  for(const [suffix,location,subject] of [['origin',a.location,origin],['landing',landing,anchor]])b.targets[base+'-attune-'+suffix]={location,progress:0,dimensional:{law:a.law,kind:'attune-anchor',subject,seconds:4,dc:10}};
  b.items[ore]={name:name+' Resonant Mineral',kind:'material',material:{grade,rarity:'uncommon',purity,condition:100,origin:landing,properties:{resonance:20+digest[3]%31,hardness:15+digest[4]%26},traits:['spatially resonant'],form:'crystal',unit:'piece'}};
  b.stocks[deposit]={[ore]:quantity};
@@ -118,6 +123,13 @@ export function surveyGoals(s,actorId){
 
 // Existing local survey knowledge reveals actionable resources and refuge,
 // not exact hidden populations or an automatic right to cross the aperture.
+export function localPassageOptions(s,actorId){
+ const a=s.actors[actorId];if(!a?.living?.health.hp)return [];
+ return Object.entries(s.targets).filter(([,t])=>t.location===a.location&&t.travel?.rift&&a.knowledge.includes(t.travel.knowledge)).map(([targetId,t])=>{
+  const r=s.dimensionalRifts[t.travel.rift],w=riftWindow(r,s.time),p=prepareTravel(a,t,s),reason=p.reason??(a.mana<t.travel.cost?'mana':null);
+  return {targetId,intent:'move',rift:t.travel.rift,to:t.travel.to,seconds:t.travel.seconds,cost:t.travel.cost,...w,available:!reason,...(reason?{reason}:{})};
+ });
+}
 export function frontierOptions(s,actorId){
  const a=s.actors[actorId];if(!a?.living?.health.hp)return [];
  const options=[];
