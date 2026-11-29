@@ -43,8 +43,9 @@ function contact(s,a,b,c,seconds){
 // from genuine mastery preserve the authored nominal technique intensity.
 function reinforcementDefinition(t){
  const c=t.combat;
+ const soul=t.soulAccess?.form==='incarnation'&&!t.soulAccess.trait,covenant=t.covenantUse?.mode==='embodiment';
  const martial=t.martialUse?.application==='reinforcement',arcane=t.arcaneUse?.application==='bodily-enchantment'&&Object.keys(t.arcaneUse).every(k=>['spell','application'].includes(k)),genesis=t.transmutationUse?.application==='metamorphic',spatial=['weave','fold'].includes(t.dimensionalUse?.application)&&!t.dimensionalUse.authority;
- return c.reinforcement===true&&native.filter(k=>own(t,k)).length===1&&(c.kind==='reinforce'?martial:c.kind==='reposition'?(martial||arcane||genesis||spatial):c.kind==='strike'&&c.damageKind==='kinetic'&&(martial||arcane||genesis))&&!c.scaling&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!c.fatal&&!c.injury&&!own(c,'forceCap')&&!own(c,'investment');
+ return c.reinforcement===true&&native.filter(k=>own(t,k)).length===1&&(c.kind==='reinforce'?martial:c.kind==='reposition'?(martial||arcane||genesis||spatial):c.kind==='strike'&&c.damageKind==='kinetic'&&(martial||arcane||genesis||soul||covenant))&&!c.scaling&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!c.fatal&&!c.injury&&!own(c,'forceCap')&&!own(c,'investment');
 }
 const SUSTAIN_WINDOW=12,SUSTAIN_COST=3;
 function activeReinforcement(s,a,seconds=0){
@@ -70,6 +71,22 @@ export function applySustainedReinforcement(s,q,p,success){
 function prepareForeignReinforcement(s,a,t,plans){
  const bad={reason:'combat-reinforcement-capability'},depth=k=>embodiedDevelopment(s,a).find(([id])=>id===k)?.[1]??0;
  const motion=(system,extra)=>Math.floor(extra*architectureCondition(s,a,system)/100);
+ if(t.soulAccess){
+  const m=s.souls?.[a],p=plans.soulAccess,incarnation=m?.manifestations?.incarnation;
+  if(!depth('soul')||!p||!int(p.su,1)||p.consume||!incarnation||!m.consciousness||!m.integrity||!m.coherence)return bad;
+  // Incarnated consciousness improves control, not muscular output.
+  const reflexes=Math.floor(Math.min(2*depth('soul'),Math.floor(m.resonance/2)+1)*Math.min(100,m.consciousness,m.integrity,m.coherence)/100);
+  if(!reflexes)return bad;
+  return {system:'soul',form:'incarnation',suCost:p.su,until:incarnation.until,addedReflexes:reflexes};
+ }
+ if(t.covenantUse){
+  const m=s.covenant?.[a],p=plans.covenant,pact=s.covenantPacts?.[t.covenantUse.pact],permission=pact?.state?.permission;
+  if(!depth('covenant')||p?.manifestation!=='embodiment'||p.proof||!p.consumePermission||p.pactId!==t.covenantUse.pact||!int(p.cru,1)||permission?.target===undefined||!live(s,pact.spirit))return bad;
+  // Only the current, independently authorised bodily union contributes.
+  const bonus=motion('covenant',Math.min(depth('covenant')+1,1+Math.floor((m.study.harmony??0)/4)));
+  if(!bonus)return bad;
+  return {system:'covenant',pact:p.pactId,cruCost:p.cru,strainCost:p.strain,until:Math.min(permission.until,pact.state.until),addedForce:bonus,addedReflexes:bonus};
+ }
  if(t.arcaneUse){
   const m=s.arcane?.[a],p=plans.arcaneUse,spell=s.arcaneSpells?.[t.arcaneUse.spell],window=m?.middle?.sustained;
   if(!depth('arcane')||!p?.sustained||!spell?.sustained||window?.spell!==p.spell||!int(p.cost,1))return bad;
@@ -250,7 +267,7 @@ export function validateCombat(s){
   if(c.kind==='guard'){
    if(!modes.includes(c.mode)||t.context.seconds>WINDOW)throw Error('invalid combat guard');
    if(c.mode==='counter'){
-    if(!only(c,['kind','mode','requires','against','scaling','repeatable','investment'])||!counterDefinition(t)||!int(t.context.cost)||c.scaling==='patronage'&&native.some(k=>own(t,k)))throw Error('invalid combat counter');
+    if(!only(c,['kind','mode','requires','against','scaling','repeatable','investment','embodiedWard'])||own(c,'embodiedWard')&&(c.embodiedWard!==true||c.scaling!=='native'||!['runic','mysticism','godhood'].includes(counterDefinition(t)?.system)||own(c,'investment'))||!counterDefinition(t)||!int(t.context.cost)||c.scaling==='patronage'&&native.some(k=>own(t,k)))throw Error('invalid combat counter');
    }else if(!only(c,['kind','mode','requires','repeatable'])||native.some(k=>own(t,k))||!int(t.context.cost,1))throw Error('invalid combat guard');
    validatePhysical({physical:{requires:c.requires}});continue;
   }

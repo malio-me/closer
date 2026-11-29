@@ -355,3 +355,15 @@ test('an independent Soul cultivator originates and proves a focus method from e
  const before=s.souls.a.su,time=s.time,o=resolve(s,q(s,'a','npc-turn'),'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));assert.equal(o.result.success,true);s=o.state;
  const id=Object.keys(s.world.entities).find(k=>k.startsWith('original-soul-'));assert.ok(id);assert.ok(s.actors.a.knowledge.includes('fact-'+id+'-proven'));assert.equal(s.souls.a.su,before-5);assert.equal(s.time,time+8);assert.equal(s.souls.a.proofs.length,3);validate(s);
 });
+
+
+test('earned incarnated consciousness funds physical precision without increasing permanent bodily strength',async()=>{
+ const {embodiedCapability}=await import('./native-durability.mjs');
+ let s=incarnated();s.embodiedAscension=true;Object.assign(s.actors.a.living.health,{stamina:100,maxStamina:100});s.actors.a.attribute=80;s.actors.b=combatDummy();
+ const target={...structuredClone(s.targets['use-incarnation']),combat:{kind:'strike',opponent:'b',damage:10,damageKind:'kinetic',reinforcement:true,repeatable:true}};
+ s.targets.precise=target;s.targets.plain={location:'yard',progress:0,context:{...target.context,cost:1},combat:{kind:'strike',opponent:'b',damage:10,damageKind:'kinetic',repeatable:true}};
+ validate(s);const body=embodiedCapability(s,'a'),before=s.souls.a.su,plain=act(s,'plain','attempt'),req=q(s,'precise','attempt'),out=resolve(s,req,'player');
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);assert.equal(out.result.combat.reinforcement.system,'soul');assert.ok(out.result.combat.reinforcement.addedReflexes>0);assert.equal(out.result.dc,Math.max(1,plain.result.dc-out.result.combat.reinforcement.addedReflexes));assert.equal(out.state.souls.a.su,before-out.result.combat.reinforcement.suCost);assert.equal(out.result.combat.damage,plain.result.combat.damage);assert.deepEqual(embodiedCapability(out.state,'a'),body);validate(out.state);assert.deepEqual(resolve(out.state,req,'player'),out);
+ const empty=structuredClone(s);empty.souls.a.su=0;assert.equal(act(empty,'precise','attempt').result.reason,'soul-units');
+ const expired=structuredClone(s);expired.time=expired.souls.a.manifestations.incarnation.until;assert.equal(act(expired,'precise','attempt').result.reason,'soul-presence-inactive');
+});

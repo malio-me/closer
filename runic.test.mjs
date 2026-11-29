@@ -343,3 +343,18 @@ test('earned construct attracts independent guild investment and paid material s
  assert.equal(s.runicArtifacts.triple.owner,'a');assert.equal(s.runicArtifacts.triple.creator,'a');assert.equal(s.runic.c,undefined);
  assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);assert.deepEqual(resolve(s,made.req,'world').state,s);
 });
+
+
+test('earned Runic structural brace pays actual core and wear for a bounded kinetic counter',()=>{
+ let s=through(5);s.embodiedAscension=true;
+ const pattern={law:'ra',name:'Portable structural brace',glyphs:['structure-brace'],material:'wood',core:'crystal'};
+ const defs={entities:{brace:entity('Portable brace')},runicPatterns:{brace:pattern},runicSites:{brace:{location:'yard',pattern:'brace',portable:true}},targets:{studyBrace:t('study-glyph','structure-brace'),draftBrace:t('draft-pattern','brace'),practiceBrace:t('practice-pattern','brace'),buildBrace:t('inscribe','brace'),chargeBrace:t('charge-core','brace',{amount:20}),proveBrace:context('brace','brace')}};
+ const made=gm(s,defs);assert.equal(made.result.status,'committed',JSON.stringify(made.result));s=made.state;
+ while((rv(s).study['structure-brace']??0)<s.runicLaws.ra.glyphs['structure-brace'].study)s=step(s,'studyBrace');
+ s=step(s,'draftBrace');for(let i=0;i<s.runicLaws.ra.mastery;i++)s=step(s,'practiceBrace');s=step(step(step(s,'buildBrace'),'chargeBrace'),'proveBrace','attempt');
+ const target={...context('brace','brace'),combat:{kind:'guard',mode:'counter',against:'kinetic',scaling:'native',embodiedWard:true,repeatable:true}};
+ s.targets.braceWard=target;s.targets.plainWard={...target,combat:{...target.combat}};delete s.targets.plainWard.combat.embodiedWard;
+ const before=s.runicArtifacts.brace,plain=act(s,'plainWard','attempt'),req=q(s,'braceWard','attempt'),out=resolve(s,req,'player');
+ assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true);assert.ok(out.result.combat.counter.capacity>plain.result.combat.counter.capacity);assert.equal(out.result.combat.counter.system,'runic');assert.ok(out.state.runicArtifacts.brace.charge<before.charge);assert.ok(out.state.runicArtifacts.brace.integrity<before.integrity);assert.equal(out.result.manaDelta,0);validate(out.state);assert.deepEqual(resolve(out.state,req,'player'),out);
+ const empty=structuredClone(s);empty.runicArtifacts.brace.charge=0;assert.equal(act(empty,'braceWard','attempt').result.status,'rejected');
+});

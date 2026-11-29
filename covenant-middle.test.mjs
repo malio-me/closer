@@ -72,3 +72,16 @@ test('expired renewal permission cannot extend a pact',()=>{
  const s=readyVII(ext()),c=s.covenantPacts.pact2.state,until=c.until;act(s,amend('propose-renewal'));act(s,amend('accept-renewal'),b);s.time=c.renewal.until+1;
  assert.equal(plan(s,amend('seal-renewal')).reason,'covenant-capability');assert.equal(c.until,until);validateCovenant(s);
 });
+
+
+import {validateCombat,prepareCombat,incomingCombat} from './combat.mjs';
+import {applyPhysical} from './physical-health.mjs';
+test('earned Covenant embodiment enhances one consented physical contact and consumes its permission',()=>{
+ const s=readyIX(ext());act(s,embody,b);refill(s,b);act(s,auth('embodiment'),b);act(s,embodiment);refill(s);refill(s,b);
+ s.embodiedAscension=true;s.revision=0;Object.assign(s.actors.a.living.health,{stamina:100,maxStamina:100});s.actors.a.attribute=80;s.actors.foe={location:'grove',attribute:10,proficiency:0,living:{health:{hp:100,maxHp:100,injuries:[]}}};
+ const target={...structuredClone(embodiment),combat:{kind:'strike',opponent:'foe',damage:10,damageKind:'kinetic',reinforcement:true,repeatable:true}};s.targets.union=target;
+ const req={actorId:a,targetId:'union',intent:'attempt'};
+ validateCombat(s);assert.equal(getPlan(s,target,a,'union').reason,'covenant-capability');act(s,auth('union'),b);
+ const native=getPlan(s,target,a,'union'),p=prepareCombat(s,req,target,4,{covenant:native});assert.equal(p.reason,undefined);assert.equal(p.reinforcement.system,'covenant');assert.ok(p.reinforcement.addedForce>0);
+ const prior=m(s).cru,peer=m(s,b).cru;act(s,target);const damage=applyPhysical(s.actors.foe,incomingCombat(s,p,true),true);assert.ok(damage.hpDelta<0);assert.equal(m(s).cru,prior-native.cru);assert.equal(m(s,b).cru,peer);assert.equal(s.covenantPacts.pact2.state.permission,undefined);assert.equal(getPlan(s,target,a,'union').reason,'covenant-capability');validateCovenant(s);
+});
