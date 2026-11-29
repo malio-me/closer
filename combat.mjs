@@ -1,3 +1,4 @@
+import {embodiedCapability} from './native-durability.mjs';
 import {staminaRecovery} from './physical-health.mjs';
 import {evolvedAttack} from './biological-evolution.mjs';
 // Actor-targeted combat uses the engine's contextual action, roll and health owners.
@@ -105,7 +106,10 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  const offense=c.scaling?nativeOffense(s,a,t,plans):null;if(offense?.reason)return offense;
  const weapon=weaponDelivery(s,a,t,offense,seconds);if(weapon?.reason)return weapon;
  const kit=prepareHunterCounter(s,q,t);if(kit?.reason)return kit;
- const p=prepareImpact(s,q,t,seconds,weapon?.damage??offense?.potentialDamage??Math.min(Number.MAX_SAFE_INTEGER-evolvedAttack(s,a,t),c.damage)+evolvedAttack(s,a,t),offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans));if(p.reason)return p;
+ const baseDamage=weapon?.damage??offense?.potentialDamage??Math.min(Number.MAX_SAFE_INTEGER-evolvedAttack(s,a,t),c.damage)+evolvedAttack(s,a,t);
+ const body=embodiedCapability(s,a),unarmed=c.damageKind==='kinetic'&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!offense&&!native.some(k=>own(t,k));
+ const damage=unarmed?Number([BigInt(baseDamage)*BigInt(body.force),BigInt(Number.MAX_SAFE_INTEGER)].reduce((x,y)=>x<y?x:y)):baseDamage;
+ const p=prepareImpact(s,q,t,seconds,damage,offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans));if(p.reason)return p;
  return {...p,...(kit?{kit}:{}),...(tempo?{tempo}:{}),...(offense?{offense}:{}),...(weapon?{weapon}:{}),...(offense||weapon?{precision:(offense?deliveryPrecision(s,a,t,offense.system,plans):0)+(weapon?.precision??0)}:{})};
 }
 function prepareImpact(s,q,t,seconds,damage,offense,refined){
@@ -116,7 +120,7 @@ function prepareImpact(s,q,t,seconds,damage,offense,refined){
  const domain=domainContest(s,q.actorId,b,t,seconds,offense,refined);
  const support=supportedPressure(combinedAuthorityPressure(contest,domain),group),pressure=support.adjustment;
  const breach=tacticalBreach(t,refined,group,opening);
- const dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0)+nativeEvasion(s,b,c.damageKind)+pressure);if(!int(dc,1))return {reason:'overflow'};
+ const dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0) +nativeEvasion(s,b,c.damageKind)+pressure+(c.damageKind==='kinetic'?embodiedCapability(s,b).agility-embodiedCapability(s,q.actorId).agility:0));if(!int(dc,1))return {reason:'overflow'};
  const physical=preparePhysical(x,{physical:{onSuccess:effect({...c,damage})}},s.revision,q.targetId);if(physical.reason)return physical;
  return {kind:'strike',opponent:b,dc,physical,guard:guard?.mode??null,...(group?{group}:{}),...(opening?{opening}:{}),...(guard?.counter?{counter:guard.counter}:{}),...(contest?{authorityContest:contest.report}:{}),...(domain?{domainContest:domain.report}:{}),...(breach?{breach}:{}),...(support.support?{authoritySupport:support.support}:{}),...((contest&&domain||support.support)?{authorityPressure:pressure>0?'suppressed':pressure<0?'dominant':'contested'}:{})};
 }

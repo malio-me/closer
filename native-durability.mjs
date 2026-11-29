@@ -65,8 +65,9 @@ function genesisStructure(s,a,kind){
 function intrinsicProfiles(s,a){
  const best=(a,b)=>b.resistance>a.resistance?b:a;
  const profile=(system,resistance)=>({system,resistance:Math.floor(resistance*architectureCondition(s,a,system)/100)});
+ const body=embodiedCapability(s,a);
  return {
-  kinetic:best(profile('martial',martialStructure(s,a)),profile('transmutation',genesisStructure(s,a,'kinetic'))),
+  kinetic:best(best(profile('martial',martialStructure(s,a)),profile('transmutation',genesisStructure(s,a,'kinetic'))),{system:body.system,resistance:body.resistance}),
   magical:best(profile('arcane',arcaneStructure(s,a)),profile('transmutation',genesisStructure(s,a,'magical'))),
   spiritual:profile('soul',soulStructure(s,a))
  };
@@ -100,4 +101,43 @@ export function fundedInterception(damage,percent,funded,advanced){
  }
  const absorption=d*fraction/100n,limit=advanced?d:d-1n;
  return Number([absorption,f,limit].reduce((a,b)=>a<b?a:b));
+}
+
+// Provisional embodied capability of attained native architectures. A
+// drained reserve does not erase anatomy; damaged architecture can still
+// impair the current expression. This is not a common power rank.
+// Opt-in via the existing physical endurance pilot, preserving older saves.
+export function embodiedDevelopment(s,a){
+ const m=s.martial?.[a],arc=s.arcane?.[a],soul=s.souls?.[a],runic=s.runic?.[a],sp=s.dimensional?.[a],g=s.transmutation?.[a],co=s.covenant?.[a],my=s.mysticism?.[a],div=s.divineFirmaments?.[a];
+ const realm=m?.mc01?mcRealm(m):0;
+ const gates=(n,thresholds)=>thresholds.filter(x=>n>=x).length;
+ const proof=x=>x?.proofs?.length??0;
+ // The individual milestones have different weights and thresholds;
+ // they describe embodied change, not equivalence of native ranks.
+ const depths=[
+  ['martial',gates(realm,[6,9,10,13,15,16,17,18,19,20,21,22,23,24])],
+  ['arcane',gates(arc?.circle??0,[3,5,8,10,13,15,16,17,18,19,20])],
+  ['soul',gates(proof(soul),[5,9,12,14,15,16,17,18])],
+  ['runic',gates(runic?.order??0,[5,8,12,14,15,16])],
+  ['dimensional',gates(proof(sp),[4,7,10,13,15,16,17,18,19])],
+  ['transmutation',gates(proof(g),[3,6,9,11,13,14,15,16,17])+(['bone','muscle'].every(k=>g?.integrated?.includes(k))?1:0)],
+  ['covenant',gates(proof(co),[4,7,10,12,14,15])],
+  ['mysticism',gates(proof(my),[4,8,12,14,16,18])],
+  ['godhood',gates(proof(div),[1,3,5,7,9,11,12,13,14,15,16])]
+ ];
+ return depths;
+}
+export function embodiedCapability(s,a){
+ const h=s.actors[a]?.living?.health;
+ if(!h?.hp||!Object.hasOwn(h,'stamina'))return {force:1,resistance:0,agility:0,endurance:0,system:null};
+ let best={force:1,resistance:0,agility:0,endurance:0,system:null};
+ for(const [system,depth] of embodiedDevelopment(s,a)){
+  if(!depth)continue;
+  const scale=2**depth,condition=architectureCondition(s,a,system);
+  const force=1+Math.floor((scale-1)*condition/100),resistance=Math.floor(8*(scale-1)*condition/100),agility=Math.floor(2*depth*condition/100),endurance=10*(scale-1);
+  // Hybrid paths do not multiply each other's bodily force. Take the
+  // strongest available contribution separately for each bodily property.
+  best={force:Math.max(best.force,force),resistance:Math.max(best.resistance,resistance),agility:Math.max(best.agility,agility),endurance:Math.max(best.endurance,endurance),system:resistance>best.resistance?system:best.system};
+ }
+ return best;
 }

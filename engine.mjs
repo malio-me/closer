@@ -18,7 +18,7 @@ import {strategicAdjustment} from './military-strategy.mjs';
 import {applyBattlefield} from './military-native.mjs';
 import {advanceMilitary} from './military-logistics.mjs';
 import {validateWarfare,prepareWarfare,applyWarfare,settleMilitaryTruces,warfareView} from './warfare.mjs';
-import {applyIntrinsicDurability,intrinsicDurability} from './native-durability.mjs';
+import {applyIntrinsicDurability,intrinsicDurability,embodiedCapability} from './native-durability.mjs';
 import {inheritanceTrainingView,personalGiftCandidates} from './inheritance-training.mjs';
 import {combatCatalogue,combatExpenditure} from './combat-options.mjs';
 import {recoveryCatalogue} from './combat-endurance.mjs';
@@ -323,7 +323,7 @@ export function resolve(s,q,principal) {
  const soulUse=soulAccess?applySoulAccess(n,q,soulAccess):null;
  const cultivation=martial?applyMartial(n,q,martial,success):null;
  const techniqueUse=technique?applyTechniqueUse(n,q,technique):null;
- const maxStaminaDelta=success&&(martial||transmutation)?growEndurance(s,n,q.actorId):0;
+ const maxStaminaDelta=success&&(martial||transmutation||arcane||soul||runic||dimensional||covenant||mysticism||godhood)?growEndurance(s,n,q.actorId):0;
  const {health,formationEffect,divineProtection}=resolveIncomingDamage(n,q.actorId,t,physical,success,{grand,dimensionalWard,biologicalProtection,patronageEffect,care,targetId:q.targetId});
  let combatResult;
  if(combat?.kind==='guard')combatResult=applyCombatGuard(n,q,combat,success);
@@ -662,9 +662,9 @@ export function view(s,actorId,principal) {
  const options=combatCatalogue(combatState,actorId,targetId=>planAction(combatState,{actorId,targetId,intent:'attempt'},principal));
  const recoveryOptions=recoveryCatalogue(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal));
  const genesisRestoration=genesisRestorationOptions(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal));
- const durability=intrinsicDurability(s,actorId);
+ const durability=intrinsicDurability(s,actorId),body=embodiedCapability(s,actorId);
  const inheritanceTraining=inheritanceTrainingView(s,actorId,(targetId,intent)=>planAction(s,{actorId,targetId,intent},principal));
- return {revision:s.revision,time:s.time,...(genesisRestoration.length?{genesisRestoration}:{}),...(inheritanceTraining.length?{inheritanceTraining}:{}),...(options.length?{combatOptions:options}:{}),...(recoveryOptions.length?{combatRecoveryOptions:recoveryOptions}:{}),...(durability.kinetic||durability.spiritual||durability.magical?{intrinsicDurability:durability}:{}),mana:a.mana,knowledge:[...a.knowledge],...(Object.hasOwn(a,"living")?{living:livingView(a.living),location:a.location,...careerView(s,actorId),...publishedRegisters(s,actorId),...assessmentView(s,actorId),...arenaView(s,actorId),...sponsorshipView(s,actorId),...circleView(s,actorId),...circleContestView(s,actorId),...goodsView(s,actorId),...fieldItemView(s,actorId),...organisationView(s,actorId),...politicsView(s,actorId),...justiceView(s,actorId),...eventView(s,actorId),...settlementView(s,actorId),...evolutionView(s,actorId),...instinctView(s,actorId),...fieldGuideView(s,actorId),...creatureTerritoryView(s,actorId),...dialogueView(s,actorId),...warfareView(s,actorId),...familyView(s,actorId),...lifecycleView(s,actorId),...divineView(s,actorId),...backgroundView(s,actorId),...immersionView(s,actorId),...martialView(s,actorId),...inheritanceView(s,actorId),...soulView(s,actorId),...arcaneView(s,actorId),...runicView(s,actorId),...dimensionalView(s,actorId),...gateView(s,actorId),...transmutationView(s,actorId),...covenantView(s,actorId),...mysticismView(s,actorId),...godhoodView(s,actorId),...patronageView(s,actorId),...combatView(s,actorId),...(architectureWoundView(s,actorId).length?{architectureWounds:architectureWoundView(s,actorId)}:{})}:{})};
+ return {revision:s.revision,time:s.time,...(body.system?{embodiedCapability:body}:{}),...(genesisRestoration.length?{genesisRestoration}:{}),...(inheritanceTraining.length?{inheritanceTraining}:{}),...(options.length?{combatOptions:options}:{}),...(recoveryOptions.length?{combatRecoveryOptions:recoveryOptions}:{}),...(durability.kinetic||durability.spiritual||durability.magical?{intrinsicDurability:durability}:{}),mana:a.mana,knowledge:[...a.knowledge],...(Object.hasOwn(a,"living")?{living:livingView(a.living),location:a.location,...careerView(s,actorId),...publishedRegisters(s,actorId),...assessmentView(s,actorId),...arenaView(s,actorId),...sponsorshipView(s,actorId),...circleView(s,actorId),...circleContestView(s,actorId),...goodsView(s,actorId),...fieldItemView(s,actorId),...organisationView(s,actorId),...politicsView(s,actorId),...justiceView(s,actorId),...eventView(s,actorId),...settlementView(s,actorId),...evolutionView(s,actorId),...instinctView(s,actorId),...fieldGuideView(s,actorId),...creatureTerritoryView(s,actorId),...dialogueView(s,actorId),...warfareView(s,actorId),...familyView(s,actorId),...lifecycleView(s,actorId),...divineView(s,actorId),...backgroundView(s,actorId),...immersionView(s,actorId),...martialView(s,actorId),...inheritanceView(s,actorId),...soulView(s,actorId),...arcaneView(s,actorId),...runicView(s,actorId),...dimensionalView(s,actorId),...gateView(s,actorId),...transmutationView(s,actorId),...covenantView(s,actorId),...mysticismView(s,actorId),...godhoodView(s,actorId),...patronageView(s,actorId),...combatView(s,actorId),...(architectureWoundView(s,actorId).length?{architectureWounds:architectureWoundView(s,actorId)}:{})}:{})};
 }
 
 import {spendHunterCounter} from './adventurer-contracts.mjs';

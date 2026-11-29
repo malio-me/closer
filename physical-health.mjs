@@ -1,3 +1,4 @@
+import {embodiedDevelopment} from './native-durability.mjs';
 import {mcRealm} from './martial-mc01.mjs';
 import {fieldRemedy} from './field-items.mjs';
 import {deceased} from './lifecycle.mjs';
@@ -105,7 +106,8 @@ export function enduranceDevelopment(s,id){
  const m=s.martial?.[id],g=s.transmutation?.[id];
  const realm=m?.mc01?mcRealm(m):m?.proofs?.length??0;
  const integrated=['heart','lung'].every(k=>g?.integrated?.includes(k));
- return 10*realm+(integrated?20:0)+(integrated&&g.refinement==='endurance'?30:0);
+ const original=10*realm+(integrated?20:0)+(integrated&&g.refinement==='endurance'?30:0);
+ return Math.max(original,...embodiedDevelopment(s,id).map(([,depth])=>10*(2**depth-1)));
 }
 export function growEndurance(before,after,id){
  const h=after.actors[id].living?.health;

@@ -308,3 +308,16 @@ test('original formula is devised and woven through native knowledge and expendi
  const reg=gm(s,{targets:{'original-cast':{...structuredClone(s.targets.cast),arcaneUse:{spell:p.spellId,application:'heat'}}}});assert.equal(reg.result.status,'committed',JSON.stringify(reg.result));s=reg.state;
  const cost=s.actors.a.mana;s=step(s,'original-cast','attempt');assert.ok(s.actors.a.mana<cost);assert.ok(s.actors.a.knowledge.includes('fact-opened'));
 });
+
+test('earned Circle V embodied capability persists without mana and alters actual physical combat',async()=>{
+ const {embodiedCapability}=await import('./native-durability.mjs');
+ const {ordinaryHuman}=await import('./living-actor.mjs');
+ let s=firstFive();Object.assign(s.actors.a.living.health,{stamina:100,maxStamina:100});s.actors.a.mana=0;
+ s.actors.b={...structuredClone(s.actors.a),controller:'defender',living:ordinaryHuman('Ordinary opponent'),attribute:10,proficiency:0,mana:0,knowledge:[]};
+ Object.assign(s.actors.b.living.health,{stamina:100,maxStamina:100});
+ const before=embodiedCapability(s,'a');assert.equal(before.force,4);assert.equal(before.resistance,24);
+ const strike=(actorId,opponent)=>({location:'yard',progress:0,context:{actorId,description:'Ordinary unarmed blow',dc:1,cost:3,seconds:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'strike',opponent,damage:10,damageKind:'kinetic',repeatable:true}});
+ s.targets.blow=strike('a','b');s.targets.return=strike('b','a');
+ const out=act(s,'blow','attempt');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.combat.damage,40);assert.equal(out.result.manaDelta,0);assert.equal(out.result.staminaDelta,-5);s=out.state;validate(s);
+ s.actors.b.attribute=200;const reply=resolve(s,{...q(s,'return','attempt'),actorId:'b'},'defender');assert.equal(reply.result.status,'committed',JSON.stringify(reply.result));assert.equal(reply.result.success,true);assert.equal(reply.result.combat.damage,0);assert.equal(reply.state.actors.a.living.health.hp,100);assert.equal(reply.state.actors.a.mana,0);validate(reply.state);
+});
