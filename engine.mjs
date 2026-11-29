@@ -366,8 +366,11 @@ function earlyReaction(s,q,p){
  if(!chosen||chosen.traveling||chosen.contextualTarget||chosen.formulaState||!localExchange(chosen.planned)||chosen.planned.action.seconds>=p.action.seconds||chosen.planned.combat.kind==='strike'&&chosen.planned.combat.opponent!==q.actorId)return null;
  const out=resolve(s,turn,'world');
  if(out.state===s||out.result.status!=='committed')return null;
- const c=out.result.combat;
- return {state:out.state,report:{actorId:b,kind:c.kind,at:out.state.time,...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
+ const c=out.result.combat,before=s.actors[q.actorId],after=out.state.actors[q.actorId],manaDelta=after.mana-before.mana;
+ const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
+ // Only the player's actual resource changes and visible response are
+ // projected, not the opponent's reserve, roll or undisclosed capability.
+ return {state:out.state,report:{actorId:b,kind:c.kind,at:out.state.time,...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
 }
 function resolveAction(s,q,principal,allowReaction) {
  validate(s);

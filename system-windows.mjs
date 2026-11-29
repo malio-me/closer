@@ -68,7 +68,7 @@ export function actionWindows(r){
  if(r.health?.medicineConsumed)out.push(panel('field-medicine','Medicine used',[row('Item',label(r.health.medicineConsumed.item)),row('HP recovered',r.health.hpDelta),row('Injury treated',r.health.treatedInjury)]));
  if(r.inventory?.huntContract)out.push(panel('hunt-contract','Verified hunt completed',[row('Creature',label(r.inventory.huntContract.creature)),row('Guild reward',r.inventory.coinDelta,'coins')]));
  if(r.occupation?.huntReport)out.push(panel('hunt-report','Hunt assessed',[row('Career progress',r.occupation.cpDelta),row('Reputation',r.occupation.reputation)]));
- if(r.combat?.exchange){const x=r.combat.exchange,y=x.reaction;out.push(panel('combat-exchange','Combat exchange',[row('Opponent response',label(y.kind)),row('Response at',y.at,'s'),row('Your action',r.combat.interrupted?'Interrupted: '+label(r.combat.interrupted):r.combat.hit?'Contact made':'Missed'),row('Exchange duration',x.endedAt-x.startedAt,'s'),row('Incoming damage',y.kind==='strike'?y.damage:undefined,'HP'),row('Outgoing damage',r.combat.damage,'HP')]));}
+ if(r.combat?.exchange){const x=r.combat.exchange,y=x.reaction;out.push(panel('combat-exchange','Combat exchange',[row('Opponent response',label(y.kind)),row('Response after',y.at-x.startedAt,'s'),row('Your action',r.combat.interrupted?'Interrupted: '+label(r.combat.interrupted):r.combat.hit?'Contact made':'Missed'),row('Exchange duration',x.endedAt-x.startedAt,'s'),row('Incoming damage',y.kind==='strike'?y.damage:undefined,'HP'),row('Outgoing damage',r.combat.damage,'HP'),row('Mana during response',y.ownManaDelta?signed(y.ownManaDelta):undefined),row('Stamina during response',y.ownStaminaDelta?signed(y.ownStaminaDelta):undefined)]));}
  if(r.combat?.hunterKit)out.push(panel('hunter-kit',r.combat.hunterKit.name,[row('Channel',r.combat.hunterKit.channel),row('Consumed',r.combat.hunterKit.consumed)]));
  if(r.inventory)out.push(panel('inventory-change','Inventory transaction',[row('Action',label(r.inventory.kind)),row('Coins',num(r.inventory.coinDelta)&&r.inventory.coinDelta?signed(r.inventory.coinDelta):undefined),...Object.entries(r.inventory.items??{}).filter(([,v])=>num(v)&&v!==0).map(([item,v])=>row(label(item),signed(v)))],[],{tone:r.success===false?'warning':'neutral'}));
  for(const [key,title] of [['cultivation','Martial cultivation'],['arcaneCultivation','Arcane cultivation'],['runicCultivation','Runic cultivation'],['soulCultivation','Soul cultivation'],['dimensional','Dimensional cultivation'],['transmutation','Transmutation'],['covenant','Covenant'],['mysticism','Mysticism'],['godhood','Divine Firmament'],['patronage','Divine patronage']]){
@@ -82,5 +82,8 @@ export function actionWindows(r){
  if(r.evolution)out.push(panel('evolution',r.evolution.name,[row('Previous form',r.evolution.previousForm),row('Maximum health',signed(r.evolution.maxHpDelta),'HP'),row('Natural attack bonus',r.evolution.naturalAttackBonus)]));
  if(r.justice)out.push(panel('justice','Judicial update',[row('Status',r.justice.status),row('Fine',r.justice.fine,'coins')]));
  for(const x of r.worldEvents??[])out.push(panel('event','World event',[row('Event',label(x.id)),row('Status',x.status)]));
- return {revision:r.revision,elapsed:r.elapsed,windows:out};
+ // The receipt's elapsed value is its own clock increment. The host
+ // presents the whole committed exchange, including the earlier action.
+ const exchange=r.combat?.exchange;
+ return {revision:r.revision,elapsed:exchange?exchange.endedAt-exchange.startedAt:r.elapsed,windows:out};
 }

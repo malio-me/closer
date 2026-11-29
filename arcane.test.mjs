@@ -437,3 +437,29 @@ test('a faster competing attack can interrupt preparation of a proven original A
  assert.equal(reconcileGameplay({revision:'two',text:write.after},req,'player').status,'committed');
  assert.deepEqual(prepareGameplay({revision:'two',text:write.after},req,'player',{worldTurns:1}).result,receipt);
 });
+
+test('an independently prepared native Arcane counter completes before a longer cast and absorbs its matching impact',async()=>{
+ const {prepareGameplay,reconcileGameplay}=await import('./gameplay.mjs');
+ let s=fill(ready(setup('F')));s.actors.a.attribute=80;
+ s.actors.a.combatCoordinates={location:'yard',x:0,y:0};
+ // Both disposable participants have the actual earned Circle 0 and proven
+ // spell from the trajectory; the rival independently controls its use.
+ s.actors.b={...structuredClone(s.actors.a),controller:'world',attribute:10,combatCoordinates:{location:'yard',x:5,y:0},agency:{personality:{ambition:20,diligence:60,caution:90,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'trusted',routine:{interval:1,nextAt:0},combatTactics:true}};
+ s.actors.b.living.name='Counter practitioner';s.arcane.b=structuredClone(s.arcane.a);
+ const target=(actorId,combat,seconds,cost)=>({location:'yard',progress:0,context:{actorId,description:'Local spell exchange',dc:1,cost,seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{...combat,repeatable:true}});
+ s.targets.probe=target('a',{kind:'strike',opponent:'b',damage:1,damageKind:'magical',reach:30},1,1);
+ s.targets.lance={...target('a',{kind:'strike',opponent:'b',damage:10,damageKind:'magical',scaling:'native',reach:30,tempo:'heavy'},8,0),arcaneUse:{spell:'spell-1',application:'heat'}};
+ s.targets.response={...target('b',{kind:'guard',mode:'counter',against:'magical',scaling:'native'},2,0),arcaneUse:{spell:'spell-1',application:'heat'}};
+ validate(s);s=step(s,'probe','attempt');
+ const req=q(s,'lance','attempt'),before=JSON.stringify(s),direct=resolve(s,req,'player');
+ assert.equal(direct.result.status,'committed');assert.ok(direct.result.combat.damage>0);
+ const write=prepareGameplay({revision:'one',text:before},req,'player',{worldTurns:1});assert.equal(write.kind,'write');
+ const n=decode(write.after,s.campaignId),receipt=n.history[req.requestId].result,exchange=receipt.combat.exchange;
+ assert.equal(exchange.reaction.kind,'guard');assert.equal(exchange.reaction.mode,'counter');assert.equal(exchange.reaction.established,true);
+ assert.equal(exchange.reaction.at,s.time+2);assert.equal(receipt.combat.contact.at,s.time+8);assert.equal(n.time,s.time+8);
+ assert.equal(receipt.elapsed,6);assert.equal(n.revision,s.revision+2);
+ assert.ok(receipt.combat.counter.absorbed>0);assert.ok(receipt.combat.damage<direct.result.combat.damage);assert.equal(receipt.combat.counter.system,'arcane');
+ assert.equal(n.actors.b.mana,s.actors.b.mana-6);assert.equal(n.actors.a.mana,s.actors.a.mana-6);assert.ok(!n.actors.b.combatGuard);
+ const confirmed=reconcileGameplay({revision:'two',text:write.after},req,'player');assert.equal(confirmed.status,'committed');assert.equal(confirmed.action.elapsed,8);
+ assert.deepEqual(prepareGameplay({revision:'two',text:write.after},req,'player',{worldTurns:1}).result,receipt);
+});
