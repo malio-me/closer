@@ -923,3 +923,44 @@ test('contextual grapple, restraint, escape and voluntary release use shared bod
  let escaped;for(let seed=1;seed<100&&!escaped;seed++){const x=structuredClone(equal);x.rng=seed;const z=action(x,'a','escape','b');if(z.out.result.success)escaped=z;}
  assert.ok(escaped);const freed=commit(escaped.out);assert.equal(freed.actors.a.combatHold,undefined);assert.equal(escaped.out.result.staminaDelta,-5);
 });
+
+
+test('sustained holds advance through paid pin and capture, allow surrender, and expire without permanent custody',async()=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ let s=setup();s.actors.a.attribute=80;s.actors.b.attribute=14;
+ for(const [id,x] of [['a',0],['b',1]]){s.actors[id].combatCoordinates={location:'yard',x,y:0};Object.assign(s.actors[id].living.health,{stamina:50,maxStamina:100});s.actors[id].mana=0;}
+ for(const id of ['a','b']){
+  s.world.entities['person-'+id]={kind:'person',name:s.actors[id].living.name,summary:'Local person',links:[{kind:'actor',id}],revision:0};
+  s.world.facts['fact-person-'+id]={entityId:'person-'+id,text:'Recognised person',kind:'fact',discovery:'narrative',revision:0};
+ }
+ s.actors.a.knowledge.push('fact-person-b');s.actors.b.knowledge.push('fact-person-a');
+ const inspect=(state,actor,mode,opponent)=>inspectComposition({text:JSON.stringify(state)},state.campaignId,state.actors[actor].controller,actor,{control:{mode,opponent}});
+ const apply=(state,actor,mode,opponent)=>{const p=inspect(state,actor,mode,opponent);assert.ok(p.ready,JSON.stringify(p));const q={...req(state,p.targetId,actor),inputs:p.inputs},out=resolve(state,q,state.actors[actor].controller);assert.equal(out.result.success,true,JSON.stringify(out.result));return {state:commit(out),q,out};};
+ assert.equal(inspect(s,'a','capture','b').ready,false);
+ let x=apply(s,'a','grapple','b');s=x.state;
+ assert.equal(inspect(s,'a','capture','b').ready,false);
+ x=apply(s,'a','maintain','b');s=x.state;assert.equal(s.actors.b.combatHold.until,22);assert.equal(s.actors.a.living.health.stamina,40);
+ x=apply(s,'a','pin','b');s=x.state;assert.equal(view(s,'b','defender').combatHold.phase,'pinned');
+ x=apply(s,'a','capture','b');s=x.state;assert.equal(view(s,'b','defender').combatHold.phase,'captured');assert.equal(s.actors.b.combatHold.until,50);assert.equal(s.actors.a.living.health.stamina,30);
+ assert.deepEqual(resolve(s,x.q,'player'),{state:s,result:x.out.result});assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+ const expired=structuredClone(s);expired.time=50;assert.equal(view(expired,'b','defender').combatHold,undefined);assert.equal(inspect(expired,'a','maintain','b').ready,false);
+ x=apply(s,'a','release','b');s=x.state;assert.equal(s.actors.b.combatHold,undefined);
+ x=apply(s,'b','surrender','a');s=x.state;assert.equal(x.out.result.roll,null);assert.equal(s.actors.b.combatHold,undefined);assert.equal(view(s,'b','defender').combatSurrender.recipient,'a');
+ x=apply(s,'a','capture','b');s=x.state;assert.equal(x.out.result.combat.acceptedSurrender,true);assert.equal(x.out.result.roll,null);assert.equal(s.actors.b.combatSurrender,undefined);
+ assert.equal(s.actors.b.living.health.hp,100);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+
+
+test('restrained independent NPC pays for its own contested escape and cannot be ordered to surrender',async()=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ let s=setup();s.actors.a.attribute=80;s.actors.b.attribute=80;
+ for(const [id,x] of [['a',0],['b',1]]){s.actors[id].combatCoordinates={location:'yard',x,y:0};Object.assign(s.actors[id].living.health,{stamina:50,maxStamina:100});s.actors[id].mana=0;}
+ s.actors.b.controller='world';s.actors.b.agency={personality:{ambition:80,diligence:80,caution:20,compassion:10,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:1,nextAt:0},combatTactics:true};
+ target(s,'known-encounter','a',{kind:'strike',opponent:'b',damage:1,damageKind:'kinetic',repeatable:true});
+ const p=inspectComposition({text:JSON.stringify(s)},s.campaignId,'player','a',{control:{mode:'grapple',opponent:'b'}});assert.ok(p.ready);
+ let caught;for(let seed=1;seed<100&&!caught;seed++){const x=structuredClone(s);x.rng=seed;const q={...req(x,p.targetId),inputs:p.inputs},out=resolve(x,q,'player');if(out.result.success)caught=out;}
+ assert.ok(caught);s=commit(caught);
+ const q=req(s,'b','b','npc-turn'),out=resolve(s,q,'world');s=commit(out);
+ assert.equal(out.result.combat.mode,'escape');assert.equal(out.result.staminaDelta,-5);assert.equal(out.result.elapsed,3);assert.equal(s.actors.b.living.health.stamina,45);assert.equal(!!s.actors.b.combatHold,!out.result.success);
+ assert.deepEqual(resolve(s,q,'world'),{state:s,result:out.result});
+});

@@ -92,6 +92,9 @@ export function tacticalAdjustment(s,a,g,p,awareness){
   }else score-=15;
  }else if(c.kind==='area'){
   const known=c.opponents.filter(id=>awareness.threats.has(id));score+=Math.min(50,known.length*15)-Math.floor(hurt*caution/150);
+ }else if(c.kind==='control'){
+  if(c.mode==='surrender')score+=caution+hurt+fear-traits.ambition;
+  if(c.mode==='capture'&&p.combat.acceptedSurrender)score+=traits.compassion+traits.ambition;
  }else if(c.kind==='strike'){
   const foe=awareness.threats.get(c.opponent),rel=n.relationships[c.opponent];
   if(foe){score+=25+Math.floor((rel?.resentment??0)/4);const until=foe.time+(tempoProfile(foe.tempo)?.recovery??0);

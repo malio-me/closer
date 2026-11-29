@@ -23,7 +23,7 @@ import {inheritanceTrainingView,personalGiftCandidates} from './inheritance-trai
 import {combatCatalogue,combatExpenditure} from './combat-options.mjs';
 import {recoveryCatalogue} from './combat-endurance.mjs';
 import {prepareInvestment} from './combat-investment.mjs';
-import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView,applyReposition,activeControl,applyControl,reconcileControl} from './combat.mjs';
+import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView,applyReposition,activeControl,activeSurrender,controlProfile,applyControl,reconcileControl} from './combat.mjs';
 import {commitTempo,activeRecovery} from './combat-timing.mjs';
 import {applyGroup,clearGroupMovement,withdrawalSupport,interceptionSupport} from './combat-team.mjs';
 import {observeDeparture,observePursuitArrival,applyTracking} from './combat-pursuit.mjs';
@@ -700,7 +700,7 @@ export function inspectRunicApplication(s,actorId,principal,targetId,siteId){
  return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,manaCost:p.action.cost,chargeCost:p.runicUse.charge,integrityCost:p.runicUse.wear};
 }
 function validComposition(x){
- if(record(x)&&Object.hasOwn(x,'control'))return Object.keys(x).length===1&&record(x.control)&&Object.keys(x.control).length===2&&validId(x.control.opponent)&&['grapple','escape','release','disarm'].includes(x.control.mode);
+ if(record(x)&&Object.hasOwn(x,'control'))return Object.keys(x).length===1&&record(x.control)&&Object.keys(x.control).length===2&&validId(x.control.opponent)&&['grapple','escape','release','disarm','maintain','pin','capture','surrender'].includes(x.control.mode);
  if(record(x)&&Object.hasOwn(x,'unarmed'))return Object.keys(x).length===1&&record(x.unarmed)&&Object.keys(x.unarmed).length===2&&validId(x.unarmed.opponent)&&['quick','committed','heavy'].includes(x.unarmed.tempo);
  // Ordinary bodily defence does not need a learned supernatural template.
  if(record(x)&&Object.hasOwn(x,'stance'))return Object.keys(x).length===1&&['brace','evade'].includes(x.stance);
@@ -726,8 +726,8 @@ function composeCombat(s,a,x,awareness){
   const {opponent,mode}=x.control,hold=activeControl(s,a);
   if(!actor.living?.health.hp||!Object.hasOwn(actor.living.health,'stamina')||!s.actors[opponent]?.living?.health.hp||opponent===a||s.actors[opponent].location!==actor.location)return null;
   if(mode==='escape'||mode==='release'){if(!hold||(mode==='escape'?hold.role!=='held'||hold.holder!==opponent:hold.role!=='holder'||hold.victim!==opponent))return null;}
-  else if(!disclosedCombatOpponent(s,a,opponent,awareness)&&!(hold?.role==='holder'&&hold.victim===opponent))return null;
-  const target={location:actor.location,progress:0,context:{actorId:a,description:'Physical '+mode,dc:1,cost:mode==='release'?0:1,seconds:mode==='release'?1:mode==='escape'?3:5,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'control',mode,opponent,requires:mode==='release'?[]:mode==='escape'?['movement']:['grip','movement'],repeatable:true}};
+  else if(!disclosedCombatOpponent(s,a,opponent,awareness)&&!(hold?.role==='holder'&&hold.victim===opponent)&&!(mode==='surrender'&&hold?.role==='held'&&hold.holder===opponent)&&!(mode==='capture'&&activeSurrender(s,opponent)?.recipient===a))return null;
+  const p=controlProfile(mode),target={location:actor.location,progress:0,context:{actorId:a,description:'Physical '+mode,dc:1,cost:p.cost,seconds:p.seconds,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'control',mode,opponent,requires:p.requires,repeatable:true}};
   return composedTarget(s,a,'ordinary-control',target);
  }
  if(x.unarmed){
@@ -1032,6 +1032,9 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  }
  const {a,t,action,care,physical,native,social,travel,profession,goods,goodsIntent,organisation,organisationIntent,politics,politicsIntent,estate,estateIntent,ascension,ascensionIntent,martial,martialAction,martialFeat,martialTrial,soul,soulAction,soulAccess,soulInsight,arcane,arcaneAction,arcaneUse,arcaneExperiment,runic,runicAction,runicUse,runicTrial,dimensional,dimensionalAction,transmutation,transmutationAction,covenant,covenantAction,mysticism,mysticismAction,godhood,godhoodAction,patronage,patronageAction,patronageEffect,technique,affiliation,context,contextIntent,professionIntent,challengeIntent,careIntent,socialIntent,moveIntent,modifier,certain,utility,grand,support,dimensionalWard,gateTravel,biologicalProtection,combat,warfare,screen,interception,arena,sponsorship,circlePrize,exertion}=planned;
  const n=structuredClone(creationState??s);
+ // A voluntary surrender is revocable by the actor's next consequential
+ // non-surrender action, not an irrevocable promise or automatic consent.
+ if(combat?.mode!=='surrender'&&!socialIntent&&q.intent!=='rest')delete n.actors[q.actorId].combatSurrender;
  if(contextualTarget)n.targets[q.targetId]=structuredClone(contextualTarget);
  let roll=null,total=null;
  if(!certain&&!interrupted){
@@ -1066,7 +1069,7 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  if(interrupted)combatResult={kind:'strike',opponent:combat.opponent,hit:false,damage:0,interrupted};
  else if(combat?.kind==='control'){
   combatResult=applyControl(n,q,combat,success);
-  if(['grapple','disarm'].includes(combat.mode))observeCombat(n,combat.opponent,q.actorId,q.targetId,success,null);
+  if(['grapple','disarm','maintain','pin','capture'].includes(combat.mode)&&!combat.acceptedSurrender)observeCombat(n,combat.opponent,q.actorId,q.targetId,success,null);
  }
  else if(combat?.kind==='guard')combatResult=applyCombatGuard(n,q,combat,success);
  else if(combat&&['team','position'].includes(combat.kind))combatResult=applyGroup(n,q,combat,success);
@@ -1520,7 +1523,8 @@ function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
  // planner, not through player commands or automatic success.
  const held=activeControl(s,q.actorId);
  if(held){
-  const options=held.role==='held'?[{control:{mode:'escape',opponent:held.holder}}]:[{control:{mode:'disarm',opponent:held.victim}},{control:{mode:'release',opponent:held.victim}}];
+  const modes=held.role==='held'?['escape',...(a.agency.personality.caution>=60&&a.agency.personality.caution>a.agency.personality.ambition?['surrender']:[])]:a.agency.personality.compassion>=a.agency.personality.ambition?['release']:['capture','pin','disarm','maintain'];
+  const options=modes.map(mode=>({control:{mode,opponent:held.role==='held'?held.holder:held.victim}}));
   for(const option of options){
    if(held.role==='holder'&&option.control.mode==='release'&&a.agency.personality.compassion<a.agency.personality.ambition)continue;
    const x=composeCombat(s,q.actorId,option,awareness);if(!x)continue;
@@ -1574,12 +1578,16 @@ function selectNpc(s,q,principal,eligible=()=>true,contactAwareness){
  // Ordinary contextual fallback: a living combatant need not have an
  // authored guard at every location, or a new route for every intermediate
  // position. Preserve the existing ranked authored choices when feasible.
- if(!best&&tactical&&!a.wildlife&&(awareness.threats.size||activeRecovery(s,q.actorId))){
+ if(!best&&tactical&&!a.wildlife&&(awareness.threats.size||activeRecovery(s,q.actorId)||Object.keys(s.actors).some(id=>activeSurrender(s,id)?.recipient===q.actorId))){
   const h=a.living?.health,threat=awareness.threats.size>0;
   const options=threat?[{stance:'brace'},{stance:'evade'}]:[];
   // A contextual strike establishes the same recovery as an authored one.
   // Let a living combatant catch its breath without a bespoke recovery site.
   if(activeRecovery(s,q.actorId)||threat&&Number.isSafeInteger(h?.stamina)&&h.stamina<=Math.floor(h.maxStamina/4))options.push({breathing:true});
+  if(threat&&a.agency.personality.caution>=70&&h.hp<=Math.floor(h.maxHp/4))for(const opponent of awareness.threats.keys())options.push({control:{mode:'surrender',opponent}});
+  // Only the recipient of a live surrender may accept it, and never
+  // through a hidden private identity or a transfer of equipment ownership.
+  for(const opponent of Object.keys(s.actors))if(activeSurrender(s,opponent)?.recipient===q.actorId)options.push({control:{mode:'capture',opponent}});
   // Only observed assailants, and only when the actor's own preferences
   // justify retaliation. Existing authored actions retain priority.
   if(a.agency.personality.ambition>a.agency.personality.caution)for(const opponent of awareness.threats.keys())options.push({unarmed:{opponent,tempo:'quick'}},{unarmed:{opponent,tempo:'committed'}});
