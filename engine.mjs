@@ -19,6 +19,7 @@ import {applyBattlefield} from './military-native.mjs';
 import {advanceMilitary} from './military-logistics.mjs';
 import {validateWarfare,prepareWarfare,applyWarfare,settleMilitaryTruces,warfareView} from './warfare.mjs';
 import {applyIntrinsicDurability,intrinsicDurability,embodiedCapability} from './native-durability.mjs';
+import {nativeEvasion} from './native-combat-delivery.mjs';
 import {inheritanceTrainingView,personalGiftCandidates} from './inheritance-training.mjs';
 import {combatCatalogue,combatExpenditure} from './combat-options.mjs';
 import {recoveryCatalogue} from './combat-endurance.mjs';
@@ -884,31 +885,46 @@ function simultaneousStrikes(s,p,other){
   return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&m.circle<3&&!m.barrier&&!s.arcaneLaws[m.law]?.refinementLaw)&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
  });
 }
-// A conservative open-space first-contact cue, not omniscient knowledge
-// of an intended attack. Only recognisable ordinary bodily preparation
-// inside close contact range is eligible without prior combat observation.
-// Secret preparations, concealed positions and non-visual native effects
-// require actual prior awareness or a future native perception law.
-function visiblePreparation(s,q,p,b){
- const a=q.actorId,x=s.actors[a],y=s.actors[b],c=p.t.combat;
- if(p.t.secret||c.scaling||c.damageKind!=='kinetic'||exchangeNative.some(k=>Object.hasOwn(p.t,k))||p.action.seconds<=2||!knownCombatActor(s,b,a))return false;
- if(y.living.health.injuries.some(i=>i.blocks?.some(k=>['sight','vision','perception'].includes(k))))return false;
+// First-contact cues are local observations, not knowledge of a target
+// definition, incoming damage, reserves or an undisclosed assailant.
+// Reuse the actual sensory/architecture condition and existing reaction window.
+function preparationCue(s,q,p,b){
+ const a=q.actorId,x=s.actors[a],y=s.actors[b],t=p.t,c=t.combat;
+ if(t.secret||p.action.seconds<=2||!knownCombatActor(s,b,a))return null;
  const position=combatView(s,a).combatPosition;
- if(['sheltered','flanking'].includes(position?.mode))return false;
+ if(['sheltered','flanking'].includes(position?.mode))return null;
  const from=x.combatCoordinates,to=y.combatCoordinates;
- return from.location===to.location&&Math.hypot(from.x-to.x,from.y-to.y)<=2+(embodiedCapability(s,b).perception??0);
+ if(from.location!==to.location)return null;
+ const distance=Math.hypot(from.x-to.x,from.y-to.y);
+ const blocked=y.living.health.injuries.some(i=>i.blocks?.some(k=>['sight','vision','perception'].includes(k)));
+ // An enhanced bodily strike still has a recognizable physical motion.
+ if(c.damageKind==='kinetic'&&(!c.scaling&&!exchangeNative.some(k=>Object.hasOwn(t,k))||c.reinforcement===true)&&!blocked&&distance<=2+(embodiedCapability(s,b).perception??0))return 'visible-preparation';
+ // Only direct already-preparable applications, not generic magic detection.
+ // Eyes/formed circuits and spiritual perception use their own native laws.
+ // The existing channel-specific evasion score bounds the candidate sensing
+ // range; neither a full reserve nor an unrelated cultivation path suffices.
+ if(s.embodiedAscension!==true)return null;
+ let score=0;
+ if(c.damageKind==='magical'&&t.arcaneUse&&!blocked&&s.arcane?.[b]?.circle>=1)
+  score=nativeEvasion(s,b,'magical');
+ if(c.damageKind==='spiritual'&&t.soulAccess?.form==='projection'){
+  const soul=s.souls?.[b],law=s.soulLaws?.[soul?.law];
+  if(law?.refinementLaw&&soul.perception===law.perception&&!y.living.health.injuries.some(i=>i.blocks?.includes('perception')))
+   score=nativeEvasion(s,b,'spiritual');
+ }
+ return score>=2&&distance<=2+score?'native-preparation':null;
 }
 function earlyReaction(s,q,p){
  if(q.intent!=='attempt'||q.inputs!=null&&!q.inputs.composition||!preparableStrike(s,p)||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
  const b=p.combat.opponent,foe=s.actors[b];
  if(!s.actors[q.actorId].combatCoordinates||!foe?.combatCoordinates||foe.controller!=='world'||!foe.agency?.combatTactics||!foe.agency.routine||!due(foe,s.time))return null;
  const awareness=combatAwareness(s,b),first=!awareness.threats.has(q.actorId);
- const visible=visiblePreparation(s,q,p,b);
- if(first&&!visible)return null;
- if(visible){
+ const cue=preparationCue(s,q,p,b);
+ if(first&&!cue)return null;
+ if(cue){
   // Ephemeral observation for this deliberation only. No fabricated attack
   // receipt, relationship change, or durable memory before actual contact.
-  awareness.threats.set(q.actorId,{actorId:q.actorId,kind:'kinetic',time:s.time,hit:false,preparing:true});
+  awareness.threats.set(q.actorId,{actorId:q.actorId,kind:p.t.combat.damageKind,time:s.time,hit:false,preparing:true});
  }
  const requestId='reaction-'+hash([q.requestId,s.revision,b]).slice(0,32);
  if(Object.hasOwn(s.history,requestId)||requestId===q.requestId)return null;
@@ -937,7 +953,7 @@ function earlyReaction(s,q,p){
  const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
  // Only the player's actual resource changes and visible response are
  // projected, not the opponent's reserve, roll or undisclosed capability.
- return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(visible?{awareness:'visible-preparation'}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:c.kind==='reinforce'?{established:c.established,...(c.established?{until:c.until}:{})}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
+ return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(cue==='visible-preparation'?{awareness:cue}:{}),...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:c.kind==='reinforce'?{established:c.established,...(c.established?{until:c.until}:{})}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
 }
 function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  validate(s);
