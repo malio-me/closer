@@ -389,3 +389,24 @@ test('an already reunited spirit does not leave merely to make embodiment feasib
  s.covenantPacts.pact.state.embodied=false;
  assert.ok(!rankedGoals(s,'b').some(g=>g.id==='return-to-partner'));
 });
+
+test('live local spiritual obligations favour small affordable recovery without replacing independent consent',async()=>{
+ const {pactRecoveryPriority,rankedGoals}=await import('./npc-agency.mjs');
+ const s=setup(),b=s.actors.b;b.living.health.hp=b.living.health.maxHp;b.mana=2;b.knowledge.push('fact-pact');
+ s.spirits={b:{}};s.covenant={b:{law:'cv',cru:1,strain:2}};
+ s.covenantPacts={pact:{initiator:'a',spirit:'b',fact:'fact-pact',state:{status:'fulfilled',channeled:true,until:3600}}};
+ const add=(id,kind,amount)=>s.targets[id]={location:'yard',progress:0,covenant:{law:'cv',kind,amount,seconds:2*amount,dc:1}};
+ add('small','resonate',1);add('full','resonate',4);add('relieve','regulate',1);
+ s.targets.pause={location:'yard',progress:0,healthCare:{kind:'rest',hp:0,cost:0,seconds:360,uses:1,manaRecovery:{amount:5,ceiling:100}}};
+ b.agency.goals=[goal('small','cultivate-covenant','small','social',{repeat:true,priority:40}),goal('full','cultivate-covenant','full','social',{repeat:true,priority:60}),goal('relieve','cultivate-covenant','relieve','social',{repeat:true,priority:39}),goal('pause','rest','pause','survival',{repeat:true,priority:9})];
+ const g=id=>b.agency.goals.find(x=>x.id===id);
+ assert.equal(pactRecoveryPriority(s,'b',g('small')),120);assert.equal(pactRecoveryPriority(s,'b',g('full')),0);
+ assert.equal(rankedGoals(s,'b')[0].id,'small');
+ b.mana=0;assert.equal(rankedGoals(s,'b')[0].id,'pause');
+ b.mana=2;s.covenant.b.strain=21;assert.equal(rankedGoals(s,'b')[0].id,'relieve');
+ s.covenant.b.cru=8;s.covenant.b.strain=2;s.covenantPacts.pact.state.renewal={proposer:'a',accepted:false,until:100};
+ assert.equal(pactRecoveryPriority(s,'b',g('pause')),0);
+ s.actors.a.location='other';assert.equal(pactRecoveryPriority(s,'b',g('small')),0);
+ s.actors.a.location='yard';s.time=3590;b.mana=0;assert.equal(pactRecoveryPriority(s,'b',g('pause')),0);
+ assert.equal(s.covenantPacts.pact.state.renewal.accepted,false);
+});

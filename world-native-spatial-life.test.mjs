@@ -389,15 +389,21 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  const restLocal=()=>h.step('rest','mana-rest-'+local()+(annex()?'-brief':''));
  function renewPact(id,who,prefix,force=false){
   const p=stateOf(id),partner=h.state.actors[who];if(p?.status!=='fulfilled'||!p.channeled||partner.location!==local())return;
-  const fundingNeeded=h.state.actors.a.mana<24||partner.mana<10||sm(who).cru<4||sm(who).strain>20;
-  if(!force&&p.until-h.state.time>=(fundingNeeded?3000:2400))return;
+  const fundingNeeded=h.state.actors.a.mana<24||partner.mana<4||sm(who).cru<4||sm(who).strain>20;
+  // Do not renew a well-funded pact every time its clock drops below 2400.
+  // A ready annex renewal takes three short transactions, not a long rest.
+  if(!force&&p.until-h.state.time>=(fundingNeeded?3000:annex()?1000:2400))return;
   const check=phase=>assert.ok(stateOf(id).until>h.state.time+60&&h.state.actors[who].location===local(),JSON.stringify({id,phase,time:h.state.time,until:stateOf(id).until,location:local(),partnerLocation:h.state.actors[who].location,playerMana:h.state.actors.a.mana,partnerMana:h.state.actors[who].mana,recentGoals:h.state.actors[who].agency.memory.slice(-8)}));
   // Plan recovery before a short renewal is opened, and recheck after real
   // world actions rather than relying on a deadline snapshot from earlier.
   check('before funding');
   if(annex())while(h.state.actors.a.mana<20){restLocal();check('player recovery');}
   reserve(14);
-  until(()=>sm(who).cru>=4&&sm(who).strain<=20&&h.state.actors[who].mana>=2,who);
+  // When waiting for the partner, check the real expiry before each
+  // independently selected action rather than hiding it in a blocking wait.
+  const funded=()=>sm(who).cru>=4&&sm(who).strain<=20&&h.state.actors[who].mana>=2;
+  for(let i=0;!funded()&&i<36;i++){check('before partner action');spiritTurn(who);check('after partner action');}
+  assert.ok(funded(),'partner not prepared for renewal: '+id);
   check('partner recovery');
   raw(prefix+'renew');until(()=>stateOf(id).renewal?.accepted===true,who);raw(prefix+'seal-renew');
   assert.ok(stateOf(id).until>h.state.time+3500);
@@ -405,7 +411,16 @@ test('Covenant practitioner earns I-XV through independently resolved communion,
  maintain=()=>{if(busy||m().proofs.length<6)return;busy=true;try{
   const pairs=[['root-player-pact',spirit,annex()?'root-annex-':'root-player-'],[secondPact,second,'mist-player-']];
   pairs.sort((a,b)=>(stateOf(a[0])?.until??Infinity)-(stateOf(b[0])?.until??Infinity));
-  for(const [id,who,prefix] of pairs)renewPact(id,who,prefix);
+  for(const [id,who,prefix] of pairs){
+   const p=stateOf(id),other=pairs.find(x=>x[0]!==id),o=stateOf(other[0]);
+   // If the next agreement needs recovery, seal the earlier live agreement
+   // first while still affordable. Do not spend a second partner's recovery
+   // window waiting with a nearly expired first pact.
+   const both=annex()&&p?.status==='fulfilled'&&p.channeled&&o?.status==='fulfilled'&&o.channeled;
+   const otherNeeds=both&&(h.state.actors[other[1]].mana<4||sm(other[1]).cru<4||sm(other[1]).strain>20);
+   const ready=h.state.actors[who].mana>=2&&sm(who).cru>=4&&sm(who).strain<=20&&h.state.actors.a.mana>=20&&m().cru>=14&&m().strain<10;
+   renewPact(id,who,prefix,!!(otherNeeds&&ready&&p.until-h.state.time<3000&&o.until-h.state.time<3000));
+  }
  }finally{busy=false;}};
  const restFund=()=>{maintain();while(h.state.actors.a.mana<24){restLocal();maintain();}};
  function train(group,n){for(let i=1;i<=n;i++){const k=group+'-'+i;if(m().open.includes(k))continue;restFund();if(m().cru<12||m().strain>=10)reserve(12);raw((annex()?'annex-':'')+'root-'+k);}}

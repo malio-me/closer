@@ -49,7 +49,27 @@ function remember(s,n,actorId,targetId,intent,outcome){n.memory.push({revision:s
 export function goalScore(s,actorId,g){
  const a=s.actors[actorId],p=a.agency.personality,h=a.living.health;
  const score={growth:p.ambition+p.diligence,survival:p.caution+Math.floor(100*(h.maxHp-h.hp)/h.maxHp),duty:p.diligence,aid:p.compassion,social:p.sociability};
- return g.priority+score[g.motive];
+ return g.priority+score[g.motive]+pactRecoveryPriority(s,actorId,g);
+}
+// A spirit with a live local agreement can prepare its own reserves without
+// borrowing the other participant's mana or granting permission. Prefer a
+// small, affordable recovery action instead of emptying mana on full efforts.
+export function pactRecoveryPriority(s,a,g){
+ const actor=s.actors[a],m=s.covenant?.[a],t=s.targets[g.targetId],p=t?.covenant,c=t?.healthCare;
+ if(!s.spirits?.[a]||!m||!actor?.living.health.hp||t?.location!==actor.location)return 0;
+ const agreements=Object.values(s.covenantPacts??{}).filter(b=>b.spirit===a&&actor.knowledge.includes(b.fact)&&b.state?.status==='fulfilled'&&b.state.channeled&&b.state.until>s.time&&s.actors[b.initiator]?.location===actor.location);
+ if(!agreements.length)return 0;
+ const deadline=Math.min(...agreements.map(b=>b.state.until));
+ // When a renewal is already offered and feasible, leave the normal
+ // acceptance/refusal ordering in charge. Recovery never authorizes anything.
+ if(agreements.some(b=>b.state.renewal?.until>s.time&&!b.state.renewal.accepted&&b.state.renewal.proposer!==a)&&m.cru>=4&&m.strain<=20&&actor.mana>=2)return 0;
+ const needRelief=m.strain>18,needResonance=m.cru<8,needMana=actor.mana<4;
+ if(p?.law===m.law&&p.amount===1&&s.time+p.seconds<deadline){
+  if(p.kind==='regulate'&&needRelief&&actor.mana>=1)return 120;
+  if(p.kind==='resonate'&&!needRelief&&needResonance&&actor.mana>=2)return 120;
+ }
+ if(g.intent==='rest'&&c?.manaRecovery&&c.seconds===360&&c.manaRecovery.amount===5&&s.time+c.seconds+32<deadline&&(needMana||needResonance&&actor.mana<2||needRelief&&actor.mana<1))return 120;
+ return 0;
 }
 // Self-care uses known, local authored treatments. This does not invent a
 // physician's consent, prescriptions, stock, or remote safety.
