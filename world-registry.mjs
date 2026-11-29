@@ -6,6 +6,7 @@ import {registerMysticism} from './mysticism.mjs';
 import {registerCovenant} from './covenant.mjs';
 import {registerTransmutation} from './transmutation.mjs';
 import {registerDimensional} from './dimensional.mjs';
+import {canCrossRift} from './rift-window.mjs';
 import {registerRunic} from './runic.mjs';
 import {registerArcane} from './arcane.mjs';
 import {registerSoul} from './soul.mjs';
@@ -94,11 +95,15 @@ export function registryView(s,principal,actorId){
 // Context-specific attempts use the original hybrid d20 owner, not a generic power law.
 export function validateContext(s,t){
  const c=t.context;
- if(!only(c,['actorId','description','dc','cost','seconds','uses','requiresKnowledge','minimumAttribute','successFacts'])||!id(c.actorId)||!own(s.actors,c.actorId)||!text(c.description)||!uint(c.dc)||!c.dc||!uint(c.cost)||!uint(c.seconds)||!c.seconds||![0,1].includes(c.uses)||!list(c.requiresKnowledge,factId)||!list(c.successFacts,factId)||[...c.requiresKnowledge,...c.successFacts].some(k=>!own(s.world.facts,k))||c.minimumAttribute!==undefined&&!uint(c.minimumAttribute)||['profession','travel','social','healthCare','nativePractice','nativeChallenge','opportunity','goods','organisation','political'].some(k=>own(t,k)))throw Error('invalid contextual attempt');
+ if(!only(c,['actorId','description','dc','cost','seconds','uses','requiresKnowledge','minimumAttribute','successFacts','riftSurvey'])||!id(c.actorId)||!own(s.actors,c.actorId)||!text(c.description)||!uint(c.dc)||!c.dc||!uint(c.cost)||!uint(c.seconds)||!c.seconds||![0,1].includes(c.uses)||!list(c.requiresKnowledge,factId)||!list(c.successFacts,factId)||[...c.requiresKnowledge,...c.successFacts].some(k=>!own(s.world.facts,k))||c.minimumAttribute!==undefined&&!uint(c.minimumAttribute)||['profession','travel','social','healthCare','nativePractice','nativeChallenge','opportunity','goods','organisation','political'].some(k=>own(t,k)))throw Error('invalid contextual attempt');
+ // A survey must be tied to an actual directed aperture at its origin and
+ // reveal its resolved-only fact, rather than handing out native proof.
+ if(own(c,'riftSurvey')){const r=s.dimensionalRifts?.[c.riftSurvey];if(!id(c.riftSurvey)||!r||s.dimensionalAnchors?.[r.from]?.location!==t.location||!c.successFacts.includes(r.fact)||s.world.facts[r.fact]?.discovery!=='resolved')throw Error('invalid rift survey');}
 }
-export function prepareContext(a,t,q){
+export function prepareContext(a,t,q,s){
  const c=t.context;if(!c||c.actorId!==q.actorId)return {reason:'unsupported'};
  if(!c.uses)return {reason:'attempt-exhausted'};
+ if(c.riftSurvey!==undefined&&!canCrossRift(s.dimensionalRifts[c.riftSurvey],s.time,c.seconds))return {reason:'rift-unavailable'};
  if(c.requiresKnowledge.some(k=>!a.knowledge.includes(k))||a.attribute<(c.minimumAttribute??0))return {reason:'capability'};
  return {action:{cost:c.cost,seconds:c.seconds,dc:c.dc},successFacts:c.successFacts};
 }

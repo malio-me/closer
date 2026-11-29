@@ -1166,7 +1166,7 @@ function planAction(s,q,principal,remaining){
  const goods=goodsIntent?prepareGoods(s,a,t,q):null;
  if(goods?.reason)return fail(goods.reason);
  if(!!t.context!==contextIntent)return fail('unsupported');
- const context=contextIntent?prepareContext(a,t,q):null;
+ const context=contextIntent?prepareContext(a,t,q,s):null;
  if(context?.reason)return fail(context.reason);
  const warfare=prepareWarfare(s,q,t);if(warfare?.reason)return fail(warfare.reason);
  if(!!t.profession!==professionIntent)return fail('unsupported');

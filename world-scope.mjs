@@ -2,7 +2,7 @@ import {validatePressure,advancePressure} from './ecological-pressure.mjs';
 import {validBeastHeritage} from './beast-heritage.mjs';
 import {validBiologicalPotential} from './biological-evolution.mjs';
 import {validFieldProfile,fieldGuideView} from './wildlife-field-guide.mjs';
-import {riftWindow} from './rift-window.mjs';
+import {riftWindow,riftStability} from './rift-window.mjs';
 export {fieldGuideView};
 // Shared world scale: leaf ecology is authoritative; ancestor aggregates are computed, never duplicated.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),only=(o,ks)=>rec(o)&&Object.keys(o).every(k=>ks.includes(k));
@@ -25,7 +25,7 @@ export function riftAtlasView(s,a){
  const actor=s.actors[a],known=k=>actor?.knowledge.includes(k),endpoint=k=>{const x=s.dimensionalAnchors?.[k];return x&&known(x.fact)?{anchor:k,location:x.location,local:actor.location===x.location}:null;};
  return Object.entries(s.dimensionalRifts??{}).filter(([,r])=>known(r.fact)).sort(([a],[b])=>a.localeCompare(b)).map(([id,r])=>({
   id,name:s.world.entities[id].name,from:endpoint(r.from),to:endpoint(r.to),
-  opensAt:r.opensAt,closesAt:r.closesAt,schedule:riftWindow(r,s.time).schedule,...(r.period!==undefined?{period:r.period,...riftWindow(r,s.time)}:{})
+  opensAt:r.opensAt,closesAt:r.closesAt,schedule:riftWindow(r,s.time).schedule,...(r.period!==undefined?{period:r.period,...riftWindow(r,s.time)}:{}),...(r.stability?{...riftWindow(r,s.time),stability:riftStability(r,s.time)}:{})
  }));
 }
 export function scopeLeaves(s,k){const x=s.worldScopes?.[k];if(!x)return [];if(x.kind==='region')return [k];return Object.keys(s.worldScopes).filter(j=>s.worldScopes[j].parent===k).sort().flatMap(j=>scopeLeaves(s,j));}

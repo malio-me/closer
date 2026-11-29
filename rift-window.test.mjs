@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validRiftWindow,riftWindow,canCrossRift,riftDisrupted} from './rift-window.mjs';
+import {validRiftWindow,riftWindow,canCrossRift,riftDisrupted,riftStability,riftStress} from './rift-window.mjs';
 test('fixed and repeating rifts share exact window boundaries and duration rules',()=>{
  const fixed={opensAt:20,closesAt:100},r={...fixed,period:200};
  assert.equal(validRiftWindow(fixed),true);assert.equal(validRiftWindow(r),true);
@@ -23,4 +23,15 @@ test('very large campaign times do not create partial or overflowing future wind
  assert.equal(validRiftWindow(incomplete),true);
  assert.deepEqual(riftWindow(incomplete,max),{schedule:'closed',windowOpensAt:max-10,windowClosesAt:max-5,nextOpensAt:null});
  assert.equal(canCrossRift(incomplete,max,1),false);
+});
+
+test('natural unstable apertures form, decay and collapse before nominal closure, then reform only on the authored cycle',()=>{
+ const r={opensAt:20,closesAt:100,period:200,stability:{initial:60,loss:20,interval:10}};
+ assert.equal(validRiftWindow(r),true);
+ for(const stability of [{initial:0,loss:20,interval:10},{initial:101,loss:20,interval:10},{initial:60,loss:0,interval:10},{initial:60,loss:20,interval:0},{initial:60,loss:20,interval:10,extra:1},null])assert.equal(validRiftWindow({...r,stability}),false);
+ for(const [time,status,stability,disrupted] of [[19,'not-yet-open',0,false],[20,'open',60,false],[30,'open',40,false],[49,'open',20,false],[50,'closed',0,true],[219,'closed',0,true],[220,'open',60,false],[250,'closed',0,true]]){
+  assert.equal(riftWindow(r,time).schedule,status);assert.equal(riftStability(r,time),stability);assert.equal(riftDisrupted(r,time),disrupted);
+ }
+ assert.equal(riftWindow(r,20).windowClosesAt,50);assert.equal(canCrossRift(r,44,6),true);assert.equal(canCrossRift(r,45,6),false);assert.equal(riftStress(r,44,6),4);
+ const single={opensAt:20,closesAt:100,stability:r.stability};assert.equal(riftWindow(single,220).schedule,'closed');assert.equal(riftWindow(single,220).nextOpensAt,null);
 });

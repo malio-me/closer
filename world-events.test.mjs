@@ -39,3 +39,11 @@ test('seasonal supply only opens relief during a real closed phase; reopening pr
  const falseHistory=structuredClone(saved);falseHistory.worldEvents.shortage.openedAt=299;falseHistory.worldEvents.shortage.closesAt=419;assert.throws(()=>validateEvents(falseHistory),/invalid world event/);
  s.time=500;s.revision++;assert.deepEqual(advanceEvents(s,q('a','other'),{success:true}),[]);
 });
+
+test('early natural collapse disrupts supply before the nominal closing time and keeps historic proof',()=>{
+ const s=setup();s.dimensionalRifts={supply:{opensAt:20,closesAt:100,period:200,stability:{initial:60,loss:20,interval:10}}};s.worldEventLaws.shortage.disruptionRift='supply';s.goods.stocks.market.grain=8;
+ s.time=49;s.revision++;assert.deepEqual(advanceEvents(s,q('a','other'),{success:true}),[]);
+ s.time=50;s.revision++;assert.equal(advanceEvents(s,q('a','other'),{success:true})[0].status,'open');validateEvents(s);
+ s.time=170;s.revision++;assert.equal(advanceEvents(s,q('a','other'),{success:true})[0].status,'expired');
+ s.time=220;s.revision++;validateEvents(s);assert.equal(s.worldEvents.shortage.openedAt,50);
+});
