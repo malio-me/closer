@@ -795,7 +795,10 @@ test('contextual movement traverses portions of a known local corridor with actu
  Object.assign(s.actors.b.living.health,{stamina:20,maxStamina:100});s.actors.b.mana=0;
  strike(s,'incoming',{damage:30,reach:2,repeatable:true});
  target(s,'corridor','b',{kind:'reposition',from:{x:2,y:0},to:{x:10,y:0},repeatable:true});
- Object.assign(s.targets.corridor.context,{seconds:8,cost:4,requiresKnowledge:['open-corridor']});s.actors.b.knowledge.push('open-corridor');
+ // Contextual knowledge must refer to an actual registered world fact.
+ s.world.entities['yard-corridor']={kind:'place',name:'Yard corridor',summary:'An open directed local passage.',links:[],revision:s.revision};
+ s.world.facts['fact-open-corridor']={entityId:'yard-corridor',text:'The corridor leads east through the yard.',kind:'fact',discovery:'narrative',revision:s.revision};
+ Object.assign(s.targets.corridor.context,{seconds:8,cost:4,requiresKnowledge:['fact-open-corridor']});s.actors.b.knowledge.push('fact-open-corridor');
  const inspect=(to,state=s)=>inspectComposition({text:JSON.stringify(state)},state.campaignId,'defender','b',{movement:{template:'corridor',to}});
  const before=JSON.stringify(s),first=inspect({x:6,y:0});assert.ok(first.ready);assert.equal(first.seconds,4);assert.deepEqual(first.expenditure,[{resource:'stamina',amount:2,owner:'actor'}]);assert.equal(JSON.stringify(s),before);
  assert.equal(inspect({x:6,y:1}).ready,false);assert.equal(inspect({x:11,y:0}).ready,false);assert.equal(inspect({x:1,y:0}).ready,false);
