@@ -23,7 +23,7 @@ import {inheritanceTrainingView,personalGiftCandidates} from './inheritance-trai
 import {combatCatalogue,combatExpenditure} from './combat-options.mjs';
 import {recoveryCatalogue} from './combat-endurance.mjs';
 import {prepareInvestment} from './combat-investment.mjs';
-import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView,applyReposition,activeControl,activeSurrender,controlProfile,applyControl,reconcileControl} from './combat.mjs';
+import {validateCombat,prepareCombat,applyCombatGuard,incomingCombat,combatView,applyReposition,applySustainedReinforcement,activeControl,activeSurrender,controlProfile,applyControl,reconcileControl} from './combat.mjs';
 import {commitTempo,activeRecovery} from './combat-timing.mjs';
 import {applyGroup,clearGroupMovement,withdrawalSupport,interceptionSupport} from './combat-team.mjs';
 import {observeDeparture,observePursuitArrival,applyTracking} from './combat-pursuit.mjs';
@@ -845,6 +845,7 @@ function preparableStrike(s,p){
  const t=p.t,c=t.combat;
  if(!localExchange(p)||c.kind!=='strike'||c.weapon||c.naturalForm||c.hunterKit)return false;
  if(!exchangeNative.some(k=>Object.hasOwn(t,k)))return !c.scaling&&c.damageKind==='kinetic';
+ if(c.reinforcement===true&&t.martialUse)return c.damageKind==='kinetic'&&!!p.technique;
  if(c.scaling!=='native')return false;
  if(t.arcaneUse)return c.damageKind==='magical'&&Object.keys(t.arcaneUse).every(k=>['spell','application'].includes(k))&&!s.arcaneSpells[t.arcaneUse.spell]?.sustained;
  if(t.martialUse||t.martialIntentUse)return c.damageKind==='kinetic'&&!!p.technique;
@@ -1075,6 +1076,7 @@ function resolveAction(s,q,principal,allowReaction,selectedReaction) {
   combatResult=applyControl(n,q,combat,success);
   if(['grapple','disarm','maintain','pin','capture'].includes(combat.mode)&&!combat.acceptedSurrender)observeCombat(n,combat.opponent,q.actorId,q.targetId,success,null);
  }
+ else if(combat?.kind==='reinforce')combatResult=applySustainedReinforcement(n,q,combat,success);
  else if(combat?.kind==='guard')combatResult=applyCombatGuard(n,q,combat,success);
  else if(combat&&['team','position'].includes(combat.kind))combatResult=applyGroup(n,q,combat,success);
  else if(combat?.kind==='track')combatResult=applyTracking(s,n,q,combat,success);

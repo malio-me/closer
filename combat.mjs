@@ -43,10 +43,28 @@ function contact(s,a,b,c,seconds){
 // from genuine mastery preserve the authored nominal technique intensity.
 function reinforcementDefinition(t){
  const c=t.combat;
- return c.reinforcement===true&&t.martialUse?.application==='reinforcement'&&native.filter(k=>own(t,k)).length===1&&['strike','reposition'].includes(c.kind)&&!c.scaling&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!c.fatal&&!c.injury&&!own(c,'forceCap')&&!own(c,'investment')&&(c.kind==='reposition'||c.damageKind==='kinetic');
+ return c.reinforcement===true&&t.martialUse?.application==='reinforcement'&&native.filter(k=>own(t,k)).length===1&&['strike','reposition','reinforce'].includes(c.kind)&&!c.scaling&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!c.fatal&&!c.injury&&!own(c,'forceCap')&&!own(c,'investment')&&(c.kind!=='strike'||c.damageKind==='kinetic');
+}
+const SUSTAIN_WINDOW=12,SUSTAIN_COST=3;
+function activeReinforcement(s,a,seconds=0){
+ const actor=s.actors[a],x=actor?.combatReinforcement,t=x&&s.targets[x.targetId],m=s.martial?.[a];
+ if(!x||s.embodiedAscension!==true||!live(s,a)||t?.location!==actor.location||x.until<=s.time||x.until-s.time<seconds||m?.law!==t.martialUse?.law||!m.depth?.techniques[t.martialUse.technique]?.proven||architectureCondition(s,a,'martial')<x.condition||actor.living.health.injuries.some(i=>i.blocks?.includes('reinforcement')))return null;
+ return {...x.effect,vitalCost:0,prepaid:true,until:x.until};
+}
+function validateReinforcement(s,a){
+ const actor=s.actors[a],x=actor.combatReinforcement;if(!own(actor,'combatReinforcement'))return;
+ const t=s.targets[x?.targetId],r=s.history?.[x?.receipt]?.result,k=r?.combat,b=x?.effect;
+ if(s.embodiedAscension!==true||!only(x,['targetId','receipt','revision','until','condition','effect'])||!actor.living||t?.combat?.kind!=='reinforce'||!reinforcementDefinition(t)||t.context.actorId!==a||!completedCombat(t,true)||!int(x.revision,1,s.revision)||!int(x.until,1)||x.until-s.time>SUSTAIN_WINDOW||!int(x.condition,40,100)||!only(b,['system','technique','vitalCost','addedForce','addedSpeed','addedAcceleration','addedReflexes'])||b.system!=='martial'||b.technique!==t.martialUse.technique||!int(b.vitalCost,1)||!int(b.addedForce,1)||!['addedSpeed','addedAcceleration','addedReflexes'].every(k=>int(b[k]))||r?.status!=='committed'||r.revision!==x.revision||r.success!==true||r.techniqueUse?.vitalDelta!==-b.vitalCost||k?.kind!=='reinforce'||k.established!==true||k.actorId!==a||k.targetId!==x.targetId||k.until!==x.until||k.condition!==x.condition||JSON.stringify(k.reinforcement)!==JSON.stringify(b))throw Error('invalid sustained reinforcement evidence');
+}
+export function applySustainedReinforcement(s,q,p,success){
+ if(!success)return {kind:'reinforce',established:false};
+ const x={targetId:q.targetId,receipt:q.requestId,revision:s.revision,until:p.until,condition:p.condition,effect:{...p.reinforcement}};
+ s.actors[q.actorId].combatReinforcement=x;
+ return {kind:'reinforce',established:true,actorId:q.actorId,targetId:q.targetId,until:x.until,condition:x.condition,reinforcement:{...x.effect}};
 }
 function prepareReinforcement(s,a,t,plans){
  if(!own(t.combat,'reinforcement'))return null;
+ if(activeReinforcement(s,a))return {reason:'combat-reinforcement-active'};
  const m=s.martial?.[a],p=plans.technique,body=embodiedCapability(s,a),depth=embodiedDevelopment(s,a).find(([k])=>k==='martial')?.[1]??0;
  if(s.embodiedAscension!==true||!reinforcementDefinition(t)||!depth||!m?.awake||!p||p.technique!==t.martialUse.technique||!int(p.cost,1)||!Object.hasOwn(s.actors[a].living.health,'stamina'))return {reason:'combat-reinforcement-capability'};
  const nominal=s.martialTechniques[p.technique].vitalCost,condition=architectureCondition(s,a,'martial');
@@ -59,11 +77,17 @@ function prepareReinforcement(s,a,t,plans){
 function prepareReposition(s,a,t,seconds,reinforcement){
  const c=t.combat,actor=s.actors[a],old=position(s,a);
  if(old&&!samePoint(old,c.from)||!actor.living?.health.hp)return {reason:'combat-position-unavailable'};
- const d=distance(c.from,c.to),body=embodiedCapability(s,a),speed=(body.speed??1+body.agility)+(reinforcement?.addedSpeed??0);
- // For newly embodied practitioners, accelerate and decelerate along the
- // registered route. The authored minimum still governs terrain/setup.
- const accel=(body.acceleration??0)+(reinforcement?.addedAcceleration??0),travel=body.system&&accel?d<=speed*speed/accel?2*Math.sqrt(d/accel):d/speed+speed/accel:d/speed;
- return {kind:'reposition',from:{...c.from},to:{...c.to},distance:d,seconds:Math.max(seconds,Math.ceil(travel)),staminaCost:Math.max(1,Math.ceil(d/4)),...(reinforcement?{reinforcement}: {})};
+ const d=distance(c.from,c.to),body=embodiedCapability(s,a);
+ const travelTime=effect=>{
+  const speed=(body.speed??1+body.agility)+(effect?.addedSpeed??0),accel=(body.acceleration??0)+(effect?.addedAcceleration??0);
+  const travel=body.system&&accel?d<=speed*speed/accel?2*Math.sqrt(d/accel):d/speed+speed/accel:d/speed;
+  return Math.max(seconds,Math.ceil(travel));
+ };
+ // Only claim accelerated arrival if the paid window covers the full
+ // route. Otherwise resolve ordinary movement without a fictitious refill.
+ const candidate=reinforcement??activeReinforcement(s,a),duration=travelTime(candidate);
+ const usable=candidate?.prepaid&&!activeReinforcement(s,a,duration)?null:candidate;
+ return {kind:'reposition',from:{...c.from},to:{...c.to},distance:d,seconds:travelTime(usable),staminaCost:Math.max(1,Math.ceil(d/4)),...(usable?{reinforcement:usable}: {})};
 }
 export function applyReposition(s,q,p,success){
  if(!success)return {kind:'reposition',moved:false};
@@ -99,6 +123,7 @@ export function activeControl(s,a){
 }
 export function reconcileControl(s){
  for(const [id,a] of Object.entries(s.actors)){
+  if(a.combatReinforcement&&!activeReinforcement(s,id))delete a.combatReinforcement;
   if(a.combatHold&&!activeHold(s,id))delete a.combatHold;
   if(a.combatSurrender&&!activeSurrender(s,id))delete a.combatSurrender;
  }
@@ -177,6 +202,10 @@ export function validateCombat(s){
   if(c.kind==='track'){
    if(!trackingDefinition(s,t)||native.filter(k=>own(t,k)).length!==1)throw Error('invalid native tracking action');continue;
   }
+  if(c.kind==='reinforce'){
+   if(!only(c,['kind','reinforcement','requires','repeatable'])||!reinforcementDefinition(t)||c.repeatable!==true||t.context.successFacts.length||t.context.seconds!==2||t.context.cost!==1||t.context.dc!==1||JSON.stringify(c.requires)!==JSON.stringify(['movement','reinforcement']))throw Error('invalid sustained reinforcement target');
+   continue;
+  }
   if(c.kind==='reposition'){
    if(!only(c,['kind','from','to','requires','repeatable','reinforcement'])||!coordinate(c.from)||!coordinate(c.to)||samePoint(c.from,c.to)||(own(c,'reinforcement')?!reinforcementDefinition(t):native.some(k=>own(t,k)))||!int(t.context.cost,1)||t.context.dc!==1||t.context.successFacts.length)throw Error('invalid combat reposition');
    validatePhysical({physical:{requires:c.requires}});continue;
@@ -207,7 +236,7 @@ export function validateCombat(s){
  }
  for(const [a,actor] of Object.entries(s.actors)){
   if(own(actor,'combatCoordinates')){const p=actor.combatCoordinates;if(!actor.living||!only(p,['location','x','y'])||p.location!==actor.location||!coordinate({x:p.x,y:p.y}))throw Error('invalid combat coordinates');}
-  validateControl(s,a);validateRecovery(s,a);validateGroupState(s,a);if(!own(actor,'combatGuard'))continue;const g=actor.combatGuard,t=s.targets[g?.targetId];
+  validateReinforcement(s,a);validateControl(s,a);validateRecovery(s,a);validateGroupState(s,a);if(!own(actor,'combatGuard'))continue;const g=actor.combatGuard,t=s.targets[g?.targetId];
   if(!only(g,['targetId','mode','until','revision',...(g?.mode==='counter'?['counter','receipt']:recurringCombat(t)?['receipt']:[])])||!actor.living||t?.combat?.kind!=='guard'||t.context.actorId!==a||!completedCombat(t,true)||g.mode!==t.combat.mode||!int(g.revision,1,s.revision)||!int(g.until,1)||g.until-s.time>WINDOW)throw Error('invalid combat guard state');
   if(g.mode!=='counter'&&recurringCombat(t)){
    const r=s.history?.[g.receipt]?.result,x=r?.combat;
@@ -233,7 +262,15 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
   return activeRecovery(s,a)||staminaGain?{kind:'recover',...(staminaGain?{staminaGain}:{})}:{reason:'combat-recovery-unneeded'};
  }
  if(activeRecovery(s,a))return {reason:'combat-recovering'};
- const reinforcement=prepareReinforcement(s,a,t,plans);if(reinforcement?.reason)return reinforcement;
+ let reinforcement=prepareReinforcement(s,a,t,plans);if(reinforcement?.reason)return reinforcement;
+ if(c.kind==='reinforce'){
+  if(!reinforcement||s.time>Number.MAX_SAFE_INTEGER-seconds-SUSTAIN_WINDOW)return bad;
+  const cost=reinforcement.vitalCost*SUSTAIN_COST;
+  if(!int(cost,1))return {reason:'overflow'};
+  if(s.martial[a].vital<cost)return {reason:'vital-force'};
+  plans.technique.cost=cost;
+  return {kind:'reinforce',until:s.time+seconds+SUSTAIN_WINDOW,condition:architectureCondition(s,a,'martial'),reinforcement:{...reinforcement,vitalCost:cost}};
+ }
  if(c.kind==='reposition')return prepareReposition(s,a,t,seconds,reinforcement);
  if(c.kind==='track')return prepareTracking(s,q,t,plans);
  if(c.kind==='battlefield'){const field=prepareBattlefield(s,q,t,seconds,plans);return field.reason?field:{...field,precision:deliveryPrecision(s,a,t,field.power.system,plans)};}
@@ -269,7 +306,9 @@ export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)ret
  const baseDamage=weapon?.damage??offense?.potentialDamage??Math.min(Number.MAX_SAFE_INTEGER-evolvedAttack(s,a,t),c.damage)+evolvedAttack(s,a,t);
  const body=embodiedCapability(s,a),unarmed=c.damageKind==='kinetic'&&!c.weapon&&!c.naturalForm&&!c.hunterKit&&!offense&&(!native.some(k=>own(t,k))||!!reinforcement);
  if(c.forceCap!==undefined&&(!unarmed||!Object.hasOwn(s.actors[a].living.health,'stamina')||s.actors[a].wildlife))return {reason:'combat-force-capability'};
- const force=unarmed?Math.min(body.force,c.forceCap??body.force)+(reinforcement?.addedForce??0):1;
+ if(unarmed&&!reinforcement)reinforcement=activeReinforcement(s,a,seconds);
+ const maximum=body.force+(reinforcement?.addedForce??0);
+ const force=unarmed?Math.min(maximum,c.forceCap??maximum):1;
  const damage=unarmed?Number([BigInt(baseDamage)*BigInt(force),BigInt(Number.MAX_SAFE_INTEGER)].reduce((x,y)=>x<y?x:y)):baseDamage;
  const p=prepareImpact(s,q,t,seconds,damage,offense,!!offense&&!!refinedNative(s,a,t,offense.system,plans),reinforcement);if(p.reason)return p;
  // The same actual bodily force used to deliver this ordinary impact
@@ -285,7 +324,8 @@ function prepareImpact(s,q,t,seconds,damage,offense,refined,reinforcement){
  const domain=domainContest(s,q.actorId,b,t,seconds,offense,refined);
  const support=supportedPressure(combinedAuthorityPressure(contest,domain),group),pressure=support.adjustment;
  const breach=tacticalBreach(t,refined,group,opening);
- const dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0) +nativeEvasion(s,b,c.damageKind)+pressure+(c.damageKind==='kinetic'?(embodiedCapability(s,b).reflexes??embodiedCapability(s,b).agility)-(embodiedCapability(s,q.actorId).reflexes??embodiedCapability(s,q.actorId).agility)-(reinforcement?.addedReflexes??0):0));if(!int(dc,1))return {reason:'overflow'};
+ const reactive=c.damageKind==='kinetic'&&!activeControl(s,b)&&!activeRecovery(s,b,seconds)&&!x.living.health.injuries.some(i=>i.blocks?.some(k=>['movement','reflexes'].includes(k)))?activeReinforcement(s,b,seconds):null;
+ const dc=Math.max(1,10+Math.floor((x.attribute-10)/2)+x.proficiency+(guard?.mode==='evade'?4:0)-opening+(group?.adjustment??0) +nativeEvasion(s,b,c.damageKind)+pressure+(c.damageKind==='kinetic'?(embodiedCapability(s,b).reflexes??embodiedCapability(s,b).agility)-(embodiedCapability(s,q.actorId).reflexes??embodiedCapability(s,q.actorId).agility)-(reinforcement?.addedReflexes??0)+(reactive?.addedReflexes??0):0));if(!int(dc,1))return {reason:'overflow'};
  const physical=preparePhysical(x,{physical:{onSuccess:effect({...c,damage})}},s.revision,q.targetId);if(physical.reason)return physical;
  return {kind:'strike',opponent:b,dc,physical,guard:guard?.mode??null,...(group?{group}:{}),...(opening?{opening}:{}),...(guard?.counter?{counter:guard.counter}:{}),...(contest?{authorityContest:contest.report}:{}),...(domain?{domainContest:domain.report}:{}),...(breach?{breach}:{}),...(support.support?{authoritySupport:support.support}:{}),...((contest&&domain||support.support)?{authorityPressure:pressure>0?'suppressed':pressure<0?'dominant':'contested'}:{})};
 }
@@ -293,4 +333,4 @@ export function applyCombatGuard(s,q,p,success){if(!success)return {kind:'guard'
 export function incomingCombat(s,p,success){const b=s.actors[p.opponent];if(p.guard)delete b.combatGuard;consumeGroup(s,p.group);if(!success)return null;
  const raw=p.physical.onSuccess,absorbed=p.guard==='brace'?Math.floor(raw.damage/3):counterAbsorption(p.counter,raw.damage,raw.damageKind);const cover=coverAbsorption(p.group,raw.damage-absorbed);const armor=armorDelivery(s,p.opponent,raw.damageKind,raw.damage-absorbed-cover),damage=raw.damage-absorbed-cover-(armor?.absorbed??0);return {...p.physical,onSuccess:{...raw,damage,...(!damage?{injury:undefined,fatal:false}:{})},...(cover?{groupAbsorbed:cover}:{}),...(armor?{armor:{item:armor.item,absorbed:armor.absorbed,...(armor.wear?{integrity:spendEquipmentWear(s,armor)}:{})}}:{})};
 }
-export function combatView(s,a){const g=activeCombatGuard(s,a);const hold=activeControl(s,a),surrender=activeSurrender(s,a);return {...(surrender?{combatSurrender:{recipient:surrender.recipient,until:surrender.until}}:{}),...(hold?{combatHold:{role:hold.role,opponent:hold.role==='held'?hold.holder:hold.victim,until:hold.until,...(hold.phase?{phase:hold.phase}:{})}}:{}),...recoveryView(s,a),...groupView(s,a),...(position(s,a)?{combatCoordinates:{...position(s,a)}}:{}),...(g?{combatGuard:{mode:g.mode,until:g.until,...(g.counter?{counter:{...g.counter}}:{})}}:{})};}
+export function combatView(s,a){const g=activeCombatGuard(s,a);const hold=activeControl(s,a),surrender=activeSurrender(s,a),reinforcement=activeReinforcement(s,a);return {...(reinforcement?{combatReinforcement:reinforcement}:{}),...(surrender?{combatSurrender:{recipient:surrender.recipient,until:surrender.until}}:{}),...(hold?{combatHold:{role:hold.role,opponent:hold.role==='held'?hold.holder:hold.victim,until:hold.until,...(hold.phase?{phase:hold.phase}:{})}}:{}),...recoveryView(s,a),...groupView(s,a),...(position(s,a)?{combatCoordinates:{...position(s,a)}}:{}),...(g?{combatGuard:{mode:g.mode,until:g.until,...(g.counter?{counter:{...g.counter}}:{})}}:{})};}

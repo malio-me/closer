@@ -84,6 +84,8 @@ export function tacticalAdjustment(s,a,g,p,awareness){
   else score+=Math.floor(traits.diligence/3)+(threat?15:0);
  }else if(c.kind==='position'){
   score+=c.mode==='sheltered'?(threat?stress+Math.floor(hurt/2):0):(awareness.threats.has(c.opponent)?20:0)+Math.floor((traits.ambition-caution)/5);
+ }else if(c.kind==='reinforce'){
+  score+=threat?15+Math.floor(traits.ambition/3):-60;
  }else if(c.kind==='guard'){
   if(threat){score+=20+stress;const latest=[...awareness.threats.values()].sort((x,y)=>y.time-x.time)[0];
    if(c.mode==='counter')score+=c.against===latest.kind?45:-35;
@@ -144,6 +146,7 @@ export function reactiveCombatGoals(s,a,contactAwareness){
   const c=t.combat;
   if(c.kind==='recover')return recovering||observed.threats.size>0&&Number.isSafeInteger(actor.living.health.stamina)&&actor.living.health.stamina<=Math.floor(actor.living.health.maxStamina/4);
   if(!observed.threats.size)return false;
+  if(c.kind==='reinforce')return observed.threats.size>0;
   if(c.kind==='guard')return c.mode!=='counter'||[...observed.threats.values()].some(x=>x.kind===c.against);
   if(c.kind==='strike')return observed.threats.has(c.opponent);
   if(c.kind==='reposition')return spatialChange(s,a,c,observed)!==null;

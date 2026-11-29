@@ -214,6 +214,8 @@ test('earned proven Martial reinforcement funds one contact or movement and exis
  const move={kind:'reposition',from:{x:0,y:0},to:{x:60,y:0},requires:['movement']};
  s.targets.walk=make('a',move,false,1);s.targets.dash=make('a',{...move,reinforcement:true},true,1);
  s.targets.counter=make('b',{kind:'guard',mode:'counter',against:'kinetic',scaling:'native'},true,2);
+ s.targets.sustainA=make('a',{kind:'reinforce',reinforcement:true,requires:['movement','reinforcement']},true,2);
+ s.targets.sustainB=make('b',{kind:'reinforce',reinforcement:true,requires:['movement','reinforcement']},true,2);
  validate(s);const bad=structuredClone(s);delete bad.targets.reinforced.martialUse;assert.throws(()=>validate(bad),/invalid combat strike/);
  const empty=structuredClone(s);empty.martial.a.vital=0;assert.equal(act(empty,'reinforced','attempt').result.reason,'vital-force');
  const known=view(s,'a','player').combatOptions,ordinary=known.find(x=>x.targetId==='normal'),paid=known.find(x=>x.targetId==='reinforced');
@@ -222,4 +224,24 @@ test('earned proven Martial reinforcement funds one contact or movement and exis
  const walk=act(s,'walk','attempt'),dash=act(s,'dash','attempt');assert.equal(dash.result.status,'committed',JSON.stringify(dash.result));assert.ok(dash.result.elapsed<walk.result.elapsed);assert.equal(dash.state.martial.a.vital,vital-4);assert.equal(dash.state.actors.a.combatCoordinates.x,60);assert.deepEqual(embodiedCapability(dash.state,'a'),body);validate(dash.state);
  const guard=resolve(s,{...q(s,'counter','attempt'),actorId:'b'},'defender');assert.equal(guard.result.status,'committed',JSON.stringify(guard.result));assert.equal(guard.result.success,true);assert.equal(guard.state.martial.b.vital,vital-4);assert.equal(guard.result.combat.counter.system,'martial');
  const guarded=act(guard.state,'reinforced','attempt');assert.equal(guarded.result.status,'committed',JSON.stringify(guarded.result));assert.equal(guarded.state.martial.a.vital,vital-4);assert.equal(guarded.state.martial.b.vital,vital-4);assert.equal(guarded.state.actors.b.combatGuard,undefined);validate(guarded.state);
+ // Prepay a bounded duration, then use the ordinary contact and movement
+ // owners repeatedly without paying for the same effect twice.
+ const activation=act(s,'sustainA','attempt');assert.equal(activation.result.status,'committed',JSON.stringify(activation.result));assert.equal(activation.result.success,true);
+ assert.equal(activation.state.martial.a.vital,vital-12);assert.equal(activation.result.staminaDelta,-5);assert.equal(activation.result.combat.until,activation.state.time+12);
+ let active=activation.state;validate(active);assert.deepEqual(embodiedCapability(active,'a'),body);
+ assert.equal(view(active,'a','player').combatReinforcement.prepaid,true);
+ assert.equal(act(active,'sustainA','attempt').result.reason,'combat-reinforcement-active');
+ assert.equal(act(active,'reinforced','attempt').result.reason,'combat-reinforcement-active');
+ const forged=structuredClone(active);forged.actors.a.combatReinforcement.effect.addedForce++;assert.throws(()=>validate(forged),/reinforcement evidence/);
+ const low=structuredClone(s);low.martial.a.vital=4;assert.equal(act(low,'sustainA','attempt').result.reason,'vital-force');
+ const prepaidMove=act(active,'walk','attempt');assert.equal(prepaidMove.result.status,'committed',JSON.stringify(prepaidMove.result));assert.ok(prepaidMove.result.elapsed<walk.result.elapsed);assert.equal(prepaidMove.state.martial.a.vital,vital-12);
+ for(let i=0;i<2;i++){
+  const strike=act(active,'normal','attempt');assert.equal(strike.result.status,'committed',JSON.stringify(strike.result));assert.equal(strike.result.combat.reinforcement.prepaid,true);assert.equal(strike.state.martial.a.vital,vital-12);active=strike.state;validate(active);
+ }
+ const late=act(active,'normal','attempt');assert.equal(late.result.status,'committed',JSON.stringify(late.result));assert.equal(late.result.combat.reinforcement,undefined);assert.equal(late.state.actors.a.combatReinforcement,undefined);assert.equal(late.state.martial.a.vital,vital-12);
+ const defensive=resolve(s,{...q(s,'sustainB','attempt'),actorId:'b'},'defender');assert.equal(defensive.result.success,true);
+ const reactive=act(defensive.state,'normal','attempt'),plain=act(s,'normal','attempt');assert.equal(reactive.result.dc,plain.result.dc+4);assert.equal(reactive.state.martial.b.vital,vital-12);
+ const wounded=structuredClone(defensive.state);wounded.actors.b.living.health.injuries.push({id:'blocked',site:'leg',description:'Immobile leg',blocks:['movement']});
+ assert.equal(act(wounded,'normal','attempt').result.dc,plain.result.dc);
+ const replay=q(s,'sustainA','attempt');assert.deepEqual(resolve(activation.state,replay,'player'),activation);
 });
