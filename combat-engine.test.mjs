@@ -763,3 +763,28 @@ test('a stamina-enabled character can catch their breath without a bespoke local
  assert.equal(out.result.staminaDelta,8);assert.equal(out.result.elapsed,10);assert.equal(s.actors.a.mana,0);assert.equal(s.actors.a.living.health.hp,70);
  assert.deepEqual(resolve(s,q,'player'),out);assert.ok(s.targets[p.targetId]);
 });
+
+test('ordinary contextual defences cost bodily stamina and affect the next real impact without an authored technique',async()=>{
+ const {inspectComposition}=await import('./gameplay.mjs');
+ const start=()=>{const s=setup();s.actors.a.attribute=80;Object.assign(s.actors.b.living.health,{stamina:20,maxStamina:100});s.actors.b.mana=0;strike(s,'incoming',{damage:30,repeatable:true});return s;};
+ let s=start();
+ const inspect=(x,state=s)=>inspectComposition({text:JSON.stringify(state)},state.campaignId,'defender','b',x);
+ const before=JSON.stringify(s),brace=inspect({stance:'brace'});
+ assert.ok(brace.ready);assert.equal(brace.seconds,2);assert.deepEqual(brace.expenditure,[{resource:'stamina',amount:5,owner:'actor'}]);assert.equal(JSON.stringify(s),before);
+ assert.equal(inspect({stance:'counter'}).ready,false);assert.equal(inspect({stance:'brace',investment:4}).ready,false);
+ const noStamina=start();delete noStamina.actors.b.living.health.stamina;delete noStamina.actors.b.living.health.maxStamina;
+ assert.equal(inspect({stance:'brace'},noStamina).ready,false);
+ const wounded=start();wounded.actors.b.living.health.injuries.push({id:'leg-wound',site:'leg',description:'Injured leg',blocks:['movement']});
+ assert.equal(inspect({stance:'evade'},wounded).ready,false);
+ const exhausted=start();exhausted.actors.b.living.health.stamina=4;assert.equal(inspect({stance:'brace'},exhausted).ready,false);
+ const request={...req(s,brace.targetId,'b'),inputs:brace.inputs};
+ assert.equal(resolve(s,{...request,inputs:{composition:{stance:'evade'}}},'defender').result.status,'rejected');
+ const guarded=resolve(s,request,'defender');s=commit(guarded);
+ assert.equal(guarded.result.combat.established,true);assert.equal(guarded.result.staminaDelta,-5);assert.equal(guarded.result.manaDelta,0);
+ assert.equal(s.time,2);assert.equal(s.actors.b.living.health.stamina,15);assert.equal(inspect({stance:'brace'}).ready,false);
+ assert.deepEqual(resolve(s,request,'defender'),{state:s,result:guarded.result});
+ const hit=act(s,'incoming');s=commit(hit);assert.equal(hit.result.combat.damage,20);assert.equal(s.actors.b.living.health.hp,80);assert.equal(s.actors.b.combatGuard,undefined);
+ const evade=inspect({stance:'evade'});assert.ok(evade.ready);const evaded=resolve(s,{...req(s,evade.targetId,'b'),inputs:evade.inputs},'defender');s=commit(evaded);
+ assert.equal(evaded.result.combat.established,true);assert.equal(s.actors.b.combatGuard.mode,'evade');assert.equal(s.actors.b.living.health.stamina,10);assert.equal(s.actors.b.mana,0);
+ assert.equal(s.time,9);
+});

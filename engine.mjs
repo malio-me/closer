@@ -364,12 +364,23 @@ export function inspectRunicApplication(s,actorId,principal,targetId,siteId){
  return p.reason?{ready:false,reason:p.reason}:{ready:true,targetId,intent:'attempt',inputs,seconds:p.action.seconds,manaCost:p.action.cost,chargeCost:p.runicUse.charge,integrityCost:p.runicUse.wear};
 }
 function validComposition(x){
+ // Ordinary bodily defence does not need a learned supernatural template.
+ if(record(x)&&Object.hasOwn(x,'stance'))return Object.keys(x).length===1&&['brace','evade'].includes(x.stance);
  return record(x)&&Object.keys(x).every(k=>['template','opponent','tempo','investment','spell','technique'].includes(k))&&(!Object.hasOwn(x,'spell')||validId(x.spell))&&(!Object.hasOwn(x,'technique')||validId(x.technique)&&!Object.hasOwn(x,'spell'))&&validId(x.template)&&Number.isSafeInteger(x.investment)&&x.investment>=1&&x.investment<=4&&
   (Object.hasOwn(x,'opponent')||Object.hasOwn(x,'tempo')?validId(x.opponent)&&['quick','committed','heavy'].includes(x.tempo):true);
 }
 function composeCombat(s,a,x){
- if(!validComposition(x)||x.template.startsWith('composed-combat-'))return null;
- const actor=s.actors[a],t=s.targets[x.template],p=t?.combat,context=t?.context;
+ if(!validComposition(x))return null;
+ const actor=s.actors[a];
+ if(x.stance){
+  // The stamina-enabled bodily pilot owns the cost; no free legacy mana
+  // conversion, special technique, coordinate write, or granted permission.
+  if(!actor.living?.health.hp||!Object.hasOwn(actor.living.health,'stamina'))return null;
+  const target={location:actor.location,progress:0,context:{actorId:a,description:x.stance==='brace'?'Brace for impact':'Ready an evasive stance',dc:1,cost:1,seconds:2,uses:1,requiresKnowledge:[],successFacts:[]},combat:{kind:'guard',mode:x.stance,requires:['movement'],repeatable:true}};
+  return composedTarget(s,a,'ordinary-stance',target);
+ }
+ if(x.template.startsWith('composed-combat-'))return null;
+ const t=s.targets[x.template],p=t?.combat,context=t?.context;
  const known=t=>t?.location===actor.location&&!t.secret&&t.context?.actorId===a&&t.context.requiresKnowledge.every(k=>actor.knowledge.includes(k));
  if(!actor.living?.health.hp||!known(t)||p?.repeatable!==true||context.successFacts.length)return null;
  const guard=!Object.hasOwn(x,'opponent');
@@ -396,7 +407,10 @@ function composeCombat(s,a,x){
  if(!guard){target.combat.opponent=x.opponent;target.combat.tempo=x.tempo;}
  if(x.investment===1)delete target.combat.investment;else target.combat.investment=x.investment;
  if(!validInvestment(s,target))return null;
- const id='composed-combat-'+hash([a,x.template,target]).slice(0,32);
+ return composedTarget(s,a,x.template,target);
+}
+function composedTarget(s,a,template,target){
+ const id='composed-combat-'+hash([a,template,target]).slice(0,32);
  if(s.targets[id]){
   const original=structuredClone(s.targets[id]);original.progress=0;
   if(hash(original)!==hash(target))return null;
