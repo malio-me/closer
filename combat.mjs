@@ -1,5 +1,5 @@
 import {embodiedCapability,embodiedDevelopment} from './native-durability.mjs';
-import {architectureCondition} from './native-trauma.mjs';
+import {architectureCondition,nativeWound} from './native-trauma.mjs';
 import {staminaRecovery} from './physical-health.mjs';
 import {evolvedAttack} from './biological-evolution.mjs';
 // Actor-targeted combat uses the engine's contextual action, roll and health owners.
@@ -247,7 +247,8 @@ export function validateCombat(s){
    validatePhysical({physical:{requires:c.requires}});continue;
   }
   if(['team','position'].includes(c.kind)){
-   if(native.some(k=>own(t,k))||!groupDefinition(s,t)||!int(t.context.cost,1)||!int(t.context.seconds,1,WINDOW)||t.context.successFacts.length)throw Error('invalid combat group action');
+   const veiled=c.kind==='position'&&c.mode==='soul-veiled';
+   if((veiled?!t.soulAccess||native.filter(k=>own(t,k)).length!==1:native.some(k=>own(t,k)))||!groupDefinition(s,t)||!int(t.context.cost,veiled?0:1)||!int(t.context.seconds,veiled?2:1,WINDOW)||t.context.successFacts.length)throw Error('invalid combat group action');
    validatePhysical({physical:{requires:c.requires}});continue;
   }
   if(c.kind==='track'){
@@ -303,6 +304,10 @@ function effect(c){return {damage:c.damage,damageKind:c.damageKind,...(own(c,'fa
 export function activeCombatGuard(s,a,seconds=0){const g=s.actors[a]?.combatGuard;return live(s,a)&&g&&s.targets[g.targetId]?.location===s.actors[a].location&&g.until>s.time&&g.until-s.time>=seconds?g:null;}
 export function prepareCombat(s,q,t,seconds,plans={}){const c=t.combat;if(!c)return null;const a=q.actorId,bad={reason:'combat-capability'};
  if(q.intent!=='attempt'||t.context.actorId!==a||!live(s,a)||s.actors[a].location!==t.location||s.actors[a].living.health.injuries.some(i=>i.blocks?.some(k=>c.requires?.includes(k))))return bad;
+ // Functional native wounds can disable a specific delivery apparatus;
+ // ordinary structural wear still scales output rather than forbidding it.
+ const disabled=t.arcaneUse?['arcane','arcane-casting']:t.soulAccess?['soul','soul-projection']:null;
+ if(disabled&&s.actors[a].living.health.injuries.some(i=>i.blocks?.includes(disabled[1])&&nativeWound(s,a,disabled[0],i.id)))return {reason:'combat-native-function-blocked'};
  if(c.kind==='control'){
   if(activeRecovery(s,a)&&!['escape','release','surrender'].includes(c.mode))return {reason:'combat-recovering'};
   return prepareControl(s,q,t,seconds);

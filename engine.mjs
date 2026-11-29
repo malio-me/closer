@@ -20,6 +20,7 @@ import {advanceMilitary} from './military-logistics.mjs';
 import {validateWarfare,prepareWarfare,applyWarfare,settleMilitaryTruces,warfareView} from './warfare.mjs';
 import {applyIntrinsicDurability,intrinsicDurability,embodiedCapability} from './native-durability.mjs';
 import {nativeEvasion} from './native-combat-delivery.mjs';
+import {spiritualConcealment} from './combat-team.mjs';
 import {inheritanceTrainingView,personalGiftCandidates} from './inheritance-training.mjs';
 import {combatCatalogue,combatExpenditure} from './combat-options.mjs';
 import {recoveryCatalogue} from './combat-endurance.mjs';
@@ -879,10 +880,11 @@ function simultaneousStrikes(s,p,other){
  const plain=x=>preparableStrike(s,x)&&!x.t.combat.fatal&&(!x.t.combat.scaling||x.t.arcaneUse)&&!x.combat.group&&!x.combat.guard&&!x.combat.ward&&!x.combat.biological;
  if(!plain(p)||!plain(other))return false;
  const magical=p.t.arcaneUse||other.t.arcaneUse;
+ const directPair=!!p.t.arcaneUse&&!!other.t.arcaneUse;
  if(magical&&(p.t.combat.injury||other.t.combat.injury))return false;
  return [p.t.context.actorId,other.t.context.actorId].every(a=>{
   const x=s.actors[a],m=s.arcane?.[a];
-  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&m.circle<3&&!m.barrier&&!s.arcaneLaws[m.law]?.refinementLaw)&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
+  return !x.wildlife&&!(x.living.development?.constitutions?.length)&&!x.living.race&&!s.goods?.equipment?.[a]&&(!m||magical&&!m.barrier&&(m.circle<3&&!s.arcaneLaws[m.law]?.refinementLaw||directPair&&m.circle<8&&!m.middle?.field&&!m.middle?.sustained))&&!['martial','souls','runic','dimensional','transmutation','covenant','mysticism','divineFirmaments','lifecycles','patronages'].some(k=>s[k]?.[a]);
  });
 }
 // First-contact cues are local observations, not knowledge of a target
@@ -921,7 +923,7 @@ function preparationCue(s,q,p,b){
  if(spiritualProjection){
   const soul=s.souls?.[b],law=s.soulLaws?.[soul?.law];
   if(law?.refinementLaw&&soul.proofs.includes('perceive')&&soul.perception===law.perception&&!y.living.health.injuries.some(i=>i.blocks?.includes('perception')))
-   score=nativeEvasion(s,b,'spiritual');
+   score=Math.max(0,nativeEvasion(s,b,'spiritual')-spiritualConcealment(s,a));
  }
  // Strong native sensory control can identify a short manifestation;
  // the existing scheduler still requires a separately feasible earlier

@@ -1025,4 +1025,21 @@ test('earned local Arcane perception permits paid first-contact defence without 
   const replay=resolveEncounter(after,q,'player');assert.deepEqual(replay,{state:after,result:out.result});
   assert.deepEqual(decode(JSON.stringify(after),after.campaignId),after);
  }
+ // A previously observed threat permits equal-time direct casts where
+ // neither participant owns a funded barrier or stateful interception.
+ for(const mode of ['simultaneous','structural-interruption']){
+  let n=structuredClone(s);n.actors.b.attribute=400;
+  n.actors.b.agency.goals=[{id:'reply',intent:'attempt',targetId:'reply',motive:'survival',priority:100,repeat:true,done:false}];
+  delete n.targets.brace;
+  strike(n,'probe',{damage:1,damageKind:'magical'});n.targets.probe.context.seconds=1;
+  n=commit(act(n,'probe'));
+  target(n,'reply','b',{kind:'strike',opponent:'a',damage:1,damageKind:'magical',scaling:'native',repeatable:true,...(mode==='structural-interruption'?{injury:{site:'mana-circuit',description:'Disrupted casting circuit',blocks:['arcane-casting']}}:{})},{arcaneUse:{spell:'sense-spell-1',application:'heat'}});
+  Object.assign(n.targets.reply.context,{cost:0,seconds:mode==='simultaneous'?5:2});
+  const request=req(n,'native-cast'),out=resolveEncounter(n,request,'player'),after=commit(out),exchange=out.result.combat.exchange;
+  assert.equal(exchange?.reaction.kind,'strike',JSON.stringify(out.result));assert.equal(after.time,n.time+5*(mode==='simultaneous')+2*(mode==='structural-interruption'));
+  assert.ok(after.actors.b.mana<n.actors.b.mana);assert.ok(after.actors.a.mana<n.actors.a.mana);
+  if(mode==='simultaneous'){assert.equal(exchange.simultaneous,true);assert.equal(out.result.combat.interrupted,undefined);assert.equal(exchange.reaction.at,exchange.scheduledAt);}
+  else{assert.equal(out.result.combat.interrupted,'combat-native-function-blocked');assert.equal(out.result.combat.damage,0);assert.ok(after.actors.a.living.health.injuries.some(i=>i.blocks?.includes('arcane-casting')));assert.ok(after.actors.a.living.health.hp>0);}
+  assert.deepEqual(resolveEncounter(after,request,'player'),{state:after,result:out.result});
+ }
 });
