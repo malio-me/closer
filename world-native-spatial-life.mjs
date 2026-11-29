@@ -109,7 +109,7 @@ export function genesisPartnerTraining(s){
   for(const [key,kind,subject,extra] of [['offer','offer-symbiosis',a,{}],['accept','accept-symbiosis','a',{}],['withdraw','withdraw-symbiosis',a,{}],['eira-withdraw','withdraw-symbiosis','a',{}],['share','share-genesis',a,{amount:4}]]){
    targets['genesis-symbiosis-'+key]={location,progress:0,transmutation:{law:genesis,kind,subject,seconds:8,dc:8,...extra}};
   }
-  goals.push({id:'genesis-symbiosis-consideration',intent:'cultivate-transmutation',targetId:'genesis-symbiosis-accept',motive:'social',priority:72,repeat:true,done:false,cooldown:3600});
+  goals.push({id:'genesis-symbiosis-consideration',intent:'cultivate-transmutation',targetId:'genesis-symbiosis-accept',motive:'growth',priority:100,repeat:true,done:false,cooldown:3600});
  }
  return {batch:b,actor:a,fact:factId,goals};
 }

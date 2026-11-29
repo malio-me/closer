@@ -272,7 +272,7 @@ test('Genesis practitioner earns I-XVII through actual healing, bilateral symbio
  assert.equal(h.act('cultivate-transmutation','genesis-symbiosis-share').status,'rejected');
  step('symbiosis-offer');assert.equal(m().bond.status,'offered');assert.equal(h.state.transmutation[partner].bond,undefined);
  let accepted;for(let i=0;m().bond?.status!=='active'&&i<12;i++){const result=partnerTurn();if(result.npcAction?.targetId==='genesis-symbiosis-accept')accepted=result;}
- assert.equal(accepted?.success,true);assert.equal(m().bond.status,'active');assert.equal(h.state.transmutation[partner].bond.other,'a');
+ assert.equal(accepted?.success,true,JSON.stringify({partner:h.state.actors[partner].location,goals:h.state.actors[partner].agency.goals,bond:m().bond}));assert.equal(m().bond.status,'active');assert.equal(h.state.transmutation[partner].bond.other,'a');
  refill();const oldPartner=h.state.transmutation[partner].gcu;step('symbiosis-share');assert.equal(m().proofs.length,11);assert.equal(h.state.transmutation[partner].gcu-oldPartner,4);
  step('symbiosis-withdraw');assert.equal(m().bond,undefined);assert.equal(h.state.transmutation[partner].bond,undefined);
  deepen('cellular',28);deepen('regenerative',28);study('metamorphosis');refill(32,12);step('form-endurance');h.step('attempt','genesis-metamorphic-proof');assert.equal(m().proofs.length,12);
