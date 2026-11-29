@@ -80,6 +80,17 @@ test('independent earlier defence and movement affect a prepared strike on the s
   s.targets.response=mode==='brace'?target('b',{kind:'guard',mode:'brace'},2):target('b',{kind:'reposition',from:{x:2,y:0},to:{x:6,y:0}},1);
   const request=targetId=>({requestId:targetId,campaignId:s.campaignId,expectedRevision:s.revision,actorId:'a',intent:'attempt',targetId,rulesVersion:s.rulesVersion});
   const probe=resolve(s,request('probe'),'player');assert.equal(probe.result.success,true);s=probe.state;validate(s);
+  if(mode==='brace'){
+   // An unrestricted autonomous turn prefers the explicitly prioritised
+   // twelve-second strike, but that cannot answer an eight-second contact.
+   s.targets.deliberate=target('b',{kind:'strike',opponent:'a',damage:40,damageKind:'kinetic',reach:2},12);
+   s.actors.b.agency.goals.push({id:'deliberate',intent:'attempt',targetId:'deliberate',motive:'survival',priority:100,repeat:true,done:false});
+   validate(s);
+   const ordinary=resolve(s,{...request('ordinary-choice'),actorId:'b',intent:'npc-turn',targetId:'b'},'world');
+   assert.equal(ordinary.result.status,'committed');
+   assert.equal(ordinary.result.combat.kind,'strike');
+   assert.equal(ordinary.state.time,s.time+12);
+  }
   const q=request('heavy'),before=JSON.stringify(s),snap={revision:'one',text:before};
   const write=prepareGameplay(snap,q,'player',{worldTurns:1});assert.equal(write.kind,'write');assert.equal(JSON.stringify(s),before);
   const n=JSON.parse(write.after);validate(n);
@@ -87,7 +98,10 @@ test('independent earlier defence and movement affect a prepared strike on the s
   assert.equal(n.revision,s.revision+2);assert.equal(exchange.startedAt,s.time);assert.equal(exchange.scheduledAt,s.time+8);
   assert.equal(n.actors.a.living.health.stamina,s.actors.a.living.health.stamina-8);
   if(mode==='brace'){
-   assert.equal(exchange.reaction.kind,'guard');assert.equal(exchange.reaction.at,s.time+2);assert.equal(r.combat.damage,20);assert.equal(n.time,s.time+8);assert.equal(r.combat.contact.at,n.time);
+   assert.equal(exchange.reaction.kind,'guard');assert.equal(exchange.reaction.at,s.time+2);
+   assert.equal(n.targets.deliberate.progress,0);
+   assert.equal(n.actors.b.living.health.stamina,s.actors.b.living.health.stamina-5);
+   assert.equal(r.combat.damage,20);assert.equal(n.time,s.time+8);assert.equal(r.combat.contact.at,n.time);
   }else{
    assert.equal(exchange.reaction.kind,'reposition');assert.equal(exchange.reaction.at,s.time+4);assert.equal(r.combat.interrupted,'combat-out-of-reach');assert.equal(r.roll,null);assert.equal(r.combat.damage,0);assert.equal(n.time,s.time+4);assert.equal(n.actors.b.living.health.hp,s.actors.b.living.health.hp);
   }

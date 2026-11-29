@@ -481,11 +481,20 @@ function earlyReaction(s,q,p){
  const requestId='reaction-'+hash([q.requestId,s.revision,b]).slice(0,32);
  if(Object.hasOwn(s.history,requestId)||requestId===q.requestId)return null;
  const turn={requestId,campaignId:s.campaignId,expectedRevision:s.revision,actorId:b,intent:'npc-turn',targetId:b,rulesVersion:s.rulesVersion};
- const chosen=selectNpc(s,turn,'world');
- if(!chosen||chosen.traveling||chosen.contextualTarget||chosen.creationState||!localExchange(chosen.planned)||chosen.planned.action.seconds>p.action.seconds||chosen.planned.combat.kind==='strike'&&chosen.planned.combat.opponent!==q.actorId)return null;
+ // Rank only actions that can genuinely complete in the available
+ // reaction window. A preferred but too-slow action must not suppress a
+ // feasible defence; the NPC still chooses using its normal motives.
+ const chosen=selectNpc(s,turn,'world',candidate=>{
+  if(candidate.traveling||candidate.contextualTarget||candidate.creationState||!localExchange(candidate.planned))return false;
+  const x=candidate.planned;
+  if(x.action.seconds>p.action.seconds||x.combat.kind==='strike'&&x.combat.opponent!==q.actorId)return false;
+  return x.action.seconds<p.action.seconds||simultaneousStrikes(s,p,x);
+ });
+ if(!chosen)return null;
  const simultaneous=chosen.planned.action.seconds===p.action.seconds;
- if(simultaneous&&!simultaneousStrikes(s,p,chosen.planned))return null;
- const out=resolve(s,turn,'world');
+ // Commit exactly the independently ranked feasible response. Re-selecting
+ // an unrestricted routine here would execute a different, slower action.
+ const out=resolveAction(s,turn,'world',false,chosen);
  if(out.state===s||out.result.status!=='committed')return null;
  const c=out.result.combat,before=s.actors[q.actorId],after=out.state.actors[q.actorId],manaDelta=after.mana-before.mana;
  const staminaDelta=(after.living.health.stamina??0)-(before.living.health.stamina??0);
@@ -493,7 +502,7 @@ function earlyReaction(s,q,p){
  // projected, not the opponent's reserve, roll or undisclosed capability.
  return {state:out.state,simultaneous,report:{actorId:b,kind:c.kind,at:out.state.time,...(manaDelta?{ownManaDelta:manaDelta}:{}),...(staminaDelta?{ownStaminaDelta:staminaDelta}:{}),...(c.kind==='strike'?{hit:c.hit,damage:c.damage}:c.kind==='guard'?{mode:c.mode,established:c.established}:{moved:c.moved,...(c.moved?{to:c.to}:{})})}};
 }
-function resolveAction(s,q,principal,allowReaction) {
+function resolveAction(s,q,principal,allowReaction,selectedReaction) {
  validate(s);
  const reject=reason=>({state:s,result:{status:'rejected',reason}});
  if (!record(q) || typeof q.requestId!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(q.requestId) || ['__proto__','constructor','prototype'].includes(q.requestId)) return reject('request');
@@ -511,7 +520,7 @@ function resolveAction(s,q,principal,allowReaction) {
  if(q.intent==='npc-turn'){
   if(!npc||q.targetId!==q.actorId)return reject('unsupported');
   if(!due(s.actors[q.actorId],s.time))return reject('routine-not-due');
-  const selected=selectNpc(s,q,principal);
+  const selected=selectedReaction??selectNpc(s,q,principal);
   if(!selected)return reject('no-feasible-goal');
   ({goal,planned,traveling,q,contextualTarget,creationState}=selected);
  }else{
@@ -897,10 +906,10 @@ function npcDevelopmentChoices(s,actorId,principal){
  if(invention)choices.push({id:invention.targetId,source:'native-development',targetId:invention.targetId,intent:'cultivate-arcane',motive:'growth',priority:25,repeat:false,done:false});
  return {choices,targets,invention};
 }
-function selectNpc(s,q,principal){
+function selectNpc(s,q,principal,eligible=()=>true){
  const a=s.actors[q.actorId],tactical=a.agency.combatTactics===true,strategic=!!a.agency.militaryStrategy,awareness=tactical?combatAwareness(s,q.actorId):null;
  let best=null,bestScore=-Infinity;
- const consider=candidate=>{const score=goalScore(s,q.actorId,candidate.goal)+(tactical?tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness):0)+strategicAdjustment(s,q.actorId,candidate.goal,candidate.planned);if(score>bestScore){bestScore=score;best=candidate;}};
+ const consider=candidate=>{if(!eligible(candidate))return;const score=goalScore(s,q.actorId,candidate.goal)+(tactical?tacticalAdjustment(s,q.actorId,candidate.goal,candidate.planned,awareness):0)+strategicAdjustment(s,q.actorId,candidate.goal,candidate.planned);if(score>bestScore){bestScore=score;best=candidate;}};
  const growth=tactical||strategic?{choices:[],targets:{}}:npcDevelopmentChoices(s,q.actorId,principal);
  const goals=[...rankedGoals(s,q.actorId),...growth.choices].sort((x,y)=>goalScore(s,q.actorId,y)-goalScore(s,q.actorId,x)||(x.id<y.id?-1:x.id>y.id?1:0));
  for(const goal of goals){
@@ -919,7 +928,7 @@ function selectNpc(s,q,principal){
    for(const targetId of routeToward(s,a,destination)){
     const step={...q,intent:'move',targetId},leg=planAction(s,step,principal);
     if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=t.goods.cost){
-     const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic)return candidate;consider(candidate);break;
+     const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic&&eligible(candidate))return candidate;consider(candidate);break;
     }
    }
    continue;
@@ -932,10 +941,10 @@ function selectNpc(s,q,principal){
   }
   if(planned.reason)continue;
   if(goal.source==='military'&&strategicAdjustment(s,q.actorId,goal,planned)<=0)continue;
-  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected,contextualTarget,creationState:invention?.state};if(!tactical&&!strategic)return candidate;consider(candidate);}continue;}
+  if(!remote){const traveling=intent!==goal.intent;if(routineFits(a,goal,s.time+planned.action.seconds,traveling)){const candidate={goal,planned,traveling,q:selected,contextualTarget,creationState:invention?.state};if(!tactical&&!strategic&&eligible(candidate))return candidate;consider(candidate);}continue;}
   for(const targetId of routeToward(s,a,destination)){
    const step={...q,intent:'move',targetId},leg=planAction(s,step,principal);
-   if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time)){const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic)return candidate;consider(candidate);break;}
+   if(!leg.reason&&routineFits(a,goal,s.time+leg.action.seconds,true)&&a.mana-leg.action.cost>=planned.action.cost&&(!t.opportunity||leg.action.seconds+planned.action.seconds<=t.opportunity.closesAt-s.time)){const candidate={goal,planned:leg,traveling:true,q:step};if(!tactical&&!strategic&&eligible(candidate))return candidate;consider(candidate);break;}
   }
  }
  return best;
