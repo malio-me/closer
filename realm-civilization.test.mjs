@@ -5,6 +5,10 @@ import {fixture,resolve,validate,view} from './engine.mjs';
 import {realmAt,scopeTotals,scopeContains,realmAtlasView} from './world-scope.mjs';
 import {prepareTravel} from './travel-law.mjs';
 import {decode} from './cloud-adapter.mjs';
+import {advancePatronage} from './patronage.mjs';
+// Same clock fixture law as starting-world.test.mjs: day-bound patronage
+// accounts must advance with time, rather than fabricate an invalid save.
+const clock=(s,time)=>{const before=structuredClone(s);s.time=time;advancePatronage(before,s);};
 // Keep actual authored Glassreach integration, but isolate each trajectory
 // with a fresh clone of the same genuinely generated opening state.
 let opening;
@@ -58,11 +62,11 @@ test('resident extraction, shared finite exchange and seasonal relief use actual
  let s=start();
  const miner='glassreach-prospector',market='market-glassreach',ore='glassreach-resonant-quartz',grain='highmere-grain',vein='glassreach-quartz-vein',rift=s.dimensionalRifts['glassreach-rift-outward'],key='glassreach-grain-relief';
  assert.equal(rift.period,360*86400);assert.equal(s.dimensionalRifts['glassreach-rift-return'].period,rift.period);
- // Start this scenario after seasonal closure; no time simulation or
- // traversal credit is invented. The resident already lives in the basin.
- s.time=rift.closesAt;
+ // Isolate the late-season scenario, advancing the existing daily income
+ // owner alongside the test clock; no traversal credit is granted.
+ clock(s,rift.closesAt);
  const initial=s.goods.stocks[vein][ore],hp=s.actors[miner].living.health.hp,cash=s.economy.balances[miner],treasury=s.economy.balances[market];
- function turn(){s.time=Math.max(s.time,s.actors[miner].agency.routine.nextAt);const q=req(s,'npc-turn',miner,miner),out=resolve(s,q,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true,JSON.stringify(out.result));s=out.state;assert.deepEqual(resolve(s,q,'world').result,out.result);return out.result;}
+ function turn(){clock(s,Math.max(s.time,s.actors[miner].agency.routine.nextAt));const q=req(s,'npc-turn',miner,miner),out=resolve(s,q,'world');assert.equal(out.result.status,'committed',JSON.stringify(out.result));assert.equal(out.result.success,true,JSON.stringify(out.result));s=out.state;assert.deepEqual(resolve(s,q,'world').result,out.result);return out.result;}
  assert.deepEqual(s.goods.stocks[miner],{});
  assert.equal(turn().npcAction.targetId,'glassreach-buy-pick');assert.equal(s.goods.stocks[miner]['glassreach-quarry-pick'],1);
  assert.equal(turn().npcAction.targetId,'glassreach-buy-reserve');assert.equal(s.goods.stocks[miner][grain],2);
@@ -83,5 +87,5 @@ test('resident extraction, shared finite exchange and seasonal relief use actual
  assert.equal(resolve(s,req(s,'sell','asteria-import-quartz'),'player').result.status,'rejected');
  assert.equal(s.targets['asteria-import-quartz'].goods.vendor,'market-asteria');assert.equal(s.targets['glassreach-buy-quartz'].goods.price,7);
  // Historic event remains valid at the next opening.
- s.time=rift.opensAt+rift.period;validate(s);assert.equal(s.worldEvents[key].status,'resolved');
+ clock(s,rift.opensAt+rift.period);validate(s);assert.equal(s.worldEvents[key].status,'resolved');
 });
