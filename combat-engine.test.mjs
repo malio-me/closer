@@ -967,7 +967,7 @@ test('restrained independent NPC pays for its own contested escape and cannot be
 
 
 test('earned local Arcane perception permits paid first-contact defence without disclosing private sensory state',()=>{
- let s=setup();s.actors.a.attribute=220;s.actors.b.attribute=220;
+ let s=setup();s.embodiedAscension=true;s.actors.a.attribute=220;s.actors.b.attribute=220;
  const l=withArcaneRefinement(candidateArcaneLaw(3)),spells={};
  for(let i=1;i<=4;i++)spells['sense-spell-'+i]={law:'ac',name:'Flame formation '+i,components:['flame','lance','focus','extend','shape'].slice(0,i+1),seconds:2};
  const enrollment={law:'ac',talent:{group:'magic',disciplines:['arcane'],profile:'SS'}};
@@ -985,7 +985,6 @@ test('earned local Arcane perception permits paid first-contact defence without 
   }fill(a);
  }
  delete s.targets.train;
- s.embodiedAscension=true;
  s.actors.a.combatCoordinates={location:'yard',x:0,y:0};s.actors.b.combatCoordinates={location:'yard',x:2,y:0};
  s.world.entities['known-caster']={kind:'person',name:'Known caster',summary:'A recognized local person.',links:[{kind:'actor',id:'a'}],revision:s.revision};
  s.world.facts['fact-caster']={entityId:'known-caster',text:'The local caster is recognized.',kind:'fact',discovery:'narrative',revision:s.revision};
@@ -997,17 +996,33 @@ test('earned local Arcane perception permits paid first-contact defence without 
  Object.assign(s.targets['native-cast'],{arcaneUse:{spell:'sense-spell-1',application:'heat'}});
  Object.assign(s.targets['native-cast'].context,{cost:0,seconds:5});
  // Negative cases use disposable copies of this genuinely earned opening.
- for(const mode of ['undisclosed','distant','disabled']){
-  const n=structuredClone(s);
+ for(const mode of ['undisclosed','distant','disabled','injured','sheltered','flanked']){
+  let n=structuredClone(s);
   if(mode==='undisclosed')n.actors.b.knowledge=n.actors.b.knowledge.filter(k=>k!=='fact-caster');
   if(mode==='distant')n.actors.b.combatCoordinates.x=29;
-  if(mode==='disabled')n.embodiedAscension=false;
+  if(mode==='disabled')delete n.embodiedAscension;
+  if(mode==='injured')n.actors.b.living.health.injuries.push({id:'eye-wound',site:'eye',description:'Obstructed sight',blocks:['sight']});
+  if(['sheltered','flanked'].includes(mode)){
+   target(n,'conceal','a',mode==='sheltered'?{kind:'position',mode:'sheltered'}:{kind:'position',mode:'flanking',opponent:'b'});
+   const conceal=act(n,'conceal');n=commit(conceal);assert.equal(conceal.result.combat.established,true);
+  }
   const out=act(n,'native-cast');commit(out);assert.equal(out.result.combat.exchange,undefined,mode);
  }
- const before=s.actors.b.mana,q=req(s,'native-cast'),out=resolve(s,q,'player');s=commit(out);
- const exchange=out.result.combat.exchange;assert.ok(exchange,JSON.stringify(out.result));assert.equal(exchange.reaction.kind,'guard');
- assert.equal(exchange.reaction.actorId,'b');assert.equal(exchange.reaction.awareness,undefined);
- assert.ok(exchange.reaction.at<exchange.scheduledAt);assert.equal(s.actors.b.mana,before-3);
- assert.deepEqual(resolve(s,q,'player'),{state:s,result:out.result});
- assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+ // A flanking relation to a third person does not conceal this caster from b.
+ const flank=structuredClone(s);
+ flank.actors.c={...structuredClone(flank.actors.a),controller:'third',living:ordinaryHuman('Third person')};
+ target(flank,'other-flank','a',{kind:'position',mode:'flanking',opponent:'c'});
+ const positioned=act(flank,'other-flank');assert.equal(positioned.result.combat.established,true);
+ const other=act(commit(positioned),'native-cast');commit(other);assert.equal(other.result.combat.exchange?.reaction.kind,'guard');
+ // The same earned opening supports both ordinary and fast sensory cues.
+ for(const seconds of [5,2]){
+  const n=structuredClone(s);n.targets['native-cast'].context.seconds=seconds;
+  const before=n.actors.b.living.health.stamina,mana=n.actors.b.mana,q=req(n,'native-cast'),out=resolve(n,q,'player'),after=commit(out);
+  const exchange=out.result.combat.exchange;assert.ok(exchange,JSON.stringify(out.result));assert.equal(exchange.reaction.kind,'guard');
+  assert.equal(exchange.reaction.actorId,'b');assert.equal(exchange.reaction.awareness,undefined);
+  assert.ok(exchange.reaction.at<exchange.scheduledAt);assert.equal(after.actors.b.living.health.stamina,before-5);assert.equal(after.actors.b.mana,mana);
+  assert.equal(after.time,n.time+seconds);
+  const replay=resolve(after,q,'player');assert.deepEqual(replay,{state:after,result:out.result});
+  assert.deepEqual(decode(JSON.stringify(after),after.campaignId),after);
+ }
 });

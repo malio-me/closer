@@ -890,15 +890,21 @@ function simultaneousStrikes(s,p,other){
 // Reuse the actual sensory/architecture condition and existing reaction window.
 function preparationCue(s,q,p,b){
  const a=q.actorId,x=s.actors[a],y=s.actors[b],t=p.t,c=t.combat;
- if(t.secret||p.action.seconds<=2||!knownCombatActor(s,b,a))return null;
+ if(t.secret||p.action.seconds<=1||!knownCombatActor(s,b,a))return null;
  const position=combatView(s,a).combatPosition;
- if(['sheltered','flanking'].includes(position?.mode))return null;
+ // A flanking position is an established relation to one opponent, not
+ // an invisibility effect against every other nearby observer.
+ if(position?.mode==='sheltered'||position?.mode==='flanking'&&position.opponent===b)return null;
  const from=x.combatCoordinates,to=y.combatCoordinates;
  if(from.location!==to.location)return null;
  const distance=Math.hypot(from.x-to.x,from.y-to.y);
  const blocked=y.living.health.injuries.some(i=>i.blocks?.some(k=>['sight','vision','perception'].includes(k)));
  // An enhanced bodily strike still has a recognizable physical motion.
- if(c.damageKind==='kinetic'&&(!c.scaling&&!exchangeNative.some(k=>Object.hasOwn(t,k))||c.reinforcement===true)&&!blocked&&distance<=2+(embodiedCapability(s,b).perception??0))return 'visible-preparation';
+ const body=embodiedCapability(s,b),fast=p.action.seconds===2;
+ const impairedReflex=y.living.health.injuries.some(i=>i.blocks?.some(k=>['movement','reflexes'].includes(k)));
+ // A two-second preparation requires earned intact reflexes to notice
+ // ordinary motion quickly enough; normal actors keep their old window.
+ if(c.damageKind==='kinetic'&&(!c.scaling&&!exchangeNative.some(k=>Object.hasOwn(t,k))||c.reinforcement===true)&&!blocked&&distance<=2+(body.perception??0)&&(!fast||s.embodiedAscension===true&&!impairedReflex&&(body.reflexes??0)>=2))return 'visible-preparation';
  // Only direct already-preparable applications, not generic magic detection.
  // Eyes/formed circuits and spiritual perception use their own native laws.
  // The existing channel-specific evasion score bounds the candidate sensing
@@ -912,7 +918,10 @@ function preparationCue(s,q,p,b){
   if(law?.refinementLaw&&soul.perception===law.perception&&!y.living.health.injuries.some(i=>i.blocks?.includes('perception')))
    score=nativeEvasion(s,b,'spiritual');
  }
- return score>=2&&distance<=2+score?'native-preparation':null;
+ // Strong native sensory control can identify a short manifestation;
+ // the existing scheduler still requires a separately feasible earlier
+ // action, and the first encounter never receives an equal-time strike.
+ return score>=(fast?4:2)&&distance<=2+score?'native-preparation':null;
 }
 function earlyReaction(s,q,p){
  if(q.intent!=='attempt'||q.inputs!=null&&!q.inputs.composition||!preparableStrike(s,p)||s.revision>Number.MAX_SAFE_INTEGER-2)return null;
