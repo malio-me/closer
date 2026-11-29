@@ -2,13 +2,15 @@ import {createHash} from 'node:crypto';
 import {validRiftWindow,canCrossRift} from './rift-window.mjs';
 import {validRealmProfile,advanceNaturalEcology,untrackedPopulation} from './world-scope.mjs';
 import {fieldProfile} from './wildlife-field-guide.mjs';
+import {installWildlifeInstinct} from './wildlife-instinct-authoring.mjs';
+import {ordinaryHuman} from './living-actor.mjs';
 // A natural source is an optional law on an existing anchor. Its one
 // persistent destination and two directed connections are materialised
 // by the existing world registration transaction when the clock reaches it.
 const own=(o,k)=>!!o&&Object.hasOwn(o,k),rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const key=x=>typeof x==='string'&&/^[a-z][a-z0-9-]{0,29}$/.test(x);
 const label=x=>typeof x==='string'&&x.trim().length>0&&x.length<=80;
-const validEcology=e=>rec(e)&&Object.keys(e).length===3&&label(e.producer)&&label(e.grazer)&&Number.isSafeInteger(e.exposure)&&e.exposure>=1&&e.exposure<=100;
+const validEcology=e=>rec(e)&&Object.keys(e).every(k=>['producer','grazer','exposure','embodied'].includes(k))&&(!own(e,'embodied')||e.embodied===true)&&label(e.producer)&&label(e.grazer)&&Number.isSafeInteger(e.exposure)&&e.exposure>=1&&e.exposure<=100;
 export function validEmergence(e){
  return rec(e)&&Object.keys(e).every(k=>['key','opensAt','closesAt','period','stability','profile','ecology'].includes(k))&&key(e.key)&&validRiftWindow(e)&&validRealmProfile(e.profile)&&(!own(e,'ecology')||validEcology(e.ecology));
 }
@@ -60,6 +62,18 @@ function batchFor(s,origin,a){
   b.targets[base+'-forage']={location:landing,progress:0,goods:{kind:'gather',item:food,quantity:2,harvest:{species:plant,individuals:2},cost:1,seconds:300,dc:8,uses:1000,requiresKnowledge:[pf]},physical:{requires:['grip'],onSuccess:{damage:Math.ceil(exposure/2),damageKind:'environment'},onFailure:{damage:exposure,damageKind:'environment'}}};
   b.targets[base+'-rest']={location:landing,progress:0,healthCare:{kind:'rest',cost:0,seconds:1800,hp:12,uses:24,knowledge:sf}};
   b.targets[base+'-recover-mana']={location:landing,progress:0,healthCare:{kind:'rest',cost:0,seconds:1800,hp:0,uses:1,manaRecovery:{amount:25,ceiling:100}}};
+  if(e.ecology.embodied){
+   const creature=base+'-resident',refuge=base+'-den',trophy=base+'-hide';
+   const cf=add(creature,'creature',grazer+' of '+name,'An independent individual of the local grazing population.');
+   add(refuge,'wilderness',name+' Grazing Refuge','A protected native feeding and resting site.');
+   b.worldScopes[region].locations.push(refuge);
+   b.actors={[creature]:{controller:'world',location:landing,mana:80,attribute:18,proficiency:3,knowledge:[pf,gf,cf],living:{...ordinaryHuman(grazer+' of '+name),origin:'wildlife',health:{hp:60,maxHp:60,injuries:[]}},wildlife:{species:animal,region,anatomy:['head','torso','legs','horns'],aggressive:false},agency:{personality:{ambition:15,diligence:65,caution:80,compassion:20,sociability:10},relationships:{},goals:[],memory:[],consents:[],shareable:[],carePolicy:'never',routine:{interval:60,nextAt:e.opensAt}}}};
+   b.lifecycles={[creature]:{ageSeconds:3*365*86400}};
+   installWildlifeInstinct(b,creature,base+'-instinct',landing,refuge,(from,to,seconds)=>({location:from,progress:0,travel:{to,cost:0,seconds,requires:['walk']}}),{mealInterval:43200,mealSize:1,feedCost:1,feedSeconds:300,retreatBelow:40,returnAbove:80,warningSeconds:60,restHp:15,restSeconds:1200,travelSeconds:90,feedDescription:'Browse available native producers in the sheltered refuge.'});
+   // One actual carcass recovery, tied to the killer's resolved fatal strike.
+   b.items[trophy]={name:grazer+' hide',kind:'material',material:{grade:2,rarity:'uncommon',purity:75,condition:100,origin:landing,properties:{hardness:18,resonance:25},traits:['native hide'],form:'hide'}};
+   b.targets[base+'-recover-hide']={location:landing,progress:0,goods:{kind:'gather',cost:0,seconds:60,dc:0,uses:1,item:trophy,quantity:1,carcass:{actor:creature,species:animal},requiresKnowledge:[gf]}};
+  }
  }
  return {base,out,b};
 }
@@ -128,4 +142,28 @@ export function frontierProvisionGoals(s,actorId){
   // extraction. Cautious actors leave a living producer reserve.
   return g?.harvest&&p.diligence>=40&&(stock[g.item]??0)<2&&untrackedPopulation(s,Object.keys(s.biospheres).find(k=>s.worldScopes[k].locations.includes(a.location)),g.harvest.species)>=g.harvest.individuals+(p.caution>=50?4:0);
  }).map(({targetId})=>({id:targetId,source:'frontier-provision',targetId,intent:'gather',motive:'survival',priority:15,repeat:true,done:false}));
+}
+
+function encounterId(creature,visitor){return 'frontier-enc-'+createHash('sha256').update(JSON.stringify([creature,visitor])).digest('hex').slice(0,32);}
+export function advanceFrontierEncounters(s,actorId,register){
+ const a=s.actors[actorId];if(!a?.living?.health.hp||a.wildlife||s.lifecycles?.[actorId]?.death)return;
+ for(const [creature,x] of Object.entries(s.actors)){
+  if(!creature.startsWith('natural-')||!creature.endsWith('-resident')||!x.wildlife?.instinct||!x.living.health.hp||s.lifecycles?.[creature]?.death||x.location!==a.location||x.location!==x.wildlife.instinct.range)continue;
+  const fact=s.wildSpecies[x.wildlife.species].fact;if(!a.knowledge.includes(fact))continue;
+  const id=encounterId(creature,actorId),attack=id+'-strike',defend=id+'-defend';
+  if(own(s.targets,attack)||own(s.targets,defend))continue;
+  const strike=(who,opponent,damage,requiresKnowledge,fatal)=>({location:a.location,progress:0,context:{actorId:who,description:'A direct strike in a local wildlife encounter.',dc:1,cost:2,seconds:5,uses:1,requiresKnowledge,successFacts:[]},combat:{kind:'strike',opponent,damage,damageKind:'kinetic',fatal,repeatable:true}});
+  register(s,{targets:{[attack]:strike(actorId,creature,18,[fact],true),[defend]:strike(creature,actorId,12,[],!!s.lifecycles?.[actorId])}});
+  x.agency.goals.push({id:defend,intent:'attempt',targetId:defend,motive:'survival',priority:95,repeat:true,done:false,cooldown:5});
+ }
+}
+export function frontierEncounters(s,actorId){
+ const a=s.actors[actorId];if(!a?.living?.health.hp)return [];
+ const result=[];
+ for(const [creature,x] of Object.entries(s.actors)){
+  if(!creature.startsWith('natural-')||!creature.endsWith('-resident')||!x.wildlife?.instinct||x.location!==a.location||!x.living.health.hp||s.lifecycles?.[creature]?.death||!a.knowledge.includes(s.wildSpecies[x.wildlife.species].fact))continue;
+  const attack=encounterId(creature,actorId)+'-strike';
+  result.push({creature,name:x.living.name,disposition:x.wildlife.aggressive?'territorial':'wary',...(s.targets[attack]?.context.actorId===actorId?{strike:attack}:{})});
+ }
+ return result;
 }

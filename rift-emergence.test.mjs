@@ -5,7 +5,7 @@ import {ordinaryHuman} from './living-actor.mjs';
 import {emptyWorld} from './world-registry.mjs';
 import {candidateDimensionalLaw,withIntermediateDimensional} from './dimensional.mjs';
 import {decode} from './cloud-adapter.mjs';
-import {scopeTotals,advanceNaturalEcology} from './world-scope.mjs';
+import {scopeTotals,advanceNaturalEcology,untrackedPopulation} from './world-scope.mjs';
 function setup(ecology){
  let s=fixture('emergence-test');s.world=emptyWorld('gm');s.actors.a.living=ordinaryHuman('Surveyor');s.actors.a.attribute=50;
  const req={requestId:'register-source',campaignId:s.campaignId,expectedRevision:s.revision,rulesVersion:s.rulesVersion,intent:'gm-register',inputs:{entities:{source:{kind:'object',name:'Source landmark',summary:'A potential natural source.',links:[]}},facts:{'fact-source':{entityId:'source',text:'Source landmark.',kind:'fact',discovery:'resolved'}},dimensionalLaws:{da:withIntermediateDimensional(candidateDimensionalLaw())},dimensionalAnchors:{source:{law:'da',location:'yard',fact:'fact-source',emergence:{key:'violet-dawn',opensAt:12,closesAt:72,period:100,stability:{initial:80,loss:20,interval:10},profile:{stratum:'higher',category:'violet-dawn',aether:'rich',fabric:'variable'}}}},targets:{wait:{location:'yard',progress:0},wait2:{location:'yard',progress:0}},accounts:['a'],stocks:{a:{}}}};
@@ -94,4 +94,45 @@ test('independent frontier visitor surveys, recovers and provisions through real
  const before=s.biospheres[region].populations[base+'-flora'];assert.equal(turn().npcAction.targetId,base+'-rest');
  assert.equal(turn().npcAction.targetId,base+'-forage');assert.equal(s.goods.stocks[actorId][food],2);assert.equal(s.biospheres[region].populations[base+'-flora'],before-2);
  assert.equal(s.dimensional?.[actorId],undefined);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+
+test('embodied frontier grazer is reserved once, independently feeds and defends only after provocation',()=>{
+ let s=setup({producer:'Violet frond',grazer:'Dawn grazer',exposure:12,embodied:true});
+ s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const creature=base+'-resident',region=base+'-region',species=base+'-grazer',plant=base+'-flora',landing=base+'-landing';
+ const initial=s.biospheres[region].populations[species];
+ assert.equal(untrackedPopulation(s,region,species),initial-1);assert.equal(s.actors[creature].location,landing);
+ assert.equal(view(s,'a','player').frontierEncounters,undefined);
+ // Local visitor fixture; no traversal, health or cultivation proof seeded.
+ s.time=52;s.actors.a.location=landing;s=act(s,'attempt',base+'-survey-site').state;
+ const encounter=view(s,'a','player').frontierEncounters[0];assert.equal(encounter.creature,creature);assert.equal(encounter.disposition,'wary');
+ const strike=encounter.strike;assert.ok(strike);
+ const request=()=>({...q(s,'npc-turn',creature),actorId:creature});
+ const idle=resolve(s,request(),'world');assert.equal(idle.result.status,'rejected');assert.equal(idle.state,s);
+ const attack=act(s,'attempt',strike);s=attack.state;assert.equal(attack.result.success,true);
+ const before=s.actors.a.living.health.hp;
+ const response=resolve(s,request(),'world');assert.equal(response.result.status,'committed',JSON.stringify(response.result));s=response.state;
+ assert.equal(response.result.npcAction.intent,'attempt');assert.equal(response.result.combat.kind,'strike');assert.ok(s.actors.a.living.health.hp<before||response.result.success===false);
+ assert.equal(s.biospheres[region].populations[species],initial);
+ // Shared survival law consumes food only through an actual feeding turn.
+ s.time=43200;const stock=s.biospheres[region].populations[plant];
+ function turn(){s.time=Math.max(s.time,s.actors[creature].agency.routine.nextAt);const req=request(),o=resolve(s,req,'world');assert.equal(o.result.status,'committed',JSON.stringify(o.result));s=o.state;validate(s);assert.deepEqual(resolve(s,req,'world').result,o.result);return o.result;}
+ assert.equal(turn().npcAction.targetId,base+'-instinct-retreat');
+ // Rest may precede feeding after a fight.
+ let meal=turn();if(meal.npcAction.intent==='rest')meal=turn();
+ assert.equal(meal.wildlifeMeal.prey,plant);assert.equal(s.biospheres[region].populations[plant],stock-1);
+ assert.equal(untrackedPopulation(s,region,species),initial-1);
+ assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
+});
+test('fatal frontier encounter and single carcass recovery conserve population and stock',()=>{
+ let s=setup({producer:'Violet frond',grazer:'Dawn grazer',exposure:12,embodied:true});s=act(act(s,'practice','wait').state,'practice','wait2').state;
+ const creature=base+'-resident',region=base+'-region',species=base+'-grazer';
+ s.time=52;s.actors.a.location=base+'-landing';s=act(s,'attempt',base+'-survey-site').state;
+ const strike=view(s,'a','player').frontierEncounters[0].strike,n=s.biospheres[region].populations[species],hp=s.actors[creature].living.health.hp;
+ assert.equal(resolve(s,q(s,'gather',base+'-recover-hide'),'player').result.reason,'carcass-access');
+ for(let i=0;i<Math.ceil(hp/18)+2&&!s.lifecycles[creature].death;i++){s=act(s,'attempt',strike).state;}
+ assert.ok(s.lifecycles[creature].death);assert.equal(s.biospheres[region].populations[species],n-1);assert.equal(untrackedPopulation(s,region,species),n-1);
+ const recovered=act(s,'gather',base+'-recover-hide');s=recovered.state;assert.equal(s.goods.stocks.a[base+'-hide'],1);assert.equal(s.biospheres[region].populations[species],n-1);
+ assert.equal(resolve(s,q(s,'gather',base+'-recover-hide'),'player').result.reason,'goods-unavailable');
+ assert.equal(view(s,'a','player').frontierEncounters,undefined);assert.deepEqual(decode(JSON.stringify(s),s.campaignId),s);
 });
