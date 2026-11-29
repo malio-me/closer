@@ -1,7 +1,7 @@
 // Trusted campaign host: one player action plus a bounded number of autonomous
 // turns, committed atomically via the existing provider revision contract.
 import {decode,digest} from './cloud-adapter.mjs';
-import {resolve,resolveEncounter,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers,inspectSpellApplication,inspectOriginalTechnique,inspectOriginalRunic,inspectRunicApplication,inspectTechniqueApplication,inspectSoulMethod,inspectSoulMethodApplication,inspectSoulStudy} from './engine.mjs';
+import {resolve,resolveEncounter,nextNpcTurn,view,worldView,nativeProgressionOptions,inspectCombatComposition,inspectOriginalFormula,inspectFormulaShare,inspectFormulaOffers,inspectSpellApplication,inspectOriginalTechnique,inspectOriginalRunic,inspectRunicApplication,inspectTechniqueApplication,inspectSoulMethod,inspectSoulMethodApplication,inspectSoulStudy,inspectSpatialMethod,inspectSpatialMethodApplication} from './engine.mjs';
 import {reconcile} from './bridge.mjs';
 import {statusWindows,actionWindows} from './system-windows.mjs';
 const own=(o,k)=>!!o&&Object.hasOwn(o,k);
@@ -70,3 +70,6 @@ export function inspectSoulDesign(snapshot,campaignId,principal,actorId,design){
 export function inspectSoulApplication(snapshot,campaignId,principal,actorId,targetId,methodId){return inspectSoulMethodApplication(decode(snapshot.text,campaignId),actorId,principal,targetId,methodId);}
 
 export function inspectSoulLearning(snapshot,campaignId,principal,actorId,study){return inspectSoulStudy(decode(snapshot.text,campaignId),actorId,principal,study);}
+
+export function inspectSpatialDesign(snapshot,campaignId,principal,actorId,design){return inspectSpatialMethod(decode(snapshot.text,campaignId),actorId,principal,design);}
+export function inspectSpatialApplication(snapshot,campaignId,principal,actorId,targetId,methodId){return inspectSpatialMethodApplication(decode(snapshot.text,campaignId),actorId,principal,targetId,methodId);}

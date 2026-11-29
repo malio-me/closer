@@ -65,7 +65,8 @@ export function validateDimensionalTarget(s,t){
   if(!ok)throw Error('invalid dimensional action');
  }
  if(own(t,'dimensionalUse')){const u=t.dimensionalUse,l=s.dimensionalLaws?.[u?.law],d=own(applications,u?.application)?applications[u.application]:null;
-  if(!l||!d||!only(t,['location','progress','context','dimensionalUse','secret','combat'])||!t.context||t.context.seconds<d.seconds||!only(u,['law','application','anchor','authority'])||own(u,'authority')&&(u.authority!==true||l.maxAttainment<14)||(u.application==='orient'?own(u,'anchor'):anchorDef(s,u.anchor,u.law)?.location!==t.location))throw Error('invalid dimensional use');
+  if(!l||!d||!only(t,['location','progress','context','dimensionalUse','secret','combat'])||!t.context||t.context.seconds<d.seconds||!only(u,['law','application','anchor','authority','routing'])||own(u,'authority')&&(u.authority!==true||l.maxAttainment<14)||(u.application==='orient'?own(u,'anchor'):anchorDef(s,u.anchor,u.law)?.location!==t.location))throw Error('invalid dimensional use');
+  if(own(u,'routing')&&(!only(t,['location','progress','context','dimensionalUse'])||own(u,'authority')||!['weave','fold'].includes(u.application)||!unique(u.routing)||u.routing.length!==2||u.routing.some(k=>!/^junction-[0-9]+$/.test(k)||!own(l.positions,k))))throw Error('invalid personal spatial routing');
  }
 }
 export function validateDimensional(s){
@@ -100,6 +101,12 @@ export function prepareDimensional(s,q,t){
  const plan={p,kind:k0,sru:0,strain:0,gain:0,modifier:modifier+effects.modifier,action};
  const spend=(sru,strain,extra={})=>{const nativeCost=Math.max(sru?1:0,sru-effects.sru),cost=refinedPassage(s,a,l,m,k0,nativeCost,extra.proof),stress=Math.max(0,strain-effects.strain);return m.sru<cost?{reason:'spatial-resonance'}:!operational(m,l,stress)?{reason:'dimensional-strain'}:{...plan,...extra,sru:cost,strain:stress,...(extra.wear?{wear:Math.max(0,extra.wear-effects.wear)}:{})};};
  if(use){const d=applications[p.application];if(!d||r<d.minimum||r===d.minimum&&!ready(l,m,d.proof)||d.load>loadCapacity(l,m)||p.application!=='orient'&&!localAnchor(s,a,m,p.anchor,t.location))return bad;
+  if(p.routing){
+   // A mastered application can distribute its stress through two opened
+   // junctions. Extra throughput costs SRU; it cannot grant a new proof.
+   if(r<=d.minimum||p.routing.some(k=>!m.open.includes(k))||loadCapacity(l,m)<d.load+1)return bad;
+   return spend(d.cost+2,d.load-1,{modifier:plan.modifier+2,wear:p.application==='fold'?1:0});
+  }
   return authorityApplication(s,a,t,l,m,spend(d.cost,d.load,{proof:r===d.minimum?proofNames[d.proof-1]:null,wear:p.application==='fold'?1:0}));}
  const k=p.kind;
  if(infrastructureKinds.includes(k))return prepareGateAction(s,q,t,l,m,plan,spend);
